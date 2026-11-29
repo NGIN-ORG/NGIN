@@ -171,6 +171,8 @@ auto Navigation(GalleryViewModel &model) -> Views::View {
     }
     auto search = Views::Overlay(std::move(searchContent)).Key("search-box");
     std::vector<Views::View> groups;
+    NodeProperties linkColumn{};
+    linkColumn.layout.gap = theme.controls.focusOffset;
     for (const Section &section : Sections) {
       std::vector<Views::View> links;
       for (auto page : section.pages) {
@@ -184,13 +186,14 @@ auto Navigation(GalleryViewModel &model) -> Views::View {
       }
       if (links.empty())
         continue;
+      auto group = Views::Column(std::move(links), linkColumn);
       if (*section.name) {
         auto cap = TextProperties(12, theme.colors.mutedForeground);
         cap.text.font.weight = 650;
         cap.layout.padding = {10, 0, 0, 4};
-        links.insert(links.begin(), Views::Label(String{section.name}, cap));
+        group = Views::Column({Views::Label(String{section.name}, cap), group});
       }
-      groups.push_back(Views::Column(std::move(links)).Key(section.name));
+      groups.push_back(group.Key(section.name));
     }
     if (groups.empty()) {
       groups.push_back(TextView("No matching samples", 14,

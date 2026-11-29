@@ -200,6 +200,22 @@ auto main() -> int {
       return 1;
     }
 
+    const auto sidebarButton = [&](NGIN::UIGallery::Page route) {
+      const auto key = std::to_string(static_cast<NGIN::UIntSize>(route));
+      const auto &tree = window->Tree();
+      return tree.Get(FindByTypeAndKey(tree, ElementType::Button, key));
+    };
+    const auto *typography = sidebarButton(NGIN::UIGallery::Page::Typography);
+    const auto *images = sidebarButton(NGIN::UIGallery::Page::Images);
+    if (!Check(typography && images &&
+                   typography->arrangedBounds.y +
+                           typography->arrangedBounds.height +
+                           typography->properties.visual.focus.offset <=
+                       images->arrangedBounds.y,
+               "the Typography focus ring stays clear of the Images hover fill")) {
+      return 1;
+    }
+
     platformObserver->InjectEvent(
         WindowResized{window->PlatformHandle(), PixelSize{1180, 660}});
     if (!application->PumpOnce()) {
