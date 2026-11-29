@@ -5,7 +5,7 @@ NGIN uses CMake presets for repository development.
 ## Requirements
 
 - Git and initialized submodules
-- CMake 3.20 or newer
+- CMake 3.25 or newer
 - Ninja
 - a C++23-capable compiler
 
@@ -50,10 +50,29 @@ cmake --build build/dev --target ngin_cli
 
 Do not edit anything under `build/`; it is generated output.
 
+## CLI distributions
+
+CI checks run on relevant pull requests to `main`. Pushing a version tag such
+as `v0.1.0` releases the CLI and deploys the documentation. The tagged commit
+must be in the history of `main`, and the version must match the CLI manifest
+and root CMake project.
+
+Run `python Tools/scripts/package_cli.py release` to produce the host archive
+and installer in `dist/`. For a bundled distribution, run
+`Tools/scripts/fetch-bundled-tools.sh` first, then use the `release-bundled`
+profile. The installed bundled CLI selects the CMake and Ninja shipped beside it.
+Linux packaging needs dpkg tools. Windows installers require CMake 3.30 or
+newer, WiX 4, and its matching WixToolset.UI.wixext extension.
+
+The bootstrap CLI resolves the release profile and output names from the
+workspace and CLI project manifests. The native install recipe supplies the
+platform-specific package layout and Windows PATH registration. To check the
+release targets without building packages, pass `--check <path-to-ngin>`.
+
 ## Repository boundaries
 
 - CLI and manifest behavior: `Tools/NGIN.CLI/`
-- Package exposure and build integration: `Packages/*.nginpkg`
+- Package exposure and build integration: `Packages/*/*.nginpkg`
 - Optional hosted runtime: `Packages/NGIN.Core/`
 - First-party libraries: `Dependencies/NGIN/`
 - Runnable behavior examples: `Examples/`

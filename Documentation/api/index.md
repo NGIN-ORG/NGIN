@@ -10,7 +10,7 @@ scheduler, selecting an allocator, handling I/O results, or understanding UI
 backend contracts.
 
 For exact types, signatures, headers, ownership, and source links, use the
-[C++ API reference](/reference.md#c-api-reference). For a first successful program,
+[C++ API reference](../reference.md#c-api-reference). For a first successful program,
 start in [Libraries](../libraries.md).
 
 ## C++ libraries

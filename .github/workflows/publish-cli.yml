@@ -1,7 +1,6 @@
 name: Publish NGIN CLI
 
 on:
-  workflow_dispatch:
   push:
     tags:
       - "v*"
@@ -11,6 +10,7 @@ permissions:
 
 jobs:
   validate-release:
+    if: github.event.deleted == false
     name: Validate release source
     runs-on: ubuntu-22.04
     outputs:
@@ -22,7 +22,6 @@ jobs:
           fetch-depth: 0
 
       - name: Verify tag belongs to main
-        if: github.ref_type == 'tag'
         shell: bash
         run: |
           git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
@@ -40,7 +39,7 @@ jobs:
           cmake_version=$(sed -n 's/project(NGIN VERSION \([^ ]*\).*/\1/p' CMakeLists.txt | head -n 1)
           test -n "$version"
           test "$version" = "$cmake_version"
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then test "${GITHUB_REF_NAME}" = "v${version}"; fi
+          test "${GITHUB_REF_NAME}" = "v${version}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
   package:
@@ -54,7 +53,7 @@ jobs:
       matrix:
         include:
           - os: linux
-            runner: ubuntu-22.04
+            runner: ubuntu-24.04
           - os: windows
             runner: windows-2025
 
@@ -88,47 +87,48 @@ jobs:
         shell: bash
         run: Tools/scripts/fetch-bundled-tools.sh
 
-      - name: Configure bootstrap CLI
-        run: cmake --preset release
-
-      - name: Build bootstrap CLI
-        run: cmake --build --preset release
+      - name: Package thin and bundled CLI distributions
+        shell: bash
+        run: |
+          python Tools/scripts/package_cli.py release
+          python Tools/scripts/package_cli.py release-bundled
 
       - name: Build and consume CLI project templates
         run: python Tools/NGIN.CLI/tests/test_scaffolds.py build/release/Tools/NGIN.CLI/ngin
 
-      - name: Publish Linux artifacts
+      - name: Verify Linux artifacts
         if: runner.os == 'Linux'
         run: |
-          cli=./build/release/Tools/NGIN.CLI/ngin
-          project=Tools/NGIN.CLI/NGIN.CLI.nginproj
-          "$cli" publish linux-tgz --project "$project" --profile Release.Linux --output build/release-self/linux
-          "$cli" publish linux-deb --project "$project" --profile Release.Linux --output build/release-self/linux
-          "$cli" publish linux-tgz-bundled --project "$project" --profile Release.Linux.Bundled --output build/release-self/linux-bundled
-          "$cli" publish linux-deb-bundled --project "$project" --profile Release.Linux.Bundled --output build/release-self/linux-bundled
           tar -tzf "dist/ngin-${VERSION}-linux-x86_64.tgz" | grep 'bin/ngin'
-          if tar -tzf "dist/ngin-${VERSION}-linux-x86_64.tgz" | grep -q 'share/ngin/tools/cmake'; then exit 1; fi
+          if tar -tzf "dist/ngin-${VERSION}-linux-x86_64.tgz" | grep 'share/ngin/tools/cmake' > /dev/null; then exit 1; fi
           tar -tzf "dist/ngin-${VERSION}-linux-x86_64-bundled.tgz" | grep 'share/ngin/tools/cmake'
           dpkg-deb --contents "dist/ngin-${VERSION}-linux-x86_64.deb" | grep 'usr/bin/ngin'
           bundle_root=$(mktemp -d)
           tar -xzf "dist/ngin-${VERSION}-linux-x86_64-bundled.tgz" -C "$bundle_root"
           bundled_cli="$bundle_root/ngin-${VERSION}-linux-x86_64-bundled/bin/ngin"
           "$bundled_cli" --version
-          "$bundled_cli" build --project Examples/Hello.Native/Hello.Native.nginproj --profile Debug --output build/release-bundled-smoke --events jsonl > build/release-bundled-events.jsonl
-          grep "$bundle_root/ngin-${VERSION}-linux-x86_64-bundled/share/ngin/tools/cmake" build/release-bundled-events.jsonl
+          "$bundled_cli" build --project Examples/Hello.Native/Hello.Native.nginproj --profile dev --output build/release-bundled-smoke
+          cache=$(find build/release-bundled-smoke -name CMakeCache.txt -print -quit)
+          grep -F "CMAKE_COMMAND:INTERNAL=$bundle_root/ngin-${VERSION}-linux-x86_64-bundled/share/ngin/tools/cmake/" "$cache"
+          grep -F "CMAKE_MAKE_PROGRAM:FILEPATH=$bundle_root/ngin-${VERSION}-linux-x86_64-bundled/share/ngin/tools/ninja/" "$cache"
 
-      - name: Publish Windows artifacts
+      - name: Verify Windows artifacts
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $cli = "./build/release/Tools/NGIN.CLI/ngin.exe"
-          $project = "Tools/NGIN.CLI/NGIN.CLI.nginproj"
-          & $cli publish windows-zip --project $project --profile Release.Windows --output build/release-self/windows
-          & $cli publish windows-msi --project $project --profile Release.Windows --output build/release-self/windows
-          & $cli publish windows-zip-bundled --project $project --profile Release.Windows.Bundled --output build/release-self/windows-bundled
-          & $cli publish windows-msi-bundled --project $project --profile Release.Windows.Bundled --output build/release-self/windows-bundled
           if ((tar -tf "dist/ngin-$env:VERSION-windows-x86_64.zip" | Select-String "share/ngin/tools/cmake").Count -ne 0) { throw "Thin archive contains bundled tools" }
           if ((tar -tf "dist/ngin-$env:VERSION-windows-x86_64-bundled.zip" | Select-String "share/ngin/tools/cmake").Count -eq 0) { throw "Bundled tools missing" }
+
+          $bundle = Join-Path $env:RUNNER_TEMP "ngin-release-bundled"
+          Expand-Archive "dist/ngin-$env:VERSION-windows-x86_64-bundled.zip" $bundle
+          & "$bundle/bin/ngin.exe" build --project Examples/Hello.Native/Hello.Native.nginproj --profile dev --output build/release-bundled-smoke
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $cache = Get-ChildItem build/release-bundled-smoke -Recurse -Filter CMakeCache.txt | Select-Object -First 1
+          $used = (Select-String -Path $cache.FullName -Pattern '^CMAKE_(COMMAND:INTERNAL|MAKE_PROGRAM:FILEPATH)=').Line
+          $tools = $bundle.Replace('\', '/') + '/share/ngin/tools/'
+          if ($used.Count -ne 2 -or ($used | Where-Object { -not $_.Contains($tools, [StringComparison]::OrdinalIgnoreCase) })) {
+            throw "The bundled CLI did not use its shipped CMake and Ninja"
+          }
 
       - name: Optionally sign MSI artifacts
         if: runner.os == 'Windows'
@@ -138,11 +138,16 @@ jobs:
           SIGN_PASSWORD: ${{ secrets.NGIN_WINDOWS_SIGN_CERTIFICATE_PASSWORD }}
         run: |
           if ($env:SIGN_CERTIFICATE -and $env:SIGN_PASSWORD) {
-            [IO.File]::WriteAllBytes("signing.pfx", [Convert]::FromBase64String($env:SIGN_CERTIFICATE))
-            Get-ChildItem dist/*.msi | ForEach-Object {
-              signtool sign /fd SHA256 /f signing.pfx /p $env:SIGN_PASSWORD $_.FullName
+            $certificate = Join-Path $env:RUNNER_TEMP "ngin-signing.pfx"
+            try {
+              [IO.File]::WriteAllBytes($certificate, [Convert]::FromBase64String($env:SIGN_CERTIFICATE))
+              Get-ChildItem dist/*.msi | ForEach-Object {
+                signtool sign /fd SHA256 /f $certificate /p $env:SIGN_PASSWORD $_.FullName
+                if ($LASTEXITCODE) { throw "MSI signing failed for $($_.Name)" }
+              }
+            } finally {
+              Remove-Item -LiteralPath $certificate -ErrorAction SilentlyContinue
             }
-            Remove-Item signing.pfx
           } else {
             Write-Host "Signing credentials not configured; publishing unsigned MSI artifacts."
           }
@@ -179,4 +184,4 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" artifacts/* --generate-notes
+        run: gh release create "${GITHUB_REF_NAME}" artifacts/* --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes

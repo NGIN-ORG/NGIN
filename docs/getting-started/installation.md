@@ -3,7 +3,7 @@
 NGIN is currently built from source. It requires:
 
 - Git
-- CMake 3.20 or newer
+- CMake 3.25 or newer
 - Ninja
 - a C++23-capable compiler
 

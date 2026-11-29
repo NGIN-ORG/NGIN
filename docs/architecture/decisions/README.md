@@ -12,5 +12,4 @@ with NGIN today.
 - [Keep backend bindings outside the Composition Graph](0007-backend-integration-boundary.md)
 - [Separate dependency locks from composition fingerprints](0008-reproducibility-identities.md)
 
-Implementation checklists and progress are tracked under `docs/plans/`. Git
-history preserves superseded designs.
+See the [implementation plans](../../plans/) for checklists and progress.

@@ -9,7 +9,9 @@ StagePlan combines the product artifact, active Plugin artifacts, runtime
 files, assets, notices, symbols, and project files. Each input records owner,
 reason, source, destination, and provenance. Destination collisions are errors
 unless policy explicitly permits an identical replacement. Plugin staging does
-not imply runtime loading.
+not imply runtime loading. A staged directory contributes its contents relative
+to the declared destination. A project can select a sibling directory inside
+its workspace. A package directory contribution stays within the package root.
 
 ## RunPlan
 

@@ -180,3 +180,13 @@ development build and then `ngin` on `PATH`. Build, Run, tasks, and IntelliSense
 See the [editor protocol](../../docs/reference/editor-protocol.md),
 [tooling guide](../../docs/guides/tooling.md), and
 [CLI reference](../../docs/reference/cli.md).
+
+## Releasing the extension
+
+Push `extension-v<version>` for a stable VSIX or `extension-v<version>-pre`
+for a pre-release. The version must match `package.json`, and the tagged commit
+must be in the history of `main`. The workflow uploads the VSIX as an artifact.
+
+To publish to a registry, set `PUBLISH_MARKETPLACE` or `PUBLISH_OPEN_VSX` to
+`true` in the `vscode-extension-publish` GitHub environment and configure the
+corresponding `VSCE_PAT` or `OVSX_PAT` secret.

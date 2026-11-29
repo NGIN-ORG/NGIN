@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 project(NGIN VERSION 0.1.0 LANGUAGES CXX)
 
@@ -30,6 +30,11 @@ include(GNUInstallDirs)
 add_subdirectory(Tools)
 add_subdirectory(Packages/NGIN.Reflection.MetaGen EXCLUDE_FROM_ALL)
 
+if(BUILD_TESTING)
+  add_custom_target(ngin.test-binaries
+    DEPENDS ngin_cli NGINCliTests ngin_reflection_metagen_tests)
+endif()
+
 install(FILES
   "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
   "${CMAKE_CURRENT_SOURCE_DIR}/Tools/ThirdParty/BuildTools/notices/THIRD_PARTY_TOOLS.md"
@@ -44,12 +49,8 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/cmake/"
 )
 
 if(NGIN_CLI_BUNDLE_BUILD_TOOLS)
-  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Tools/ThirdParty/BuildTools/"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/ngin/tools"
-    COMPONENT Runtime
-    USE_SOURCE_PERMISSIONS
-    PATTERN "downloads" EXCLUDE
-  )
+  include(NGINBundledTools)
+  ngin_install_bundled_build_tools(ngin_cli)
 endif()
 
 set(CPACK_PACKAGE_NAME "ngin")
@@ -58,10 +59,12 @@ set(CPACK_PACKAGE_CONTACT "https://github.com/NGIN-ORG/NGIN")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "NGIN C++ build system and project toolchain")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "NGIN/ngin")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "NGIN/NGIN.CLI")
 set(CPACK_PACKAGE_FILE_NAME "ngin-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
 set(CPACK_COMPONENTS_ALL Runtime)
 if(WIN32)
+  configure_file(LICENSE "${CMAKE_CURRENT_BINARY_DIR}/packaging/LICENSE.txt" COPYONLY)
+  set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/packaging/LICENSE.txt")
   set(CPACK_GENERATOR "ZIP;WIX")
   set(CPACK_WIX_VERSION 4)
   set(CPACK_WIX_INSTALL_SCOPE perMachine)
@@ -194,6 +197,14 @@ add_test(NAME ngin.build.workspace
     -DCONFIGURATION=Debug
     -DOUTPUT=${CMAKE_BINARY_DIR}/test-stage/Hello.Hosted/Debug
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunNGINBuildCheck.cmake"
+)
+
+add_test(NAME ngin.publish.archive
+  COMMAND ${CMAKE_COMMAND}
+    -DCLI=$<TARGET_FILE:ngin_cli>
+    -DWORK_DIR=${CMAKE_BINARY_DIR}/test-stage/Publish
+    -DEXE_SUFFIX=${CMAKE_EXECUTABLE_SUFFIX}
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunNGINPublishCheck.cmake"
 )
 
 add_test(NAME ngin.projectref.config.build

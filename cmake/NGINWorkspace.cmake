@@ -6,14 +6,17 @@ set(NGIN_WORKSPACE_KNOWN_COMPONENTS
   NGIN.Core
   NGIN.Reflection
   NGIN.ECS
-  NGIN.Benchmark
 )
 
 function(ngin_workspace_component_dir out_var component_name)
+  set(root "${CMAKE_SOURCE_DIR}")
+  if(ARGC GREATER 2)
+    set(root "${ARGV2}")
+  endif()
   if(component_name STREQUAL "NGIN.Core")
-    set(_candidate "${CMAKE_SOURCE_DIR}/Packages/NGIN.Core")
+    set(_candidate "${root}/Packages/NGIN.Core")
   else()
-    set(_candidate "${CMAKE_SOURCE_DIR}/Dependencies/NGIN/${component_name}")
+    set(_candidate "${root}/Dependencies/NGIN/${component_name}")
   endif()
   if(EXISTS "${_candidate}/CMakeLists.txt")
     set(${out_var} "${_candidate}" PARENT_SCOPE)

@@ -22,6 +22,10 @@
     <Installer Name="linux-deb" Format="deb" Output="dist/ngin-${project.version}-linux-x86_64.deb" />
     <Archive Name="windows-zip" Format="zip" Output="dist/ngin-${project.version}-windows-x86_64.zip" />
     <Installer Name="windows-msi" Format="msi" Output="dist/ngin-${project.version}-windows-x86_64.msi" />
+    <Archive Name="linux-tgz-bundled" Format="tgz" Output="dist/ngin-${project.version}-linux-x86_64-bundled.tgz" />
+    <Installer Name="linux-deb-bundled" Format="deb" Output="dist/ngin-${project.version}-linux-x86_64-bundled.deb" />
+    <Archive Name="windows-zip-bundled" Format="zip" Output="dist/ngin-${project.version}-windows-x86_64-bundled.zip" />
+    <Installer Name="windows-msi-bundled" Format="msi" Output="dist/ngin-${project.version}-windows-x86_64-bundled.msi" />
   </Publish>
   <When OS="linux">
     <Build>
@@ -30,6 +34,9 @@
     </Build>
   </When>
   <When Option="BundledTools" Equals="true">
+    <Build>
+      <Define Name="NGIN_BUNDLED_TOOLS_DIR" Value="&quot;share/ngin/tools&quot;" Visibility="Private" />
+    </Build>
     <Stage>
       <File From="../ThirdParty/BuildTools/toolchains.json" To="share/ngin/tools/toolchains.json" />
       <Directory From="../ThirdParty/BuildTools/notices" To="share/ngin/tools/notices" />

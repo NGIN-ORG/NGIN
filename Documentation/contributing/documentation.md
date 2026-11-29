@@ -151,6 +151,5 @@ the base path from the Pages configuration, and uploads
 `Documentation/.vitepress/dist` for deployment. The default project URL is
 `https://ngin-org.github.io/NGIN/`; each deployment replaces the current site.
 
-Pull requests build and check the site without deploying. To redeploy an existing
-release, manually run the `Documentation` workflow with that release tag selected.
-A manual run on a branch only checks and builds the documentation.
+Pull requests build and check the site. To retry a deployment, re-run the
+workflow run for the release tag.

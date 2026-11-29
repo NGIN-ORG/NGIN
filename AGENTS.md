@@ -82,8 +82,9 @@ surrounding file (indent width differs between projects). Across first-party cod
 
 ## Build and Verify
 
-Canonical scripts live in `.ai/skills/build-cpp/` and `.ai/skills/test-cpp/`
-(exposed as the `build-cpp` / `test-cpp` skills). Full details:
+Canonical scripts live in `.ai/skills/build-cpp/` and `.ai/skills/test-cpp/`.
+These paths work directly in Git Bash on Windows, including when Git
+checks out tool-specific skill links as plain files. Full details:
 `docs/contributing/building-ngin.md` and `docs/contributing/testing.md`.
 
 Reuse the existing `build/dev` tree; reconfigure only if it is missing or
@@ -95,6 +96,7 @@ cmake --preset dev                                      # configure (if needed)
 cmake --build build/dev --target ngin_cli               # CLI
 cmake --build build/dev --target NGINCliTests && ./build/dev/Tools/NGIN.CLI/tests/NGINCliTests
 cmake --build build/dev --target ngin.workflow          # workspace composition
+cmake --build build/dev --target ngin.test-binaries
 ctest --test-dir build/dev --output-on-failure          # workspace tests
 ```
 

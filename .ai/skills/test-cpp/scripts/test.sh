@@ -24,6 +24,7 @@ smoke_run_project() {
 
 case "$target" in
   workspace)
+    cmake --build "$repo_root/build/dev" --target ngin.test-binaries
     ctest --test-dir "$repo_root/build/dev" --output-on-failure
     ;;
   cli)

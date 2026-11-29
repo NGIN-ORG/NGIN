@@ -1,6 +1,6 @@
 ---
 title: Supporting NGIN packages
-description: Understand first-party tool, plugin, backend, accessibility, hosting, and diagnostics packages around the primary libraries.
+description: Understand first-party tool, backend, accessibility, and hosting packages around the primary libraries.
 ---
 
 # Supporting NGIN packages
@@ -12,7 +12,6 @@ surface.
 
 | Package | Role |
 | --- | --- |
-| `NGIN.Diagnostics` | A staged diagnostics plugin with default configuration and an NGIN.Log dependency |
 | `NGIN.UI.Backend.SDL3` | Provider for the `NGIN.UI.Backend` capability using SDL3 |
 | `NGIN.UI.Accessibility.Windows` | Windows UI Automation integration for NGIN.UI semantics |
 | `NGIN.UI.Hosting` | Lifecycle integration between NGIN.UI and NGIN.Core |
@@ -27,7 +26,6 @@ APIs.
 | `NGIN.Reflection.MetaGen` | Reflection code-generation action and backing tool |
 | `NGIN.Tooling.ClangTidy` | Explicit analyzer action |
 | `NGIN.Tooling.ClangFormat` | Explicit formatter action |
-| `NGIN.Benchmark` | `SyncProgram` and `BenchmarkTool` host tools |
 
 Host tools execute on the build machine. Their output may contribute to a
 target product, but the executable itself does not become a target runtime

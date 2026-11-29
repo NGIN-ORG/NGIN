@@ -29,7 +29,7 @@ Use this skill when the task is to verify changes in this repository.
 
 ## Notes
 
-- Workspace tests use `ctest --test-dir build/dev --output-on-failure`.
+- Workspace tests build `ngin.test-binaries`, then use `ctest --test-dir build/dev --output-on-failure`.
 - Focused CLI tests run `./build/dev/Tools/NGIN.CLI/tests/NGINCliTests`.
 - `NGIN.Core` tests use the `build/ngin-core-ci` tree and `Release` config.
 - Manifest/schema/package dependency changes should run focused CLI tests, then

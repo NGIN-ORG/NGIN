@@ -43,6 +43,7 @@ namespace NGIN::CLI
     struct StagePlanBindings
     {
         std::filesystem::path projectRoot{};
+        std::filesystem::path workspaceRoot{};
         std::filesystem::path stageRoot{};
         std::map<std::string, std::filesystem::path, std::less<>> packageRoots{};
         std::map<std::string, std::filesystem::path, std::less<>> productArtifacts{};
@@ -152,5 +153,5 @@ namespace NGIN::CLI
     [[nodiscard]] auto FingerprintPublishPlan(const PublishPlan &plan) -> std::string;
 
     [[nodiscard]] auto ExecuteStagePlan(const StagePlan &plan) -> StageExecutionResult;
-    [[nodiscard]] auto GenerateCPackConfiguration(const PublishPlan &plan) -> std::string;
+    [[nodiscard]] auto GeneratePublishProject(const PublishPlan &plan, const GraphProduct &product) -> std::string;
 } // namespace NGIN::CLI

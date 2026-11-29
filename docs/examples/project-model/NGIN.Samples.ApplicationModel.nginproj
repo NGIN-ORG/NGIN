@@ -28,9 +28,6 @@
   <When Option="Experience" Equals="ToolsDiagnostics">
     <Uses>
       <Package Name="NGIN.Reflection" Version="0.1" />
-      <Package Name="NGIN.Diagnostics" Version="0.1">
-        <Plugin Name="Diagnostics" />
-      </Package>
     </Uses>
     <Stage>
       <File From="config/tooling.xml" To="config/app.xml" />

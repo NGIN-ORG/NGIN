@@ -7,7 +7,7 @@ target="${1:-workspace}"
 
 case "$target" in
   workspace)
-    cmake --preset dev
+    cmake -S "$repo_root" --preset dev
     ;;
   ngin-core)
     cmake -S "$repo_root/Packages/NGIN.Core" \

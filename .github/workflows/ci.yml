@@ -1,15 +1,20 @@
 name: CI
 
 on:
-  workflow_dispatch:
   pull_request:
     branches:
       - main
     paths:
       - ".github/workflows/ci.yml"
+      - ".github/workflows/publish-cli.yml"
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - "cmake/**"
+      - ".ai/skills/**"
+      - "Tools/CMakeLists.txt"
+      - "Tools/scripts/package_cli.py"
+      - "Tools/ThirdParty/BuildTools/**"
+      - "Tools/NGIN.VSCode/schemas/**"
       - "Dependencies/NGIN/**"
       - "Examples/**"
       - "Packages/**"
@@ -47,37 +52,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ninja-build
-
-      - name: Ensure LLVM libclang
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $llvmRoot = "C:\Program Files\LLVM"
-          $required = @(
-            "$llvmRoot\include\clang-c\Index.h",
-            "$llvmRoot\lib\libclang.lib",
-            "$llvmRoot\bin\libclang.dll"
-          )
-          if ($required | Where-Object { -not (Test-Path $_) }) {
-            choco upgrade llvm --version=18.1.8 --allow-downgrade -y
-          }
-          "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
-          "LLVM_INSTALL_DIR=C:\Program Files\LLVM" >> $env:GITHUB_ENV
-          "LLVM_DIR=C:\Program Files\LLVM\lib\cmake\llvm" >> $env:GITHUB_ENV
-          "Clang_DIR=C:\Program Files\LLVM\lib\cmake\clang" >> $env:GITHUB_ENV
-          "LIBCLANG_INCLUDE_DIR=C:\Program Files\LLVM\include" >> $env:GITHUB_ENV
-          "LIBCLANG_LIBRARY=C:\Program Files\LLVM\lib\libclang.lib" >> $env:GITHUB_ENV
-          "CMAKE_PREFIX_PATH=C:\Program Files\LLVM" >> $env:GITHUB_ENV
-
-      - name: Verify libclang
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          clang --version
-          if (-not (Test-Path "C:\Program Files\LLVM\include\clang-c\Index.h")) { throw "Missing clang-c\Index.h" }
-          if (-not (Test-Path "C:\Program Files\LLVM\lib\libclang.lib")) { throw "Missing libclang.lib" }
-          if (-not (Test-Path "C:\Program Files\LLVM\bin\libclang.dll")) { throw "Missing libclang.dll" }
+          sudo apt-get install --yes ninja-build dpkg-dev
 
       - name: Set up MSVC
         if: runner.os == 'Windows'
@@ -88,13 +63,19 @@ jobs:
       - name: Configure workspace
         run: cmake --preset dev
 
-      - name: Build native CLI
-        run: cmake --build build/dev --target ngin_cli
+      - name: Build workspace test binaries
+        run: cmake --build build/dev --target ngin.test-binaries
 
-      - name: Build CLI tests
-        run: cmake --build build/dev --target NGINCliTests
+      - name: Resolve release targets for both platforms
+        shell: bash
+        run: |
+          cli=build/dev/Tools/NGIN.CLI/ngin
+          if [[ "$RUNNER_OS" == "Windows" ]]; then cli="$cli.exe"; fi
+          python Tools/scripts/package_cli.py release --check "$cli"
+          python Tools/scripts/package_cli.py release-bundled --check "$cli"
+          echo "VERSION=$("$cli" --version | cut -d' ' -f2)" >> "$GITHUB_ENV"
 
-      - name: Run CLI tests
+      - name: Run workspace tests
         run: ctest --test-dir build/dev --output-on-failure
 
       - name: Build and consume CLI project templates
@@ -111,37 +92,32 @@ jobs:
           & "$PWD/.tools/wix.exe" extension add --global WixToolset.UI.wixext/4.0.6
           "$PWD/.tools" >> $env:GITHUB_PATH
 
-      - name: Fetch host build tools for packaging
-        shell: bash
-        run: Tools/scripts/fetch-bundled-tools.sh
+      - name: Package the thin CLI
+        run: python Tools/scripts/package_cli.py release
 
       - name: Smoke-test Linux CLI packages
         if: runner.os == 'Linux'
         run: |
-          ./build/dev/Tools/NGIN.CLI/ngin publish linux-tgz --project Tools/NGIN.CLI/NGIN.CLI.nginproj --profile Release.Linux --output build/packaging-smoke/linux
-          ./build/dev/Tools/NGIN.CLI/ngin publish linux-deb --project Tools/NGIN.CLI/NGIN.CLI.nginproj --profile Release.Linux --output build/packaging-smoke/linux
-          tar -tzf dist/ngin-0.1.0-linux-x86_64.tgz | grep 'bin/ngin'
-          if tar -tzf dist/ngin-0.1.0-linux-x86_64.tgz | grep -q 'share/ngin/tools/cmake'; then exit 1; fi
-          dpkg-deb --contents dist/ngin-0.1.0-linux-x86_64.deb | grep 'usr/bin/ngin'
+          tar -tzf dist/ngin-${VERSION}-linux-x86_64.tgz | grep 'bin/ngin'
+          if tar -tzf dist/ngin-${VERSION}-linux-x86_64.tgz | grep 'share/ngin/tools/cmake' > /dev/null; then exit 1; fi
+          dpkg-deb --contents dist/ngin-${VERSION}-linux-x86_64.deb | grep 'usr/bin/ngin'
           archive_root=$(mktemp -d)
           deb_root=$(mktemp -d)
-          tar -xzf dist/ngin-0.1.0-linux-x86_64.tgz -C "$archive_root"
-          "$archive_root/ngin-0.1.0-linux-x86_64/bin/ngin" --version
-          dpkg-deb --extract dist/ngin-0.1.0-linux-x86_64.deb "$deb_root"
+          tar -xzf dist/ngin-${VERSION}-linux-x86_64.tgz -C "$archive_root"
+          "$archive_root/ngin-${VERSION}-linux-x86_64/bin/ngin" --version
+          dpkg-deb --extract dist/ngin-${VERSION}-linux-x86_64.deb "$deb_root"
           "$deb_root/usr/bin/ngin" --version
 
       - name: Smoke-test Windows CLI packages
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          ./build/dev/Tools/NGIN.CLI/ngin.exe publish windows-zip --project Tools/NGIN.CLI/NGIN.CLI.nginproj --profile Release.Windows --output build/packaging-smoke/windows
-          ./build/dev/Tools/NGIN.CLI/ngin.exe publish windows-msi --project Tools/NGIN.CLI/NGIN.CLI.nginproj --profile Release.Windows --output build/packaging-smoke/windows
-          if (-not (Test-Path dist/ngin-0.1.0-windows-x86_64.zip)) { throw "Missing ZIP" }
-          if (-not (Test-Path dist/ngin-0.1.0-windows-x86_64.msi)) { throw "Missing MSI" }
+          if (-not (Test-Path dist/ngin-$env:VERSION-windows-x86_64.zip)) { throw "Missing ZIP" }
+          if (-not (Test-Path dist/ngin-$env:VERSION-windows-x86_64.msi)) { throw "Missing MSI" }
           $zipRoot = Join-Path $env:RUNNER_TEMP "ngin-cli-zip"
-          Expand-Archive dist/ngin-0.1.0-windows-x86_64.zip $zipRoot
+          Expand-Archive dist/ngin-$env:VERSION-windows-x86_64.zip $zipRoot
           & "$zipRoot/bin/ngin.exe" --version
-          $msi = (Resolve-Path dist/ngin-0.1.0-windows-x86_64.msi).Path
+          $msi = (Resolve-Path dist/ngin-$env:VERSION-windows-x86_64.msi).Path
           $install = Start-Process msiexec.exe -ArgumentList "/i", $msi, "/qn", "/norestart" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "MSI installation failed: $($install.ExitCode)" }
           $installedCli = "C:\Program Files\NGIN\NGIN.CLI\bin\ngin.exe"

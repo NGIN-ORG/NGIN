@@ -101,7 +101,3 @@ endif()
 catch_discover_tests(NGINCliTests
   TEST_PREFIX "CLI."
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-
-if(TARGET ngin_cli)
-  add_dependencies(ngin_cli NGINCliTests)
-endif()

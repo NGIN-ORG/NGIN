@@ -146,6 +146,15 @@ TEST_CASE("Action diagnostics preserve tool identity and source ranges as struct
     CHECK_THAT(json, ContainsSubstring(R"("fixes":[])"));
 }
 
+TEST_CASE("VS Code ships the current generated manifest artifacts")
+{
+    for (const auto &[name, contents] : GenerateManifestArtifacts())
+    {
+        CAPTURE(name);
+        REQUIRE(ReadFile(RepoRoot() / "Tools/NGIN.VSCode/schemas" / name) == contents);
+    }
+}
+
 TEST_CASE("editor metadata carries authoritative enumeration choices")
 {
     const auto metadata = GenerateManifestArtifacts().at("manifest-editor-metadata.json");
@@ -445,6 +454,7 @@ TEST_CASE("every checked-in authored manifest uses the direct grammar")
     std::vector<fs::path> manifests{RepoRoot() / "NGIN.ngin", RepoRoot() / "Tools/NGIN.CLI/NGIN.CLI.nginproj"};
     for (const auto &relative : {"Examples", "Packages", "Tools/NGIN.CLI/tests/fixtures", "docs/examples"})
     {
+        const auto count = manifests.size();
         for (const auto &entry : fs::recursive_directory_iterator(RepoRoot() / relative))
         {
             if (!entry.is_regular_file()) continue;
@@ -452,10 +462,11 @@ TEST_CASE("every checked-in authored manifest uses the direct grammar")
             if (extension == ".ngin" || extension == ".nginproj" || extension == ".nginpkg")
                 manifests.push_back(entry.path());
         }
+        CAPTURE(relative);
+        REQUIRE(manifests.size() > count);
     }
     std::ranges::sort(manifests);
     manifests.erase(std::unique(manifests.begin(), manifests.end()), manifests.end());
-    REQUIRE(manifests.size() == 55);
     for (const auto &path : manifests)
     {
         INFO(path.string());

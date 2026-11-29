@@ -39,7 +39,7 @@ Source-backed CMake packages use `AddSubdirectory`. Installed packages use
 `FindPackage`. `Manual` is available for wrappers that own a different
 integration path.
 
-Workspace `PackageProvider` entries map package names to source roots. This
+Workspace `Discover/Packages` rules locate package manifests. Each manifest directory supplies its package root. This
 keeps exposure and build policy in `Packages/` while implementation stays in
 its owning source tree.
 

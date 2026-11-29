@@ -1,0 +1,2 @@
+*.sh text eol=lf
+Tools/NGIN.VSCode/schemas/* text eol=lf

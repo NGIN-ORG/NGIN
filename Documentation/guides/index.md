@@ -30,6 +30,6 @@ something runnable, and tells you how to check that it worked.
 | NGIN.UI | [UI quick start](../libraries/ui/quick-start.md) | Retained UI trees, layout, input, rendering, and accessibility |
 | NGIN.Log | [Logging quick start](../libraries/log/quick-start.md) | Structured records, formatters, sinks, and async delivery |
 
-When you know the symbol you need, skip the guide and use the [API
-C++ [API reference](/reference.md#c-api-reference). When a command fails, go to
+When you know the symbol you need, use the
+[C++ API reference](../reference.md#c-api-reference). When a command fails, go to
 [troubleshooting](../troubleshooting/index.md).

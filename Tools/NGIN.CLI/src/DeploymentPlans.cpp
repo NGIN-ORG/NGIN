@@ -311,8 +311,25 @@ namespace NGIN::CLI
                              contribution.provenance);
                     continue;
                 }
-                auto expanded = ExpandPortableGlob(root, contribution.include + "/**", bindings.targetCaseInsensitive,
-                                                   {}, bindings.allowSymlinks);
+                const auto &allowed = projectOwned && !bindings.workspaceRoot.empty() ? bindings.workspaceRoot : root;
+                const auto resolved = ResolvePortablePath({.value = contribution.include}, root, allowed, allowed);
+                if (!resolved.Succeeded())
+                {
+                    result.diagnostics.insert(result.diagnostics.end(), resolved.diagnostics.begin(),
+                                              resolved.diagnostics.end());
+                    continue;
+                }
+                const auto canonical = std::filesystem::canonical(directory, error);
+                auto authored = (std::filesystem::weakly_canonical(root) / contribution.include).lexically_normal();
+                if (authored.filename().empty()) authored = authored.parent_path();
+                if (error || (!bindings.allowSymlinks && canonical != authored))
+                {
+                    AddError(result.diagnostics, "NGIN7201", "cannot stage directory through a symlink: " +
+                             contribution.include, contribution.provenance);
+                    continue;
+                }
+                auto expanded = ExpandPortableGlob(canonical, "**", bindings.targetCaseInsensitive, {},
+                                                   bindings.allowSymlinks);
                 result.diagnostics.insert(result.diagnostics.end(), expanded.diagnostics.begin(),
                                           expanded.diagnostics.end());
                 matches = std::move(expanded.matches);
@@ -344,8 +361,11 @@ namespace NGIN::CLI
             {
                 const auto packageStyleDestination = !projectOwned;
                 auto destination = contribution.destination;
-                if (directoryContribution || HasGlob(contribution.include) || packageStyleDestination)
+                if (directoryContribution)
+                    destination += "/" + match.value;
+                else if (HasGlob(contribution.include) || packageStyleDestination)
                     destination += "/" + RelativeTail(match.value, contribution.include);
+                const auto sourceRoot = directoryContribution ? root / contribution.include : root;
                 AddStageItem(
                     plan, destinations, result.diagnostics,
                     StagePlanItem{.identity = "Stage:Contribution:" + contribution.identity + ":" + match.value,
@@ -353,7 +373,7 @@ namespace NGIN::CLI
                                   .owner = contribution.owner,
                                   .reason = contribution.provenance.reason,
                                   .source =
-                                      (root / std::filesystem::path(match.value)).lexically_normal().generic_string(),
+                                      (sourceRoot / std::filesystem::path(match.value)).lexically_normal().generic_string(),
                                   .destination = destination,
                                   .provenance = contribution.provenance},
                     bindings);
@@ -872,27 +892,45 @@ namespace NGIN::CLI
         return result;
     }
 
-    auto GenerateCPackConfiguration(const PublishPlan &plan) -> std::string
+    auto GeneratePublishProject(const PublishPlan &plan, const GraphProduct &product) -> std::string
     {
-        const auto generator = plan.outputKind == "Archive"     ? plan.format == "zip" ? "ZIP" : "TGZ"
-                               : plan.outputKind == "Installer" ? plan.format == "msi" ? "WIX" : "DEB"
-                                                                : "External";
+        const auto literal = [](std::string_view value) {
+            std::string equals{};
+            while (value.find("]" + equals + "]") != std::string_view::npos || value.ends_with("]" + equals))
+                equals += '=';
+            return "[" + equals + "[" + std::string(value) + "]" + equals + "]";
+        };
         std::ostringstream out{};
-        out << "# Generated exclusively from NGIN.PublishPlan " << plan.plan.identity << "\n";
-        out << "set(CPACK_GENERATOR \"" << generator << "\")\n";
-        out << "set(CPACK_PACKAGE_FILE_NAME \"" << std::filesystem::path(plan.output).stem().generic_string()
-            << "\")\n";
-        out << "set(CPACK_PACKAGE_DIRECTORY \"" << std::filesystem::path(plan.output).parent_path().generic_string()
-            << "\")\n";
-        if (plan.license.has_value())
-            out << "set(CPACK_PACKAGE_DESCRIPTION_SUMMARY \"License: " << *plan.license << "\")\n";
+        out << "# Generated from NGIN.PublishPlan " << plan.plan.identity << "\n"
+            << "cmake_minimum_required(VERSION 3.25)\nproject(NginPublish LANGUAGES NONE)\n";
         for (const auto &input : plan.inputs)
         {
-            const auto destination = std::filesystem::path(input.destination);
-            out << "install(FILES \"" << input.source << "\" DESTINATION \""
-                << destination.parent_path().generic_string() << "\" RENAME \""
-                << destination.filename().generic_string() << "\" COMPONENT Runtime)\n";
+            const auto dest = std::filesystem::path(input.destination);
+            // Preserve executable bits on tools and assets. Bind the install prefix only at install time.
+            const auto code = "set(subdir " + literal(dest.parent_path().generic_string()) + ")\n" +
+                              "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/${subdir}\" TYPE FILE FILES " +
+                              literal(std::filesystem::absolute(input.source).generic_string()) +
+                              " USE_SOURCE_PERMISSIONS RENAME " +
+                              literal(dest.filename().generic_string()) + ")";
+            out << "install(CODE " << literal(code) << ")\n";
         }
+        if (plan.outputKind == "Folder") return out.str();
+
+        const auto generator = plan.format == "zip" ? "ZIP" : plan.format == "tgz" ? "TGZ" :
+                               plan.format == "msi" ? "WIX" : "DEB";
+        out << "set(CPACK_GENERATOR \"" << generator << "\")\n"
+            << "set(CPACK_PACKAGE_NAME " << literal(product.name) << ")\n"
+            << "set(CPACK_PACKAGE_VERSION " << literal(product.version.value_or("0.0.0")) << ")\n"
+            << "set(CPACK_PACKAGE_FILE_NAME " << literal(std::filesystem::path(plan.output).stem().string()) << ")\n";
+        if (plan.license)
+            out << "set(CPACK_PACKAGE_DESCRIPTION_SUMMARY " << literal(product.name + " - " + *plan.license) << ")\n";
+        if (plan.format == "tgz" || plan.format == "zip")
+            out << "set(CPACK_ARCHIVE_FILE_EXTENSION " << literal(std::filesystem::path(plan.output).extension().string()) << ")\n";
+        if (plan.format == "deb")
+            out << "set(CPACK_DEBIAN_PACKAGE_MAINTAINER " << literal(product.name) << ")\n";
+        if (plan.format == "msi")
+            out << "find_program(wix_dotnet wix)\nif(wix_dotnet AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.30)\n"
+                   "  set(CPACK_WIX_VERSION 4)\nendif()\n";
         out << "include(CPack)\n";
         return out.str();
     }

@@ -8,7 +8,7 @@
     <Projects Include="Dependencies/NGIN/NGIN.ECS" System="CMake" />
     <Projects Include="Dependencies/NGIN/NGIN.Log" System="CMake" />
     <Projects Include="Dependencies/NGIN/NGIN.Reflection" System="CMake" />
-    <Packages Include="Packages/**/*.nginpkg" />
+    <Packages Include="Packages/*/*.nginpkg" />
   </Discover>
   <Versions>
     <Package Name="NGIN.Base" Version="0.1" />
@@ -21,6 +21,9 @@
   <Profiles Default="dev">
     <Profile Name="dev" Configuration="Debug" />
     <Profile Name="release" Configuration="Release" />
+    <Profile Name="release-bundled" Configuration="Release">
+      <Option Name="BundledTools" Value="true" />
+    </Profile>
   </Profiles>
   <Capabilities>
     <Prefer Name="NGIN.UI.Backend" Provider="NGIN.UI.Backend.SDL3" />

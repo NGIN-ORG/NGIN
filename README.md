@@ -57,7 +57,7 @@ A normal C++ executable can use `ngin` without linking an NGIN runtime library.
 
 ## Try NGIN
 
-You need Git, CMake 3.20 or newer, Ninja, and a C++23-capable compiler. Clone
+You need Git, CMake 3.25 or newer, Ninja, and a C++23-capable compiler. Clone
 the repository with its submodules, then build the CLI:
 
 ```bash

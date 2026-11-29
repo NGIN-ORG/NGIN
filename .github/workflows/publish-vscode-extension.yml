@@ -1,32 +1,9 @@
 name: Publish VS Code Extension
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Optional package version to build, for example 0.1.1"
-        required: false
-        type: string
-      pre_release:
-        description: "Mark the VS Marketplace package as a pre-release"
-        required: true
-        default: false
-        type: boolean
-      publish_marketplace:
-        description: "Publish to the Visual Studio Marketplace"
-        required: true
-        default: false
-        type: boolean
-      publish_open_vsx:
-        description: "Publish to Open VSX"
-        required: true
-        default: false
-        type: boolean
-      dry_run:
-        description: "Build and upload the VSIX without publishing"
-        required: true
-        default: true
-        type: boolean
+  push:
+    tags:
+      - "extension-v*"
 
 permissions:
   contents: read
@@ -41,6 +18,7 @@ defaults:
 
 jobs:
   publish:
+    if: github.event.deleted == false
     name: Package and publish
     runs-on: ubuntu-latest
     environment: vscode-extension-publish
@@ -50,6 +28,17 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+          fetch-depth: 0
+
+      - name: Verify extension release tag
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          version=$(node -p "require('./package.json').version")
+          case "$GITHUB_REF_NAME" in
+            "extension-v${version}") echo "PRE_RELEASE=false" >> "$GITHUB_ENV" ;;
+            "extension-v${version}-pre") echo "PRE_RELEASE=true" >> "$GITHUB_ENV" ;;
+            *) echo "::error::Tag must match extension version ${version}"; exit 1 ;;
+          esac
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -66,27 +55,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Apply requested version
-        if: inputs.version != ''
-        run: npm version "${{ inputs.version }}" --no-git-tag-version --allow-same-version
-
       - name: Validate publish inputs
         env:
-          DRY_RUN: ${{ inputs.dry_run }}
-          PUBLISH_MARKETPLACE: ${{ inputs.publish_marketplace }}
-          PUBLISH_OPEN_VSX: ${{ inputs.publish_open_vsx }}
+          PUBLISH_MARKETPLACE: ${{ vars.PUBLISH_MARKETPLACE }}
+          PUBLISH_OPEN_VSX: ${{ vars.PUBLISH_OPEN_VSX }}
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
-          if [[ "${DRY_RUN}" == "true" ]]; then
-            exit 0
-          fi
-
-          if [[ "${PUBLISH_MARKETPLACE}" != "true" && "${PUBLISH_OPEN_VSX}" != "true" ]]; then
-            echo "::error::Select at least one publish target or leave dry_run enabled."
-            exit 1
-          fi
-
           if [[ "${PUBLISH_MARKETPLACE}" == "true" && -z "${VSCE_PAT}" ]]; then
             echo "::error::VSCE_PAT is required to publish to the Visual Studio Marketplace."
             exit 1
@@ -111,8 +86,6 @@ jobs:
 
       - name: Package VSIX
         id: package
-        env:
-          PRE_RELEASE: ${{ inputs.pre_release }}
         run: |
           mkdir -p artifacts
           VERSION="$(node -p "require('./package.json').version")"
@@ -135,11 +108,10 @@ jobs:
           retention-days: 30
 
       - name: Publish to Visual Studio Marketplace
-        if: inputs.dry_run == false && inputs.publish_marketplace == true
+        if: vars.PUBLISH_MARKETPLACE == 'true'
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VSIX: ${{ steps.package.outputs.vsix }}
-          PRE_RELEASE: ${{ inputs.pre_release }}
         run: |
           if [[ "${PRE_RELEASE}" == "true" ]]; then
             npx vsce publish --pre-release --packagePath "${VSIX}" --pat "${VSCE_PAT}"
@@ -148,11 +120,10 @@ jobs:
           fi
 
       - name: Publish to Open VSX
-        if: inputs.dry_run == false && inputs.publish_open_vsx == true
+        if: vars.PUBLISH_OPEN_VSX == 'true'
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
           VSIX: ${{ steps.package.outputs.vsix }}
-          PRE_RELEASE: ${{ inputs.pre_release }}
         run: |
           if [[ "${PRE_RELEASE}" == "true" ]]; then
             npx ovsx --pat "${OVSX_PAT}" publish --pre-release "${VSIX}"

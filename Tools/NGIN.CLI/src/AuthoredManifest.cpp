@@ -441,7 +441,7 @@ namespace NGIN::CLI
     {
         try
         {
-            return ParseAuthoredManifestText(ReadText(path), path, options);
+            return ParseAuthoredManifestText(ReadBinary(path), path, options);
         }
         catch (const std::exception &error)
         {

@@ -541,6 +541,9 @@
     <xs:attribute name="RuntimeLibrary" type="nonEmptyString" />
     <xs:attribute name="Linker" type="nonEmptyString" />
   </xs:complexType>
+  <xs:complexType name="t_package_development">
+    <xs:attribute name="Project" type="nonEmptyString" use="required" />
+  </xs:complexType>
   <xs:complexType name="t_package_root">
     <xs:choice minOccurs="0" maxOccurs="unbounded">
       <xs:element name="Metadata" type="t_package_metadata" minOccurs="0" maxOccurs="unbounded" />
@@ -560,6 +563,7 @@
       <xs:element name="Asset" type="t_package_export_asset" minOccurs="0" maxOccurs="unbounded" />
       <xs:element name="Adapters" type="t_package_adapters" minOccurs="0" maxOccurs="unbounded" />
       <xs:element name="Compatibility" type="t_package_compatibility" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="Development" type="t_package_development" minOccurs="0" maxOccurs="unbounded" />
     </xs:choice>
     <xs:attribute name="Name" type="identifier" use="required" />
     <xs:attribute name="Version" type="semanticVersion" use="required" />
@@ -572,6 +576,7 @@
     <xs:assert test="count(Contributions) le 1" />
     <xs:assert test="count(Adapters) le 1" />
     <xs:assert test="count(Compatibility) le 1" />
+    <xs:assert test="count(Development) le 1" />
   </xs:complexType>
   <xs:element name="Package" type="t_package_root" />
 </xs:schema>

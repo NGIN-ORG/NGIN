@@ -13,7 +13,7 @@ repeat product behavior.
   <Discover>
     <Projects Include="Examples/**/*.nginproj" />
     <Projects Include="Dependencies/NGIN/NGIN.Base" System="CMake" />
-    <Packages Include="Packages/**/*.nginpkg" />
+    <Packages Include="Packages/*/*.nginpkg" />
   </Discover>
   <Profiles Default="dev">
     <Profile Name="dev" Configuration="Debug" />

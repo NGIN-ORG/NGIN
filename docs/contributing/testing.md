@@ -11,6 +11,10 @@ cmake --build build/dev --target NGINCliTests
 
 On Windows, use `NGINCliTests.exe`.
 
+When the manifest specification changes, build the `ngin_manifest_schema_generator`
+target and run it with `Tools/NGIN.VSCode/schemas` as its output directory.
+The CLI tests compare the shipped XSDs and editor metadata with the generator.
+
 CI and CLI packaging also build every project kind in every supported layout,
 compare the preview with the files written, and compile a separate consumer
 of each library header. Run this check against a specific CLI binary with:
@@ -22,7 +26,7 @@ python3 Tools/NGIN.CLI/tests/test_scaffolds.py build/dev/Tools/NGIN.CLI/ngin
 ## Workspace flow
 
 ```bash
-cmake --build build/dev --target ngin.workflow
+cmake --build build/dev --target ngin.workflow ngin.test-binaries
 ctest --test-dir build/dev --output-on-failure
 ```
 

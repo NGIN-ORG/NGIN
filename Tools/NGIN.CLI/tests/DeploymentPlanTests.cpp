@@ -236,7 +236,7 @@ TEST_CASE("deployment plans preserve ownership repeated arguments environments a
     REQUIRE(roundTrip.value->exports.at("Gallery").kind == ExportUseKind::Tool);
     REQUIRE(roundTrip.value->exports.at("Gallery").cps->location.has_value());
     CHECK(fs::path(*roundTrip.value->exports.at("Gallery").cps->location).is_absolute());
-    REQUIRE_THAT(GenerateCPackConfiguration(*publish.plan), ContainsSubstring("CPACK_GENERATOR \"ZIP\""));
+    REQUIRE_THAT(GeneratePublishProject(*publish.plan, graph.Data().product), ContainsSubstring("CPACK_GENERATOR \"ZIP\""));
     REQUIRE(graph.CanonicalSerialization().find("CPACK_") == std::string::npos);
 
     const auto executed = ExecuteStagePlan(*stage.plan);

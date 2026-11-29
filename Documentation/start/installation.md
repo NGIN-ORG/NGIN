@@ -6,7 +6,7 @@ description: Build the NGIN CLI from the repository and confirm the installation
 # Install NGIN
 
 This guide builds the development CLI from the NGIN repository. You need Git,
-CMake 3.20 or newer, Ninja, and a C++23-capable compiler.
+CMake 3.25 or newer, Ninja, and a C++23-capable compiler.
 
 ## Clone the complete repository
 

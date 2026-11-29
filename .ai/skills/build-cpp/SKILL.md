@@ -35,8 +35,7 @@ Use this skill when the task is to configure or build C++ code in this repositor
 
 - The workspace preset is `dev`.
 - Generated output lives under `build/`.
-- The active manifest model is product-first V4; do not add legacy V1/V2/V3
-  compatibility build paths.
+- The product-first manifest model is documented in `docs/reference/manifest-authoring-model.md`.
 - Use `Examples/Hello.Native/` for plain NGIN tooling and generated-build validation.
 - Use `Examples/Hello.Hosted/` for hosted `NGIN.Core` validation.
 - Use `Examples/Hello.Reflection/` for reflection code-generation validation.

@@ -408,6 +408,7 @@ namespace NGIN::CLI
             std::optional<ResolvedCompositionGraph> graph{};
             ResolvedCMakeIntegrationBindings cmake{};
             fs::path projectDirectory{};
+            fs::path workspaceRoot{};
             std::map<std::string, fs::path, std::less<>> packageRoots{};
             ActionTrustPolicy actionTrustPolicy{};
             WorkspaceStageCollisionPolicy stageCollision{WorkspaceStageCollisionPolicy::Error};
@@ -664,6 +665,7 @@ namespace NGIN::CLI
                     }
                 }
             }
+            loaded.workspaceRoot = workspaceRoot;
             if (arguments.profile.has_value() && !foundWorkspace)
                 throw std::runtime_error("--profile requires a Workspace manifest");
             const auto host = HostTarget();
@@ -1466,6 +1468,7 @@ namespace NGIN::CLI
             for (const auto &child : prepared.projectDependencies)
             {
                 StagePlanBindings bindings{.projectRoot = child->composition.projectDirectory,
+                                           .workspaceRoot = child->composition.workspaceRoot,
                                            .stageRoot = stageRoot,
                                            .packageRoots = child->composition.packageRoots,
                                            .targetCaseInsensitive =
@@ -1487,6 +1490,7 @@ namespace NGIN::CLI
         {
             if (!reuse) Build(prepared, quiet);
             StagePlanBindings bindings{.projectRoot = prepared.composition.projectDirectory,
+                                       .workspaceRoot = prepared.composition.workspaceRoot,
                                        .stageRoot = prepared.output / "stage",
                                        .packageRoots = prepared.composition.packageRoots,
                                        .targetCaseInsensitive =
@@ -2657,10 +2661,18 @@ namespace NGIN::CLI
         const auto cpsPath = staged.bindings.stageRoot / "share/cps" /
                              (staged.build.composition.graph->Data().product.name + ".cps");
         WriteText(cpsPath, GenerateCpsDescription(*staged.build.composition.graph, staged.plan));
-        const auto configuration = staged.build.output / ("CPack-" + name + ".cmake");
-        WriteText(configuration, GenerateCPackConfiguration(*publish.plan));
+        const auto packaging = staged.build.output / "publish" / name;
+        const auto binary = packaging / "build";
+        const auto destination = fs::absolute(root / publish.plan->output);
+        WriteText(packaging / "CMakeLists.txt",
+                  GeneratePublishProject(*publish.plan, staged.build.composition.graph->Data().product));
         EmitEditorEvent("publish-start", name);
-        Execute("cpack --config " + QuoteProcessArgument(configuration));
+        ExecuteProcess("cmake", {"-S", packaging.string(), "-B", binary.string(), "-G", "Ninja"}, root, {});
+        if (publish.plan->outputKind == "Folder")
+            ExecuteProcess("cmake", {"--install", binary.string(), "--prefix", destination.string()}, root, {});
+        else
+            ExecuteProcess("cpack", {"--config", (binary / "CPackConfig.cmake").string(), "-B",
+                                     destination.parent_path().string()}, root, {});
         EmitEditorEvent("publish-end", name);
         return 0;
     }
