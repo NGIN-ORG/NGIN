@@ -39,7 +39,14 @@ execution and benchmarks are not parallelized by default.
 
 PublishPlan selects one Folder, Archive, or Installer declaration, expands
 portable output placeholders, and classifies staged inputs. NGIN adds generated
-CPS component metadata for the published Executable or Library. Backend fields
+CPS component metadata for each included product under `share/cps`. Each
+library also receives a discoverable `.nginpkg` descriptor. Public and
+interface Header items install under `include/<product>/<authored-path>`.
+Exported include directories, definitions, compile options, link options and
+library dependencies come from the same usage requirements as the source
+build. A static library's private dependencies are link-only requirements.
+After extracting the archive, add its descriptors to workspace package
+discovery and use the library by package name. Backend fields
 such as CPack variables are derived after the plan boundary.
 
 Each plan has its own SHA-256 identity covering the Composition Identity,

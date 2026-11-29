@@ -121,7 +121,12 @@ reason. Built-in and inferred facts first appear in Manifest IR with explicit
 provenance and remain explainable after resolution.
 
 - `ngin inspect --effective` displays normalized Manifest IR.
-- `ngin graph --format json` emits this graph.
+- `ngin graph --format json` emits the selected application. The `root` member
+  identifies the entry in `products`, a map keyed by composition identity.
+  Each entry carries its own facts and referenced product identities.
+- `ngin explain Abi` lists the dependency paths to Abi, the requesting
+  manifests and ranges, and the selected instances. Project-aware editor
+  definitions use the same application selection, including its lock.
 - `ngin diff` compares semantic identities.
 - `ngin explain` traces a graph identity through provenance and edges.
 

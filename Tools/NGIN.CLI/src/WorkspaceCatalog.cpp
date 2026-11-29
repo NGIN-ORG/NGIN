@@ -65,9 +65,15 @@ namespace NGIN::CLI
             return binding->second.sourceName == "workspace";
         }
 
-        auto AvailableRelease(const SemanticWorkspace &model, const AuthoredElement &node, const std::string &name)
-            -> std::optional<std::string>
+        auto AvailableRelease(const SemanticWorkspace &model, const AuthoredElement &node, const std::string &name,
+                              const ApplicationNavigation *application) -> std::optional<std::string>
         {
+            if (application)
+            {
+                if (const auto selected = application->releases.find({node.source.path, node.source.begin.offset});
+                    selected != application->releases.end()) return selected->second;
+                if (application->manifests.contains(node.source.path)) return std::nullopt;
+            }
             std::vector<ManifestDiagnostic> errors{};
             const auto constraint = ParseAuthoredVersionConstraint(node, name, errors);
             if (!errors.empty()) return std::nullopt;
@@ -90,14 +96,14 @@ namespace NGIN::CLI
         }
 
         auto References(const AuthoredElement &node, const SemanticWorkspace &model, const Symbols &symbols,
-                        Array &links, const std::string &owner) -> void
+                        Array &links, const std::string &owner, const ApplicationNavigation *application) -> void
         {
             const auto *name = node.Attribute("Name");
             if (node.specId == "project.uses.package" || node.specId == "package.requires.package" ||
                 node.specId == "workspace.versions.package")
             {
                 if (!name) return;
-                const auto release = AvailableRelease(model, node, name->value);
+                const auto release = AvailableRelease(model, node, name->value, application);
                 if (!release) return;
                 const auto key = "package:" + *release;
                 AddReference(links, symbols, key, name);
@@ -121,7 +127,7 @@ namespace NGIN::CLI
                 {
                     const auto package = use->value.substr(0, separator);
                     const auto label = use->value.substr(separator + (slash == std::string::npos ? 2 : 1));
-                    if (const auto release = AvailableRelease(model, node, package))
+                    if (const auto release = AvailableRelease(model, node, package, application))
                         AddReference(links, symbols, "export:" + *release + ":" + label, use);
                 }
             }
@@ -135,7 +141,7 @@ namespace NGIN::CLI
                     AddReference(links, symbols, "package:" + owner + ":" + node.name + ":" + name->value, name);
             }
             for (const auto &child : node.children)
-                References(child, model, symbols, links, owner);
+                References(child, model, symbols, links, owner, application);
         }
     } // namespace
 
@@ -206,18 +212,22 @@ namespace NGIN::CLI
         }
         if (navigation)
         {
-            for (const auto &entry : model.projects)
+            std::optional<ApplicationNavigation> selected{};
+            if (args.projectPath) selected = ResolveApplicationNavigation(root, args);
+            const auto *application = selected ? &*selected : nullptr;
+            std::set<fs::path> projectPaths{};
+            if (selected) projectPaths = selected->manifests;
+            else for (const auto &entry : model.projects) if (entry.project) projectPaths.insert(entry.path);
+            for (const auto &path : projectPaths)
             {
-                if (!entry.project)
-                    continue;
-                auto product = std::get<AuthoredProjectManifest>(ReadManifest(entry.path));
+                auto product = std::get<AuthoredProjectManifest>(ReadManifest(path));
                 const auto &declaration = product.root.Attribute("Name")->source;
-                symbols.emplace(fs::weakly_canonical(entry.path).generic_string(), declaration);
+                symbols.emplace(fs::weakly_canonical(path).generic_string(), declaration);
                 documents.emplace_back("", std::move(product.root));
             }
-            References(workspace->root, model, symbols, links, "");
+            References(workspace->root, model, symbols, links, "", application);
             for (const auto &[owner, document] : documents)
-                References(document, model, symbols, links, owner);
+                References(document, model, symbols, links, owner, application);
             std::cout << SerializeCanonical(Object{
                              {"kind", "NGIN.EditorSymbols"}, {"version", std::int64_t{1}}, {"links", std::move(links)}})
                       << '\n';

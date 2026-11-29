@@ -46,6 +46,7 @@ namespace NGIN::CLI
         const BuildPlan &build;
         const ActionPlan &actions;
     };
+    [[nodiscard]] auto GenerateHostToolsProject(std::span<const CMakeProductPlan> products) -> std::string;
     [[nodiscard]] auto GenerateCMakeWorkspace(std::span<const CMakeProductPlan> products) -> std::string;
     [[nodiscard]] auto CMakeActionTarget(std::string_view product, std::string_view action) -> std::string;
     [[nodiscard]] auto GenerateCMakeProject(const BuildPlan &plan, const ActionPlan &actions) -> std::string;

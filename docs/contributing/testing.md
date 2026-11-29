@@ -25,7 +25,12 @@ python3 Tools/NGIN.CLI/tests/test_scaffolds.py build/dev/Tools/NGIN.CLI/ngin
 
 The consumer workflow exercises a diamond of native libraries, a host analyzer,
 locked builds, CLI edits, effective selection, benchmark repetitions, and the
-contents of a published ZIP. Run it from the checkout with
+contents of a published ZIP. It verifies pins across a catalog upgrade,
+cross-project explanations and definitions, and an independent application
+built from an extracted static library with public and private dependencies.
+The cross-build case needs `clang++` with an ELF target backend. It builds
+a native generator twice and inspects the target architecture in the archive.
+Run it from the checkout with
 
 ```bash
 python3 Tools/NGIN.CLI/tests/test_consumer_workflow.py build/dev/Tools/NGIN.CLI/ngin

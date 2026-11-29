@@ -1,6 +1,8 @@
 """Exercise native authoring, selection, locking, linking and packaging through ngin."""
 
 import json
+import platform
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -103,6 +105,26 @@ def check(cli, root):
     packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
     assert [p["version"] for p in packages if p["name"] == "Abi"] == ["1.9.0"]
     ngin("build", "--lock", lock)
+    app_graph = json.loads(ngin("graph", "--lock", lock))
+    assert {p["product"]["name"] for p in app_graph["products"].values()} == {"App", "Base", "Left", "Right"}
+    reasons = ngin("explain", "Abi", "--lock", lock)
+    assert all(x in reasons for x in ("App -> Left", "App -> Right", "<2.0.0", "<3.0.0", "1.9.0"))
+    symbols = json.loads(ngin("editor", "symbols", "--workspace", "NGIN.ngin", "--lock", lock))["links"]
+    for path in libraries:
+        assert any(Path(link["source"]["path"]) == path and Path(link["definition"]["path"]) == root / "releases/1.9.0/Abi.nginpkg"
+                   for link in symbols), symbols
+    # A newer compatible release must not affect an existing locked build.
+    newer = (root / "releases/1.9.0/Abi.nginpkg").read_text(encoding="utf-8").replace("1.9.0", "1.9.5")
+    write("releases/1.9.5/Abi.nginpkg", newer)
+    write("releases/1.9.5/CMakeLists.txt", "add_library(AbiCore INTERFACE)\ntarget_compile_definitions(AbiCore INTERFACE ABI_MINOR=95)\n")
+    ngin("build", "--lock", lock)
+    ngin("package", "verify-lock", "--lock", lock)
+    before = lock.read_bytes()
+    ngin("package", "lock", "--output", lock)
+    assert lock.read_bytes() == before
+    ngin("package", "update-lock", "--output", lock)
+    updated_lock = json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    assert [p["version"] for p in updated_lock if p["name"] == "Abi"] == ["1.9.5"]
     require_abi(1, "2.0.0", "3.0.0")
     ngin("build", "--lock", lock, expect=1, diagnostic=("NGIN2002", "Abi", "Left.nginproj", "Right.nginproj", "< 2.0.0", ">= 2.0.0"))
     require_abi(0, "1.0.0", "1.9.0")
@@ -166,6 +188,86 @@ def check(cli, root):
         assert any(name.endswith("share/cps/App.cps") for name in archive.namelist())
 
 
+def published_consumer(cli, root):
+    producer = root / "producer"
+    consumer = root / "independent"
+    def write(path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(data, encoding="utf-8")
+
+    def run(directory, *args):
+        result = subprocess.run([cli, *args], cwd=directory, capture_output=True, text=True, timeout=120)
+        assert result.returncode == 0, f"{args}\n{result.stdout}\n{result.stderr}"
+        return result.stdout
+
+    write(producer / "NGIN.ngin", '<Workspace Name="Producer" />')
+    for name in ("Base", "Detail", "Wrapper"):
+        primary = name == "Wrapper"
+        dependency = ('<Uses><Project Path="../Base/Base.nginproj" Visibility="Public"/>'
+                      '<Project Path="../Detail/Detail.nginproj" Visibility="Private"/></Uses>') if primary else ''
+        define = '<Define Name="DETAIL_USAGE" Visibility="Public"/>' if name == "Detail" else ''
+        archive = '<Publish><Archive Name="sdk" Format="zip" Output="dist/sdk.zip" /></Publish>' if primary else ''
+        write(producer / name / f"{name}.nginproj",
+              f'<Library Name="{name}" Kind="Static" Version="1.0.0">{dependency}<Build>'
+              '<Source Include="src/*.cpp"/><Header Include="include/*.hpp" Visibility="Public"/>'
+              f'<IncludeDirectory Path="include" Visibility="Public"/>{define}</Build>{archive}</Library>')
+        write(producer / name / "include" / f"{name}.hpp",
+              '#include <Base.hpp>\nint wrapper();\n' if primary else f'int {name.lower()}();\n')
+        write(producer / name / "src/lib.cpp", '#include <Wrapper.hpp>\n#include <Detail.hpp>\n#ifndef DETAIL_USAGE\n#error missing usage\n#endif\n'
+              'int wrapper(){return base()+detail();}\n' if primary else f'int {name.lower()}(){{return {41 if name == "Base" else 1};}}\n')
+    run(producer, "publish", "sdk", "--project", "Wrapper/Wrapper.nginproj")
+    with zipfile.ZipFile(producer / "dist/sdk.zip") as archive:
+        archive.extractall(consumer / "installed")
+    producer.rename(root / "unavailable-source")
+    write(consumer / "NGIN.ngin",
+          '<Workspace Name="External"><Discover><Packages Include="installed/**/*.nginpkg"/></Discover></Workspace>')
+    write(consumer / "App.nginproj", '<Executable Name="Consumer"><Uses><Package Name="Wrapper"/></Uses></Executable>')
+    write(consumer / "src/main.cpp", '#include <Wrapper.hpp>\n#ifdef DETAIL_USAGE\n#error leaked private usage\n#endif\n'
+          'int main(){return wrapper()!=42 || base()!=41;}\n')
+    assert "Consumer -> Wrapper -> Base" in run(consumer, "explain", "Base", "--project", "App.nginproj")
+    run(consumer, "run", "--project", "App.nginproj")
+
+
+def cross_generator(cli, root):
+    root.mkdir()
+    compiler = shutil.which("clang++")
+    assert compiler, "cross-generator acceptance requires clang++ with an ELF backend"
+    arm = platform.machine().lower() not in ("arm64", "aarch64")
+    arch, triple, macro, machine = (("arm64", "aarch64-none-elf", "__aarch64__", 183) if arm
+                                    else ("x64", "x86_64-none-elf", "__x86_64__", 62))
+    (root / "NGIN.ngin").write_text(f"""<Workspace Name="Cross">
+      <Discover><Packages Include="Generator/*.nginpkg"/></Discover>
+      <Targets><Target Name="foreign" OS="linux" Architecture="{arch}"/></Targets>
+      <Toolchains><Toolchain Name="bare" Compiler="Clang" ToolchainFile="foreign.cmake"/></Toolchains>
+      <Trust><AllowActions From="Codegen" Reason="Compile and run fixture generator"/></Trust></Workspace>""")
+    (root / "foreign.cmake").write_text(
+        f'set(CMAKE_SYSTEM_NAME Generic)\nset(CMAKE_SYSTEM_PROCESSOR {arch})\n'
+        f'set(CMAKE_CXX_COMPILER "{Path(compiler).as_posix()}")\nset(CMAKE_CXX_COMPILER_TARGET {triple})\n'
+        'set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)\n')
+    package = root / "Generator"
+    package.mkdir()
+    (package / "Codegen.nginpkg").write_text("""<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="Codegen" Version="1.0.0">
+      <Tool Name="Writer"/><Generator Name="Write" Tool="Writer"><Outputs><Source Path="generated.cpp"/></Outputs></Generator>
+      <Adapters><cmake:AddSubdirectory Source="."><cmake:Target Export="Writer" Name="writer"/></cmake:AddSubdirectory></Adapters>
+      </Package>""")
+    (package / "CMakeLists.txt").write_text('if(CMAKE_CROSSCOMPILING)\nmessage(FATAL_ERROR "foreign generator")\nendif()\n'
+                                            'add_executable(writer writer.cpp)\nset_target_properties(writer PROPERTIES OUTPUT_NAME actual-writer)\n')
+    (root / "Firmware.nginproj").write_text('<Library Name="Firmware" Kind="Static"><Generate Using="Codegen/Write"/></Library>')
+    for revision in (1, 2):
+        (package / "writer.cpp").write_text(
+            '#include <fstream>\nint main(){std::ofstream out("generated.cpp");'
+            f'out << "#ifndef {macro}\\n#error wrong target\\n#endif\\nint revision(){{return {revision};}}\\n";'
+            'return !out;}\n')
+        result = subprocess.run([cli, "build", "--project", "Firmware.nginproj", "--platform", "foreign",
+                                 "--toolchain", "bare", "--output", "out"], cwd=root, capture_output=True, text=True, timeout=120)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert f"return {revision};" in (root / "out/actions/generated.cpp").read_text()
+        artifact, = (root / "out/cmake").glob("*Firmware.a")
+        payload = artifact.read_bytes()
+        header = payload.index(b"\x7fELF")
+        assert int.from_bytes(payload[header + 18:header + 20], "little") == machine
+
+
 if __name__ == "__main__":
     executable = Path(sys.argv[1]).resolve()
     if sys.platform == "win32":
@@ -174,4 +276,6 @@ if __name__ == "__main__":
     scratch.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="consumer-", dir=scratch) as directory:
         check(executable, Path(directory))
+        published_consumer(executable, Path(directory))
+        cross_generator(executable, Path(directory) / 'cross')
     print("Consumer workflow passed")

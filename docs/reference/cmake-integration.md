@@ -238,6 +238,15 @@ profiles, integrity, and hermeticity remain PackageProvider/dependency-lock
 facts. Expanding provider feature support or adding provider families is outside
 this overhaul.
 
+## Cross-compiling a generated source
+
+For a foreign target, select a workspace Toolchain with a `ToolchainFile`.
+NGIN configures the selected generator and its host package dependencies in
+`host-tools/cmake` using a native compiler. Set `CXX_FOR_BUILD` to select the
+host compiler. CMake supplies the generator's actual executable path to the
+target build. Rebuilding after a tool source edit rebuilds the host tool and
+reruns generation before the target compiler consumes its outputs.
+
 ## Plan and cache identity
 
 BuildPlan includes selected CMakeIntegrationBindings, adapter version,

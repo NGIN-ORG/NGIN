@@ -54,6 +54,9 @@ namespace NGIN::CLI
                                                         {"includeDirectories", StringArrayValue(value.includeDirectories)},
                                                         {"linkOptions", StringArrayValue(value.linkOptions)},
                                                         {"location", value.location},
+                                                        {"linkLocation", value.linkLocation},
+                                                        {"linkRequirements", StringArrayValue(value.linkRequirements)},
+                                                        {"linkOnlyRequirements", StringArrayValue(value.linkOnlyRequirements)},
                                                         {"targetName", value.targetName}});
             return result;
         }
@@ -95,6 +98,7 @@ namespace NGIN::CLI
                                          {"installedPrefix", package.installedPrefix},
                                          {"installBeforeUse", package.installBeforeUse},
                                          {"kind", std::string(CMakeIntegrationKindName(package.kind))},
+                                         {"nativeHostBuild", package.nativeHostBuild},
                                          {"packageInstance", package.packageInstance},
                                          {"source", package.source},
                                          {"targets", TargetValue(package.targets)}};

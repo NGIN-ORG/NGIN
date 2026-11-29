@@ -18,6 +18,7 @@ The dependency lock is generated output, not XML authoring. Its canonical JSON
 root is `NGIN.DependencyLock`. Each package entry records:
 
 - NGIN package name and exact semantic version;
+- consuming project manifests, qualified by the root of their joint resolution;
 - source binding, host or target context, and PackageInstance fingerprint;
 - provider kind, native coordinate, native version, and revision;
 - integrity and provider-native artifact identity;
@@ -36,12 +37,22 @@ new PackageInstance appears in the lock naturally.
 
 ## Verification and invalidation
 
+Resolution reads the root project's `ngin.lock` before selecting releases. Each
+consumer receives its recorded version and source binding. A newer compatible
+release can appear in discovery without changing a locked build. If a pin is
+unavailable or violates an authored range, the command fails.
+
+`ngin package lock` creates a lock, or reuses its pins when the file exists.
+`ngin package update-lock` explicitly solves against the current catalog and
+atomically replaces the lock on success. Both accept `--output FILE`.
+Regenerate locks from earlier formats with `package update-lock`.
+
 A project lock includes host packages introduced by all selected tooling.
 Build, run, and action commands verify each instance they consume against that
 lock. An unused analyzer can remain locked during a build. A new or changed
 consumed instance fails verification. An explicitly named lock must exist.
 
-Whole-lock verification (`ngin package verify-lock`) resolves the current graph and compares its derived lock with
+Whole-lock verification (`ngin package verify-lock`) resolves every selected context using the pins and compares its derived lock with
 the stored lock. Failures identify the package and exact changed field, such as
 provider version, revision, integrity, artifact identity, compatibility, or
 artifact Options. Added and removed packages are reported separately.

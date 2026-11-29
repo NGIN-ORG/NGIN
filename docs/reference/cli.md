@@ -175,10 +175,13 @@ action. Normal builds execute selected Generate actions only.
 ```text
 ngin restore
 ngin package lock [--output <ngin.lock>]
+ngin package update-lock [--output <ngin.lock>]
 ngin package verify-lock [--lock <ngin.lock>]
 ```
 
-The dependency lock records exact acquired package instances. The Composition
+An existing lock pins package versions and sources during resolution. Run
+`package update-lock` to reconsider all releases after changing a requirement
+or to adopt a newly available compatible version. The Composition
 Graph fingerprint separately covers semantic activation and selection.
 
 ## Exit behavior

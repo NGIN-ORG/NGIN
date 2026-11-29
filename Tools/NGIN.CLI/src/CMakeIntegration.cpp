@@ -268,11 +268,14 @@ namespace NGIN::CLI
                                           .importedKind = component.type};
                 if (component.location.has_value())
                     target.location = *component.location;
+                target.linkLocation = component.linkLocation.value_or("");
                 for (const auto &include : component.includeDirectories)
                     target.includeDirectories.push_back(include);
                 target.compileDefinitions = component.compileDefinitions;
                 target.compileOptions = component.compileOptions;
                 target.linkOptions = component.linkOptions;
+                target.linkRequirements = component.linkRequirements;
+                target.linkOnlyRequirements = component.linkOnlyRequirements;
                 if (component.type != "interface" && component.type != "symbolic" && target.location.empty())
                     AddError(result.diagnostics, "NGIN7006", "CPS component '" + name +
                                                                "' requires a location for CMake consumption",

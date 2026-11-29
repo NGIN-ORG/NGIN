@@ -95,6 +95,7 @@ an output directory. Package presence alone never executes an action.
 ```text
 ngin restore
 ngin package lock [--output <ngin.lock>]
+ngin package update-lock [--output <ngin.lock>]
 ngin package verify-lock [--lock <ngin.lock>]
 ```
 

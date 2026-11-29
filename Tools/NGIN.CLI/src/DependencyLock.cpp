@@ -45,7 +45,9 @@ namespace NGIN::CLI
 
         [[nodiscard]] auto EntryValue(const DependencyLockEntry &entry) -> CanonicalValue
         {
-            return CanonicalValue::Object{{"artifactIdentity", entry.artifactIdentity},
+            CanonicalValue::Array consumers{};
+            for (const auto &name : entry.consumers) consumers.emplace_back(name);
+            return CanonicalValue::Object{{"consumers", std::move(consumers)}, {"artifactIdentity", entry.artifactIdentity},
                                           {"artifactOptions", OptionsValue(entry.artifactOptions)},
                                           {"compatibility", CompatibilityValue(entry.compatibility)},
                                           {"context", ContextName(entry.context)},
@@ -287,6 +289,16 @@ namespace NGIN::CLI
                 AddParseError(result.diagnostics, "dependency lock context must be 'Host' or 'Target'");
                 continue;
             }
+            if (const auto owners = Required(*object, "consumers", result.diagnostics))
+            {
+                if (const auto array = owners->TryArray())
+                    for (const auto item : *array)
+                    {
+                        if (const auto name = item.TryString()) entry.consumers.emplace(*name);
+                        else AddParseError(result.diagnostics, "expected a consumer product name");
+                    }
+                else AddParseError(result.diagnostics, "expected an array of consumers");
+            }
             entry.packageInstance = *packageInstance;
             entry.coordinate = PackageCoordinate{.name = *name, .exactVersion = *version,
                                                   .sourceBinding = source->empty() ? std::nullopt
@@ -344,6 +356,9 @@ namespace NGIN::CLI
             {
                 const auto &entry = *entries[index];
                 const auto &other = *found->second[index];
+                if (!policy.allowUnusedInstances && entry.consumers != other.consumers)
+                    result.invalidations.push_back({.package = key, .field = "consumers",
+                                                    .reason = "the products consuming this package changed"});
                 Difference(result, entry, "packageInstance", entry.packageInstance, other.packageInstance);
                 Difference(result, entry, "version", entry.coordinate.exactVersion, other.coordinate.exactVersion);
                 Difference(result, entry, "providerKind", entry.providerKind, other.providerKind);

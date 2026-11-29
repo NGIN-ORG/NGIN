@@ -129,11 +129,12 @@ namespace NGIN::CLI
     struct CpsComponentMetadata
     {
         std::string type{};
-        std::optional<std::string> location{};
+        std::optional<std::string> location{}, linkLocation{};
         std::vector<std::string> includeDirectories{};
         std::vector<std::string> compileDefinitions{};
         std::vector<std::string> compileOptions{};
         std::vector<std::string> linkOptions{};
+        std::vector<std::string> linkRequirements{}, linkOnlyRequirements{};
     };
 
     struct PackageExport

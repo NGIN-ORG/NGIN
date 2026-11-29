@@ -156,13 +156,15 @@ namespace NGIN::CLI
                                                    {"identity", value.identity},
                                                    {"kind", value.kind},
                                                    {"provenance", ProvenanceValue(value.provenance)},
-                                                   {"scope", value.scope},
+                                                   {"scope", value.scope}, {"requirement", value.requirement},
+                                                   {"requestedExport", value.requestedExport},
                                                    {"to", value.to},
                                                    {"visibility", value.visibility}};
                  })},
                 {"exports", Array(graph.exports, [](const GraphExport &value) {
                      return CanonicalValue::Object{{"identity", value.identity},
                                                    {"kind", ExportKindName(value.kind)},
+                                                   {"default", value.defaultExport},
                                                    {"name", value.name},
                                                    {"packageInstance", value.packageInstance},
                                                    {"provenance", ProvenanceValue(value.provenance)}};
@@ -329,6 +331,45 @@ namespace NGIN::CLI
     auto ResolvedCompositionGraph::Data() const -> const CompositionGraphData & { return *data_; }
     auto ResolvedCompositionGraph::CanonicalSerialization() const -> std::string { return canonical_; }
     auto ResolvedCompositionGraph::CompositionIdentity() const -> std::string { return identity_; }
+
+    auto DeriveProductInterface(const CompositionGraphData &graph) -> ProductInterface
+    {
+        ProductInterface result{};
+        for (const auto &item : graph.buildItems)
+            if (item.visibility == "Public" || item.visibility == "Interface") result.items.push_back(item);
+        for (const auto &edge : graph.edges)
+        {
+            if (edge.from != graph.product.name || edge.kind != "ProjectDependency" || edge.context != "Target") continue;
+            const auto scope = graph.product.libraryKind == LibraryKind::Interface ? "Interface" : edge.visibility;
+            if (edge.to.starts_with("Project:"))
+            {
+                const auto name = edge.to.substr(8, edge.to.find('@', 8) - 8);
+                result.links.push_back({name, name, scope, edge.identity, true});
+            }
+            else
+            {
+                const auto pkg = std::ranges::find(graph.packages, edge.to, &GraphPackageInstance::identity);
+                if (pkg == graph.packages.end() || pkg->context != PackageInstanceContext::Target) continue;
+                for (const auto &component : graph.exports)
+                    if (component.packageInstance == edge.to && component.kind == ExportUseKind::Library &&
+                        (edge.requestedExport.empty() ? component.defaultExport : edge.requestedExport == component.name))
+                        result.links.push_back({pkg->coordinate.name, component.name, scope, component.identity});
+            }
+        }
+        for (const auto &capability : graph.capabilities)
+        {
+            const auto &binding = capability.binding;
+            const auto pkg = std::ranges::find(graph.packages, binding.packageInstance, &GraphPackageInstance::identity);
+            if (pkg == graph.packages.end() || pkg->context != PackageInstanceContext::Target) continue;
+            const auto id = binding.packageInstance + "::" + binding.exportName;
+            const auto item = std::ranges::find(graph.exports, id, &GraphExport::identity);
+            if (item != graph.exports.end() && item->kind == ExportUseKind::Library)
+                result.links.push_back({pkg->coordinate.name, item->name, "Private", id});
+        }
+        return result;
+    }
+
+    auto CompositionGraphValue(const CompositionGraphData &graph) -> CanonicalValue { return GraphValue(graph); }
 
     auto SerializeCompositionGraph(const CompositionGraphData &graph) -> std::string
     {

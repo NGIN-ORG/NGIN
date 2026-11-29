@@ -229,9 +229,9 @@ export class SourceAnalysisProvider implements vscode.Disposable {
     return true;
   }
 
-  private async createLock(context: NginContext): Promise<void> {
+  private async createLock(context: NginContext, update = false): Promise<void> {
     await this.controller.resolveDirectory(context);
-    await this.cli.run(lifecycleArguments('lock', context, ['--quiet']), context.workspaceFolder, {
+    await this.cli.run(lifecycleArguments(update ? 'update-lock' : 'lock', context, ['--quiet']), context.workspaceFolder, {
       cwd: path.dirname(context.projectManifest), requireTrust: true, exclusive: true
     });
   }
@@ -298,13 +298,13 @@ export class SourceAnalysisProvider implements vscode.Disposable {
         this.scheduleVisibleEditors();
         return;
       }
-      if (error instanceof CliFailure && /dependency lock (?:does not match|is invalid)|requires a locked PackageInstance/iu.test(error.message)) {
+      if (error instanceof CliFailure && /NGIN800[12]|dependency lock (?:does not match|is invalid)|requires a locked PackageInstance/iu.test(error.message)) {
         const answer = await vscode.window.showWarningMessage(
           `Project tooling for ${context.projectName} has an outdated dependency lock.`,
-          'Refresh Tooling Lock'
+          'Update Project Lock'
         );
-        if (answer === 'Refresh Tooling Lock') {
-          await this.createLock(context);
+        if (answer === 'Update Project Lock') {
+          await this.createLock(context, true);
           return this.executeNow(context, files, replaceAll, announceFailures);
         }
       }

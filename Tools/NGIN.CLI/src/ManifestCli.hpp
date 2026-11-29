@@ -1,6 +1,9 @@
 #pragma once
 
+#include "Canonical.hpp"
 #include <filesystem>
+#include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -60,6 +63,12 @@ namespace NGIN::CLI
     [[nodiscard]] auto FindProject(const fs::path &root, const CliArguments &arguments) -> fs::path;
 
     auto NewProject(const fs::path &root, std::string_view kind, std::string_view name, const CliArguments &arguments = {}) -> int;
+    struct ApplicationNavigation
+    {
+        std::map<std::pair<fs::path, std::size_t>, std::string> releases{};
+        std::set<fs::path> manifests{};
+    };
+    auto ResolveApplicationNavigation(const fs::path &root, const CliArguments &arguments) -> ApplicationNavigation;
     auto WorkspaceCatalog(const fs::path &workspace, const CliArguments &arguments, bool navigation) -> int;
     auto PrintBuildContext(const fs::path &root, const CliArguments &arguments) -> int;
     auto Doctor(const fs::path &root, const CliArguments &arguments) -> int;
@@ -88,6 +97,7 @@ namespace NGIN::CLI
     auto ExecuteProjectActions(const fs::path &root, const CliArguments &arguments,
                                std::string_view command) -> int;
     auto RestorePackages(const fs::path &root, const CliArguments &arguments) -> int;
+    auto UpdateDependencyLock(const fs::path &root, const CliArguments &arguments) -> int;
     auto WriteDependencyLock(const fs::path &root, const CliArguments &arguments) -> int;
     auto VerifyDependencyLockFile(const fs::path &root, const CliArguments &arguments) -> int;
 }

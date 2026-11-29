@@ -47,4 +47,5 @@ selected release, run this from the repository root.
 
 ```sh
 ngin package lock --project Examples/NGIN.UI.Gallery/NGIN.UI.Gallery.nginproj --output build/gallery.lock
+ngin package verify-lock --project Examples/NGIN.UI.Gallery/NGIN.UI.Gallery.nginproj --lock build/gallery.lock
 ```

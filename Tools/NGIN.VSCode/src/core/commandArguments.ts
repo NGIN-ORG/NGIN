@@ -17,12 +17,12 @@ export function selectionArguments(context: NginContext): string[] {
 }
 
 export function dependencyLockPath(context: NginContext): string {
-  return path.join(context.outputDirectory, 'ngin.lock');
+  return path.join(path.dirname(context.projectManifest), 'ngin.lock');
 }
 
 export function lifecycleArguments(command: string, context: NginContext, extra: string[] = []): string[] {
-  if (command === 'lock') {
-    return ['package', 'lock', ...selectionArguments(context), '--output', dependencyLockPath(context), ...extra];
+  if (command === 'lock' || command === 'update-lock') {
+    return ['package', command, ...selectionArguments(context), '--output', dependencyLockPath(context), ...extra];
   }
   const args = command === 'format'
     ? ['tooling', 'format', ...selectionArguments(context)]

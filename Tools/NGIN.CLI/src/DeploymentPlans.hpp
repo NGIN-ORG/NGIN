@@ -53,6 +53,9 @@ namespace NGIN::CLI
         std::map<std::string, std::string, std::less<>> allowedReplacements{};
         bool targetCaseInsensitive{false};
         bool allowSymlinks{false};
+        bool installInterface{false};
+        std::filesystem::path generatedRoot{};
+        std::filesystem::path importLibrary{};
     };
 
     struct RunPlan

@@ -90,6 +90,7 @@ namespace NGIN::CLI
         std::string packageInstance{};
         std::string name{};
         ExportUseKind kind{ExportUseKind::Library};
+        bool defaultExport{};
         GraphProvenance provenance{};
     };
 
@@ -195,6 +196,8 @@ namespace NGIN::CLI
         std::string visibility{};
         std::string context{};
         std::string scope{};
+        std::string requirement{};
+        std::string requestedExport{};
         GraphProvenance provenance{};
     };
 
@@ -216,6 +219,20 @@ namespace NGIN::CLI
         std::vector<GraphPublish> publishes{};
         std::vector<GraphEdge> edges{};
     };
+
+    struct InterfaceLink
+    {
+        std::string package, component, visibility, graphIdentity;
+        bool project{false};
+    };
+
+    struct ProductInterface
+    {
+        std::vector<GraphBuildItem> items{};
+        std::vector<InterfaceLink> links{};
+    };
+
+    [[nodiscard]] auto DeriveProductInterface(const CompositionGraphData &graph) -> ProductInterface;
 
     class ResolvedCompositionGraph
     {
@@ -250,6 +267,7 @@ namespace NGIN::CLI
         std::vector<GraphEdge> edges{};
     };
 
+    [[nodiscard]] auto CompositionGraphValue(const CompositionGraphData &graph) -> CanonicalValue;
     [[nodiscard]] auto SerializeCompositionGraph(const CompositionGraphData &graph) -> std::string;
     [[nodiscard]] auto DiffCompositionGraphs(const ResolvedCompositionGraph &before,
                                              const ResolvedCompositionGraph &after)

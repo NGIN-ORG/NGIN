@@ -46,6 +46,7 @@ namespace NGIN::CLI
         std::optional<CMakeFindPackageBinding> findPackage{};
         std::vector<std::string> dependencies{};
         bool installBeforeUse{false};
+        bool nativeHostBuild{false};
         IntegrationBindingProvenance provenance{};
     };
 

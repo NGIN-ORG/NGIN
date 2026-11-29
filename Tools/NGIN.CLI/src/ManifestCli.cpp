@@ -304,6 +304,7 @@ namespace NGIN::CLI
         }
 
         struct LoadedComposition;
+        using ApplicationProducts = std::map<std::string, std::shared_ptr<const LoadedComposition>>;
 
         class UnavailablePackageProvider final : public PackageProvider
         {
@@ -370,6 +371,10 @@ namespace NGIN::CLI
         struct LoadedComposition
         {
             std::optional<ResolvedCompositionGraph> graph{};
+            std::shared_ptr<const ApplicationProducts> application{};
+            fs::path manifest{};
+            std::string lockConsumer{};
+            std::map<std::pair<fs::path, std::size_t>, PackageCoordinate> navigation{};
             ResolvedCMakeIntegrationBindings cmake{};
             fs::path projectDirectory{};
             fs::path workspaceRoot{};
@@ -378,6 +383,7 @@ namespace NGIN::CLI
             WorkspaceStageCollisionPolicy stageCollision{WorkspaceStageCollisionPolicy::Error};
             bool allowSymlinks{false};
             bool providerLockRequired{false};
+            bool locked{false};
             fs::path outputDirectory{};
             std::optional<std::string> selectedRun{};
             SelectionFacts selection{};
@@ -401,6 +407,7 @@ namespace NGIN::CLI
                               const std::string_view command, const bool isReferenced) -> void
         {
             auto &loaded = *input.product;
+            loaded.manifest = projectPath;
             loaded.projectDirectory = projectPath.parent_path();
             const auto authored = ParseAuthoredManifest(projectPath);
             loaded.diagnostics = authored.diagnostics;
@@ -694,7 +701,7 @@ namespace NGIN::CLI
                 {"workspace", workspacePath.value_or(fs::path{}).generic_string()},
                 {"options", std::move(options)}});
             const fs::path outputRoot = arguments.outputRoot ? fs::absolute(*arguments.outputRoot) : workspaceRoot / ".ngin/build";
-            loaded.outputDirectory = arguments.outputPath ? fs::weakly_canonical(*arguments.outputPath)
+            loaded.outputDirectory = arguments.outputPath ? fs::weakly_canonical(fs::absolute(*arguments.outputPath))
                 : outputRoot / (projectPath.stem().string() + "-" + variant.substr(7, 20));
             loaded.selection = selection;
             loaded.selectedInputs = requested;
@@ -704,6 +711,11 @@ namespace NGIN::CLI
             for (const auto &provider : providers) providerViews.push_back(provider.get());
             auto hostSelection = selection;
             hostSelection.target = host;
+            if (selection.target.operatingSystem != host.operatingSystem || selection.target.architecture != host.architecture)
+            {
+                hostSelection.toolchain = DefaultToolchain();
+                if (const auto *compiler = std::getenv("CXX_FOR_BUILD")) hostSelection.toolchain.compiler = compiler;
+            }
             auto refined = ApplyProjectRefinements(*project.value, selection);
             if (!refined.Succeeded())
             {
@@ -756,7 +768,7 @@ namespace NGIN::CLI
         }
 
         auto ResolveClosure(const fs::path &entryPath, const CliArguments &arguments, const std::string_view command,
-                            std::set<fs::path> &ancestry) -> std::shared_ptr<LoadedComposition>
+                            std::set<fs::path> &ancestry, const ResolvedDependencyLock *lock) -> std::shared_ptr<LoadedComposition>
         {
             std::map<fs::path, ProjectInput> inputs{};
             std::vector<ProjectInput *> postorder{};
@@ -766,6 +778,16 @@ namespace NGIN::CLI
                 auto &product = *input.product;
                 if (!inserted) return input.product;
                 LoadProjectInput(input, path, arguments, command, !ancestry.empty());
+                product.lockConsumer = entryPath.lexically_relative(product.workspaceRoot).generic_string() + "::" +
+                                       path.lexically_relative(product.workspaceRoot).generic_string();
+                if (lock)
+                {
+                    auto &pins = input.request.lockedPackages.emplace();
+                    for (const auto &entry : lock->Data().packages)
+                        if (entry.consumers.contains(product.lockConsumer))
+                            if (!pins.emplace(std::pair{entry.coordinate.name, entry.context}, entry.coordinate).second)
+                                throw std::runtime_error("ambiguous locked package in " + input.request.project.name);
+                }
                 ancestry.insert(path);
                 for (const auto &[reference, childPath] : input.references)
                 {
@@ -776,7 +798,7 @@ namespace NGIN::CLI
                         continue;
                     }
                     const bool linked = reference.context == DependencyContext::Target;
-                    auto child = linked ? visit(visit, childPath) : ResolveClosure(childPath, arguments, command, ancestry);
+                    auto child = linked ? visit(visit, childPath) : ResolveClosure(childPath, arguments, command, ancestry, lock);
                     product.diagnostics.insert(product.diagnostics.end(), child->diagnostics.begin(), child->diagnostics.end());
                     if (std::ranges::find(child->diagnostics, ManifestDiagnosticSeverity::Error, &ManifestDiagnostic::severity) !=
                         child->diagnostics.end()) continue;
@@ -824,6 +846,7 @@ namespace NGIN::CLI
                 auto resolved = std::move(resolution.products.back());
                 resolution.products.pop_back();
                 product.cmake = std::move(resolved.cmakeIntegrations);
+                product.navigation = std::move(resolved.navigation);
                 for (const auto &package : resolved.graph->Data().packages)
                     if (const auto found = input->localRoots.find(package.coordinate.name + '@' + package.coordinate.exactVersion);
                         found != input->localRoots.end())
@@ -843,37 +866,65 @@ namespace NGIN::CLI
             return root;
         }
 
-        [[nodiscard]] auto Resolve(const fs::path &projectPath, const CliArguments &arguments,
-                                   const std::string_view command = "inspect") -> LoadedComposition
+        auto IndexApplication(const std::shared_ptr<const LoadedComposition> &root) -> ApplicationProducts
         {
-            std::set<fs::path> ancestry{};
-            auto root = ResolveClosure(fs::weakly_canonical(projectPath), arguments, command, ancestry);
-            return std::move(*root);
+            ApplicationProducts products{};
+            const auto visit = [&](const auto &self, const std::shared_ptr<const LoadedComposition> &product) -> void {
+                if (!products.emplace(product->graph->CompositionIdentity(), product).second) return;
+                for (const auto &reference : product->projectReferences) self(self, reference.composition);
+            };
+            visit(visit, root);
+            return products;
         }
 
-        auto CollectDependencyLockEntries(const LoadedComposition &composition,
-                                          std::map<std::string, DependencyLockEntry, std::less<>> &entries,
-                                          std::set<const LoadedComposition *> &visited) -> void
-        {
-            if (!visited.insert(&composition).second) return;
-            if (composition.graph)
-            {
-                const auto lock = CreateDependencyLock(*composition.graph);
-                for (const auto &entry : lock.Data().packages) entries.emplace(entry.packageInstance, entry);
-            }
-            for (const auto &reference : composition.projectReferences)
-                CollectDependencyLockEntries(*reference.composition, entries, visited);
-        }
-
-        [[nodiscard]] auto CreateCompositionDependencyLock(const LoadedComposition &composition)
-            -> ResolvedDependencyLock
+        [[nodiscard]] auto CreateCompositionDependencyLock(const LoadedComposition &composition) -> ResolvedDependencyLock
         {
             std::map<std::string, DependencyLockEntry, std::less<>> entries{};
-            std::set<const LoadedComposition *> visited{};
-            CollectDependencyLockEntries(composition, entries, visited);
+            std::set<std::string> visited{};
+            const auto collect = [&](const auto &self, const LoadedComposition &product) -> void {
+                if (!visited.insert(product.lockConsumer).second) return;
+                const auto lock = CreateDependencyLock(*product.graph);
+                for (const auto &entry : lock.Data().packages)
+                    entries.try_emplace(entry.packageInstance, entry).first->second.consumers.insert(product.lockConsumer);
+                for (const auto &ref : product.projectReferences) self(self, *ref.composition);
+            };
+            collect(collect, composition);
             DependencyLockData data{};
             for (auto &[_, entry] : entries) data.packages.push_back(std::move(entry));
             return ResolvedDependencyLock{std::move(data)};
+        }
+
+        [[nodiscard]] auto Resolve(const fs::path &projectPath, const CliArguments &arguments,
+                                   const std::string_view command = "inspect") -> LoadedComposition
+        {
+            const auto lockPath = arguments.lockPath ? fs::path{*arguments.lockPath} : projectPath.parent_path() / "ngin.lock";
+            std::optional<ResolvedDependencyLock> lock{};
+            if (command != "update-lock" && command != "context")
+            {
+                if (fs::is_regular_file(lockPath))
+                {
+                    auto parsed = ParseDependencyLock(ReadText(lockPath));
+                    if (!parsed.Succeeded()) return {.diagnostics = std::move(parsed.diagnostics)};
+                    lock = std::move(parsed.lock);
+                }
+                else if (arguments.lockPath) throw std::runtime_error("specified dependency lock is missing: " + lockPath.string());
+            }
+            std::set<fs::path> ancestry{};
+            auto root = ResolveClosure(fs::weakly_canonical(projectPath), arguments, command, ancestry, lock ? &*lock : nullptr);
+            if (!root->graph) return std::move(*root);
+            // The index owns the immutable nodes used by every projection, including the build tree.
+            auto application = std::make_shared<const ApplicationProducts>(IndexApplication(root));
+            auto selected = *root;
+            selected.application = std::move(application);
+            if (lock)
+            {
+                const auto verified = VerifyDependencyLock(*lock, CreateCompositionDependencyLock(selected),
+                                                           {.allowUnusedInstances = command != "verify-lock"});
+                for (const auto &item : verified.invalidations)
+                    selected.diagnostics.push_back({.code = "NGIN8002", .message = item.package + " " + item.field + ": " + item.reason});
+                selected.locked = verified.reusable;
+            }
+            return selected;
         }
 
         [[nodiscard]] auto QuoteProcessArgument(const fs::path &value) -> std::string
@@ -1077,31 +1128,6 @@ namespace NGIN::CLI
             return value;
         }
 
-        [[nodiscard]] auto PlannedProductArtifact(const BuildPlan &plan, const fs::path &binary) -> fs::path
-        {
-            auto artifact = binary / plan.targetName;
-#if defined(_WIN32)
-            if (plan.targetKind == "Executable")
-                artifact += ".exe";
-            else if (plan.targetKind == "StaticLibrary")
-                artifact = binary / (plan.targetName + ".lib");
-            else if (plan.targetKind == "SharedLibrary" || plan.targetKind == "ModuleLibrary")
-                artifact += ".dll";
-#else
-            if (plan.targetKind == "StaticLibrary")
-                artifact = binary / ("lib" + plan.targetName + ".a");
-            else if (plan.targetKind == "SharedLibrary")
-#if defined(__APPLE__)
-                artifact = binary / ("lib" + plan.targetName + ".dylib");
-#else
-                artifact = binary / ("lib" + plan.targetName + ".so");
-#endif
-            else if (plan.targetKind == "ModuleLibrary")
-                artifact = binary / ("lib" + plan.targetName + ".so");
-#endif
-            return artifact;
-        }
-
         [[nodiscard]] auto FilesHaveIdenticalBytes(const fs::path &left, const fs::path &right) -> bool
         {
             std::error_code error{};
@@ -1162,19 +1188,14 @@ namespace NGIN::CLI
                 }
                 if (reference.context == DependencyContext::Target)
                 {
-                    const auto edge =
-                        std::ranges::find_if(prepared.composition.graph->Data().edges, [&](const GraphEdge &candidate) {
-                            return candidate.kind == "ProjectDependency" &&
-                                   candidate.to.starts_with("Project:" + reference.name + '@');
-                        });
-                    if (edge == prepared.composition.graph->Data().edges.end())
-                        throw std::logic_error("resolved project reference has no graph edge");
-                    prepared.build.links.push_back(BuildPlanLink{
-                        .identity = "CMakeProjectLink:" + reference.name,
-                        .graphIdentity = edge->identity,
-                        .targetName = target->second,
-                        .visibility = edge->visibility,
-                        .provenance = edge->provenance});
+                    const auto usage = DeriveProductInterface(prepared.composition.graph->Data());
+                    const auto link = std::ranges::find_if(usage.links, [&](const InterfaceLink &item) {
+                        return item.project && item.component == reference.name;
+                    });
+                    if (link == usage.links.end()) throw std::logic_error("missing resolved project link");
+                    prepared.build.links.push_back({.identity = "CMakeProjectLink:" + reference.name,
+                                                    .graphIdentity = link->graphIdentity, .targetName = target->second,
+                                                    .visibility = link->visibility});
                 }
             }
             std::ranges::sort(prepared.build.links, [](const BuildPlanLink &left, const BuildPlanLink &right) {
@@ -1260,28 +1281,8 @@ namespace NGIN::CLI
             if (PrintDiagnostics(composition.diagnostics, projectPath) != 0 || !composition.graph)
                 throw std::runtime_error("composition resolution failed");
             const auto output = composition.outputDirectory;
-            bool locked = false;
-            const auto lockPath = arguments.lockPath.has_value() ? fs::path{*arguments.lockPath}
-                                                                 : projectPath.parent_path() / "ngin.lock";
-            if (arguments.lockPath && !fs::is_regular_file(lockPath))
-                throw std::runtime_error("specified dependency lock is missing: " + lockPath.string());
-            if (fs::is_regular_file(lockPath))
-            {
-                const auto parsed = ParseDependencyLock(ReadText(lockPath));
-                if (PrintDiagnostics(parsed.diagnostics, lockPath) != 0 || !parsed.Succeeded())
-                    throw std::runtime_error("dependency lock is invalid");
-                const auto verification =
-                    VerifyDependencyLock(*parsed.lock, CreateCompositionDependencyLock(composition),
-                                         LockVerificationPolicy{.allowUnusedInstances = true});
-                if (!verification.reusable)
-                {
-                    for (const auto &item : verification.invalidations)
-                        std::cerr << "error: " << item.package << ' ' << item.field << ": " << item.reason << '\n';
-                    throw std::runtime_error("dependency lock does not match the resolved PackageInstances");
-                }
-                locked = true;
-            }
-            else if (composition.providerLockRequired &&
+            const bool locked = composition.locked;
+            if (!locked && composition.providerLockRequired &&
                      !CreateCompositionDependencyLock(composition).Data().packages.empty())
                 throw std::runtime_error("workspace PackageProvider policy requires a "
                                          "dependency lock; run 'ngin package lock'");
@@ -1376,18 +1377,21 @@ namespace NGIN::CLI
             return out.str();
         }
 
-        auto PrepareIsolatedPackages(const PreparedBuild &prepared, std::set<fs::path> &installed, const bool quietOutput) -> void
+        auto PrepareIsolatedPackages(const PreparedBuild &prepared, std::set<fs::path> &installed, const bool quietOutput,
+                                     const fs::path &buildRoot, bool host, const std::string &configurePrefix) -> void
         {
             for (const auto &package : prepared.build.packages)
             {
-                if (package.kind != CMakeIntegrationKind::Isolated) continue;
-                const auto binary = prepared.binary / package.binaryDirectory;
+                if (package.kind != CMakeIntegrationKind::Isolated || package.nativeHostBuild != host) continue;
+                const auto binary = buildRoot / package.binaryDirectory;
                 if (!installed.insert(binary).second) continue;
-                const auto install = prepared.binary / package.installedPrefix;
-                auto configure = "cmake -S " + QuoteProcessArgument(package.source) + " -B " +
+                const auto install = buildRoot / package.installedPrefix;
+                auto configure = configurePrefix + " -S " + QuoteProcessArgument(package.source) + " -B " +
                                  QuoteProcessArgument(binary) +
                                  " -G Ninja -DCMAKE_BUILD_TYPE=" + QuoteProcessArgument(prepared.build.configuration) +
                                  " -DCMAKE_INSTALL_PREFIX=" + QuoteProcessArgument(install);
+                if (!host && prepared.build.toolchainFile)
+                    configure += " -DCMAKE_TOOLCHAIN_FILE=" + QuoteProcessArgument(*prepared.build.toolchainFile);
                 for (const auto &cache : package.cache)
                     configure += " -D" + cache.name + ':' + cache.type + '=' + QuoteProcessArgument(cache.value);
                 if (quietOutput)
@@ -1424,6 +1428,30 @@ namespace NGIN::CLI
                 products.push_back({node.build, node.actions});
             };
             collect(collect, prepared);
+            std::set<fs::path> installed{};
+            const auto hostProject = GenerateHostToolsProject(products);
+            if (!hostProject.empty())
+            {
+                const auto directory = prepared.output / "host-tools";
+                const auto binary = directory / "cmake";
+                const auto source = directory / "generated";
+                fs::create_directories(source);
+                const bool changed = WriteTextIfChanged(source / "CMakeLists.txt", hostProject);
+                std::string prefix = "cmake -E env --unset=CMAKE_TOOLCHAIN_FILE --unset=CC --unset=CXX";
+                if (const auto *compiler = std::getenv("CXX_FOR_BUILD"))
+                    prefix += " " + QuoteProcessArgument(std::string{"CXX="} + compiler);
+                prefix += " cmake";
+                for (const auto &[_, node] : visited) PrepareIsolatedPackages(*node, installed, quietOutput, binary, true, prefix);
+                const auto executeHost = [&](const std::string &command, std::string_view log) {
+                    if (quietOutput) ExecuteQuietly(command, prepared.output / "diagnostics" / log);
+                    else Execute(command);
+                };
+                if (force || changed || !fs::is_regular_file(binary / "CMakeCache.txt"))
+                    executeHost(prefix + " -S " + QuoteProcessArgument(source) + " -B " + QuoteProcessArgument(binary) +
+                                " -G Ninja -DCMAKE_BUILD_TYPE=" + QuoteProcessArgument(prepared.build.configuration),
+                                "host-configure.log");
+                executeHost("cmake --build " + QuoteProcessArgument(binary) + " --target ngin_host_tools", "host-build.log");
+            }
             const auto cmakeSource = GenerateCMakeWorkspace(products);
             const auto sourceChanged = WriteTextIfChanged(prepared.generated / "CMakeLists.txt", cmakeSource);
             std::string configureState{};
@@ -1438,8 +1466,7 @@ namespace NGIN::CLI
                 return;
             }
             if (!quietOutput) EmitEditorEvent("configure-start", prepared.build.targetName);
-            std::set<fs::path> installed{};
-            for (const auto &[_, node] : visited) PrepareIsolatedPackages(*node, installed, quietOutput);
+            for (const auto &[_, node] : visited) PrepareIsolatedPackages(*node, installed, quietOutput, prepared.binary, false, "cmake");
             auto command = "cmake -S " + QuoteProcessArgument(prepared.generated) + " -B " +
                            QuoteProcessArgument(prepared.binary) +
                            " -G Ninja -DCMAKE_BUILD_TYPE=" + QuoteProcessArgument(prepared.build.configuration) +
@@ -1475,9 +1502,10 @@ namespace NGIN::CLI
             if (!quiet) EmitEditorEvent("build-end", prepared.build.targetName);
         }
 
-        [[nodiscard]] auto ProductArtifact(const PreparedBuild &prepared) -> fs::path
+        [[nodiscard]] auto ProductArtifact(const PreparedBuild &prepared, bool linker = false) -> fs::path
         {
-            return PlannedProductArtifact(prepared.build, prepared.binary);
+            const auto record = prepared.binary / "artifacts" / (prepared.build.targetName + (linker ? ".link.path" : ".path"));
+            return fs::is_regular_file(record) ? fs::path{ReadText(record)} : fs::path{};
         }
 
         struct PreparedStage
@@ -1487,7 +1515,7 @@ namespace NGIN::CLI
             StagePlan plan{};
         };
 
-        auto AppendReferencedStageItems(const PreparedBuild &prepared, const fs::path &stageRoot, StagePlan &combined)
+        auto AppendReferencedStageItems(const PreparedBuild &prepared, const fs::path &stageRoot, StagePlan &combined, bool installInterface)
             -> void
         {
             for (const auto &child : prepared.projectDependencies)
@@ -1499,7 +1527,9 @@ namespace NGIN::CLI
                                            .targetCaseInsensitive =
                                                child->composition.graph->Data().selection.targetOperatingSystem ==
                                                "windows",
-                                           .allowSymlinks = child->composition.allowSymlinks};
+                                           .allowSymlinks = child->composition.allowSymlinks,
+                                           .installInterface = installInterface, .generatedRoot = child->output / "actions",
+                                           .importLibrary = ProductArtifact(*child, true)};
                 const auto artifact = ProductArtifact(*child);
                 if (fs::exists(artifact))
                     bindings.productArtifacts.emplace(child->composition.graph->Data().product.identity, artifact);
@@ -1507,11 +1537,11 @@ namespace NGIN::CLI
                 if (PrintDiagnostics(stage.diagnostics, child->composition.projectDirectory) != 0 || !stage.Succeeded())
                     throw std::runtime_error("referenced Project StagePlan derivation failed");
                 combined.items.insert(combined.items.end(), stage.plan->items.begin(), stage.plan->items.end());
-                AppendReferencedStageItems(*child, stageRoot, combined);
+                AppendReferencedStageItems(*child, stageRoot, combined, installInterface);
             }
         }
 
-        [[nodiscard]] auto Stage(PreparedBuild prepared, const bool reuse = false, const bool quiet = false) -> PreparedStage
+        [[nodiscard]] auto Stage(PreparedBuild prepared, const bool reuse = false, const bool quiet = false, const bool installInterface = false) -> PreparedStage
         {
             if (!reuse) Build(prepared, quiet);
             StagePlanBindings bindings{.projectRoot = prepared.composition.projectDirectory,
@@ -1521,14 +1551,16 @@ namespace NGIN::CLI
                                        .targetCaseInsensitive =
                                            prepared.composition.graph->Data().selection.targetOperatingSystem ==
                                            "windows",
-                                       .allowSymlinks = prepared.composition.allowSymlinks};
+                                       .allowSymlinks = prepared.composition.allowSymlinks,
+                                       .installInterface = installInterface, .generatedRoot = prepared.output / "actions",
+                                       .importLibrary = ProductArtifact(prepared, true)};
             const auto artifact = ProductArtifact(prepared);
             if (fs::exists(artifact))
                 bindings.productArtifacts.emplace(prepared.composition.graph->Data().product.identity, artifact);
             auto stage = DeriveStagePlan(*prepared.composition.graph, bindings);
             if (PrintDiagnostics(stage.diagnostics, prepared.composition.projectDirectory) != 0 || !stage.Succeeded())
                 throw std::runtime_error("StagePlan derivation failed");
-            AppendReferencedStageItems(prepared, bindings.stageRoot, *stage.plan);
+            AppendReferencedStageItems(prepared, bindings.stageRoot, *stage.plan, installInterface);
             std::map<std::string, StagePlanItem, std::less<>> destinations{};
             for (const auto &item : stage.plan->items)
             {
@@ -2356,7 +2388,19 @@ namespace NGIN::CLI
         }
         auto resolved = Resolve(project, arguments);
         if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
-        std::cout << resolved.graph->CanonicalSerialization() << '\n';
+        auto view = std::get<CanonicalValue::Object>(CompositionGraphValue(resolved.graph->Data()).value);
+        CanonicalValue::Object products{};
+        for (const auto &[id, node] : *resolved.application)
+        {
+            auto product = std::get<CanonicalValue::Object>(CompositionGraphValue(node->graph->Data()).value);
+            CanonicalValue::Array references{};
+            for (const auto &ref : node->projectReferences) references.emplace_back(ref.composition->graph->CompositionIdentity());
+            product.emplace("references", std::move(references));
+            products.emplace(id, std::move(product));
+        }
+        view.emplace("root", resolved.graph->CompositionIdentity());
+        view.emplace("products", std::move(products));
+        std::cout << SerializeCanonical(std::move(view)) << '\n';
         return 0;
     }
 
@@ -2405,6 +2449,21 @@ namespace NGIN::CLI
         return differences.empty() ? 0 : 2;
     }
 
+    auto ResolveApplicationNavigation(const fs::path &root, const CliArguments &arguments) -> ApplicationNavigation
+    {
+        const auto path = FindProject(root, arguments);
+        const auto resolved = Resolve(path, arguments);
+        if (PrintDiagnostics(resolved.diagnostics, path) || !resolved.graph) throw std::runtime_error("cannot resolve symbol index");
+        ApplicationNavigation result{};
+        for (const auto &[id, product] : *resolved.application)
+        {
+            result.manifests.insert(product->manifest);
+            for (const auto &[source, coordinate] : product->navigation)
+                result.releases.emplace(source, coordinate.name + "@" + coordinate.exactVersion);
+        }
+        return result;
+    }
+
     auto ExplainComposition(const fs::path &root, const CliArguments &arguments) -> int
     {
         if (arguments.positional.empty()) throw std::runtime_error("explain requires a project-relative file or graph identity");
@@ -2412,6 +2471,35 @@ namespace NGIN::CLI
         auto resolved = Resolve(project, arguments, "explain");
         if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
         auto explanation = ExplainCompositionIdentity(*resolved.graph, arguments.positional.front());
+        const auto &name = arguments.positional.front();
+        const auto collectPaths = [&](const auto &self, const LoadedComposition &node, const std::string &path) -> void {
+            const auto &graph = node.graph->Data();
+            std::set<std::string> ancestors{};
+            const auto follow = [&](const auto &visit, const std::string &from, const std::string &chain) -> void {
+                if (!ancestors.insert(from).second) return;
+                for (const auto &edge : graph.edges)
+                {
+                    if (edge.from != from) continue;
+                    const auto pkg = std::ranges::find(graph.packages, edge.to, &GraphPackageInstance::identity);
+                    if (pkg == graph.packages.end()) continue;
+                    const auto next = chain + " -> " + pkg->coordinate.name;
+                    if (pkg->coordinate.name == name)
+                    {
+                        if (!explanation) explanation = GraphExplanation{.identity = name, .category = "Package", .value = "Selected releases"};
+                        auto source = edge.provenance;
+                        source.reason = next + " " + edge.requirement + " selected " + pkg->coordinate.exactVersion +
+                                        " (" + pkg->identity + ")";
+                        explanation->provenance.push_back(std::move(source));
+                    }
+                    visit(visit, pkg->identity, next);
+                }
+                ancestors.erase(from);
+            };
+            if (std::ranges::any_of(graph.packages, [&](const auto &pkg) { return pkg.coordinate.name == name; }))
+                follow(follow, graph.product.name, path);
+            for (const auto &ref : node.projectReferences) self(self, *ref.composition, path + " -> " + ref.name);
+        };
+        collectPaths(collectPaths, resolved, resolved.graph->Data().product.name);
         if (!explanation)
         {
             const auto path = fs::path{arguments.positional.front()}.lexically_normal();
@@ -2604,7 +2692,7 @@ namespace NGIN::CLI
 
     auto PublishProject(const fs::path &root, const CliArguments &arguments) -> int
     {
-        auto staged = Stage(PrepareBuild(root, arguments, "publish"));
+        auto staged = Stage(PrepareBuild(root, arguments, "publish"), false, false, true);
         const auto &publishes = staged.build.composition.graph->Data().publishes;
         const auto name = arguments.positional.empty()
                               ? (publishes.size() == 1 ? publishes.front().name : std::string{})
@@ -2614,9 +2702,28 @@ namespace NGIN::CLI
         if (PrintDiagnostics(publish.diagnostics, staged.build.composition.projectDirectory) != 0 ||
             !publish.Succeeded())
             throw std::runtime_error("PublishPlan derivation failed");
-        const auto cpsPath = staged.bindings.stageRoot / "share/cps" /
-                             (staged.build.composition.graph->Data().product.name + ".cps");
-        WriteText(cpsPath, GenerateCpsDescription(*staged.build.composition.graph, staged.plan));
+        for (const auto &[id, node] : *staged.build.composition.application)
+        {
+            const auto &product = node->graph->Data().product;
+            const auto metadata = [&](const std::string &suffix, const std::string &contents) {
+                const auto destination = "share/cps/" + product.name + suffix;
+                const auto path = staged.bindings.stageRoot / destination;
+                auto existing = std::ranges::find(publish.plan->inputs, destination, &PublishPlanInput::destination);
+                if (existing == publish.plan->inputs.end())
+                    publish.plan->inputs.push_back({.stageItem = product.identity + ":" + suffix, .owner = product.identity,
+                                                    .category = "Metadata", .source = path.generic_string(),
+                                                    .destination = destination, .reason = "installed product interface"});
+                else if (existing->stageItem != product.identity + ":PublishedCPS")
+                    throw std::runtime_error("publish metadata destination collision: " + destination);
+                WriteText(path, contents);
+            };
+            metadata(".cps", GenerateCpsDescription(*node->graph, staged.plan));
+            if (product.artifactKind == ProductArtifactKind::Library)
+                metadata(".nginpkg", "<Package Name=\"" + EscapeXml(product.name) + "\" Version=\"" +
+                         EscapeXml(product.version.value_or("0.0.0")) + "\"><Import Cps=\"" +
+                         EscapeXml(product.name) + ".cps\" /></Package>\n");
+        }
+        publish.plan->plan.identity = FingerprintPublishPlan(*publish.plan);
         const auto packaging = staged.build.output / "publish" / name;
         const auto binary = packaging / "build";
         const auto destination = fs::absolute(root / publish.plan->output);
@@ -2699,35 +2806,45 @@ namespace NGIN::CLI
         return 0;
     }
 
-    auto WriteDependencyLock(const fs::path &root, const CliArguments &arguments) -> int
+    static auto SaveDependencyLock(const fs::path &root, const CliArguments &arguments, bool update) -> int
     {
         const auto project = FindProject(root, arguments);
-        auto resolved = Resolve(project, arguments);
+        const auto path = arguments.outputPath ? fs::path{*arguments.outputPath} : project.parent_path() / "ngin.lock";
+        auto selected = arguments;
+        const bool reuse = !update && fs::is_regular_file(path);
+        if (reuse) selected.lockPath = path.string();
+        auto resolved = Resolve(project, selected, reuse ? "verify-lock" : "update-lock");
         if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
         const auto lock = CreateCompositionDependencyLock(resolved);
-        const auto path = arguments.outputPath ? fs::path{*arguments.outputPath} : project.parent_path() / "ngin.lock";
-        WriteText(path, lock.CanonicalSerialization() + '\n');
+        NGIN::IO::LocalFileSystem filesystem{};
+        fs::create_directories(fs::absolute(path).parent_path());
+        const auto encoded = fs::absolute(path).generic_u8string();
+        if (!NGIN::IO::WriteAllTextAtomic(filesystem, NGIN::IO::Path(std::string(encoded.begin(), encoded.end())),
+                                          lock.CanonicalSerialization() + '\n').has_value())
+            throw std::runtime_error("cannot write dependency lock: " + path.string());
         if (!arguments.quiet) std::cout << "Wrote dependency lock " << path << "\n  fingerprint: " << lock.Fingerprint() << '\n';
         return 0;
+    }
+
+    auto WriteDependencyLock(const fs::path &root, const CliArguments &arguments) -> int
+    {
+        return SaveDependencyLock(root, arguments, false);
+    }
+
+    auto UpdateDependencyLock(const fs::path &root, const CliArguments &arguments) -> int
+    {
+        return SaveDependencyLock(root, arguments, true);
     }
 
     auto VerifyDependencyLockFile(const fs::path &root, const CliArguments &arguments) -> int
     {
         const auto project = FindProject(root, arguments);
         const auto path = arguments.lockPath ? fs::path{*arguments.lockPath} : project.parent_path() / "ngin.lock";
-        const auto parsed = ParseDependencyLock(ReadText(path));
-        if (PrintDiagnostics(parsed.diagnostics, path) != 0 || !parsed.Succeeded()) return 1;
-        auto resolved = Resolve(project, arguments);
+        auto selected = arguments;
+        selected.lockPath = path.string();
+        auto resolved = Resolve(project, selected, "verify-lock");
         if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
-        const auto actual = CreateCompositionDependencyLock(resolved);
-        const auto verification = VerifyDependencyLock(*parsed.lock, actual);
-        if (verification.reusable)
-        {
-            std::cout << "Dependency lock verified\n";
-            return 0;
-        }
-        for (const auto &item : verification.invalidations)
-            std::cout << "error: " << item.package << ' ' << item.field << ": " << item.reason << '\n';
-        return 1;
+        std::cout << "Dependency lock verified\n";
+        return 0;
     }
 } // namespace NGIN::CLI

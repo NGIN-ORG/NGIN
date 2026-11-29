@@ -574,7 +574,8 @@ test('selection keys are deterministic and output paths are bounded', () => {
   assert.equal(isProjectConfigurationPath(base, path.join(output, 'actions', 'generated.cpp')), true);
   assert.equal(isProjectConfigurationPath(base, path.resolve('..', 'unrelated', 'other.cpp')), false);
   const lock = dependencyLockPath(base);
-  assert.equal(lock, path.join(output, 'ngin.lock'));
+  assert.equal(lock, path.join(path.dirname(project.manifest), 'ngin.lock'));
+  assert.deepEqual(lifecycleArguments('update-lock', base).slice(0, 2), ['package', 'update-lock']);
   assert.deepEqual(lifecycleArguments('lock', base), [
     'package', 'lock', '--project', project.manifest, '--configuration', 'Debug', '--platform', 'host',
     '--toolchain', 'auto', '--option', 'A=1', '--option', 'B=2', '--output', lock

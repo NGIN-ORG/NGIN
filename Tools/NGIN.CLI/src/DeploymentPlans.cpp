@@ -232,6 +232,7 @@ namespace NGIN::CLI
             return result;
         }
         std::map<std::string, std::size_t, std::less<>> destinations{};
+        if (data.product.libraryKind != LibraryKind::Interface)
         {
             const auto [source, symbolic] = ArtifactSource(bindings.productArtifacts, data.product.identity,
                                                            "artifact:product:" + data.product.identity);
@@ -245,6 +246,33 @@ namespace NGIN::CLI
                                        .symbolicArtifact = symbolic,
                                        .provenance = data.product.provenance},
                          bindings);
+        }
+        if (bindings.installInterface && data.product.artifactKind == ProductArtifactKind::Library)
+        {
+            if (!bindings.importLibrary.empty())
+                AddStageItem(plan, destinations, result.diagnostics,
+                             {.identity = "Stage:ImportLibrary:" + data.product.identity,
+                              .kind = StagePlanItemKind::ProjectFile, .owner = data.product.identity,
+                              .reason = "shared library link artifact", .source = bindings.importLibrary.generic_string(),
+                              .destination = "lib/" + bindings.importLibrary.filename().generic_string(),
+                              .provenance = data.product.provenance}, bindings);
+            for (const auto &item : DeriveProductInterface(data).items)
+            {
+                if (item.kind != "Header") continue;
+                auto relative = NormalizeStageDestination(item.path);
+                if (!relative.Succeeded())
+                {
+                    result.diagnostics.insert(result.diagnostics.end(), relative.diagnostics.begin(), relative.diagnostics.end());
+                    continue;
+                }
+                const auto &root = item.generated ? bindings.generatedRoot : bindings.projectRoot;
+                AddStageItem(plan, destinations, result.diagnostics,
+                             {.identity = "Stage:Header:" + item.identity, .kind = StagePlanItemKind::ProjectFile,
+                              .owner = data.product.identity, .reason = "exported library header",
+                              .source = (root / item.path).generic_string(),
+                              .destination = "include/" + data.product.name + "/" + relative.value->value,
+                              .provenance = item.provenance}, bindings);
+            }
         }
         for (const auto &plugin : data.plugins)
         {
@@ -755,18 +783,32 @@ namespace NGIN::CLI
         CanonicalValue::Object component{{"type", type}};
         if (type != "interface")
         {
-            const auto artifact = std::ranges::find(stage.items, StagePlanItemKind::ProductArtifact,
-                                                    &StagePlanItem::kind);
-            if (artifact != stage.items.end()) component.emplace("location", "@prefix@/" + artifact->destination);
+            if (const auto *artifact = ProductArtifact(stage, product.identity))
+                component.emplace("location", "@prefix@/" + artifact->destination);
+            const auto linker = std::ranges::find(stage.items, "Stage:ImportLibrary:" + product.identity, &StagePlanItem::identity);
+            if (linker != stage.items.end()) component.emplace("link_location", "@prefix@/" + linker->destination);
         }
+        const auto usage = DeriveProductInterface(graph.Data());
+        CanonicalValue::Array requirements{}, linkOnly{};
+        CanonicalValue::Object dependencies{};
+        for (const auto &link : usage.links)
+        {
+            if (product.artifactKind != ProductArtifactKind::Library) continue;
+            if (link.visibility == "Private" && product.libraryKind != LibraryKind::Static) continue;
+            auto &items = link.visibility == "Private" ? linkOnly : requirements;
+            const CanonicalValue reference{link.package + ":" + link.component};
+            if (!std::ranges::contains(items, reference)) items.push_back(reference);
+            dependencies.try_emplace(link.package, CanonicalValue::Object{});
+        }
+        if (!requirements.empty()) component.emplace("requires", std::move(requirements));
+        if (!linkOnly.empty()) component.emplace("link_requires", std::move(linkOnly));
         CanonicalValue::Array includes{};
         CanonicalValue::Array definitions{};
         CanonicalValue::Array compileFlags{};
         CanonicalValue::Array linkFlags{};
-        for (const auto &item : graph.Data().buildItems)
+        for (const auto &item : usage.items)
         {
-            if (item.visibility != "Public" && item.visibility != "Interface") continue;
-            if (item.kind == "IncludeDirectory") includes.emplace_back("@prefix@/" + item.path);
+            if (item.kind == "IncludeDirectory") includes.emplace_back("@prefix@/" + (product.artifactKind == ProductArtifactKind::Library ? "include/" + product.name + "/" : "") + item.path);
             else if (item.kind == "Define")
                 definitions.emplace_back(CanonicalValue::Object{{item.path, item.value.has_value()
                                                                                ? CanonicalValue{*item.value}
@@ -789,7 +831,7 @@ namespace NGIN::CLI
         components.emplace(product.name, std::move(component));
         return SerializeCanonical(CanonicalValue::Object{
             {"components", components},
-            {"cps_path", "@prefix@/share/cps"},
+            {"cps_path", "@prefix@/share/cps"}, {"requires", std::move(dependencies)},
             {"cps_version", "0.15.0"},
             {"default_components", CanonicalValue::Array{product.name}},
             {"name", product.name},

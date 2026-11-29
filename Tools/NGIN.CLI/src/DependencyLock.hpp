@@ -13,6 +13,7 @@ namespace NGIN::CLI
     struct DependencyLockEntry
     {
         std::string packageInstance{};
+        std::set<std::string> consumers{};
         PackageCoordinate coordinate{};
         PackageInstanceContext context{PackageInstanceContext::Target};
         std::string providerKind{};

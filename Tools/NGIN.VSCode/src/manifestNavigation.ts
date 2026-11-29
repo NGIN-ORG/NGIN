@@ -1,9 +1,10 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { NginCli } from './core/cli';
+import { selectionArguments } from './core/commandArguments';
 import type { NginController } from './core/controller';
 import { ManifestOffsets } from './core/manifestOffsets';
-import { pathsEqual } from './core/paths';
+import { isWithin, pathsEqual } from './core/paths';
 
 interface Span { path: string; start: number; end: number }
 interface Link { source: Span; definition: Span }
@@ -11,28 +12,34 @@ interface Link { source: Span; definition: Span }
 export function registerManifestNavigation(cli: NginCli, controller: NginController): vscode.Disposable {
   const selector = { scheme: 'file', language: 'ngin' };
   const cache = new Map<string, Promise<Link[]>>();
-  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{ngin,nginproj,nginpkg}');
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{ngin,nginproj,nginpkg,lock}');
   const clear = () => cache.clear();
 
   async function index(doc: vscode.TextDocument): Promise<Link[]> {
     if (doc.isDirty) return [];
-    const workspace = controller.discoveries.find(d =>
+    const context = controller.snapshot.context;
+    const discovered = controller.discoveries.find(d =>
       pathsEqual(d.workspaceManifest, doc.uri.fsPath) || d.projects.some(p => pathsEqual(p.manifest, doc.uri.fsPath))
       || d.packages?.some(p => pathsEqual(p.manifest, doc.uri.fsPath)))?.workspaceManifest;
+    const selected = context?.workspaceManifest;
+    const workspace = discovered ?? (selected && isWithin(path.dirname(selected), doc.uri.fsPath) ? selected : undefined);
     if (!workspace) return [];
-    let pending = cache.get(workspace);
+    const args = context && context.projectSystem !== 'CMake' && pathsEqual(context.workspaceManifest, workspace)
+      ? ['editor', 'symbols', ...selectionArguments(context)] : ['editor', 'symbols', '--workspace', workspace];
+    const key = JSON.stringify(args);
+    let pending = cache.get(key);
     if (!pending) {
-      pending = cli.run(['editor', 'symbols', '--workspace', workspace], path.dirname(workspace))
+      pending = cli.run(args, path.dirname(workspace))
         .then(result => {
           const data = JSON.parse(result.stdout);
           if (data.kind !== 'NGIN.EditorSymbols' || data.version !== 1 || !Array.isArray(data.links))
             throw new Error('Unsupported NGIN manifest symbol index.');
           return data.links as Link[];
         });
-      cache.set(workspace, pending);
+      cache.set(key, pending);
     }
     try { return await pending; }
-    catch (error) { if (cache.get(workspace) === pending) cache.delete(workspace); throw error; }
+    catch (error) { if (cache.get(key) === pending) cache.delete(key); throw error; }
   }
 
   const equal = (a: Span, b: Span) => pathsEqual(a.path, b.path) && a.start === b.start && a.end === b.end;

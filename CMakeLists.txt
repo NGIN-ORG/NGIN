@@ -109,9 +109,8 @@ add_custom_target(ngin.validate
   COMMAND $<TARGET_FILE:ngin_cli>
     validate
     --project "${NGIN_HELLO_HOSTED_PROJECT_PATH}"
-    --configuration Debug
   DEPENDS ngin_cli
-  COMMENT "Validate the Hello.Hosted Debug configuration"
+  COMMENT "Validate the Hello.Hosted manifest"
   VERBATIM
 )
 
@@ -121,7 +120,7 @@ add_custom_target(ngin.graph.core
     --project "${NGIN_HELLO_HOSTED_PROJECT_PATH}"
     --configuration Debug
   DEPENDS ngin_cli
-  COMMENT "Print the resolved package and module graph for Hello.Hosted"
+  COMMENT "Print the resolved Hello.Hosted application graph"
   VERBATIM
 )
 

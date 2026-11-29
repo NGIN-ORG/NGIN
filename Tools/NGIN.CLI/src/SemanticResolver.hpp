@@ -26,6 +26,8 @@ namespace NGIN::CLI
         std::set<DependencyContext> dependencyContexts{};
         std::set<ActionKind> actionKinds{ActionKind::Generate};
         bool targetCaseInsensitive{false};
+        using Pins = std::map<std::pair<std::string, PackageInstanceContext>, PackageCoordinate>;
+        std::optional<Pins> lockedPackages{};
         bool allowSymlinks{false};
         bool providerIntegrityRequired{false};
         bool allowNonHermeticProviders{true};
@@ -36,6 +38,7 @@ namespace NGIN::CLI
     {
         std::optional<ResolvedCompositionGraph> graph{};
         ResolvedCMakeIntegrationBindings cmakeIntegrations{};
+        std::map<std::pair<fs::path, std::size_t>, PackageCoordinate> navigation{};
         std::vector<ManifestDiagnostic> diagnostics{};
 
         [[nodiscard]] auto Succeeded() const -> bool;

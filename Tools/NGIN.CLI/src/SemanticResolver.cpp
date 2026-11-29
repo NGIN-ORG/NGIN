@@ -19,6 +19,8 @@ namespace NGIN::CLI
             ManifestSourceRange source{};
             std::string reason{};
             std::string scope{};
+            std::string requirement{};
+            std::string requestedExport{};
         };
 
         struct PendingPackage
@@ -196,6 +198,13 @@ namespace NGIN::CLI
                         const std::optional<std::string> &sourceBinding, PendingOrigin origin,
                         std::vector<ManifestDiagnostic> &diagnostics) -> void
         {
+            if (exports.size() == 1) origin.requestedExport = exports.front().name;
+            if (constraint)
+            {
+                if (constraint->lower) origin.requirement = std::string(constraint->lower->inclusive ? ">=" : ">") + VersionText(constraint->lower->version);
+                if (constraint->upper) origin.requirement += std::string(origin.requirement.empty() ? "" : " ") +
+                    (constraint->upper->inclusive ? "<=" : "<") + VersionText(constraint->upper->version);
+            }
             const auto key = RequestKey(name, context);
             auto &[_, value] = *pending.try_emplace(key, PendingPackage{.name = name, .context = context}).first;
             if (sourceBinding.has_value())
@@ -219,7 +228,7 @@ namespace NGIN::CLI
             value.activateDefaults = value.activateDefaults || activateDefaults;
             if (std::ranges::none_of(value.origins, [&](const PendingOrigin &existing) {
                     return existing.from == origin.from && existing.kind == origin.kind && existing.reason == origin.reason &&
-                           existing.scope == origin.scope && existing.visibility == origin.visibility;
+                           existing.scope == origin.scope && existing.visibility == origin.visibility && existing.requirement == origin.requirement && existing.requestedExport == origin.requestedExport && existing.source == origin.source;
                 }))
                 value.origins.push_back(std::move(origin));
         }
@@ -680,6 +689,19 @@ namespace NGIN::CLI
             for (const auto &[pending, request, product] : consumers)
             {
                 constraints.insert(constraints.end(), pending.constraints.begin(), pending.constraints.end());
+                if (request.lockedPackages)
+                {
+                    const auto pin = request.lockedPackages->find({name, pending.context});
+                    if (pin == request.lockedPackages->end())
+                    {
+                        AddError(diagnostics, "NGIN8002", "dependency lock has no entry for '" + name + "' in " + request.project.name);
+                        return false;
+                    }
+                    const auto version = ParseSemanticVersion(pin->second.exactVersion);
+                    if (!version) { AddError(diagnostics, "NGIN8001", "invalid locked version for " + name); return false; }
+                    const VersionBoundary exact{*version, true};
+                    constraints.push_back({.lower = exact, .upper = exact, .description = "locked version"});
+                }
                 if (const auto central = request.centralVersions.find(name); central != request.centralVersions.end())
                     constraints.insert(constraints.end(), central->second.begin(), central->second.end());
             }
@@ -708,6 +730,16 @@ namespace NGIN::CLI
                     if (!bound.sourceBinding)
                         if (const auto source = request.packageSourceBindings.find(name); source != request.packageSourceBindings.end())
                             bound.sourceBinding = source->second;
+                    if (request.lockedPackages)
+                    {
+                        const auto &source = request.lockedPackages->at({name, pending.context}).sourceBinding;
+                        if (bound.sourceBinding && bound.sourceBinding != source)
+                        {
+                            AddError(diagnostics, "NGIN8002", "locked provider conflicts with the selected source for " + name);
+                            return false;
+                        }
+                        bound.sourceBinding = source;
+                    }
                     const auto firstError = diagnostics.size();
                     const auto offer = ResolveProvider(bound, intersection.value, request.packageProviders, diagnostics);
                     if (!offer)
@@ -915,6 +947,7 @@ namespace NGIN::CLI
                                 .packageInstance = state.instance.identity,
                                 .name = name,
                                 .kind = exportModel.kind,
+                                .defaultExport = exportModel.defaultExport,
                                 .provenance = Provenance(exportModel.source, request.workspaceRoot, "ExportActivation",
                                                          state.package.coordinate.name, "activation closure")});
                 graph.edges.push_back(
@@ -948,17 +981,22 @@ namespace NGIN::CLI
                                              contribution.owner, "active package/export contribution")});
             }
             for (const auto &origin : product.pending.at(key).origins)
+            {
+                result.navigation.emplace(std::pair{origin.source.path, origin.source.begin.offset}, state.package.coordinate);
                 graph.edges.push_back(GraphEdge{
                     .identity = origin.from + "->" + state.instance.identity + ":" + origin.kind + ":" +
-                                origin.reason + ":" + origin.scope + ":" + RequirementVisibilityName(origin.visibility),
+                                origin.reason + ":" + origin.scope + ":" + RequirementVisibilityName(origin.visibility) + ":" + origin.requestedExport,
                     .from = origin.from,
                     .to = state.instance.identity,
                     .kind = origin.kind,
                     .visibility = RequirementVisibilityName(origin.visibility),
                     .context = origin.kind == "ProjectDependency" ? origin.reason : ContextName(state.request.context),
                     .scope = origin.scope,
+                    .requirement = origin.requirement,
+                    .requestedExport = origin.requestedExport,
                     .provenance = Provenance(origin.source, request.workspaceRoot, origin.kind, state.request.name,
                                              origin.reason)});
+            }
         }
         graph.edges.insert(graph.edges.end(), product.edges.begin(), product.edges.end());
 

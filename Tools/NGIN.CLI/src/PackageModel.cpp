@@ -400,11 +400,15 @@ namespace NGIN::CLI
                 CpsComponentMetadata metadata{.type = *type};
                 if (const auto location = JsonString(*component, "location"); location.has_value())
                     metadata.location = ResolveCpsPath(*location, cpsPath, *prefix);
+                if (const auto linker = JsonString(*component, "link_location"))
+                    metadata.linkLocation = ResolveCpsPath(*linker, cpsPath, *prefix);
                 for (const auto &include : ReadCpsStringList(*component, "includes", source, diagnostics))
                     metadata.includeDirectories.push_back(ResolveCpsPath(include, cpsPath, *prefix));
                 metadata.compileDefinitions = ReadCpsDefinitions(*component, source, diagnostics);
                 metadata.compileOptions = ReadCpsStringList(*component, "compile_flags", source, diagnostics);
                 metadata.linkOptions = ReadCpsStringArray(*component, "link_flags", source, diagnostics);
+                metadata.linkRequirements = ReadCpsStringArray(*component, "requires", source, diagnostics);
+                metadata.linkOnlyRequirements = ReadCpsStringArray(*component, "link_requires", source, diagnostics);
                 exportModel.cps = std::move(metadata);
                 AddCpsComponentRequirements(*component, package.name, source, exportModel.requirements, diagnostics);
                 if (const auto [existing, inserted] = semantic.exports.emplace(exportModel.name, exportModel);

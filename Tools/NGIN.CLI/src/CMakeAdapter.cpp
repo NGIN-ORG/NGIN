@@ -202,6 +202,8 @@ namespace NGIN::CLI
         std::map<std::string, std::string, std::less<>> packageRepresentatives{};
         std::map<std::string, PackageCoordinate, std::less<>> coordinates{};
         for (const auto &package : data.packages) coordinates.emplace(package.identity, package.coordinate);
+        std::map<std::string, PackageInstanceContext, std::less<>> contexts{};
+        for (const auto &package : data.packages) contexts.emplace(package.identity, package.context);
         const auto equivalentExport = [&](const std::string &left, const std::string &right) {
             const auto leftSeparator = left.rfind("::");
             const auto rightSeparator = right.rfind("::");
@@ -216,6 +218,8 @@ namespace NGIN::CLI
         };
         for (const auto &binding : resolvedBindings.Data())
         {
+            const bool nativeHost = context.crossCompiling && contexts.at(binding.packageInstance) == PackageInstanceContext::Host;
+            const std::string domain = nativeHost ? "host:" : "target:";
             if (!byInstance.emplace(binding.packageInstance, &binding).second)
                 AddError(result.diagnostics, "NGIN7102",
                          "multiple CMake bindings target PackageInstance '" + binding.packageInstance + "'");
@@ -224,19 +228,19 @@ namespace NGIN::CLI
                 if (!byExport.emplace(target.exportIdentity, &target).second)
                     AddError(result.diagnostics, "NGIN7102",
                              "multiple CMake targets map Export '" + target.exportIdentity + "'");
-                const auto owner = targetOwners.find(target.targetName);
+                const auto owner = targetOwners.find(domain + target.targetName);
                 if (owner != targetOwners.end() && owner->second != target.exportIdentity &&
                     !equivalentExport(owner->second, target.exportIdentity))
                     AddError(result.diagnostics, "NGIN7102",
                              "CMake target '" + target.targetName + "' is produced by multiple Exports");
                 else
-                    targetOwners[target.targetName] = target.exportIdentity;
+                    targetOwners[domain + target.targetName] = target.exportIdentity;
             }
             bool addPackagePlan = true;
             auto representative = binding.packageInstance;
             if (!binding.source.empty())
             {
-                const auto source = binding.source.generic_string();
+                const auto source = domain + binding.source.generic_string();
                 const auto signature = CacheSignature(binding);
                 const auto prior = sourceInputs.find(source);
                 if (prior != sourceInputs.end() && prior->second != signature)
@@ -268,13 +272,11 @@ namespace NGIN::CLI
                     .targets = binding.targets,
                     .findPackage = binding.findPackage,
                     .installBeforeUse = binding.installBeforeUse,
+                    .nativeHostBuild = nativeHost,
                     .provenance = binding.provenance});
         }
 
-        std::map<std::string, PackageInstanceContext, std::less<>> contexts{};
-        for (const auto &package : data.packages) contexts.emplace(package.identity, package.context);
-        for (const auto &item : data.buildItems)
-        {
+        const auto addItem = [&](const GraphBuildItem &item) {
             if (item.kind == "CxxModule" && !capabilities.cxxModules)
                 AddError(result.diagnostics, "NGIN7104",
                          "selected CMake adapter cannot represent C++ module item '" + item.path + "'");
@@ -295,7 +297,11 @@ namespace NGIN::CLI
                                                 .visibility = item.visibility,
                                                 .generated = item.generated,
                                                 .provenance = item.provenance});
-        }
+        };
+        for (const auto &item : data.buildItems)
+            if (item.visibility != "Public" && item.visibility != "Interface") addItem(item);
+        const auto usage = DeriveProductInterface(data);
+        for (const auto &item : usage.items) addItem(item);
         for (const auto &item : data.exports)
         {
             if (item.kind != ExportUseKind::Library ||
@@ -309,12 +315,10 @@ namespace NGIN::CLI
                 continue;
             }
             std::optional<std::string> visibility{};
-            for (const auto &edge : data.edges)
-                if (edge.from == data.product.name && edge.kind == "ProjectDependency" && edge.to == item.packageInstance)
-                {
-                    const auto scope = edge.visibility.empty() ? std::string{"Private"} : edge.visibility;
-                    visibility = visibility && *visibility != scope ? "Public" : scope;
-                }
+            for (const auto &link : usage.links)
+                if (link.graphIdentity == item.identity)
+                    visibility = visibility && *visibility != link.visibility ? "Public" : link.visibility;
+            if (!visibility && byInstance.at(item.packageInstance)->kind == CMakeIntegrationKind::Cps) continue;
             build.links.push_back(BuildPlanLink{.identity = "CMakeLink:" + item.identity,
                                                 .graphIdentity = item.identity,
                                                 .targetName = target->second->targetName,
@@ -378,6 +382,8 @@ namespace NGIN::CLI
         for (const auto &edge : data.edges)
         {
             if (edge.kind != "PackageRequirement") continue;
+            if (context.crossCompiling && contexts.contains(edge.from) && contexts.contains(edge.to) &&
+                contexts.at(edge.from) != contexts.at(edge.to)) continue;
             const auto from = packageRepresentatives.find(edge.from);
             const auto to = packageRepresentatives.find(edge.to);
             if (from == packageRepresentatives.end() || to == packageRepresentatives.end() || from->second == to->second)
@@ -386,6 +392,23 @@ namespace NGIN::CLI
             if (package != build.packages.end() && !std::ranges::contains(package->dependencies, to->second))
                 package->dependencies.push_back(to->second);
         }
+        for (auto &package : build.packages)
+            for (auto &binding : package.targets)
+            {
+                const auto translate = [&](std::string &reference) {
+                    const auto separator = reference.find(':');
+                    if (separator == std::string::npos) return;
+                    const auto name = separator == 0 ? coordinates.at(package.packageInstance).name : reference.substr(0, separator);
+                    const auto component = reference.substr(separator + 1);
+                    for (const auto &item : data.exports)
+                        if (coordinates.at(item.packageInstance).name == name && contexts.at(item.packageInstance) == contexts.at(package.packageInstance) &&
+                            item.name == component && byExport.contains(item.identity))
+                        { reference = byExport.at(item.identity)->targetName; return; }
+                    AddError(result.diagnostics, "NGIN7105", "unbound CPS component requirement " + reference);
+                };
+                for (auto &link : binding.linkRequirements) translate(link);
+                for (auto &link : binding.linkOnlyRequirements) translate(link);
+            }
         if (!SortPackagesDependencyFirst(build.packages))
             AddError(result.diagnostics, "NGIN7107", "CMake package integrations contain a dependency cycle");
         if (!result.diagnostics.empty()) return result;
@@ -444,7 +467,9 @@ namespace NGIN::CLI
                     if (!target.location.empty())
                         out << "set_property(TARGET " << target.targetName << " PROPERTY IMPORTED_LOCATION \""
                             << Escape(target.location) << "\")\n";
-                    if (!target.includeDirectories.empty())
+                    if (!target.linkLocation.empty())
+                    out << "set_property(TARGET " << target.targetName << " PROPERTY IMPORTED_IMPLIB \"" << Escape(target.linkLocation) << "\")\n";
+                if (!target.includeDirectories.empty())
                         out << "set_property(TARGET " << target.targetName
                             << " PROPERTY INTERFACE_INCLUDE_DIRECTORIES \"" << CMakeList(target.includeDirectories)
                             << "\")\n";
@@ -456,6 +481,10 @@ namespace NGIN::CLI
                         out << "set_property(TARGET " << target.targetName
                             << " PROPERTY INTERFACE_COMPILE_OPTIONS \"" << CMakeList(target.compileOptions)
                             << "\")\n";
+                    for (const auto &link : target.linkRequirements)
+                        out << "target_link_libraries(" << target.targetName << " INTERFACE " << link << ")\n";
+                    for (const auto &link : target.linkOnlyRequirements)
+                        out << "target_link_libraries(" << target.targetName << " INTERFACE \"$<LINK_ONLY:" << link << ">\")\n";
                     if (!target.linkOptions.empty())
                         out << "set_property(TARGET " << target.targetName
                             << " PROPERTY INTERFACE_LINK_OPTIONS \"" << CMakeList(target.linkOptions) << "\")\n";
@@ -478,6 +507,12 @@ namespace NGIN::CLI
         else
             out << "add_library(" << plan.targetName << " INTERFACE)\n";
         const auto interfaceTarget = plan.targetKind == "InterfaceLibrary";
+        if (!interfaceTarget)
+            out << "file(GENERATE OUTPUT \"${CMAKE_BINARY_DIR}/artifacts/" << plan.targetName
+                << ".path\" CONTENT \"$<TARGET_FILE:" << plan.targetName << ">\")\n";
+        if (plan.targetKind == "SharedLibrary")
+            out << "if(WIN32)\nfile(GENERATE OUTPUT \"${CMAKE_BINARY_DIR}/artifacts/" << plan.targetName
+                << ".link.path\" CONTENT \"$<TARGET_LINKER_FILE:" << plan.targetName << ">\")\nendif()\n";
         auto standard = plan.languageStandard;
         if (standard.starts_with("C++")) standard.erase(0, 3);
         out << "set_property(TARGET " << plan.targetName << " PROPERTY CXX_STANDARD " << standard << ")\n"
@@ -538,6 +573,12 @@ namespace NGIN::CLI
         }
         for (const auto &action : actions.steps)
         {
+            const auto hostVariable = "ngin_host_" + PackageDirectoryKey(action.toolGraphIdentity);
+            if (plan.crossCompiling)
+                out << "set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS \"${CMAKE_BINARY_DIR}/../host-tools/cmake/"
+                    << hostVariable << ".path\")\nfile(READ \"${CMAKE_BINARY_DIR}/../host-tools/cmake/" << hostVariable << ".path\" "
+                    << hostVariable << ")\n";
+            const auto executable = plan.crossCompiling ? "${" + hostVariable + "}" : "$<TARGET_FILE:" + action.toolTarget + ">";
             const auto actionTarget = CMakeActionTarget(plan.targetName, action.graphIdentity);
             if (action.outputs.empty())
             {
@@ -551,12 +592,12 @@ namespace NGIN::CLI
                     << "\"\n  COMMAND ${CMAKE_COMMAND} -E env";
             }
             for (const auto &[name, value] : action.environment) out << " \"" << Escape(name + "=" + value) << "\"";
-            out << " \"$<TARGET_FILE:" << action.toolTarget << ">\"";
+            out << " \"" << executable << "\"";
             if (!action.contextFile.empty()) out << " --context \"" << Escape(action.contextFile) << "\"";
             for (const auto &argument : action.arguments) out << " \"" << Escape(argument) << "\"";
             if (action.contextFile.empty())
                 for (const auto &input : action.inputs) out << " \"" << Escape(input) << "\"";
-            out << "\n  DEPENDS " << action.toolTarget;
+            out << "\n  DEPENDS " << (plan.crossCompiling ? "\"" + executable + "\"" : action.toolTarget);
             for (const auto &input : action.inputs) out << " \"" << Escape(input) << "\"";
             if (!action.workingDirectory.empty())
                 out << "\n  WORKING_DIRECTORY \"" << Escape(action.workingDirectory) << "\"";
@@ -571,17 +612,15 @@ namespace NGIN::CLI
         }
     }
 
-    auto GenerateCMakeWorkspace(const std::span<const CMakeProductPlan> products) -> std::string
+    static auto WorkspacePackages(std::span<const CMakeProductPlan> products, bool host) -> std::vector<CMakePackagePlan>
     {
-        if (products.empty()) throw std::invalid_argument("CMake workspace requires a root product");
         std::map<std::string, std::string> representatives{};
-        std::ostringstream out{};
-        out << "cmake_minimum_required(VERSION 3.28)\nproject(" << products.back().build.targetName << " LANGUAGES CXX)\n";
         std::vector<CMakePackagePlan> packages{};
         for (const auto &product : products)
         {
             for (const auto &package : product.build.packages)
             {
+                if (package.nativeHostBuild != host) continue;
                 const auto existing = std::ranges::find_if(packages, [&](const CMakePackagePlan &candidate) {
                     return candidate.packageInstance == package.packageInstance ||
                            (!package.source.empty() && candidate.source == package.source);
@@ -601,8 +640,9 @@ namespace NGIN::CLI
                     {
                         const auto prior = std::ranges::find(existing->targets, target.targetName, &CMakeTargetBinding::targetName);
                         if (prior == existing->targets.end()) existing->targets.push_back(target);
-                        else if (prior->importedKind != target.importedKind || prior->location != target.location ||
+                        else if (prior->importedKind != target.importedKind || prior->location != target.location || prior->linkLocation != target.linkLocation ||
                                  prior->includeDirectories != target.includeDirectories || prior->linkOptions != target.linkOptions ||
+                                 prior->linkRequirements != target.linkRequirements || prior->linkOnlyRequirements != target.linkOnlyRequirements ||
                                  prior->compileDefinitions != target.compileDefinitions || prior->compileOptions != target.compileOptions)
                             throw std::runtime_error("incompatible definitions for package target " + target.targetName);
                     }
@@ -614,7 +654,34 @@ namespace NGIN::CLI
                 dependency = representatives.at(dependency);
         if (!SortPackagesDependencyFirst(packages))
             throw std::runtime_error("workspace package integrations contain a dependency cycle");
-        WritePackages(out, packages);
+        return packages;
+    }
+
+    auto GenerateHostToolsProject(std::span<const CMakeProductPlan> products) -> std::string
+    {
+        std::map<std::string, std::string> tools{};
+        for (const auto &product : products)
+            if (product.build.crossCompiling)
+                for (const auto &step : product.actions.steps)
+                    tools.emplace("ngin_host_" + PackageDirectoryKey(step.toolGraphIdentity), step.toolTarget);
+        if (tools.empty()) return {};
+        std::ostringstream out{};
+        out << "cmake_minimum_required(VERSION 3.28)\nproject(NginHostTools LANGUAGES CXX)\n";
+        WritePackages(out, WorkspacePackages(products, true));
+        out << "add_custom_target(ngin_host_tools)\n";
+        for (const auto &[key, target] : tools)
+            out << "add_dependencies(ngin_host_tools " << target << ")\n"
+                << "file(GENERATE OUTPUT \"${CMAKE_BINARY_DIR}/" << key
+                << ".path\" CONTENT \"$<TARGET_FILE:" << target << ">\")\n";
+        return out.str();
+    }
+
+    auto GenerateCMakeWorkspace(std::span<const CMakeProductPlan> products) -> std::string
+    {
+        if (products.empty()) throw std::invalid_argument("CMake workspace requires a root product");
+        std::ostringstream out{};
+        out << "cmake_minimum_required(VERSION 3.28)\nproject(" << products.back().build.targetName << " LANGUAGES CXX)\n";
+        WritePackages(out, WorkspacePackages(products, false));
         for (const auto &product : products) WriteProduct(out, product.build, product.actions);
         return out.str();
     }

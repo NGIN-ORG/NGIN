@@ -27,10 +27,12 @@ ngin graph --project App.nginproj --configuration Debug
 
 ```bash
 ngin restore
+ngin package lock
 ngin package verify-lock
 ```
 
-Restore when the product graph or package sources change. A valid lock proves
+Commit `ngin.lock` to retain the selected releases. Run `ngin package update-lock`
+when you want to select newer releases. Restore when the product graph or package sources change. A valid lock proves
 the selected acquired instances, while the graph fingerprint covers semantic
 activation and selection.
 
