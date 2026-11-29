@@ -348,7 +348,7 @@ message(STATUS "Checking build inputs")
       "configurePresets": [{"name":"dev","generator":"Ninja","binaryDir":"${sourceDir}/out"}]
     })json");
     CliArguments args{};
-    args.projectPath = temp.path();
+    args.projectPath = temp.path().string();
     args.configurePreset = "dev";
     ScopedStreamCapture output{std::cout};
     REQUIRE(ConfigureProject(temp.path(), args) == 0);
