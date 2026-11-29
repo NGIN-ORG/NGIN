@@ -71,6 +71,7 @@ namespace NGIN::CLI
     {
         bool requireHermetic{false};
         bool requireIntegrity{true};
+        bool allowUnusedInstances{false};
     };
 
     struct LockVerificationResult

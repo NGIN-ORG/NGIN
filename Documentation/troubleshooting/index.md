@@ -13,7 +13,7 @@ the exact project, profile, configuration, and toolchain selection.
 Run these from the workspace root, replacing the project path:
 
 ```bash
-ngin validate --project path/to/App.nginproj --profile Debug
+ngin validate --project path/to/App.nginproj
 ngin inspect --effective --project path/to/App.nginproj --profile Debug
 ngin graph --format json --project path/to/App.nginproj --profile Debug
 ```

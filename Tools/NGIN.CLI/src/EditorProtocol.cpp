@@ -106,42 +106,6 @@ VisibilityText(const std::optional<BuildVisibility> visibility) -> std::string {
   return normalized.starts_with("./") ? normalized.substr(2) : normalized;
 }
 
-[[nodiscard]] auto GlobMatches(const std::string_view pattern,
-                               const std::string_view value) -> bool {
-  const auto match = [&](const auto &self, const std::size_t patternAt,
-                         const std::size_t valueAt) -> bool {
-    if (patternAt == pattern.size())
-      return valueAt == value.size();
-    if (pattern[patternAt] == '*') {
-      const bool recursive =
-          patternAt + 1 < pattern.size() && pattern[patternAt + 1] == '*';
-      const auto next = patternAt + (recursive ? 2U : 1U);
-      if (recursive && next < pattern.size() && pattern[next] == '/') {
-        if (self(self, next + 1, valueAt))
-          return true;
-        for (auto cursor = valueAt; cursor < value.size(); ++cursor)
-          if (value[cursor] == '/' && self(self, next + 1, cursor + 1))
-            return true;
-        return false;
-      }
-      for (auto cursor = valueAt;; ++cursor) {
-        if (self(self, next, cursor))
-          return true;
-        if (cursor == value.size() || (!recursive && value[cursor] == '/'))
-          break;
-      }
-      return false;
-    }
-    if (valueAt == value.size())
-      return false;
-    if (pattern[patternAt] == '?')
-      return value[valueAt] != '/' && self(self, patternAt + 1, valueAt + 1);
-    return pattern[patternAt] == value[valueAt] &&
-           self(self, patternAt + 1, valueAt + 1);
-  };
-  return match(match, 0, 0);
-}
-
 struct Membership {
   bool selected{false};
   const BuildItemDeclaration *rule{};
@@ -150,13 +114,16 @@ struct Membership {
 [[nodiscard]] auto MembershipFor(const SemanticProject &effective,
                                  const EditorItemRequest &item) -> Membership {
   Membership result{};
+  result.selected = std::ranges::any_of(ActiveBuildConventions(effective), [&](const BuildConvention &rule) {
+    return rule.kind == item.kind && GlobMatchesPortable(rule.pattern, item.path);
+  });
   for (const auto &rule : effective.build.declarations) {
     if (rule.kind != item.kind)
       continue;
-    if (!GlobMatches(rule.pattern, item.path))
+    if (!GlobMatchesPortable(rule.pattern, item.path))
       continue;
     if (rule.operation == BuildItemOperation::Include) {
-      if (rule.exclude.has_value() && GlobMatches(*rule.exclude, item.path))
+      if (rule.exclude.has_value() && GlobMatchesPortable(*rule.exclude, item.path))
         continue;
       result = {.selected = true, .rule = &rule};
     } else if (rule.operation == BuildItemOperation::Remove) {
@@ -194,12 +161,6 @@ struct Membership {
     result += " Visibility=\"" + VisibilityText(item.visibility) + "\"";
   return result + " />";
 }
-
-struct PlannedTextEdit {
-  std::size_t start{};
-  std::size_t end{};
-  std::string text{};
-};
 
 auto CollectPathEdits(const AuthoredElement &element,
                       const std::string_view source,
@@ -265,7 +226,7 @@ CrossesNestedBoundary(const std::filesystem::path &projectPath,
 
 [[nodiscard]] auto PlanBuildInsertion(
     const AuthoredProjectManifest &authored, const std::string_view source,
-    const std::vector<std::pair<EditorItemRequest, std::string>> &items)
+    const std::vector<std::string> &items)
     -> std::optional<PlannedTextEdit> {
   if (items.empty())
     return std::nullopt;
@@ -277,11 +238,12 @@ CrossesNestedBoundary(const std::filesystem::path &projectPath,
     const auto close = source.rfind("</Build>", build->source.end.offset);
     if (close != std::string_view::npos &&
         close >= build->source.begin.offset) {
-      const auto insertion = LineStart(source, close);
+      auto insertion = LineStart(source, close);
+      if (source.substr(insertion, close - insertion).find_first_not_of(" \t") != std::string_view::npos) insertion = close;
       const auto indent = IndentAt(source, close) + "  ";
       std::string text{};
-      for (const auto &[item, operation] : items)
-        text += indent + Declaration(item, operation) + newline;
+      for (const auto &markup : items)
+        text += indent + markup + newline;
       return PlannedTextEdit{
           .start = insertion, .end = insertion, .text = std::move(text)};
     }
@@ -296,8 +258,8 @@ CrossesNestedBoundary(const std::filesystem::path &projectPath,
         std::string{source.substr(build->source.begin.offset,
                                   slash - build->source.begin.offset)} +
         ">" + newline;
-    for (const auto &[item, operation] : items)
-      replacement += indent + "  " + Declaration(item, operation) + newline;
+    for (const auto &markup : items)
+      replacement += indent + "  " + markup + newline;
     replacement += indent + "</Build>";
     return PlannedTextEdit{.start = build->source.begin.offset,
                            .end = tagEnd + 1,
@@ -315,18 +277,19 @@ CrossesNestedBoundary(const std::filesystem::path &projectPath,
         std::string{source.substr(authored.root.source.begin.offset,
                                   slash - authored.root.source.begin.offset)} +
         ">" + newline + "  <Build>" + newline;
-    for (const auto &[item, operation] : items)
-      replacement += "    " + Declaration(item, operation) + newline;
+    for (const auto &markup : items)
+      replacement += "    " + markup + newline;
     replacement += "  </Build>" + newline + "</" + authored.root.name + ">";
     return PlannedTextEdit{.start = authored.root.source.begin.offset,
                            .end = tagEnd + 1,
                            .text = std::move(replacement)};
   }
-  const auto insertion = LineStart(source, rootClose);
+  auto insertion = LineStart(source, rootClose);
+  if (source.substr(insertion, rootClose - insertion).find_first_not_of(" \t") != std::string_view::npos) insertion = rootClose;
   const auto indent = IndentAt(source, rootClose);
   std::string text = indent + "  <Build>" + newline;
-  for (const auto &[item, operation] : items)
-    text += indent + "    " + Declaration(item, operation) + newline;
+  for (const auto &markup : items)
+    text += indent + "    " + markup + newline;
   text += indent + "  </Build>" + newline;
   return PlannedTextEdit{
       .start = insertion, .end = insertion, .text = std::move(text)};
@@ -369,27 +332,11 @@ CrossesNestedBoundary(const std::filesystem::path &projectPath,
   return package == uses->children.end() ? nullptr : &*package;
 }
 
-[[nodiscard]] auto PackageDeclaration(const EditorPlanRequest &request)
-    -> std::string {
-  auto declaration =
-      "<Package Name=\"" + XmlEscape(*request.packageName) + "\"";
-  if (request.version.has_value())
-    declaration +=
-        std::string{request.exactVersion ? " Exact=\"" : " Version=\""} +
-        XmlEscape(*request.version) + "\"";
-  if (request.exports.empty()) return declaration + " />";
-  declaration += ">";
-  for (const auto &selection : request.exports)
-    declaration += ExportSelectionElement(selection);
-  return declaration + "</Package>";
-}
+} // namespace
 
-[[nodiscard]] auto PlanPackageInsertion(const AuthoredProjectManifest &authored,
-                                        const std::string_view source,
-                                        const EditorPlanRequest &request)
-    -> PlannedTextEdit {
+auto PlanDependencyInsertion(const AuthoredProjectManifest &authored, const std::string_view source,
+                             const std::string &declaration) -> PlannedTextEdit {
   const auto newline = Newline(source);
-  const auto declaration = PackageDeclaration(request);
   const auto uses =
       std::ranges::find(authored.root.children, std::string{"project.uses"},
                         &AuthoredElement::specId);
@@ -442,49 +389,55 @@ CrossesNestedBoundary(const std::filesystem::path &projectPath,
                   declaration + newline + indent + "  </Uses>" + newline};
 }
 
-[[nodiscard]] auto PlanPackageRequirement(const AuthoredElement &package,
-                                          const std::string_view source,
-                                          const EditorPlanRequest &request)
-    -> PlannedTextEdit {
-  const auto tagEnd = source.find('>', package.source.begin.offset);
-  if (tagEnd == std::string_view::npos || tagEnd >= package.source.end.offset)
-    throw std::runtime_error("cannot locate authored Package start tag");
-  auto opening = std::string{source.substr(
-      package.source.begin.offset, tagEnd - package.source.begin.offset + 1)};
-  std::vector<std::pair<std::size_t, std::size_t>> obsolete{};
-  for (const auto &attribute : package.attributes) {
-    if (attribute.name != "Version" && attribute.name != "Exact")
-      continue;
-    auto begin = attribute.source.begin.offset - package.source.begin.offset;
-    const auto end = attribute.source.end.offset - package.source.begin.offset;
-    while (begin > 0 &&
-           std::isspace(static_cast<unsigned char>(opening[begin - 1])))
-      --begin;
-    obsolete.emplace_back(begin, end);
+auto PlanPackageEdit(const AuthoredProjectManifest &authored, const std::string_view source,
+                     const EditorPlanRequest &request) -> PlannedTextEdit {
+  const auto *package = FindPackageElement(authored, *request.packageName);
+  const bool adding = request.intent == "AddPackage";
+  if (adding && package) throw std::runtime_error("package is already a direct requirement");
+  if (!adding && !package) throw std::runtime_error("package is not a direct requirement");
+  if (request.intent == "RemovePackage")
+    return {package->source.begin.offset, package->source.end.offset, ""};
+
+  const bool versionChanged = request.version.has_value() || !request.bounds.empty();
+  std::string opening = "<Package";
+  std::string body{};
+  if (package) {
+    const auto begin = package->source.begin.offset;
+    const auto tagEnd = source.find('>', package->attributes.back().source.end.offset);
+    opening = std::string(source.substr(begin, tagEnd - begin));
+    if (opening.ends_with('/')) opening.pop_back();
+    if (versionChanged) {
+      for (auto it = package->attributes.rbegin(); it != package->attributes.rend(); ++it)
+        if (it->name == "Exact" || it->name == "Version")
+          opening.erase(it->source.begin.offset - begin, it->source.end.offset - it->source.begin.offset);
+    }
+    const auto closing = source.rfind("</Package>", package->source.end.offset);
+    if (closing != std::string_view::npos && closing > tagEnd) {
+      body = source.substr(tagEnd + 1, closing - tagEnd - 1);
+      for (auto it = package->children.rbegin(); it != package->children.rend(); ++it) {
+        const bool replace = it->name == "Version" ? versionChanged :
+            it->name == "Option" ? request.options.contains(it->Attribute("Name")->value) : !request.exports.empty();
+        if (replace) body.erase(it->source.begin.offset - tagEnd - 1, it->source.end.offset - it->source.begin.offset);
+      }
+    }
+  } else opening += " Name=\"" + XmlEscape(*request.packageName) + "\"";
+  while (!opening.empty() && std::isspace(static_cast<unsigned char>(opening.back()))) opening.pop_back();
+  if (request.version)
+    opening += std::string(request.exactVersion ? " Exact=\"" : " Version=\"") + XmlEscape(*request.version) + "\"";
+  if (!request.bounds.empty()) {
+    body += "<Version";
+    for (const auto &[key, value] : request.bounds) body += " " + key + "=\"" + XmlEscape(value) + "\"";
+    body += " />";
   }
-  std::ranges::sort(obsolete, [](const auto &left, const auto &right) {
-    return left.first > right.first;
-  });
-  for (const auto &[begin, end] : obsolete)
-    opening.erase(begin, end - begin);
-  if (request.version.has_value()) {
-    const bool selfClosing = opening.rfind("/>") != std::string::npos;
-    auto insert = selfClosing ? opening.rfind("/>") : opening.rfind('>');
-    while (insert > 0 &&
-           std::isspace(static_cast<unsigned char>(opening[insert - 1])))
-      --insert;
-    const auto close = selfClosing ? opening.rfind("/>") : opening.rfind('>');
-    opening.erase(insert, close - insert);
-    opening.insert(
-        insert,
-        std::string{request.exactVersion ? " Exact=\"" : " Version=\""} +
-            XmlEscape(*request.version) + (selfClosing ? "\" " : "\""));
-  }
-  return {.start = package.source.begin.offset,
-          .end = tagEnd + 1,
-          .text = std::move(opening)};
+  for (const auto &item : request.exports) body += ExportSelectionElement(item);
+  for (const auto &[key, value] : request.options)
+    body += "<Option Name=\"" + XmlEscape(key) + "\" Value=\"" + XmlEscape(value) + "\" />";
+  const auto declaration = opening + (body.empty() ? " />" : ">" + body + "</Package>");
+  if (adding) return PlanDependencyInsertion(authored, source, declaration);
+  return {package->source.begin.offset, package->source.end.offset, declaration};
 }
 
+namespace {
 [[nodiscard]] auto ProvenanceValue(const GraphProvenance &value)
     -> CanonicalValue {
   return CanonicalValue::Object{
@@ -647,43 +600,10 @@ auto CreateEditorAuthoringPlan(const std::filesystem::path &projectPath,
   const auto projectDirectory = projectPath.parent_path();
 
   if (packageIntent && diagnostics.empty()) {
-    const auto *package = FindPackageElement(authored, *request.packageName);
-    if (request.intent == "AddPackage") {
-      if (package != nullptr)
-        diagnostics.emplace_back(CanonicalValue::Object{
-            {"code", "NGIN9010"},
-            {"message", "package '" + *request.packageName +
-                            "' is already a direct requirement"},
-            {"severity", "error"}});
-      else
-        plannedEdits.push_back(
-            PlanPackageInsertion(authored, manifestText, request));
-    } else if (package == nullptr) {
-      diagnostics.emplace_back(CanonicalValue::Object{
-          {"code", "NGIN9011"},
-          {"message", "package '" + *request.packageName +
-                          "' is not a direct requirement"},
-          {"severity", "error"}});
-    } else if (request.intent == "ChangePackageRequirement") {
-      if (!request.version.has_value() || request.version->empty())
-        diagnostics.emplace_back(CanonicalValue::Object{
-            {"code", "NGIN9012"},
-            {"message",
-             "changing a package requirement requires --version or --exact"},
-            {"severity", "error"}});
-      else
-        plannedEdits.push_back(
-            PlanPackageRequirement(*package, manifestText, request));
-    } else {
-      auto end = package->source.end.offset;
-      if (end < manifestText.size() && manifestText[end] == '\r')
-        ++end;
-      if (end < manifestText.size() && manifestText[end] == '\n')
-        ++end;
-      plannedEdits.push_back(
-          {.start = LineStart(manifestText, package->source.begin.offset),
-           .end = end,
-           .text = {}});
+    try {
+      plannedEdits.push_back(PlanPackageEdit(authored, manifestText, request));
+    } catch (const std::exception &error) {
+      diagnostics.emplace_back(CanonicalValue::Object{{"code", "NGIN9010"}, {"message", error.what()}, {"severity", "error"}});
     }
   }
   const auto unsafeRole =
@@ -772,10 +692,35 @@ auto CreateEditorAuthoringPlan(const std::filesystem::path &projectPath,
 
   CanonicalValue::Array textEdits{};
   if (diagnostics.empty()) {
-    if (const auto edit =
-            PlanBuildInsertion(authored, manifestText, declarations))
+    std::vector<std::string> markup{};
+    std::set<std::string_view> preserved{};
+    for (const auto &[item, operation] : declarations) {
+      if (operation == "Include") {
+        for (const auto &rule : ActiveBuildConventions(effective))
+          if (rule.kind == item.kind && !effective.build.namedConventions.contains(rule.name) && preserved.insert(rule.name).second)
+            markup.push_back("<Convention Name=\"" + std::string(rule.name) + "\" Enabled=\"true\" />");
+      }
+      markup.push_back(Declaration(item, operation));
+    }
+    if (const auto edit = PlanBuildInsertion(authored, manifestText, markup))
       plannedEdits.push_back(*edit);
     std::ranges::sort(plannedEdits, {}, &PlannedTextEdit::start);
+    if (!plannedEdits.empty()) {
+      std::string edited{manifestText};
+      auto limit = edited.size();
+      for (auto it = plannedEdits.rbegin(); it != plannedEdits.rend(); ++it) {
+        if (it->end > limit || it->start > it->end) {
+          diagnostics.emplace_back(CanonicalValue::Object{{"code", "NGIN9010"}, {"message", "overlapping authoring edits"}, {"severity", "error"}});
+          break;
+        }
+        edited.replace(it->start, it->end - it->start, it->text);
+        limit = it->start;
+      }
+      if (diagnostics.empty())
+        for (const auto &diagnostic : ValidateProjectText(std::move(edited), projectPath))
+          if (diagnostic.severity == ManifestDiagnosticSeverity::Error)
+            diagnostics.emplace_back(CanonicalValue::Object{{"code", diagnostic.code}, {"message", diagnostic.message}, {"severity", "error"}});
+    }
     for (const auto &edit : plannedEdits)
       textEdits.emplace_back(CanonicalValue::Object{
           {"end", static_cast<std::int64_t>(edit.end)},
@@ -787,6 +732,10 @@ auto CreateEditorAuthoringPlan(const std::filesystem::path &projectPath,
 
   const bool rejected =
       !diagnostics.empty() || (!declarations.empty() && textEdits.empty());
+  if (rejected) {
+    textEdits.clear();
+    filesystem.clear();
+  }
   CanonicalValue::Array refresh{};
   refresh.emplace_back(
       "product:" +

@@ -216,7 +216,8 @@ namespace NGIN::CLI
                 "Packages, source products, and abstract capabilities used by this product.");
             Add(spec, "project.uses.package", "Package",
                 {Required("Name", ManifestValueKind::Identifier), A("Version", ManifestValueKind::VersionCompatibility),
-                 A("Exact", ManifestValueKind::SemanticVersion)},
+                 A("Exact", ManifestValueKind::SemanticVersion),
+                 A("Visibility", ManifestValueKind::Enumeration, false, {"Private", "Public", "Interface"})},
                 {C(usesVersion, 0, 1), C("project.uses.library"), C("project.uses.tool"),
                  C("project.uses.plugin"), C("project.uses.generator"), C("project.uses.analyzer"),
                  C("project.uses.formatter"), C("project.uses.validator"), C("project.uses.action"),
@@ -231,7 +232,8 @@ namespace NGIN::CLI
                     {Required("Name", ManifestValueKind::Identifier)});
             Add(spec, "project.uses.option", "Option",
                 {Required("Name", ManifestValueKind::Identifier), Required("Value")});
-            Add(spec, "project.uses.project", "Project", {Required("Path", ManifestValueKind::Path)});
+            Add(spec, "project.uses.project", "Project", {Required("Path", ManifestValueKind::Path),
+                A("Visibility", ManifestValueKind::Enumeration, false, {"Private", "Public", "Interface"})});
             Add(spec, "project.uses.capability", "Capability",
                 {Required("Name", ManifestValueKind::Identifier), A("Version", ManifestValueKind::VersionCompatibility),
                  A("Exact", ManifestValueKind::SemanticVersion), A("Provider", ManifestValueKind::Identifier),
@@ -289,7 +291,7 @@ namespace NGIN::CLI
                 registrationChildren, false, "Test runner registration attached to an Executable.", {}, "test");
             Add(spec, "project.benchmark", "Benchmark",
                 {A("Name", ManifestValueKind::Identifier), A("Timeout", ManifestValueKind::Integer),
-                 A("Repetitions", ManifestValueKind::Integer), A("Warmup", ManifestValueKind::Integer)},
+                 A("Repetitions", ManifestValueKind::Integer), A("WarmupSeconds", ManifestValueKind::Integer)},
                 registrationChildren, false, "Benchmark runner registration attached to an Executable.", {},
                 "benchmark");
             Add(spec, "project.registration.argument", "Argument", {}, {}, true);

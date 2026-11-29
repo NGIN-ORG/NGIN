@@ -44,6 +44,7 @@ namespace NGIN::CLI
         std::vector<CMakeCacheBinding> cache{};
         std::vector<CMakeTargetBinding> targets{};
         std::optional<CMakeFindPackageBinding> findPackage{};
+        std::vector<std::string> dependencies{};
         bool installBeforeUse{false};
         IntegrationBindingProvenance provenance{};
     };

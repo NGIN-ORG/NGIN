@@ -47,22 +47,12 @@ namespace NGIN::CLI
                     Object{{"source", Location(use->source)}, {"definition", Location(definition->second)}});
         }
 
-        auto IsAvailable(const SemanticWorkspace &model, const AuthoredElement &node, const std::string &name) -> bool
+        auto SourceMatches(const SemanticWorkspace &model, const WorkspaceLocalPackage &local) -> bool
         {
-            const auto found = model.localPackages.find(name);
-            if (found == model.localPackages.end())
-                return false;
-            const auto version = ParseSemanticVersion(found->second.coordinate.exactVersion);
-            std::vector<ManifestDiagnostic> errors{};
-            const auto constraint = ParseAuthoredVersionConstraint(node, name, errors);
-            const auto central = model.centralVersions.find(name);
-            if (!version || !errors.empty() || (constraint && !VersionConstraintContains(*constraint, *version)) ||
-                (central != model.centralVersions.end() && !VersionConstraintContains(central->second, *version)))
-                return false;
-            const auto binding = model.packageBindings.find(name);
+            const auto binding = model.packageBindings.find(local.name);
             if (binding == model.packageBindings.end())
                 return true;
-            const auto packageRoot = fs::weakly_canonical(model.root / found->second.root.value);
+            const auto packageRoot = fs::weakly_canonical(model.root / local.root.value);
             for (const auto &[sourceName, source] : model.packageSources)
             {
                 if (source.kind != "Directory" || !source.path)
@@ -75,6 +65,30 @@ namespace NGIN::CLI
             return binding->second.sourceName == "workspace";
         }
 
+        auto AvailableRelease(const SemanticWorkspace &model, const AuthoredElement &node, const std::string &name)
+            -> std::optional<std::string>
+        {
+            std::vector<ManifestDiagnostic> errors{};
+            const auto constraint = ParseAuthoredVersionConstraint(node, name, errors);
+            if (!errors.empty()) return std::nullopt;
+            const auto central = model.centralVersions.find(name);
+            const WorkspaceLocalPackage *selected = nullptr;
+            std::optional<SemanticVersion> highest{};
+            for (const auto &[coordinate, local] : model.localPackages)
+            {
+                if (coordinate.first != name || !SourceMatches(model, local)) continue;
+                const auto version = ParseSemanticVersion(coordinate.second);
+                if (!version || (highest && *version <= *highest) ||
+                    (constraint && !VersionConstraintContains(*constraint, *version)) ||
+                    (central != model.centralVersions.end() && !VersionConstraintContains(central->second, *version)))
+                    continue;
+                highest = version;
+                selected = &local;
+            }
+            if (!selected) return std::nullopt;
+            return name + "@" + selected->coordinate.exactVersion;
+        }
+
         auto References(const AuthoredElement &node, const SemanticWorkspace &model, const Symbols &symbols,
                         Array &links, const std::string &owner) -> void
         {
@@ -82,9 +96,10 @@ namespace NGIN::CLI
             if (node.specId == "project.uses.package" || node.specId == "package.requires.package" ||
                 node.specId == "workspace.versions.package")
             {
-                if (!name || !IsAvailable(model, node, name->value))
-                    return;
-                const auto key = "package:" + name->value;
+                if (!name) return;
+                const auto release = AvailableRelease(model, node, name->value);
+                if (!release) return;
+                const auto key = "package:" + *release;
                 AddReference(links, symbols, key, name);
                 for (const auto &child : node.children)
                     if (const auto *exportName = child.Attribute("Name"))
@@ -106,8 +121,8 @@ namespace NGIN::CLI
                 {
                     const auto package = use->value.substr(0, separator);
                     const auto label = use->value.substr(separator + (slash == std::string::npos ? 2 : 1));
-                    if (IsAvailable(model, node, package))
-                        AddReference(links, symbols, "export:" + package + ":" + label, use);
+                    if (const auto release = AvailableRelease(model, node, package))
+                        AddReference(links, symbols, "export:" + *release + ":" + label, use);
                 }
             }
             if (!owner.empty())
@@ -141,15 +156,17 @@ namespace NGIN::CLI
         Array packages{}, links{};
         Symbols symbols{};
         std::vector<std::pair<std::string, AuthoredElement>> documents{};
-        for (const auto &[name, local] : model.localPackages)
+        for (const auto &[coordinate, local] : model.localPackages)
         {
+            const auto &[name, version] = coordinate;
+            const auto release = name + "@" + version;
             const auto path = fs::weakly_canonical(model.root / local.manifest.value);
             auto package = std::get<AuthoredPackageManifest>(ReadManifest(path));
             const auto semantic = ParseSemanticPackage(package);
             if (!semantic.Succeeded())
                 throw std::runtime_error(path.string() + ": " + semantic.diagnostics.front().message);
             auto matches = Fold(name).contains(query);
-            const auto key = "package:" + name;
+            const auto key = "package:" + release;
             symbols.emplace(key, package.root.Attribute("Name")->source);
             Array exports{};
             std::string summary;
@@ -172,11 +189,11 @@ namespace NGIN::CLI
                                             {"kind", child.name},
                                             {"default", item.defaultExport},
                                             {"capabilities", std::move(capabilities)}});
-                symbols.emplace("export:" + name + ":" + item.name, label->source);
+                symbols.emplace("export:" + release + ":" + item.name, label->source);
                 symbols.emplace(key + ":" + child.name + ":" + item.name, label->source);
             }
             if (navigation)
-                documents.emplace_back(name, std::move(package.root));
+                documents.emplace_back(release, std::move(package.root));
             else if (matches)
             {
                 if (args.format != "json")

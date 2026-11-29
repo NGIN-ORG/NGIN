@@ -27,7 +27,20 @@ struct EditorPlanRequest {
   std::optional<std::string> version{};
   bool exactVersion{false};
   std::vector<std::string> exports{};
+  std::map<std::string, std::string> bounds{};
+  std::map<std::string, std::string> options{};
 };
+
+struct PlannedTextEdit {
+  std::size_t start{};
+  std::size_t end{};
+  std::string text{};
+};
+
+[[nodiscard]] auto PlanDependencyInsertion(const AuthoredProjectManifest &authored, std::string_view source,
+                                           const std::string &declaration) -> PlannedTextEdit;
+[[nodiscard]] auto PlanPackageEdit(const AuthoredProjectManifest &authored, std::string_view source,
+                                   const EditorPlanRequest &request) -> PlannedTextEdit;
 
 [[nodiscard]] auto ExportSelectionElement(const std::string &selection) -> std::string;
 

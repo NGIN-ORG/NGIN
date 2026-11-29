@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
 ## Build and run
 
 ```bash
-ngin validate --project HostedApp/HostedApp.nginproj --configuration Debug
+ngin validate --project HostedApp/HostedApp.nginproj
 ngin build --project HostedApp/HostedApp.nginproj --configuration Debug
 ngin run --project HostedApp/HostedApp.nginproj --configuration Debug
 ```

@@ -90,6 +90,7 @@ namespace NGIN::CLI
         {
             CanonicalValue::Object value{{"binaryDirectory", package.binaryDirectory},
                                          {"cache", CacheValue(package.cache)},
+                                         {"dependencies", StringArrayValue(package.dependencies)},
                                          {"identity", package.identity},
                                          {"installedPrefix", package.installedPrefix},
                                          {"installBeforeUse", package.installBeforeUse},

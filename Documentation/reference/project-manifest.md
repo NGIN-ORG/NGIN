@@ -50,7 +50,20 @@ compiled sources.
 Omitting typed export children selects package defaults. Versions are
 compatibility requests; exact and bounded interval forms are also available.
 
+On a library, `<Uses>` accepts `Visibility="Private|Public|Interface"` on
+both `Project` and `Package`. Private is the default. Public dependencies
+supply usage requirements to the library and its consumers. Interface
+dependencies supply them to consumers. Native project references become
+CMake target links in one build, including transitive static link requirements.
+
 ## Build
+
+With no explicit sources, a product discovers C and C++ sources under `src/`.
+An explicit `Source Include` supplies the complete source list. Header, module,
+and resource lists follow the same rule independently. A `Remove` or `Update`
+alone refines convention-discovered items. To extend the default sources, use
+`<Convention Name="NGIN.Cxx.Sources" Enabled="true" />` alongside the additional
+`Source Include`. A conventional executable needs only `<Executable Name="App" />`.
 
 Build contains repeated typed items such as `Language`, `Source`, `Header`,
 `CxxModule`, `Resource`, `IncludeDirectory`, `Define`, `CompileOption`,
@@ -90,7 +103,7 @@ When, arbitrary expressions, priority, and specificity winners do not exist.
   <Environment Name="LOG_LEVEL" Value="debug" />
 </Run>
 <Test Name="unit" Timeout="60" />
-<Benchmark Name="render" Timeout="120" Repetitions="5" Warmup="2" />
+<Benchmark Name="render" Timeout="120" Repetitions="5" WarmupSeconds="2" />
 ```
 
 An executable receives an implicit default Run. Multiple explicit Runs require

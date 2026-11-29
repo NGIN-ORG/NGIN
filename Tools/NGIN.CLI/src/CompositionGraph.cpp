@@ -261,91 +261,42 @@ namespace NGIN::CLI
             std::ranges::sort(values, {}, &T::identity);
         }
 
-        [[nodiscard]] auto Inventory(const CompositionGraphData &graph)
-            -> std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>>
+        using NodeInventory = std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>>;
+
+        [[nodiscard]] auto SemanticGraph(const CompositionGraphData &graph) -> CanonicalValue
         {
-            std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>> result{};
-            const auto add = [&](const std::string &category, const auto &values, const auto &convert) {
-                for (const auto &value : values)
-                    result[category].emplace(value.identity, SerializeCanonical(convert(value)));
+            auto semantic = GraphValue(graph);
+            const auto stripLocation = [](CanonicalValue &node) {
+                std::get<CanonicalValue::Object>(node.value).erase("provenance");
             };
-            result["product"].emplace(
-                graph.product.identity,
-                SerializeCanonical(CanonicalValue::Object{{"artifactKind", std::string(ProductArtifactKindName(graph.product.artifactKind))},
-                                                           {"libraryKind", std::string(LibraryKindName(graph.product.libraryKind))},
-                                                           {"name", graph.product.name},
-                                                           {"license", graph.product.license.value_or("")},
-                                                           {"version", graph.product.version.value_or("")}}));
-            result["selection"].emplace(
-                graph.selection.identity,
-                SerializeCanonical(CanonicalValue::Object{{"architecture", graph.selection.targetArchitecture},
-                                                           {"compiler", graph.selection.compiler},
-                                                           {"compilerVersion", graph.selection.compilerVersion},
-                                                           {"configuration", graph.selection.configuration},
-                                                           {"operatingSystem", graph.selection.targetOperatingSystem},
-                                                           {"runtimeLibrary", graph.selection.runtimeLibrary}}));
-            add("option", graph.options, [](const auto &value) {
-                return CanonicalValue::Object{{"artifact", value.artifact},
-                                              {"owner", value.owner},
-                                              {"value", value.value}};
-            });
-            add("package", graph.packages, [](const auto &value) {
-                return CanonicalValue::Object{{"context", ContextName(value.context)},
-                                              {"name", value.coordinate.name},
-                                              {"version", value.coordinate.exactVersion}};
-            });
-            add("export", graph.exports, [](const auto &value) {
-                return CanonicalValue::Object{{"kind", ExportKindName(value.kind)}, {"name", value.name}};
-            });
-            add("action", graph.actions, [](const auto &value) {
-                return CanonicalValue::Object{{"kind", std::string(ActionKindName(value.kind))},
-                                              {"tool", value.toolExport}};
-            });
-            add("plugin", graph.plugins, [](const auto &value) {
-                return CanonicalValue::Object{{"export", value.exportName},
-                                              {"packageInstance", value.packageInstance}};
-            });
-            add("capability", graph.capabilities, [](const auto &value) {
-                return CanonicalValue::Object{{"capability", value.binding.capability},
-                                              {"export", value.binding.exportName},
-                                              {"version", value.binding.version}};
-            });
-            add("contribution", graph.contributions, [](const auto &value) {
-                return CanonicalValue::Object{{"destination", value.destination}, {"owner", value.owner}};
-            });
-            add("buildItem", graph.buildItems, [](const auto &value) {
-                CanonicalValue::Object item{{"kind", value.kind}, {"path", value.path}};
-                if (value.value.has_value()) item.emplace("value", *value.value);
-                return item;
-            });
-            add("run", graph.runs, [](const auto &value) {
-                return CanonicalValue::Object{{"arguments", StringArrayValue(value.arguments)},
-                                              {"executable", value.executable},
-                                              {"workingDirectory", value.workingDirectory}};
-            });
-            add("test", graph.tests, [](const auto &value) {
-                return CanonicalValue::Object{{"arguments", StringArrayValue(value.arguments)},
-                                              {"timeoutSeconds", value.timeoutSeconds.value_or(0)}};
-            });
-            add("benchmark", graph.benchmarks, [](const auto &value) {
-                return CanonicalValue::Object{{"arguments", StringArrayValue(value.arguments)},
-                                              {"repetitions", value.repetitions.value_or(0)},
-                                              {"timeoutSeconds", value.timeoutSeconds.value_or(0)},
-                                              {"warmupSeconds", value.warmupSeconds.value_or(0)}};
-            });
-            add("publish", graph.publishes, [](const auto &value) {
-                return CanonicalValue::Object{{"format", value.format},
-                                              {"output", value.output},
-                                              {"outputKind", value.outputKind}};
-            });
-            add("edge", graph.edges, [](const auto &value) {
-                return CanonicalValue::Object{{"context", value.context},
-                                              {"from", value.from},
-                                              {"kind", value.kind},
-                                              {"scope", value.scope},
-                                              {"to", value.to},
-                                              {"visibility", value.visibility}};
-            });
+            for (auto &[_, field] : std::get<CanonicalValue::Object>(semantic.value))
+            {
+                if (std::holds_alternative<CanonicalValue::Object>(field.value)) stripLocation(field);
+                if (auto *nodes = std::get_if<CanonicalValue::Array>(&field.value))
+                    for (auto &node : *nodes) stripLocation(node);
+            }
+            return semantic;
+        }
+
+        [[nodiscard]] auto Inventory(const CompositionGraphData &graph) -> NodeInventory
+        {
+            NodeInventory result{};
+            const auto semantic = SemanticGraph(graph);
+            for (const auto &[field, value] : std::get<CanonicalValue::Object>(semantic.value))
+            {
+                auto category = field;
+                if (field == "capabilityBindings") category = "capability";
+                else if (field == "publishes") category = "publish";
+                else if (field == "benchmarks") category = "benchmark";
+                else if (field.ends_with('s')) category.pop_back();
+                const auto record = [&](const CanonicalValue &node) {
+                    const auto &fields = std::get<CanonicalValue::Object>(node.value);
+                    result[category].emplace(std::get<std::string>(fields.at("identity").value), SerializeCanonical(node));
+                };
+                if (std::holds_alternative<CanonicalValue::Object>(value.value)) record(value);
+                if (const auto *nodes = std::get_if<CanonicalValue::Array>(&value.value))
+                    for (const auto &node : *nodes) record(node);
+            }
             return result;
         }
     }
@@ -372,7 +323,7 @@ namespace NGIN::CLI
         SortByIdentity(data.edges);
         data_ = std::make_shared<const CompositionGraphData>(std::move(data));
         canonical_ = SerializeCompositionGraph(*data_);
-        identity_ = CanonicalFingerprint("CompositionFingerprint", {{"graph", canonical_}});
+        identity_ = CanonicalFingerprint("CompositionFingerprint", {{"graph", SemanticGraph(*data_)}});
     }
 
     auto ResolvedCompositionGraph::Data() const -> const CompositionGraphData & { return *data_; }

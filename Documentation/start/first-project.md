@@ -44,7 +44,7 @@ int main() {
 From the `Hello` directory:
 
 ```bash
-ngin validate --project Hello.nginproj --configuration Debug
+ngin validate --project Hello.nginproj
 ```
 
 Validation parses the manifest and resolves the product without invoking the

@@ -15,11 +15,6 @@
 
 namespace NGIN::CLI
 {
-    enum class RequirementVisibility
-    {
-        Private,
-        Public,
-    };
 
     enum class CapabilityDomain
     {

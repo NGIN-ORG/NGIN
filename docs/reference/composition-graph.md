@@ -66,8 +66,10 @@ registration collections, not product kinds.
 Identity-bearing collections are sorted by semantic identity. Authored order
 does not select dependencies, capability providers, or conflict winners.
 Profile labels, checkout roots, backend bindings, and secret values are absent.
-Equivalent resolved inputs therefore serialize byte-identically and produce the
-same `sha256:` Composition Identity.
+The semantic fingerprint and diff use the same node fields. Diagnostic locations
+are carried in the inspection view. Moving a declaration within a project
+manifest leaves semantic identity stable. Changes to execution arguments,
+environment values, dependency visibility, or target selection affect it.
 
 Dependency locks and derived plan fingerprints are intentionally separate.
 See [dependency-lock.md](dependency-lock.md) and
@@ -94,6 +96,23 @@ preconditions and distinguishable path roles without becoming a second resolver.
   distribution intent.
 - Edges preserve the causality of requirements, activations, capability
   bindings, and host Tool use.
+
+NGIN resolves target package versions jointly for the root product and every
+selected target project reference reachable from it. Each active export can
+introduce further package requirements. NGIN intersects these ranges and
+workspace version constraints, prefers the highest available common release,
+and can try an older parent release when its dependency prevents a solution.
+Each product retains the exports it requested and its own usage requirements.
+
+For example, suppose one library requires `[1.5.0, 2.0.0)` and another requires
+`[1.6.0, 3.0.0)`. Given releases `1.6.0`, `1.9.0`, and `2.2.0`, linking the
+two libraries selects `1.9.0` for both. Building the second library by itself
+selects `2.2.0`. A disjoint range produces `NGIN2002` with manifest locations.
+Incompatible target artifact options still produce `NGIN4010`.
+
+Host tools resolve in their own context. Independent product roots, including
+test or benchmark project references outside the target links, start their own
+resolution. The lock records the exact instances selected by these resolutions.
 
 ## Provenance and effective authoring
 

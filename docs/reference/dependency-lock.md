@@ -36,7 +36,12 @@ new PackageInstance appears in the lock naturally.
 
 ## Verification and invalidation
 
-Lock verification resolves the current graph and compares its derived lock with
+A project lock includes host packages introduced by all selected tooling.
+Build, run, and action commands verify each instance they consume against that
+lock. An unused analyzer can remain locked during a build. A new or changed
+consumed instance fails verification. An explicitly named lock must exist.
+
+Whole-lock verification (`ngin package verify-lock`) resolves the current graph and compares its derived lock with
 the stored lock. Failures identify the package and exact changed field, such as
 provider version, revision, integrity, artifact identity, compatibility, or
 artifact Options. Added and removed packages are reported separately.

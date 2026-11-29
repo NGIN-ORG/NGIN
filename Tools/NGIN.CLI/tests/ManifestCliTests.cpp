@@ -53,7 +53,7 @@ TEST_CASE("CLI authoring creates and edits only the direct model")
     REQUIRE(NewProject(temp.path(), "executable", "Hello") == 0);
     const auto projectPath = temp.path() / "Hello/Hello.nginproj";
     auto text = ReadFile(projectPath);
-    REQUIRE_THAT(text, ContainsSubstring(R"(<Executable Name="Hello">)"));
+    REQUIRE_THAT(text, ContainsSubstring(R"(<Executable Name="Hello" />)"));
     REQUIRE_THAT(text, !ContainsSubstring("SchemaVersion"));
 
     CliArguments add{};
@@ -216,8 +216,12 @@ TEST_CASE("editor protocol snapshots roles and plans context-aware minimal membe
     CHECK_THAT(covered, ContainsSubstring(R"("selected":true)"));
     CHECK_THAT(covered, ContainsSubstring(R"("textEdits":[])"));
 
-    const auto exact = plan("IncludeItems", {"Header|Public|public/Renderer.hpp"});
-    CHECK_THAT(exact, ContainsSubstring(R"(<Header Include=\"public/Renderer.hpp\" Visibility=\"Public\" />)"));
+    const auto invalid = plan("IncludeItems", {"Header|Public|public/Renderer.hpp"});
+    CHECK_THAT(invalid, ContainsSubstring(R"("state":"rejected")"));
+    CHECK_THAT(invalid, ContainsSubstring(R"("code":"NGIN3000")"));
+    CHECK_THAT(invalid, ContainsSubstring(R"("textEdits":[])"));
+    const auto exact = plan("IncludeItems", {"Header|Private|public/Renderer.hpp"});
+    CHECK_THAT(exact, ContainsSubstring(R"(<Header Include=\"public/Renderer.hpp\" Visibility=\"Private\" />)"));
     CHECK_THAT(exact, ContainsSubstring(R"("state":"ready")"));
 
     const auto stale = plan("IncludeItems", {"Header||include/Stale.hpp"}, std::nullopt, std::nullopt,
@@ -260,7 +264,8 @@ TEST_CASE("editor protocol snapshots roles and plans context-aware minimal membe
     emptyRequest.editorItems = {"Source||main.cpp"};
     ScopedStreamCapture emptyOutput{std::cout};
     REQUIRE(PlanEditorAuthoring(temp.path(), emptyRequest) == 0);
-    CHECK_THAT(emptyOutput.Text(), ContainsSubstring(R"(<Build>\n    <Source Include=\"main.cpp\" />)"));
+    CHECK_THAT(emptyOutput.Text(), ContainsSubstring(R"(<Convention Name=\"NGIN.Cxx.Sources\" Enabled=\"true\" />)"));
+    CHECK_THAT(emptyOutput.Text(), ContainsSubstring(R"(<Source Include=\"main.cpp\" />)"));
 }
 
 TEST_CASE("editor workspace protocol reports mixed projects and package development links")

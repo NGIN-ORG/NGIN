@@ -49,7 +49,20 @@ version. A bounded interval uses a child such as
 selects the package defaults. Library, Tool, Plugin, Generator, Analyzer,
 Formatter, Validator, Action, and Asset selections remain typed.
 
+On a library, `<Uses>` accepts `Visibility="Private|Public|Interface"` on
+both `Project` and `Package`. Private is the default. Public dependencies
+supply usage requirements to the library and its consumers. Interface
+dependencies supply them to consumers. Native project references become
+CMake target links in one build, including transitive static link requirements.
+
 ## Build
+
+With no explicit sources, a product discovers C and C++ sources under `src/`.
+An explicit `Source Include` supplies the complete source list. Header, module,
+and resource lists follow the same rule independently. A `Remove` or `Update`
+alone refines convention-discovered items. To extend the default sources, use
+`<Convention Name="NGIN.Cxx.Sources" Enabled="true" />` alongside the additional
+`Source Include`. A conventional executable needs only `<Executable Name="App" />`.
 
 Build items are repeated typed elements. Supported operations use explicit
 `Include`, `Exclude`, `Remove`, and `Update` attributes. Paths are relative to
@@ -101,7 +114,7 @@ host context. Do not repeat that package under Uses solely for activation.
   <Argument>--reporter</Argument><Argument>console</Argument>
 </Test>
 
-<Benchmark Name="render" Timeout="120" Repetitions="5" Warmup="2" />
+<Benchmark Name="render" Timeout="120" Repetitions="5" WarmupSeconds="2" />
 ```
 
 A single explicit Run is automatically the default. Multiple Runs require one

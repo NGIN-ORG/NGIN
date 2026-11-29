@@ -935,7 +935,7 @@ export async function activate(extensionContext: vscode.ExtensionContext): Promi
     try {
       const openManifest = vscode.workspace.textDocuments.find(document => document.uri.fsPath === current.projectManifest);
       if (openManifest?.isDirty) throw new Error('Save or revert the project manifest before running this authoring command.');
-      await cli.run([...args, ...selectionArguments(current)], current.workspaceFolder, {
+      await cli.run([...args, '--project', current.projectManifest], current.workspaceFolder, {
         cwd: path.dirname(current.projectManifest), requireTrust: true, revealOutput: true, exclusive: true
       });
       await controller.refreshDiscovery();
@@ -1067,7 +1067,7 @@ export async function activate(extensionContext: vscode.ExtensionContext): Promi
       if (step === 1) {
         const value = await inputStep({
           title: 'Add action', step, totalSteps: 2, value: action, prompt: 'Exported action identity',
-          placeholder: 'Package::Action', validate: candidate => candidate.includes('::') ? undefined : 'Use Package::Action.'
+          placeholder: 'Package/Action', validate: candidate => /^[^/]+\/[^/]+$/.test(candidate) ? undefined : 'Use Package/Action.'
         });
         if (value === undefined) return;
         if (value === back) continue;

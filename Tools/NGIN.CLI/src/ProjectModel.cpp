@@ -136,9 +136,16 @@ namespace NGIN::CLI
         {
             for (const auto &node : dependencies.children)
             {
+                const auto scope = AttributeValue(node, "Visibility");
+                const auto visibility = scope == "Public" ? RequirementVisibility::Public :
+                                        scope == "Interface" ? RequirementVisibility::Interface : RequirementVisibility::Private;
+                if (!scope.empty() && visibility != RequirementVisibility::Private &&
+                    project.artifactKind == ProductArtifactKind::Executable)
+                    AddError(diagnostics, "NGIN3000", "Public and Interface dependency visibility requires a Library", node.source);
                 if (node.name == "Package")
                 {
                     PackageDependencyRequest request{
+                        .visibility = visibility,
                         .name = AttributeValue(node, "Name"),
                         .constraint = ParseAuthoredVersionConstraint(node, AttributeValue(node, "Name"), diagnostics),
                         .context = context,
@@ -167,7 +174,7 @@ namespace NGIN::CLI
                 }
                 else if (node.name == "Project")
                 {
-                    ProjectDependencyRequest request{.context = context, .owner = owner, .source = node.source};
+                    ProjectDependencyRequest request{.visibility = visibility, .context = context, .owner = owner, .source = node.source};
                     if (const auto path = AttributeValue(node, "Path"); !path.empty())
                     {
                         const auto normalized = NormalizePortablePath(path, PortablePathBase::Manifest, node.source);
@@ -426,7 +433,7 @@ namespace NGIN::CLI
             }
             if (const auto *dependencies = Child(authored, "project.when.uses"))
             {
-                SemanticProject parsed{};
+                SemanticProject parsed{.artifactKind = project.artifactKind, .libraryKind = project.libraryKind};
                 ParseDependencies(*dependencies, rootContext, std::nullopt, parsed, diagnostics);
                 refinement.dependencies = std::move(parsed.dependencies);
             }
@@ -541,6 +548,18 @@ namespace NGIN::CLI
         return "None";
     }
 
+    auto ValidateProjectText(std::string text, const fs::path &path) -> std::vector<ManifestDiagnostic>
+    {
+        auto parsed = ParseAuthoredManifestText(std::move(text), path);
+        if (!parsed.Succeeded()) return parsed.diagnostics;
+        const auto *project = std::get_if<AuthoredProjectManifest>(&*parsed.value);
+        if (!project)
+            return {ManifestDiagnostic{.code = "NGIN3000", .message = "expected a project manifest"}};
+        const auto semantic = ParseSemanticProject(*project);
+        parsed.diagnostics.insert(parsed.diagnostics.end(), semantic.diagnostics.begin(), semantic.diagnostics.end());
+        return parsed.diagnostics;
+    }
+
     auto ParseSemanticProject(const AuthoredProjectManifest &project) -> SemanticProjectResult
     {
         SemanticProjectResult result{};
@@ -577,6 +596,7 @@ namespace NGIN::CLI
         {
             ProjectActionSelection selection{.kind = ActionKind::Generate,
                                              .qualifiedAction = NormalizeQualifiedAction(AttributeValue(*generate, "Using")),
+                                             .constraint = ParseAuthoredVersionConstraint(*generate, AttributeValue(*generate, "Using"), result.diagnostics),
                                              .source = generate->source};
             for (const auto &child : generate->children)
             {
@@ -716,7 +736,11 @@ namespace NGIN::CLI
             ProjectBenchmarkDefinition definition{};
             parseRegistration(*benchmark, definition);
             definition.repetitions = ParseInteger(AttributeValue(*benchmark, "Repetitions"));
-            definition.warmupSeconds = ParseInteger(AttributeValue(*benchmark, "Warmup"));
+            definition.warmupSeconds = ParseInteger(AttributeValue(*benchmark, "WarmupSeconds"));
+            if (HasAttribute(*benchmark, "Repetitions") && definition.repetitions.value_or(0) < 1)
+                AddError(result.diagnostics, "NGIN3002", "Benchmark Repetitions must be positive", benchmark->source);
+            if (HasAttribute(*benchmark, "WarmupSeconds") && definition.warmupSeconds.value_or(-1) < 0)
+                AddError(result.diagnostics, "NGIN3002", "Benchmark WarmupSeconds must be nonnegative", benchmark->source);
             semantic.benchmarks.push_back(std::move(definition));
         }
         if (const auto *publish = Child(project.root, "project.publish"))
@@ -818,38 +842,47 @@ namespace NGIN::CLI
         return result;
     }
 
+    auto ActiveBuildConventions(const SemanticProject &project) -> std::vector<BuildConvention>
+    {
+        static constexpr BuildConvention conventions[] = {
+            {BuildItemKind::Source, "NGIN.Cxx.Sources", "src/**/*.c"},
+            {BuildItemKind::Source, "NGIN.Cxx.Sources", "src/**/*.cc"},
+            {BuildItemKind::Source, "NGIN.Cxx.Sources", "src/**/*.cpp"},
+            {BuildItemKind::Source, "NGIN.Cxx.Sources", "src/**/*.cxx"},
+            {BuildItemKind::Header, "NGIN.Cxx.Headers", "include/**/*.h"},
+            {BuildItemKind::Header, "NGIN.Cxx.Headers", "include/**/*.hh"},
+            {BuildItemKind::Header, "NGIN.Cxx.Headers", "include/**/*.hpp"},
+            {BuildItemKind::Header, "NGIN.Cxx.Headers", "include/**/*.hxx"},
+            {BuildItemKind::CxxModule, "NGIN.Cxx.Modules", "src/**/*.ixx"},
+            {BuildItemKind::CxxModule, "NGIN.Cxx.Modules", "src/**/*.cppm"},
+            {BuildItemKind::Resource, "NGIN.Resources.Assets", "assets/**", "assets"},
+            {BuildItemKind::Resource, "NGIN.Resources.Resources", "resources/**", "resources"},
+        };
+        std::vector<BuildConvention> active{};
+        if (!project.build.conventions) return active;
+        for (const auto &rule : conventions)
+        {
+            const auto named = project.build.namedConventions.find(rule.name);
+            const bool include = named != project.build.namedConventions.end() ? named->second :
+                std::ranges::none_of(project.build.declarations, [&](const BuildItemDeclaration &declaration) {
+                    return declaration.kind == rule.kind && declaration.operation == BuildItemOperation::Include;
+                });
+            if (include) active.push_back(rule);
+        }
+        return active;
+    }
+
     auto ResolveProjectBuild(const SemanticProject &project, const std::filesystem::path &projectDirectory,
                              const bool targetCaseInsensitive, const bool allowSymlinks) -> ResolvedProjectBuild
     {
         ResolvedProjectBuild result{.language = project.build.language, .unityBuild = project.build.unityBuild};
         std::vector<std::pair<BuildItemDeclaration, BuildItemOriginKind>> includes{};
-        const auto conventionEnabled = [&](const std::string_view name) {
-            if (!project.build.conventions) return false;
-            const auto found = project.build.namedConventions.find(name);
-            return found == project.build.namedConventions.end() || found->second;
-        };
-        const auto addConvention = [&](const BuildItemKind kind, const std::string &name,
-                                       const std::vector<std::string> &patterns,
-                                       const std::optional<std::string_view> destination = std::nullopt) {
-            if (!conventionEnabled(name)) return;
-            for (const auto &pattern : patterns)
-                includes.push_back({BuildItemDeclaration{.kind = kind,
-                                                         .operation = BuildItemOperation::Include,
-                                                         .pattern = pattern,
-                                                         .destination = destination.has_value()
-                                                                            ? std::optional<PortablePath>{PortablePath{
-                                                                                  .value = std::string(*destination)}}
-                                                                            : std::nullopt,
-                                                         .allowEmpty = true},
-                                    BuildItemOriginKind::Convention});
-        };
-        addConvention(BuildItemKind::Source, "NGIN.Cxx.Sources",
-                      {"src/**/*.c", "src/**/*.cc", "src/**/*.cpp", "src/**/*.cxx"});
-        addConvention(BuildItemKind::Header, "NGIN.Cxx.Headers",
-                      {"include/**/*.h", "include/**/*.hh", "include/**/*.hpp", "include/**/*.hxx"});
-        addConvention(BuildItemKind::CxxModule, "NGIN.Cxx.Modules", {"src/**/*.ixx", "src/**/*.cppm"});
-        addConvention(BuildItemKind::Resource, "NGIN.Resources.Assets", {"assets/**"}, "assets");
-        addConvention(BuildItemKind::Resource, "NGIN.Resources.Resources", {"resources/**"}, "resources");
+        for (const auto &rule : ActiveBuildConventions(project))
+        {
+            BuildItemDeclaration declaration{.kind = rule.kind, .pattern = std::string(rule.pattern), .allowEmpty = true};
+            if (!rule.destination.empty()) declaration.destination = PortablePath{.value = std::string(rule.destination)};
+            includes.emplace_back(std::move(declaration), BuildItemOriginKind::Convention);
+        }
         for (const auto &declaration : project.build.declarations)
             if (declaration.operation == BuildItemOperation::Include)
                 includes.push_back({declaration, BuildItemOriginKind::Authored});

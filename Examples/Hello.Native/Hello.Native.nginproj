@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <Executable Name="Hello.Native">
-  <Build>
-    <Source Include="src/**/*.cpp" />
-  </Build>
   <When Configuration="Debug">
     <Build>
       <Define Name="HELLO_NATIVE_LOCAL_DEBUG" />

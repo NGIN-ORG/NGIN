@@ -19,7 +19,7 @@ interpretation of the manifest.
 --project <file.nginproj>
 --workspace <file.ngin>
 --configuration <name>
---target <name-or-alias>
+--platform <name-or-alias>
 --toolchain <name>
 --run <name>
 --profile <name>
@@ -35,9 +35,9 @@ error.
 ```text
 ngin new executable <Name>
 ngin new library <Name>
-ngin add package <Name> [version options]
+ngin package add <Name> [version options]
 ngin add project-reference <Path>
-ngin add action <Package::Action> --kind <Generate|Analyze|Format|Validate|Custom>
+ngin add action <Package/Action> --kind <Generate|Analyze|Format|Validate|Custom>
 ngin package add|update|remove <Name> [version and activation options]
 ngin format [--check]
 ngin schema --format json

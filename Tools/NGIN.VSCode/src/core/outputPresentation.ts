@@ -40,10 +40,12 @@ export function formatLifecycleCommand(args: string[], label: string): string {
   const command = args[0] ?? '';
   const parts = ['>', 'ngin', command, displayArgument(label)];
   const configuration = argumentValue(args, '--configuration');
+  const platform = argumentValue(args, '--platform');
   const target = argumentValue(args, '--target');
   const toolchain = argumentValue(args, '--toolchain');
   if (configuration) parts.push('--configuration', displayArgument(configuration));
-  if (target && target !== 'host') parts.push('--target', displayArgument(target));
+  if (platform && platform !== 'host') parts.push('--platform', displayArgument(platform));
+  if (target) parts.push('--target', displayArgument(target));
   if (toolchain && toolchain !== 'default') parts.push('--toolchain', displayArgument(toolchain));
   const trailing = args.indexOf('--');
   if (trailing >= 0) parts.push('--', ...args.slice(trailing + 1).map(displayArgument));

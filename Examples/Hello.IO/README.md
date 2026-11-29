@@ -10,7 +10,7 @@ No server, Internet connection, or NGIN.Core host is required.
 From the repository root:
 
 ```bash
-./build/dev/Tools/NGIN.CLI/ngin validate --project Examples/Hello.IO/Hello.IO.nginproj --configuration Debug
+./build/dev/Tools/NGIN.CLI/ngin validate --project Examples/Hello.IO/Hello.IO.nginproj
 ./build/dev/Tools/NGIN.CLI/ngin build --project Examples/Hello.IO/Hello.IO.nginproj --configuration Debug --output build/manual/Hello.IO
 ./build/dev/Tools/NGIN.CLI/ngin run --project Examples/Hello.IO/Hello.IO.nginproj --configuration Debug --output build/manual/Hello.IO
 ./build/dev/Tools/NGIN.CLI/ngin test --project Examples/Hello.IO/Hello.IO.nginproj --configuration Debug --output build/manual/Hello.IO

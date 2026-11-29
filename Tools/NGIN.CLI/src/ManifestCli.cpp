@@ -1,6 +1,9 @@
 #include "ManifestCli.hpp"
+#include "CommandHelp.hpp"
 
 #include "ActionDiagnostics.hpp"
+#include <NGIN/IO/FileSystemUtilities.hpp>
+#include <NGIN/IO/LocalFileSystem.hpp>
 #include "AuthoredManifest.hpp"
 #include "CMakeAdapter.hpp"
 #include "Canonical.hpp"
@@ -146,12 +149,6 @@ namespace NGIN::CLI
             return escaped;
         }
 
-        [[nodiscard]] auto Child(const AuthoredElement &owner, const std::string_view specId) -> const AuthoredElement *
-        {
-            const auto found = std::ranges::find(owner.children, specId, &AuthoredElement::specId);
-            return found == owner.children.end() ? nullptr : &*found;
-        }
-
         [[nodiscard]] auto LoadProject(const fs::path &path) -> AuthoredProjectManifest
         {
             const auto parsed = ParseAuthoredManifest(path);
@@ -162,82 +159,6 @@ namespace NGIN::CLI
             if (!std::holds_alternative<AuthoredProjectManifest>(*parsed.value))
                 throw std::runtime_error(path.string() + ": expected Project manifest");
             return std::get<AuthoredProjectManifest>(*parsed.value);
-        }
-
-        [[nodiscard]] auto FindPackage(const AuthoredProjectManifest &project, const std::string_view name)
-            -> const AuthoredElement *
-        {
-            const auto *uses = Child(project.root, "project.uses");
-            if (uses == nullptr) return nullptr;
-            const auto found = std::ranges::find_if(uses->children, [&](const auto &candidate) {
-                const auto *attribute = candidate.Attribute("Name");
-                return candidate.specId == "project.uses.package" && attribute != nullptr &&
-                       attribute->value == name;
-            });
-            return found == uses->children.end() ? nullptr : &*found;
-        }
-
-        [[nodiscard]] auto InsertDependency(std::string text, const AuthoredProjectManifest &project,
-                                            const std::string &declaration) -> std::string
-        {
-            if (const auto *uses = Child(project.root, "project.uses"))
-            {
-                const auto closing = text.rfind("</Uses>", uses->source.end.offset);
-                if (closing == std::string::npos) throw std::runtime_error("cannot locate </Uses>");
-                text.insert(closing, declaration);
-                return text;
-            }
-            const auto openEnd = text.find('>', project.root.source.begin.offset);
-            if (openEnd == std::string::npos) throw std::runtime_error("cannot locate product start tag");
-            const auto last = text.find_last_not_of(" \t\r\n", openEnd - 1);
-            if (last != std::string::npos && text[last] == '/')
-            {
-                text.replace(last, openEnd - last + 1,
-                             ">\n  <Uses>\n" + declaration + "  </Uses>\n</" + project.root.name + ">");
-                return text;
-            }
-            text.insert(openEnd + 1, "\n  <Uses>\n" + declaration + "  </Uses>");
-            return text;
-        }
-
-        [[nodiscard]] auto VersionMarkup(const CliArguments &arguments) -> std::pair<std::string, std::string>
-        {
-            const auto scalarCount = static_cast<int>(arguments.exactVersion.has_value()) +
-                                     static_cast<int>(arguments.version.has_value());
-            const auto interval = arguments.atLeastVersion || arguments.afterVersion || arguments.atMostVersion ||
-                                  arguments.beforeVersion;
-            if (scalarCount + static_cast<int>(interval) > 1)
-                throw std::runtime_error("choose one version constraint form");
-            if (arguments.exactVersion) return {" Exact=\"" + EscapeXml(*arguments.exactVersion) + "\"", {}};
-            if (arguments.version)
-                return {" Version=\"" + EscapeXml(*arguments.version) + "\"", {}};
-            std::string attributes{};
-            const auto append = [&](const std::string_view name, const std::optional<std::string> &value) {
-                if (value) attributes += " " + std::string{name} + "=\"" + EscapeXml(*value) + "\"";
-            };
-            append("AtLeast", arguments.atLeastVersion);
-            append("After", arguments.afterVersion);
-            append("AtMost", arguments.atMostVersion);
-            append("Before", arguments.beforeVersion);
-            return {{}, attributes.empty() ? std::string{} : "      <Version" + attributes + " />\n"};
-        }
-
-        [[nodiscard]] auto PackageMarkup(const CliArguments &arguments) -> std::string
-        {
-            if (!arguments.packageName) throw std::runtime_error("package name is required");
-            const auto [attributes, versionChild] = VersionMarkup(arguments);
-            std::string children = versionChild;
-            for (const auto &selection : arguments.exportSelections)
-                children += "      " + ExportSelectionElement(selection) + "\n";
-            for (const auto &assignment : arguments.optionAssignments)
-            {
-                const auto separator = assignment.find('=');
-                if (separator == std::string::npos) throw std::runtime_error("--option expects Name=Value");
-                children += "      <Option Name=\"" + EscapeXml(assignment.substr(0, separator)) + "\" Value=\"" +
-                            EscapeXml(assignment.substr(separator + 1)) + "\" />\n";
-            }
-            const auto opening = "    <Package Name=\"" + EscapeXml(*arguments.packageName) + "\"" + attributes;
-            return children.empty() ? opening + " />\n" : opening + ">\n" + children + "    </Package>\n";
         }
 
         auto PrintDiagnostics(const std::vector<ManifestDiagnostic> &diagnostics, const fs::path &fallback) -> int
@@ -251,9 +172,52 @@ namespace NGIN::CLI
                           << diagnostic.source.begin.column << ": "
                           << (diagnostic.severity == ManifestDiagnosticSeverity::Error ? "error" : "warning") << ' '
                           << diagnostic.code << ": " << diagnostic.message << '\n';
+                for (const auto &related : diagnostic.relatedSources)
+                    if (!related.path.empty() && related != diagnostic.source)
+                        std::cerr << "  related: " << related.path.string() << ':' << related.begin.line << ':' << related.begin.column << '\n';
                 if (diagnostic.fixHint) std::cerr << "  hint: " << *diagnostic.fixHint << '\n';
             }
             return errors;
+        }
+
+        auto SaveProjectEdit(const fs::path &path, const std::string &before, const std::string &after) -> int
+        {
+            if (const auto errors = PrintDiagnostics(ValidateProjectText(after, path), path))
+                return errors;
+            if (ReadText(path) != before) throw std::runtime_error("project changed during authoring");
+            NGIN::IO::LocalFileSystem filesystem{};
+            const auto encoded = path.generic_u8string();
+            const NGIN::IO::Path destination(std::string(encoded.begin(), encoded.end()));
+            if (!NGIN::IO::WriteAllTextAtomic(filesystem, destination, after).has_value())
+                throw std::runtime_error("cannot replace project manifest: " + path.string());
+            return 0;
+        }
+
+        auto EditPackage(const fs::path &path, const CliArguments &arguments, const std::string &intent) -> int
+        {
+            if (!arguments.packageName) throw std::runtime_error("a package name is required");
+            const auto before = ReadText(path);
+            const auto parsed = ParseAuthoredManifestText(before, path);
+            if (!parsed.Succeeded()) return PrintDiagnostics(parsed.diagnostics, path);
+            EditorPlanRequest request{.intent = intent, .packageName = arguments.packageName,
+                                      .version = arguments.exactVersion ? arguments.exactVersion : arguments.version,
+                                      .exactVersion = arguments.exactVersion.has_value(), .exports = arguments.exportSelections};
+            for (const auto &[name, bound] : std::initializer_list<std::pair<std::string, std::optional<std::string>>>{
+                    {"AtLeast", arguments.atLeastVersion}, {"After", arguments.afterVersion},
+                    {"AtMost", arguments.atMostVersion}, {"Before", arguments.beforeVersion}})
+                if (bound) request.bounds.emplace(name, *bound);
+            if ((arguments.exactVersion && arguments.version) || (request.version && !request.bounds.empty()))
+                throw std::runtime_error("choose one version constraint form");
+            for (const auto &option : arguments.optionAssignments)
+            {
+                const auto split = option.find('=');
+                if (split == std::string::npos || !request.options.emplace(option.substr(0, split), option.substr(split + 1)).second)
+                    throw std::runtime_error("expected a unique --option Name=Value");
+            }
+            const auto edit = PlanPackageEdit(std::get<AuthoredProjectManifest>(*parsed.value), before, request);
+            auto after = before;
+            after.replace(edit.start, edit.end - edit.start, edit.text);
+            return SaveProjectEdit(path, before, after);
         }
 
         [[nodiscard]] auto HostTarget() -> Target
@@ -374,7 +338,7 @@ namespace NGIN::CLI
             std::string name{};
             DependencyContext context{DependencyContext::Target};
             fs::path path{};
-            std::unique_ptr<LoadedComposition> composition{};
+            std::shared_ptr<const LoadedComposition> composition{};
         };
 
         auto ExplainFileRules(const SemanticProject &project, const SelectionFacts &selection, const std::string &path)
@@ -416,25 +380,39 @@ namespace NGIN::CLI
             bool providerLockRequired{false};
             fs::path outputDirectory{};
             std::optional<std::string> selectedRun{};
+            SelectionFacts selection{};
+            SelectionRequest workspaceDefaults{};
+            SelectionRequest selectedInputs{};
             std::vector<GraphProvenance> fileRules{};
             std::vector<LoadedProjectReference> projectReferences{};
             std::vector<ManifestDiagnostic> diagnostics{};
         };
 
-        [[nodiscard]] auto ResolveImpl(const fs::path &projectPath, const CliArguments &arguments,
-                                       const std::string_view command, std::vector<fs::path> ancestry)
-            -> LoadedComposition
+        struct ProjectInput
         {
-            LoadedComposition loaded{};
+            std::shared_ptr<LoadedComposition> product{std::make_shared<LoadedComposition>()};
+            SemanticResolutionRequest request{};
+            std::vector<std::unique_ptr<PackageProvider>> providers{};
+            std::map<std::string, fs::path, std::less<>> localRoots{};
+            std::vector<std::pair<ProjectDependencyRequest, fs::path>> references{};
+        };
+
+        auto LoadProjectInput(ProjectInput &input, const fs::path &projectPath, const CliArguments &arguments,
+                              const std::string_view command, const bool isReferenced) -> void
+        {
+            auto &loaded = *input.product;
             loaded.projectDirectory = projectPath.parent_path();
             const auto authored = ParseAuthoredManifest(projectPath);
             loaded.diagnostics = authored.diagnostics;
-            if (!authored.Succeeded() || !std::holds_alternative<AuthoredProjectManifest>(*authored.value))
-                return loaded;
+            if (!authored.Succeeded()) return;
+            if (!std::holds_alternative<AuthoredProjectManifest>(*authored.value))
+            {
+                loaded.diagnostics.push_back({.code = "NGIN3005", .message = "expected a project manifest", .source = {.path = projectPath}});
+                return;
+            }
             auto project = ParseSemanticProject(std::get<AuthoredProjectManifest>(*authored.value));
             loaded.diagnostics.insert(loaded.diagnostics.end(), project.diagnostics.begin(), project.diagnostics.end());
-            if (!project.Succeeded()) return loaded;
-            const auto projectDependencies = project.value->dependencies;
+            if (!project.Succeeded()) return;
 
             auto requested = RequestedSelection(arguments);
             SelectionFacts selection{};
@@ -446,8 +424,8 @@ namespace NGIN::CLI
             for (const auto &[name, definition] : project.value->options)
                 selection.options.emplace(name, definition.defaultValue);
 
-            std::vector<std::unique_ptr<PackageProvider>> providers{};
-            std::map<std::string, fs::path, std::less<>> localRoots{};
+            auto &providers = input.providers;
+            auto &localRoots = input.localRoots;
             std::map<std::string, std::vector<SourcedVersionConstraint>, std::less<>> central{};
             std::map<std::string, std::string, std::less<>> packageSourceBindings{};
             std::map<std::string, std::string, std::less<>> capabilityPreferences{};
@@ -474,6 +452,7 @@ namespace NGIN::CLI
                     if (workspace.Succeeded())
                     {
                         workspaceRoot = workspace.value->root;
+                        loaded.workspaceDefaults = workspace.value->selection.profileDefaults;
                         for (const auto &entry : workspace.value->projects)
                             if (entry.project.has_value()) workspaceProjects.emplace(entry.project->name, entry.path);
                         loaded.actionTrustPolicy = workspace.value->actionTrustPolicy;
@@ -492,7 +471,7 @@ namespace NGIN::CLI
                             auto expansion = ExpandProfile(*profile, requested);
                             loaded.diagnostics.insert(loaded.diagnostics.end(), expansion.diagnostics.begin(),
                                                       expansion.diagnostics.end());
-                            if (!expansion.Succeeded()) return loaded;
+                            if (!expansion.Succeeded()) return;
                             requested = std::move(*expansion.value);
                         }
                         const auto selectByName = [](const auto &items, const std::optional<std::string> &requested,
@@ -563,8 +542,9 @@ namespace NGIN::CLI
                             }
                             return std::string{"workspace"};
                         };
-                        for (const auto &[name, local] : workspace.value->localPackages)
+                        for (const auto &[coordinate, local] : workspace.value->localPackages)
                         {
+                            const auto &name = coordinate.first;
                             const auto &version = local.coordinate.exactVersion;
                             const auto manifestPath = fs::weakly_canonical(workspaceRoot / local.manifest.value);
                             const auto rootPath = fs::weakly_canonical(workspaceRoot / local.root.value);
@@ -668,6 +648,19 @@ namespace NGIN::CLI
             loaded.workspaceRoot = workspaceRoot;
             if (arguments.profile.has_value() && !foundWorkspace)
                 throw std::runtime_error("--profile requires a Workspace manifest");
+            if (!foundWorkspace)
+            {
+                if (requested.target && *requested.target != "host" && *requested.target != "native")
+                    throw std::runtime_error("unknown platform '" + *requested.target + "'");
+                if (requested.toolchain && *requested.toolchain != "auto")
+                    throw std::runtime_error("unknown toolchain '" + *requested.toolchain + "'");
+                if (requested.configuration && *requested.configuration != "Debug" && *requested.configuration != "Release")
+                    throw std::runtime_error("unknown configuration '" + *requested.configuration + "'");
+                selection.target = HostTarget();
+                if (selection.configuration.name == "Release")
+                    selection.configuration = Configuration{.name = "Release", .optimization = "Speed",
+                                                            .debugSymbols = false, .linkTimeOptimization = true};
+            }
             const auto host = HostTarget();
             if (selection.target.name == "host" || selection.target.operatingSystem == "host")
                 selection.target.operatingSystem = host.operatingSystem;
@@ -677,6 +670,7 @@ namespace NGIN::CLI
                 selection.toolchain.compiler = DefaultToolchain().compiler;
             for (const auto &[name, authoredValue] : requested.options)
             {
+                if (isReferenced && !project.value->options.contains(name)) continue;
                 if (!project.value->options.contains(name))
                     throw std::runtime_error("unknown project Option '" + name + "'");
                 const auto parsed = ParseOptionValue(project.value->options.at(name), authoredValue);
@@ -702,14 +696,21 @@ namespace NGIN::CLI
             const fs::path outputRoot = arguments.outputRoot ? fs::absolute(*arguments.outputRoot) : workspaceRoot / ".ngin/build";
             loaded.outputDirectory = arguments.outputPath ? fs::weakly_canonical(*arguments.outputPath)
                 : outputRoot / (projectPath.stem().string() + "-" + variant.substr(7, 20));
-            if (command == "context") return loaded;
-            loaded.selectedRun = requested.run;
+            loaded.selection = selection;
+            loaded.selectedInputs = requested;
+            if (command == "context") return;
+            loaded.selectedRun = requested.run ? requested.run : loaded.workspaceDefaults.run;
             std::vector<const PackageProvider *> providerViews{};
             for (const auto &provider : providers) providerViews.push_back(provider.get());
             auto hostSelection = selection;
             hostSelection.target = host;
-            auto resolution = ResolveComposition(
-                SemanticResolutionRequest{.project = std::move(*project.value),
+            auto refined = ApplyProjectRefinements(*project.value, selection);
+            if (!refined.Succeeded())
+            {
+                loaded.diagnostics.insert(loaded.diagnostics.end(), refined.diagnostics.begin(), refined.diagnostics.end());
+                return;
+            }
+            input.request = SemanticResolutionRequest{.project = std::move(*refined.value),
                                           .projectDirectory = projectPath.parent_path(),
                                           .workspaceRoot = workspaceRoot,
                                           .targetSelection = selection,
@@ -723,122 +724,153 @@ namespace NGIN::CLI
                                           .targetCaseInsensitive = selection.target.operatingSystem == "windows",
                                           .allowSymlinks = allowSymlinks,
                                           .providerIntegrityRequired = providerIntegrityRequired,
-                                          .allowNonHermeticProviders = allowNonHermeticProviders});
-            loaded.diagnostics.insert(loaded.diagnostics.end(), resolution.diagnostics.begin(),
-                                      resolution.diagnostics.end());
-            loaded.graph = std::move(resolution.graph);
-            loaded.cmake = std::move(resolution.cmakeIntegrations);
-            if (loaded.graph)
-                for (const auto &package : loaded.graph->Data().packages)
-                    if (const auto found =
-                            localRoots.find(package.coordinate.name + '@' + package.coordinate.exactVersion);
-                        found != localRoots.end())
-                        loaded.packageRoots.emplace(package.identity, found->second);
-
-            if (loaded.graph)
+                                          .allowNonHermeticProviders = allowNonHermeticProviders};
+            for (const auto &dependency : input.request.project.dependencies)
             {
-                const auto contexts = DependencyContextsForCommand(command);
-                for (const auto &dependency : projectDependencies)
+                const auto *reference = std::get_if<ProjectDependencyRequest>(&dependency);
+                if (!reference || !input.request.dependencyContexts.contains(reference->context)) continue;
+                fs::path referencedPath{};
+                if (reference->path.has_value())
+                    referencedPath = fs::weakly_canonical(projectPath.parent_path() / reference->path->value);
+                else if (const auto discovered = workspaceProjects.find(reference->name);
+                         discovered != workspaceProjects.end())
+                    referencedPath = fs::weakly_canonical(discovered->second);
+                else
                 {
-                    const auto *reference = std::get_if<ProjectDependencyRequest>(&dependency);
-                    if (reference == nullptr || !contexts.contains(reference->context)) continue;
-                    fs::path referencedPath{};
-                    if (reference->path.has_value())
-                        referencedPath = fs::weakly_canonical(projectPath.parent_path() / reference->path->value);
-                    else if (const auto discovered = workspaceProjects.find(reference->name);
-                             discovered != workspaceProjects.end())
-                        referencedPath = fs::weakly_canonical(discovered->second);
-                    else
-                    {
-                        loaded.diagnostics.push_back(ManifestDiagnostic{
-                            .code = "NGIN3005",
-                            .message = "Project dependency '" + reference->name + "' needs Path or workspace discovery",
-                            .source = reference->source});
-                        continue;
-                    }
-                    if (!fs::is_regular_file(referencedPath))
-                    {
-                        loaded.diagnostics.push_back(ManifestDiagnostic{
-                            .code = "NGIN3005",
-                            .message = "Project dependency manifest is missing: " + referencedPath.string(),
-                            .source = reference->source});
-                        continue;
-                    }
-                    if (std::ranges::find(ancestry, referencedPath) != ancestry.end())
-                    {
-                        loaded.diagnostics.push_back(
-                            ManifestDiagnostic{.code = "NGIN3006",
-                                               .message = "Project dependency cycle reaches '" + reference->name + "'",
-                                               .source = reference->source});
-                        continue;
-                    }
-                    auto childAncestry = ancestry;
-                    childAncestry.push_back(referencedPath);
-                    auto child = std::make_unique<LoadedComposition>(
-                        ResolveImpl(referencedPath, arguments, command, std::move(childAncestry)));
-                    loaded.diagnostics.insert(loaded.diagnostics.end(), child->diagnostics.begin(),
-                                              child->diagnostics.end());
-                    if (!child->graph) continue;
-                    if (child->graph->Data().product.name != reference->name)
-                    {
-                        loaded.diagnostics.push_back(
-                            ManifestDiagnostic{.code = "NGIN3005",
-                                               .message = "Project dependency Name '" + reference->name +
-                                                          "' does not match referenced Project '" +
-                                                          child->graph->Data().product.name + "'",
-                                               .source = reference->source});
-                        continue;
-                    }
-                    if (reference->context == DependencyContext::Target &&
-                        (child->graph->Data().product.artifactKind != ProductArtifactKind::Library ||
-                         child->graph->Data().product.libraryKind == LibraryKind::Plugin))
-                    {
-                        loaded.diagnostics.push_back(ManifestDiagnostic{
-                            .code = "NGIN3005",
-                            .message = "target Project dependency '" + reference->name + "' must produce a Library",
-                            .source = reference->source});
-                        continue;
-                    }
-                    loaded.projectReferences.push_back(LoadedProjectReference{.name = reference->name,
-                                                                              .context = reference->context,
-                                                                              .path = referencedPath,
-                                                                              .composition = std::move(child)});
+                    loaded.diagnostics.push_back(ManifestDiagnostic{
+                        .code = "NGIN3005",
+                        .message = "Project dependency '" + reference->name + "' needs Path or workspace discovery",
+                        .source = reference->source});
+                    continue;
                 }
-                if (!loaded.projectReferences.empty())
+                if (!fs::is_regular_file(referencedPath))
                 {
-                    auto graphData = loaded.graph->Data();
-                    for (const auto &reference : loaded.projectReferences)
-                        for (auto &edge : graphData.edges)
+                    loaded.diagnostics.push_back(ManifestDiagnostic{
+                        .code = "NGIN3005",
+                        .message = "Project dependency manifest is missing: " + referencedPath.string(),
+                        .source = reference->source});
+                    continue;
+                }
+                input.references.emplace_back(*reference, std::move(referencedPath));
+            }
+        }
+
+        auto ResolveClosure(const fs::path &entryPath, const CliArguments &arguments, const std::string_view command,
+                            std::set<fs::path> &ancestry) -> std::shared_ptr<LoadedComposition>
+        {
+            std::map<fs::path, ProjectInput> inputs{};
+            std::vector<ProjectInput *> postorder{};
+            const auto collect = [&](const auto &visit, const fs::path &path) -> std::shared_ptr<LoadedComposition> {
+                auto [position, inserted] = inputs.try_emplace(path);
+                auto &input = position->second;
+                auto &product = *input.product;
+                if (!inserted) return input.product;
+                LoadProjectInput(input, path, arguments, command, !ancestry.empty());
+                ancestry.insert(path);
+                for (const auto &[reference, childPath] : input.references)
+                {
+                    if (ancestry.contains(childPath))
+                    {
+                        product.diagnostics.push_back({.code = "NGIN3006", .message = "Project dependency cycle reaches '" +
+                                                       reference.name + "'", .source = reference.source});
+                        continue;
+                    }
+                    const bool linked = reference.context == DependencyContext::Target;
+                    auto child = linked ? visit(visit, childPath) : ResolveClosure(childPath, arguments, command, ancestry);
+                    product.diagnostics.insert(product.diagnostics.end(), child->diagnostics.begin(), child->diagnostics.end());
+                    if (std::ranges::find(child->diagnostics, ManifestDiagnosticSeverity::Error, &ManifestDiagnostic::severity) !=
+                        child->diagnostics.end()) continue;
+                    const auto &childName = linked ? inputs.at(childPath).request.project.name : child->graph->Data().product.name;
+                    if (childName != reference.name)
+                    {
+                        product.diagnostics.push_back({.code = "NGIN3005", .message = "Project dependency Name '" + reference.name +
+                                                       "' does not match referenced Project '" + childName + "'", .source = reference.source});
+                        continue;
+                    }
+                    if (linked)
+                    {
+                        const auto &target = inputs.at(childPath).request.project;
+                        if (target.artifactKind != ProductArtifactKind::Library || target.libraryKind == LibraryKind::Plugin)
+                        {
+                            product.diagnostics.push_back({.code = "NGIN3005", .message = "target Project dependency '" +
+                                                           reference.name + "' must produce a Library", .source = reference.source});
+                            continue;
+                        }
+                    }
+                    product.projectReferences.push_back({.name = reference.name, .context = reference.context,
+                                                         .path = childPath, .composition = std::move(child)});
+                }
+                ancestry.erase(path);
+                postorder.push_back(&input);
+                return input.product;
+            };
+
+            auto root = collect(collect, entryPath);
+            if (command == "context" || std::ranges::find(root->diagnostics, ManifestDiagnosticSeverity::Error,
+                                                         &ManifestDiagnostic::severity) != root->diagnostics.end()) return root;
+            std::vector<SemanticResolutionRequest> requests{};
+            for (auto it = postorder.rbegin(); it != postorder.rend(); ++it)
+                requests.push_back(std::move((*it)->request));
+            auto resolution = ResolveLinkedCompositions(std::move(requests));
+            if (!resolution.diagnostics.empty())
+            {
+                root->diagnostics = std::move(resolution.diagnostics);
+                return root;
+            }
+            // Complete the dependencies first so every parent edge identifies its final child graph.
+            for (auto *input : postorder)
+            {
+                auto &product = *input->product;
+                auto resolved = std::move(resolution.products.back());
+                resolution.products.pop_back();
+                product.cmake = std::move(resolved.cmakeIntegrations);
+                for (const auto &package : resolved.graph->Data().packages)
+                    if (const auto found = input->localRoots.find(package.coordinate.name + '@' + package.coordinate.exactVersion);
+                        found != input->localRoots.end())
+                        product.packageRoots.emplace(package.identity, found->second);
+                if (product.projectReferences.empty())
+                    product.graph = std::move(resolved.graph);
+                else
+                {
+                    auto data = resolved.graph->Data();
+                    for (const auto &reference : product.projectReferences)
+                        for (auto &edge : data.edges)
                             if (edge.kind == "ProjectDependency" && edge.to == "Project:" + reference.name)
                                 edge.to += '@' + reference.composition->graph->CompositionIdentity();
-                    loaded.graph.emplace(std::move(graphData));
+                    product.graph.emplace(std::move(data));
                 }
             }
-            return loaded;
+            return root;
         }
 
         [[nodiscard]] auto Resolve(const fs::path &projectPath, const CliArguments &arguments,
                                    const std::string_view command = "inspect") -> LoadedComposition
         {
-            const auto canonical = fs::weakly_canonical(projectPath);
-            return ResolveImpl(canonical, arguments, command, {canonical});
+            std::set<fs::path> ancestry{};
+            auto root = ResolveClosure(fs::weakly_canonical(projectPath), arguments, command, ancestry);
+            return std::move(*root);
         }
 
         auto CollectDependencyLockEntries(const LoadedComposition &composition,
-                                          std::map<std::string, DependencyLockEntry, std::less<>> &entries) -> void
+                                          std::map<std::string, DependencyLockEntry, std::less<>> &entries,
+                                          std::set<const LoadedComposition *> &visited) -> void
         {
+            if (!visited.insert(&composition).second) return;
             if (composition.graph)
-                for (const auto &entry : CreateDependencyLock(*composition.graph).Data().packages)
-                    entries.emplace(entry.packageInstance, entry);
+            {
+                const auto lock = CreateDependencyLock(*composition.graph);
+                for (const auto &entry : lock.Data().packages) entries.emplace(entry.packageInstance, entry);
+            }
             for (const auto &reference : composition.projectReferences)
-                CollectDependencyLockEntries(*reference.composition, entries);
+                CollectDependencyLockEntries(*reference.composition, entries, visited);
         }
 
         [[nodiscard]] auto CreateCompositionDependencyLock(const LoadedComposition &composition)
             -> ResolvedDependencyLock
         {
             std::map<std::string, DependencyLockEntry, std::less<>> entries{};
-            CollectDependencyLockEntries(composition, entries);
+            std::set<const LoadedComposition *> visited{};
+            CollectDependencyLockEntries(composition, entries, visited);
             DependencyLockData data{};
             for (auto &[_, entry] : entries) data.packages.push_back(std::move(entry));
             return ResolvedDependencyLock{std::move(data)};
@@ -1070,18 +1102,6 @@ namespace NGIN::CLI
             return artifact;
         }
 
-        [[nodiscard]] auto PlannedLinkArtifact(const BuildPlan &plan, const fs::path &binary) -> fs::path
-        {
-#if defined(_WIN32)
-            if (plan.targetKind == "StaticLibrary" || plan.targetKind == "SharedLibrary")
-                return binary / (plan.targetName + ".lib");
-#else
-            if (plan.targetKind == "StaticLibrary" || plan.targetKind == "SharedLibrary")
-                return PlannedProductArtifact(plan, binary);
-#endif
-            return {};
-        }
-
         [[nodiscard]] auto FilesHaveIdenticalBytes(const fs::path &left, const fs::path &right) -> bool
         {
             std::error_code error{};
@@ -1097,7 +1117,8 @@ namespace NGIN::CLI
         }
 
         [[nodiscard]] auto DerivePreparedBuild(LoadedComposition composition, const fs::path &projectPath,
-                                               const std::string_view command, const fs::path &output) -> PreparedBuild
+                                               const std::string_view command, const fs::path &output,
+                                               const fs::path &rootOutput, std::map<fs::path, std::string> &targets) -> PreparedBuild
         {
             const auto actionOutput = output / "actions";
             const auto actionContexts = output / "action-contexts";
@@ -1113,7 +1134,7 @@ namespace NGIN::CLI
                                           CMakeAdapterContext{.generator = "Ninja",
                                                               .crossCompiling = crossCompiling,
                                                               .projectRoot = projectPath.parent_path().generic_string(),
-                                                              .buildRoot = (output / "cmake").generic_string(),
+                                                              .buildRoot = (rootOutput / "cmake").generic_string(),
                                                               .actionOutputRoot = actionOutput.generic_string(),
                                                               .actionContextRoot = actionContexts.generic_string(),
                                                               .actionKinds = ActionKindsForCommand(command)});
@@ -1127,12 +1148,18 @@ namespace NGIN::CLI
                                    .actions = std::move(*plans.actions),
                                    .output = output,
                                    .generated = output / "generated",
-                                   .binary = output / "cmake"};
+                                   .binary = rootOutput / "cmake"};
             for (auto &reference : references)
             {
-                const auto childOutput = output / "projects" / SafePathComponent(reference.name);
-                auto child = std::make_unique<PreparedBuild>(
-                    DerivePreparedBuild(std::move(*reference.composition), reference.path, command, childOutput));
+                auto [target, inserted] = targets.try_emplace(reference.path);
+                if (inserted)
+                {
+                    const auto childOutput = rootOutput / "projects" / SafePathComponent(reference.name);
+                    auto child = std::make_unique<PreparedBuild>(
+                        DerivePreparedBuild(*reference.composition, reference.path, command, childOutput, rootOutput, targets));
+                    target->second = child->build.targetName;
+                    prepared.projectDependencies.push_back(std::move(child));
+                }
                 if (reference.context == DependencyContext::Target)
                 {
                     const auto edge =
@@ -1140,31 +1167,15 @@ namespace NGIN::CLI
                             return candidate.kind == "ProjectDependency" &&
                                    candidate.to.starts_with("Project:" + reference.name + '@');
                         });
-                    const auto linkArtifact = PlannedLinkArtifact(child->build, child->binary);
-                    if (!linkArtifact.empty())
-                        prepared.build.links.push_back(BuildPlanLink{
-                            .identity = "CMakeProjectLink:" + reference.name,
-                            .graphIdentity = edge == prepared.composition.graph->Data().edges.end()
-                                                 ? "Project:" + reference.name
-                                                 : edge->identity,
-                            .targetName = linkArtifact.generic_string(),
-                            .visibility = "Private",
-                            .provenance = edge == prepared.composition.graph->Data().edges.end() ? GraphProvenance{}
-                                                                                                 : edge->provenance});
-                    for (const auto &item : child->build.items)
-                    {
-                        if (item.visibility == "Private" ||
-                            (item.operation != "IncludeDirectory" && item.operation != "Define" &&
-                             item.operation != "CompileOption" && item.operation != "LinkOption" &&
-                             item.operation != "PrecompiledHeader"))
-                            continue;
-                        auto propagated = item;
-                        propagated.identity = "ProjectUsage:" + reference.name + ':' + item.identity;
-                        propagated.visibility = "Private";
-                        prepared.build.items.push_back(std::move(propagated));
-                    }
+                    if (edge == prepared.composition.graph->Data().edges.end())
+                        throw std::logic_error("resolved project reference has no graph edge");
+                    prepared.build.links.push_back(BuildPlanLink{
+                        .identity = "CMakeProjectLink:" + reference.name,
+                        .graphIdentity = edge->identity,
+                        .targetName = target->second,
+                        .visibility = edge->visibility,
+                        .provenance = edge->provenance});
                 }
-                prepared.projectDependencies.push_back(std::move(child));
             }
             std::ranges::sort(prepared.build.links, [](const BuildPlanLink &left, const BuildPlanLink &right) {
                 const auto leftProject = left.identity.starts_with("CMakeProjectLink:");
@@ -1252,13 +1263,16 @@ namespace NGIN::CLI
             bool locked = false;
             const auto lockPath = arguments.lockPath.has_value() ? fs::path{*arguments.lockPath}
                                                                  : projectPath.parent_path() / "ngin.lock";
+            if (arguments.lockPath && !fs::is_regular_file(lockPath))
+                throw std::runtime_error("specified dependency lock is missing: " + lockPath.string());
             if (fs::is_regular_file(lockPath))
             {
                 const auto parsed = ParseDependencyLock(ReadText(lockPath));
                 if (PrintDiagnostics(parsed.diagnostics, lockPath) != 0 || !parsed.Succeeded())
                     throw std::runtime_error("dependency lock is invalid");
                 const auto verification =
-                    VerifyDependencyLock(*parsed.lock, CreateCompositionDependencyLock(composition));
+                    VerifyDependencyLock(*parsed.lock, CreateCompositionDependencyLock(composition),
+                                         LockVerificationPolicy{.allowUnusedInstances = true});
                 if (!verification.reusable)
                 {
                     for (const auto &item : verification.invalidations)
@@ -1271,7 +1285,8 @@ namespace NGIN::CLI
                      !CreateCompositionDependencyLock(composition).Data().packages.empty())
                 throw std::runtime_error("workspace PackageProvider policy requires a "
                                          "dependency lock; run 'ngin package lock'");
-            auto prepared = DerivePreparedBuild(std::move(composition), projectPath, command, output);
+            std::map<fs::path, std::string> targets{};
+            auto prepared = DerivePreparedBuild(std::move(composition), projectPath, command, output, output, targets);
             AuthorizeActions(prepared, locked, arguments, projectPath);
             return prepared;
         }
@@ -1361,12 +1376,13 @@ namespace NGIN::CLI
             return out.str();
         }
 
-        auto PrepareIsolatedPackages(const PreparedBuild &prepared, const bool quietOutput = false) -> void
+        auto PrepareIsolatedPackages(const PreparedBuild &prepared, std::set<fs::path> &installed, const bool quietOutput) -> void
         {
             for (const auto &package : prepared.build.packages)
             {
                 if (package.kind != CMakeIntegrationKind::Isolated) continue;
                 const auto binary = prepared.binary / package.binaryDirectory;
+                if (!installed.insert(binary).second) continue;
                 const auto install = prepared.binary / package.installedPrefix;
                 auto configure = "cmake -S " + QuoteProcessArgument(package.source) + " -B " +
                                  QuoteProcessArgument(binary) +
@@ -1391,15 +1407,28 @@ namespace NGIN::CLI
         auto Configure(PreparedBuild &prepared, const bool quietOutput = false, const bool force = false) -> void
         {
             fs::create_directories(prepared.generated);
-            for (const auto &action : prepared.actions.steps)
-            {
-                for (const auto &output : action.outputs) fs::create_directories(fs::path{output}.parent_path());
-                fs::create_directories(action.workingDirectory);
-                if (!action.contextFile.empty()) WriteText(action.contextFile, GenerateActionContext(prepared, action));
-            }
-            const auto cmakeSource = GenerateCMakeProject(prepared.build, prepared.actions);
+            std::vector<CMakeProductPlan> products{};
+            std::map<std::string, const PreparedBuild *> visited{};
+            const auto collect = [&](const auto &self, const PreparedBuild &node) -> void {
+                if (!visited.emplace(node.build.targetName, &node).second)
+                {
+                    throw std::runtime_error("multiple projects produce target " + node.build.targetName);
+                }
+                for (const auto &child : node.projectDependencies) self(self, *child);
+                for (const auto &action : node.actions.steps)
+                {
+                    for (const auto &output : action.outputs) fs::create_directories(fs::path{output}.parent_path());
+                    fs::create_directories(action.workingDirectory);
+                    if (!action.contextFile.empty()) WriteText(action.contextFile, GenerateActionContext(node, action));
+                }
+                products.push_back({node.build, node.actions});
+            };
+            collect(collect, prepared);
+            const auto cmakeSource = GenerateCMakeWorkspace(products);
             const auto sourceChanged = WriteTextIfChanged(prepared.generated / "CMakeLists.txt", cmakeSource);
-            const auto configureState = prepared.build.plan.identity + '\n' + prepared.actions.plan.identity + '\n';
+            std::string configureState{};
+            for (const auto &product : products)
+                configureState += product.build.plan.identity + '\n' + product.actions.plan.identity + '\n';
             const auto statePath = prepared.output / ".ngin-configure-state";
             if (!force && !sourceChanged && fs::is_regular_file(prepared.binary / "CMakeCache.txt") &&
                 fs::is_regular_file(prepared.binary / "compile_commands.json") && fs::is_regular_file(statePath) &&
@@ -1409,13 +1438,16 @@ namespace NGIN::CLI
                 return;
             }
             if (!quietOutput) EmitEditorEvent("configure-start", prepared.build.targetName);
-            PrepareIsolatedPackages(prepared, quietOutput);
+            std::set<fs::path> installed{};
+            for (const auto &[_, node] : visited) PrepareIsolatedPackages(*node, installed, quietOutput);
             auto command = "cmake -S " + QuoteProcessArgument(prepared.generated) + " -B " +
                            QuoteProcessArgument(prepared.binary) +
                            " -G Ninja -DCMAKE_BUILD_TYPE=" + QuoteProcessArgument(prepared.build.configuration) +
                            " -DCMAKE_EXPORT_COMPILE_COMMANDS=ON";
-            if (std::ranges::none_of(prepared.build.items,
-                                     [](const BuildPlanItem &item) { return item.operation == "CxxModule"; }))
+            if (std::ranges::none_of(products, [](const CMakeProductPlan &product) {
+                    return std::ranges::any_of(product.build.items,
+                        [](const BuildPlanItem &item) { return item.operation == "CxxModule"; });
+                }))
                 command += " -DCMAKE_CXX_SCAN_FOR_MODULES=OFF";
             if (prepared.build.toolchainFile.has_value())
                 command += " -DCMAKE_TOOLCHAIN_FILE=" + QuoteProcessArgument(*prepared.build.toolchainFile);
@@ -1431,15 +1463,8 @@ namespace NGIN::CLI
             if (!quietOutput) EmitEditorEvent("configure-end", prepared.build.targetName);
         }
 
-        auto ConfigureTree(PreparedBuild &prepared, const bool force = false) -> void
-        {
-            for (auto &child : prepared.projectDependencies) ConfigureTree(*child, force);
-            Configure(prepared, false, force);
-        }
-
         auto Build(PreparedBuild &prepared, const bool quiet = false) -> void
         {
-            for (auto &child : prepared.projectDependencies) Build(*child, quiet);
             Configure(prepared, quiet);
             if (prepared.build.targetKind == "InterfaceLibrary") return;
             if (!quiet) EmitEditorEvent("build-start", prepared.build.targetName);
@@ -1557,6 +1582,11 @@ namespace NGIN::CLI
     auto ParseCliArguments(const int argc, char **argv, const int first) -> CliArguments
     {
         CliArguments result{};
+        const auto &spec = LookupCommand(argc, argv);
+        const std::string command{spec.name};
+        const auto allowed = " " + std::string(spec.options) + " " +
+                             (spec.selection ? std::string(SelectionOptions) + " " : "");
+        bool cmakeTarget = false;
         const auto value = [&](int &index, const std::string_view option) -> std::string {
             if (++index >= argc) throw std::runtime_error(std::string(option) + " requires a value");
             return argv[index];
@@ -1566,9 +1596,13 @@ namespace NGIN::CLI
             const std::string argument = argv[index];
             if (argument == "--")
             {
+                if (command != "run" && command != "test" && command != "benchmark")
+                    throw std::runtime_error(command + " does not accept process arguments");
                 for (++index; index < argc; ++index) result.trailing.emplace_back(argv[index]);
                 break;
             }
+            if (argument.starts_with('-') && !allowed.contains(" " + (argument == "-q" ? "--quiet" : argument) + " "))
+                throw std::runtime_error(command + " does not accept " + argument);
             if (argument == "--layout") result.layout = value(index, argument);
             else if (argument == "--source-root") result.sourceRoot = value(index, argument);
             else if (argument == "--header-root") result.headerRoot = value(index, argument);
@@ -1596,8 +1630,12 @@ namespace NGIN::CLI
                 result.buildPreset = value(index, argument);
             else if (argument == "--test-preset")
                 result.testPreset = value(index, argument);
-            else if (argument == "--target")
+            else if (argument == "--platform" || argument == "--target")
+            {
+                if (result.target) throw std::runtime_error("choose one platform or build target");
+                cmakeTarget = argument == "--target";
                 result.target = value(index, argument);
+            }
             else if (argument == "--toolchain")
                 result.toolchain = value(index, argument);
             else if (argument == "--run")
@@ -1649,6 +1687,23 @@ namespace NGIN::CLI
             else
                 result.positional.push_back(argument);
         }
+        if (cmakeTarget && (!result.projectPath || !IsCMakeProject(*result.projectPath)))
+            throw std::runtime_error("--target selects a CMake build target. Use --platform for a native project");
+        if (!cmakeTarget && result.target && result.projectPath && IsCMakeProject(*result.projectPath))
+            throw std::runtime_error("--platform is a native project selection");
+        if (result.positional.size() < spec.minPositionals || result.positional.size() > spec.maxPositionals)
+            throw std::runtime_error("usage: ngin " + command + " " + std::string(spec.usage));
+        if (command == "package add" || command == "package update" || command == "package remove")
+            result.packageName = result.positional.front();
+        if (result.format && *result.format != "json" &&
+            !(*result.format == "text" && (command == "explain" || command == "diff" || command == "doctor" ||
+                                           command == "package search")))
+            throw std::runtime_error("unsupported output format for " + command + ": " + *result.format);
+        if (result.outputRoot && result.outputPath)
+            throw std::runtime_error("choose --output or --output-root");
+        if ((result.configurePreset || result.buildPreset || result.testPreset || !result.tests.empty()) &&
+            result.projectPath && fs::is_regular_file(*result.projectPath))
+            throw std::runtime_error("CMake presets and test names require a CMake project directory");
         if (result.noStage && !result.launchPlan) throw std::runtime_error("--no-stage requires --launch-plan");
         if (result.launchPlan && (std::string_view{argv[1]} != "run" && std::string_view{argv[1]} != "test"))
             throw std::runtime_error("--launch-plan requires run or test");
@@ -1847,76 +1902,51 @@ namespace NGIN::CLI
 
     auto AddPackage(const fs::path &root, const CliArguments &arguments) -> int
     {
-        if (!arguments.packageName) throw std::runtime_error("package add requires a name");
-        const auto path = FindProject(root, arguments);
-        const auto project = LoadProject(path);
-        if (FindPackage(project, *arguments.packageName)) throw std::runtime_error("package is already declared");
-        WriteText(path, FormatManifestXml(InsertDependency(ReadText(path), project, PackageMarkup(arguments))));
-        return 0;
+        return EditPackage(FindProject(root, arguments), arguments, "AddPackage");
     }
 
     auto UpdatePackage(const fs::path &root, const CliArguments &arguments) -> int
     {
-        if (!arguments.packageName) throw std::runtime_error("package update requires a name");
-        const auto path = FindProject(root, arguments);
-        const auto project = LoadProject(path);
-        const auto *package = FindPackage(project, *arguments.packageName);
-        if (!package) throw std::runtime_error("package is not declared");
-        auto effective = arguments;
-        if (effective.exportSelections.empty())
-            for (const auto &child : package->children)
-                for (const auto *kind : {"Library", "Tool", "Plugin", "Generator", "Analyzer", "Formatter",
-                                         "Validator", "Action", "Asset"})
-                    if (child.name == kind)
-                        effective.exportSelections.push_back(std::string{kind} + ':' + child.Attribute("Name")->value);
-        if (effective.optionAssignments.empty())
-            for (const auto &child : package->children)
-                if (child.specId == "project.uses.option")
-                    effective.optionAssignments.push_back(child.Attribute("Name")->value + '=' +
-                                                          child.Attribute("Value")->value);
-        auto text = ReadText(path);
-        auto replacement = PackageMarkup(effective);
-        text.replace(package->source.begin.offset, package->source.end.offset - package->source.begin.offset,
-                     replacement.substr(4));
-        WriteText(path, FormatManifestXml(text));
-        return 0;
+        return EditPackage(FindProject(root, arguments), arguments, "ChangePackageRequirement");
     }
 
     auto RemovePackage(const fs::path &root, const CliArguments &arguments) -> int
     {
-        if (!arguments.packageName) throw std::runtime_error("package remove requires a name");
-        const auto path = FindProject(root, arguments);
-        const auto project = LoadProject(path);
-        const auto *package = FindPackage(project, *arguments.packageName);
-        if (!package) throw std::runtime_error("package is not declared");
-        auto text = ReadText(path);
-        text.erase(package->source.begin.offset, package->source.end.offset - package->source.begin.offset);
-        WriteText(path, FormatManifestXml(text));
-        return 0;
+        return EditPackage(FindProject(root, arguments), arguments, "RemovePackage");
     }
 
     auto AddProjectReference(const fs::path &root, const CliArguments &arguments) -> int
     {
         if (arguments.positional.empty()) throw std::runtime_error("project-reference requires a path");
         const auto path = FindProject(root, arguments);
-        const auto project = LoadProject(path);
+        const auto before = ReadText(path);
+        const auto parsed = ParseAuthoredManifestText(before, path);
+        if (!parsed.Succeeded()) return PrintDiagnostics(parsed.diagnostics, path);
+        const auto &project = std::get<AuthoredProjectManifest>(*parsed.value);
         const auto relative = arguments.positional.front();
-        const auto referenced = LoadProject(fs::weakly_canonical(path.parent_path() / relative));
-        const auto declaration =
-            "    <Project Name=\"" + EscapeXml(referenced.name) + "\" Path=\"" + EscapeXml(relative) + "\" />\n";
-        WriteText(path, FormatManifestXml(InsertDependency(ReadText(path), project, declaration)));
-        return 0;
+        const auto targetPath = fs::weakly_canonical(path.parent_path() / relative);
+        if (targetPath == fs::weakly_canonical(path)) throw std::runtime_error("a project cannot reference itself");
+        const auto target = LoadProject(targetPath);
+        if (target.artifactKind != "Library" || target.libraryKind == "Plugin")
+            throw std::runtime_error("target project reference requires a Static, Shared or Interface Library");
+        const auto edit = PlanDependencyInsertion(project, before, "<Project Path=\"" + EscapeXml(relative) + "\" />");
+        auto after = before;
+        after.replace(edit.start, edit.end - edit.start, edit.text);
+        return SaveProjectEdit(path, before, after);
     }
 
     auto AddAction(const fs::path &root, const CliArguments &arguments) -> int
     {
-        if (arguments.positional.empty()) throw std::runtime_error("action requires Package::Action");
+        if (arguments.positional.empty()) throw std::runtime_error("action requires Package/Action");
         const auto qualified = arguments.positional.front();
-        if (!qualified.contains("::")) throw std::runtime_error("action must be package-qualified");
+        if (!qualified.contains('/')) throw std::runtime_error("action must be package-qualified");
         const auto kind = arguments.actionKind.value_or("Generate");
         const auto path = FindProject(root, arguments);
-        const auto project = LoadProject(path);
-        auto text = ReadText(path);
+        const auto before = ReadText(path);
+        const auto parsed = ParseAuthoredManifestText(before, path);
+        if (!parsed.Succeeded()) return PrintDiagnostics(parsed.diagnostics, path);
+        const auto &project = std::get<AuthoredProjectManifest>(*parsed.value);
+        auto text = before;
         const auto rootClose = "</" + project.root.name + ">";
         auto close = text.rfind(rootClose);
         if (close == std::string::npos)
@@ -1932,10 +1962,20 @@ namespace NGIN::CLI
         {
             if (kind != "Analyze" && kind != "Format" && kind != "Validate" && kind != "Custom")
                 throw std::runtime_error("invalid Action kind");
-            text.insert(close, "  <Tooling><" + kind + " Using=\"" + EscapeXml(qualified) + "\" /></Tooling>\n");
+            const auto verb = "<" + kind + " Using=\"" + EscapeXml(qualified) + "\" />";
+            const auto tooling = std::ranges::find(project.root.children, "project.tooling", &AuthoredElement::specId);
+            if (tooling == project.root.children.end())
+                text.insert(close, "  <Tooling>" + verb + "</Tooling>\n");
+            else
+            {
+                const auto start = tooling->source.begin.offset;
+                const auto end = tooling->source.end.offset;
+                const auto closing = text.rfind("</Tooling>", end);
+                if (closing != std::string::npos && closing >= start) text.insert(closing, verb);
+                else text.replace(start, end - start, "<Tooling>" + verb + "</Tooling>");
+            }
         }
-        WriteText(path, FormatManifestXml(text));
-        return 0;
+        return SaveProjectEdit(path, before, text);
     }
 
     auto PrintEditorWorkspaceSnapshot(const fs::path &root, const CliArguments &arguments) -> int
@@ -2019,8 +2059,9 @@ namespace NGIN::CLI
                 }
             }
             CanonicalValue::Array packages{};
-            for (const auto &[name, package] : semantic.value->localPackages)
+            for (const auto &[coordinate, package] : semantic.value->localPackages)
             {
+                const auto &[name, version] = coordinate;
                 std::string developmentProjectId{};
                 CanonicalValue::Array consumingProjectIds{};
                 CanonicalValue::Array exportedTargets{};
@@ -2059,7 +2100,7 @@ namespace NGIN::CLI
                                                     {"exportedTargets", std::move(exportedTargets)},
                                                     {"manifest", (semantic.value->root /
                                                                   package.manifest.value).generic_string()},
-                                                    {"name", name}};
+                                                    {"name", name}, {"version", version}};
                 if (!developmentProjectId.empty())
                     packageValue.emplace("developmentProjectId", developmentProjectId);
                 packages.emplace_back(std::move(packageValue));
@@ -2114,7 +2155,7 @@ namespace NGIN::CLI
         const auto &selection = resolved.graph->Data().selection;
         std::cout << SerializeEditorProductSnapshot(
                          projectPath, *resolved.graph, selection.configuration,
-                         arguments.target.value_or("host"), arguments.toolchain.value_or("auto"), ReadText(projectPath))
+                         resolved.selection.target.name, resolved.selection.toolchain.name, ReadText(projectPath))
                   << '\n';
         return 0;
     }
@@ -2133,29 +2174,7 @@ namespace NGIN::CLI
         auto resolved = Resolve(projectPath, arguments, "editor plan");
         if (PrintDiagnostics(resolved.diagnostics, projectPath) != 0 || !resolved.graph) return 1;
 
-        const auto &graph = resolved.graph->Data();
-        SelectionFacts selection{
-            .configuration = Configuration{.name = graph.selection.configuration,
-                                           .optimization = graph.selection.optimization,
-                                           .debugSymbols = graph.selection.debugSymbols,
-                                           .linkTimeOptimization = graph.selection.linkTimeOptimization},
-            .target = Target{.name = arguments.target.value_or("host"),
-                             .operatingSystem = graph.selection.targetOperatingSystem,
-                             .architecture = graph.selection.targetArchitecture},
-            .toolchain = Toolchain{.name = arguments.toolchain.value_or("auto"),
-                                   .compiler = graph.selection.compiler,
-                                   .compilerVersion = graph.selection.compilerVersion,
-                                   .runtimeLibrary = graph.selection.runtimeLibrary},
-        };
-        for (const auto &[name, definition] : semantic.value->options)
-            selection.options.emplace(name, definition.defaultValue);
-        for (const auto &option : graph.options)
-        {
-            const auto definition = semantic.value->options.find(option.name);
-            if (definition == semantic.value->options.end()) continue;
-            const auto parsed = ParseOptionValue(definition->second, option.value);
-            if (parsed.Succeeded()) selection.options[option.name] = *parsed.value;
-        }
+        const auto &selection = resolved.selection;
         auto effective = ApplyProjectRefinements(*semantic.value, selection);
         if (!effective.Succeeded())
         {
@@ -2230,80 +2249,9 @@ namespace NGIN::CLI
                 PrintDiagnostics(semantic.diagnostics, project);
                 return 1;
             }
-            auto requested = RequestedSelection(arguments);
-            std::optional<SemanticWorkspace> workspace{};
-            if (const auto workspacePath = FindWorkspace(project, arguments))
-            {
-                const auto workspaceAuthored = ParseAuthoredManifest(*workspacePath);
-                if (workspaceAuthored.Succeeded() &&
-                    std::holds_alternative<AuthoredWorkspaceManifest>(*workspaceAuthored.value))
-                {
-                    auto parsed = ParseSemanticWorkspace(std::get<AuthoredWorkspaceManifest>(*workspaceAuthored.value));
-                    if (!parsed.Succeeded())
-                    {
-                        PrintDiagnostics(parsed.diagnostics, *workspacePath);
-                        return 1;
-                    }
-                    workspace = std::move(*parsed.value);
-                    if (arguments.profile.has_value())
-                    {
-                        const auto profile = std::ranges::find(workspace->selection.profiles, *arguments.profile,
-                                                               &Profile::name);
-                        if (profile == workspace->selection.profiles.end())
-                            throw std::runtime_error("unknown Profile '" + *arguments.profile + "'");
-                        auto expanded = ExpandProfile(*profile, requested);
-                        if (!expanded.Succeeded())
-                        {
-                            PrintDiagnostics(expanded.diagnostics, *workspacePath);
-                            return 1;
-                        }
-                        requested = std::move(*expanded.value);
-                    }
-                }
-            }
-            SelectionFacts selection{
-                .configuration = Configuration{.name = requested.configuration.value_or("Debug")},
-                .target = HostTarget(),
-                .toolchain = DefaultToolchain(),
-            };
-            if (workspace.has_value())
-            {
-                if (!requested.configuration.has_value() && workspace->selection.defaults.configuration.has_value())
-                    selection.configuration.name = *workspace->selection.defaults.configuration;
-                if (!requested.target.has_value() && workspace->selection.defaults.target.has_value())
-                    requested.target = workspace->selection.defaults.target;
-                if (!requested.toolchain.has_value() && workspace->selection.defaults.toolchain.has_value())
-                    requested.toolchain = workspace->selection.defaults.toolchain;
-                if (const auto found = std::ranges::find(workspace->selection.configurations,
-                                                         selection.configuration.name, &Configuration::name);
-                    found != workspace->selection.configurations.end())
-                    selection.configuration = *found;
-                if (requested.target.has_value())
-                    if (const auto found = std::ranges::find(workspace->selection.targets, *requested.target,
-                                                             &Target::name);
-                        found != workspace->selection.targets.end())
-                        selection.target = *found;
-                if (requested.toolchain.has_value())
-                    if (const auto found = std::ranges::find(workspace->selection.toolchains,
-                                                             *requested.toolchain, &Toolchain::name);
-                        found != workspace->selection.toolchains.end())
-                        selection.toolchain = *found;
-            }
-            for (const auto &[name, definition] : semantic.value->options)
-                selection.options.emplace(name, definition.defaultValue);
-            for (const auto &[name, value] : requested.options)
-            {
-                const auto definition = semantic.value->options.find(name);
-                if (definition == semantic.value->options.end())
-                    throw std::runtime_error("unknown project Option '" + name + "'");
-                const auto parsed = ParseOptionValue(definition->second, value);
-                if (!parsed.Succeeded())
-                {
-                    PrintDiagnostics(parsed.diagnostics, project);
-                    return 1;
-                }
-                selection.options[name] = *parsed.value;
-            }
+            const auto context = Resolve(project, arguments, "context");
+            if (PrintDiagnostics(context.diagnostics, project) != 0) return 1;
+            const auto &selection = context.selection;
             const auto effective = ApplyProjectRefinements(*semantic.value, selection);
             if (!effective.Succeeded())
             {
@@ -2392,14 +2340,14 @@ namespace NGIN::CLI
                                                                    {"toolchain", selection.toolchain.name}}},
                              {"selectionProvenance",
                               CanonicalValue::Object{
-                                  {"configuration", selectionSource(arguments.configuration.has_value() || arguments.profile.has_value(),
-                                                                       workspace.has_value() && workspace->selection.defaults.configuration.has_value(),
+                                  {"configuration", selectionSource(context.selectedInputs.configuration.has_value(),
+                                                                       context.workspaceDefaults.configuration.has_value(),
                                                                        "built-in Debug configuration")},
-                                  {"target", selectionSource(arguments.target.has_value() || arguments.profile.has_value(),
-                                                              workspace.has_value() && workspace->selection.defaults.target.has_value(),
+                                  {"target", selectionSource(context.selectedInputs.target.has_value(),
+                                                              context.workspaceDefaults.target.has_value(),
                                                               "built-in host target")},
-                                  {"toolchain", selectionSource(arguments.toolchain.has_value() || arguments.profile.has_value(),
-                                                                 workspace.has_value() && workspace->selection.defaults.toolchain.has_value(),
+                                  {"toolchain", selectionSource(context.selectedInputs.toolchain.has_value(),
+                                                                 context.workspaceDefaults.toolchain.has_value(),
                                                                  "built-in auto toolchain")}}},
                              {"tests", tests},
                              {"uses", uses},
@@ -2532,7 +2480,7 @@ namespace NGIN::CLI
                 .configurePreset = arguments.configurePreset,
                 .configuration = arguments.configuration});
         auto prepared = PrepareBuild(root, arguments, "configure");
-        ConfigureTree(prepared, true);
+        Configure(prepared, false, true);
         std::cout << "Configured " << prepared.build.targetName << " in " << prepared.binary << '\n';
         return 0;
     }
@@ -2639,8 +2587,16 @@ namespace NGIN::CLI
             processArguments.insert(processArguments.end(), arguments.trailing.begin(), arguments.trailing.end());
             EmitEditorEvent("benchmark-start", name,
                             fs::path{benchmark.plan->executable}.filename().string());
-            ExecuteProcess(benchmark.plan->executable, processArguments, staged.bindings.stageRoot,
-                           benchmark.plan->environment, benchmark.plan->timeoutSeconds);
+            const auto invoke = [&] {
+                ExecuteProcess(benchmark.plan->executable, processArguments, staged.bindings.stageRoot,
+                               benchmark.plan->environment, benchmark.plan->timeoutSeconds);
+            };
+            const auto started = std::chrono::steady_clock::now();
+            while (std::chrono::duration_cast<std::chrono::seconds>(
+                       std::chrono::steady_clock::now() - started).count() < benchmark.plan->warmupSeconds.value_or(0))
+                invoke();
+            for (std::int64_t index = 0; index < benchmark.plan->repetitions.value_or(1); ++index)
+                invoke();
             EmitEditorEvent("benchmark-end", name);
         }
         return 0;
@@ -2696,16 +2652,15 @@ namespace NGIN::CLI
             throw std::runtime_error("project selects no " + std::string(command) + " Actions");
         const auto json = arguments.format == "json";
         std::vector<ActionDiagnostic> diagnostics{};
+        Configure(prepared, json);
+        std::set<std::string> executed{};
         const auto execute = [&](const auto &self, PreparedBuild &build) -> bool {
+            if (!executed.insert(build.build.targetName).second) return true;
             bool succeeded = true;
             for (auto &child : build.projectDependencies) succeeded = self(self, *child) && succeeded;
-            Configure(build, json);
             for (const auto &step : build.actions.steps)
             {
-                auto target = std::string{"ngin_action_"} + step.graphIdentity;
-                for (auto &character : target)
-                    if (!std::isalnum(static_cast<unsigned char>(character)) && character != '_' && character != '.')
-                        character = '_';
+                const auto target = CMakeActionTarget(build.build.targetName, step.graphIdentity);
                 const auto commandLine = "cmake --build " + QuoteProcessArgument(build.binary) + " --target " +
                                          QuoteProcessArgument(target);
                 if (!json)
@@ -2752,7 +2707,7 @@ namespace NGIN::CLI
         const auto lock = CreateCompositionDependencyLock(resolved);
         const auto path = arguments.outputPath ? fs::path{*arguments.outputPath} : project.parent_path() / "ngin.lock";
         WriteText(path, lock.CanonicalSerialization() + '\n');
-        std::cout << "Wrote dependency lock " << path << "\n  fingerprint: " << lock.Fingerprint() << '\n';
+        if (!arguments.quiet) std::cout << "Wrote dependency lock " << path << "\n  fingerprint: " << lock.Fingerprint() << '\n';
         return 0;
     }
 

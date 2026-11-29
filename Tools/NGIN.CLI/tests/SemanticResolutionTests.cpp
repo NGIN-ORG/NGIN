@@ -124,6 +124,98 @@ TEST_CASE("semantic resolver closes version diamonds and export requirements det
     REQUIRE_FALSE(explanation->provenance[0].document.empty());
 }
 
+TEST_CASE("linked products resolve transitive target ranges together and host tools independently")
+{
+    TempDir temp{};
+    std::vector<DirectoryPackageRelease> releases{};
+    for (const std::string version : {"1.5.0", "1.9.0", "2.1.0"})
+    {
+        const auto path = temp.path() / ("Api-" + version + ".nginpkg");
+        WriteFile(path, "<Package Name=\"Api\" Version=\"" + version +
+                        "\"><Library Name=\"Core\" Default=\"true\" /><Tool Name=\"Driver\" /></Package>");
+        releases.push_back(Release(path, "Api", version));
+    }
+    const auto facade = temp.path() / "Facade.nginpkg";
+    WriteFile(facade, R"(<Package Name="Facade" Version="1.0.0"><Library Name="Core" Default="true"><Uses>
+      <Package Name="Api"><Version AtLeast="1.5.0" Before="2.0.0" /></Package>
+    </Uses></Library></Package>)");
+    releases.push_back(Release(facade, "Facade", "1.0.0"));
+    DirectoryPackageProvider provider{"local", releases};
+    const auto request = [&](std::string name, const std::string &uses) {
+        const auto path = temp.path() / (name + ".nginproj");
+        WriteFile(path, "<Library Kind=\"Static\" Name=\"" + name + "\"><Uses>" + uses + "</Uses></Library>");
+        return SemanticResolutionRequest{.project = ParseProjectForResolution(path), .projectDirectory = temp.path(),
+            .workspaceRoot = temp.path(), .targetSelection = TargetSelection(), .hostSelection = HostSelection(),
+            .packageProviders = {&provider}};
+    };
+    const auto left = request("Left", R"(<Package Name="Facade" />)");
+    const auto right = request("Right", R"(<Package Name="Api"><Version AtLeast="1.5.0" Before="3.0.0" /></Package>
+      <Package Name="Api" Exact="2.1.0"><Tool Name="Driver" /></Package>)");
+    const auto joint = ResolveLinkedCompositions({left, right});
+    INFO((joint.diagnostics.empty() ? "" : joint.diagnostics.front().message));
+    REQUIRE(joint.diagnostics.empty());
+    REQUIRE(joint.products.size() == 2);
+    for (const auto &product : joint.products)
+    {
+        const auto &packages = product.graph->Data().packages;
+        const auto api = std::ranges::find_if(packages, [](const auto &p) {
+            return p.coordinate.name == "Api" && p.context == PackageInstanceContext::Target;
+        });
+        REQUIRE(api != packages.end());
+        CHECK(api->coordinate.exactVersion == "1.9.0");
+    }
+    CHECK(joint.products[1].graph->Data().packages.size() == 2);
+    CHECK(std::ranges::any_of(joint.products[1].graph->Data().packages, [](const auto &p) {
+        return p.context == PackageInstanceContext::Host && p.coordinate.exactVersion == "2.1.0";
+    }));
+    const auto reversed = ResolveLinkedCompositions({right, left});
+    REQUIRE(reversed.diagnostics.empty());
+    CHECK(reversed.products[0].graph->CompositionIdentity() == joint.products[1].graph->CompositionIdentity());
+    CHECK(reversed.products[1].graph->CompositionIdentity() == joint.products[0].graph->CompositionIdentity());
+
+    // Each product resolves through its own catalog. Even identical ranges can
+    // require lowering the first catalog's highest offer.
+    DirectoryPackageProvider subset{"local", {releases.front()}};
+    auto subsetRequest = request("Subset", R"(<Package Name="Api" Version="1" />)");
+    subsetRequest.packageProviders = {&subset};
+    const auto common = ResolveLinkedCompositions({right, subsetRequest});
+    REQUIRE(common.diagnostics.empty());
+    for (const auto &product : common.products)
+        CHECK(std::ranges::any_of(product.graph->Data().packages, [](const auto &p) {
+            return p.context == PackageInstanceContext::Target && p.coordinate.exactVersion == "1.5.0";
+        }));
+
+    const auto other = request("Other", R"(<Package Name="Api"><Version AtLeast="2.0.0" Before="3.0.0" /></Package>)");
+    const auto conflicting = ResolveLinkedCompositions({left, other});
+    REQUIRE(conflicting.products.empty());
+    REQUIRE(conflicting.diagnostics.size() == 1);
+    const auto &error = conflicting.diagnostics.front();
+    CHECK(error.code == "NGIN2002");
+    std::set<fs::path> origins{error.source.path};
+    for (const auto &related : error.relatedSources) origins.insert(related.path);
+    CHECK(origins.contains(facade));
+    CHECK(origins.contains(temp.path() / "Other.nginproj"));
+
+    // An older Facade release can satisfy Other without changing Other's direct range.
+    const auto previous = temp.path() / "Facade-0.9.nginpkg";
+    WriteFile(previous, R"(<Package Name="Facade" Version="0.9.0"><Uses><Package Name="Api" Version="2" /></Uses>
+      <Library Name="Core" Default="true" /></Package>)");
+    releases.push_back(Release(previous, "Facade", "0.9.0"));
+    DirectoryPackageProvider expanded{"local", std::move(releases)};
+    auto flexible = left;
+    auto restricted = other;
+    flexible.packageProviders = restricted.packageProviders = {&expanded};
+    const auto retried = ResolveLinkedCompositions({flexible, restricted});
+    REQUIRE(retried.diagnostics.empty());
+    const auto &selected = retried.products.front().graph->Data().packages;
+    CHECK(std::ranges::any_of(selected, [](const auto &p) {
+        return p.coordinate.name == "Facade" && p.coordinate.exactVersion == "0.9.0";
+    }));
+    CHECK(std::ranges::any_of(selected, [](const auto &p) {
+        return p.coordinate.name == "Api" && p.coordinate.exactVersion == "2.1.0";
+    }));
+}
+
 TEST_CASE("semantic resolver preserves define values in the Composition Graph")
 {
     TempDir temp{};
@@ -320,4 +412,25 @@ TEST_CASE("CPS imports compiled components and package overlays attach capabilit
         const auto *package = std::get_if<SemanticPackageRequirement>(&requirement);
         return package != nullptr && package->name == "Threads";
     }));
+}
+
+TEST_CASE("semantic fingerprints and diffs agree across source locations and run environments")
+{
+    CompositionGraphData data{};
+    data.product.identity = "App";
+    data.runs.push_back(GraphRun{.identity = "App:Run:default", .name = "default",
+                                 .environment = {{"MODE", "first"}}});
+    const ResolvedCompositionGraph original{data};
+    data.runs.front().provenance.line = 17;
+    data.runs.front().provenance.column = 4;
+    const ResolvedCompositionGraph relocated{data};
+    CHECK(original.CompositionIdentity() == relocated.CompositionIdentity());
+    CHECK(original.CanonicalSerialization() != relocated.CanonicalSerialization());
+    CHECK(DiffCompositionGraphs(original, relocated).empty());
+    data.runs.front().environment["MODE"] = "second";
+    const ResolvedCompositionGraph changed{data};
+    CHECK(original.CompositionIdentity() != changed.CompositionIdentity());
+    const auto differences = DiffCompositionGraphs(original, changed);
+    REQUIRE(differences.size() == 1);
+    CHECK(differences.front().category == "run");
 }

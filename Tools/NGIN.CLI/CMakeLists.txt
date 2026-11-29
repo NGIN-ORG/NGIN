@@ -60,7 +60,7 @@ add_library(ngin_cli_commands STATIC
   src/WorkspaceCatalog.cpp
   src/ManifestCli.cpp
 )
-target_link_libraries(ngin_cli_commands PUBLIC ngin_cli_semantics ngin_cli_authoring)
+target_link_libraries(ngin_cli_commands PUBLIC ngin_cli_semantics ngin_cli_authoring PRIVATE NGIN::Base::IO)
 _ngin_cli_apply_defaults(ngin_cli_commands)
 
 add_executable(ngin_cli

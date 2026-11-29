@@ -78,6 +78,9 @@ jobs:
       - name: Run workspace tests
         run: ctest --test-dir build/dev --output-on-failure
 
+      - name: Exercise the consumer workspace workflow
+        run: python Tools/NGIN.CLI/tests/test_consumer_workflow.py build/dev/Tools/NGIN.CLI/ngin
+
       - name: Build and consume CLI project templates
         run: python Tools/NGIN.CLI/tests/test_scaffolds.py build/dev/Tools/NGIN.CLI/ngin
 

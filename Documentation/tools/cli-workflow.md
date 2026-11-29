@@ -8,7 +8,7 @@ description: Validate, explain, build, stage, and run a product with the cheapes
 ## 1. Validate authored input
 
 ```bash
-ngin validate --project App.nginproj --configuration Debug
+ngin validate --project App.nginproj
 ```
 
 Validation catches document shape and local semantic errors without compiling.

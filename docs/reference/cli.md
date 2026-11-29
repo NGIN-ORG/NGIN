@@ -18,7 +18,7 @@ Project commands accept:
 --project <file.nginproj>
 --workspace <file.ngin>
 --configuration <name>
---target <name-or-alias>
+--platform <name-or-alias>
 --toolchain <name>
 --run <name>
 --profile <name>
@@ -53,11 +53,11 @@ selection that conflicts with a profile is an error.
 ```text
 ngin new <executable|static|shared|interface|plugin> <Name> [--layout split|colocated|public-private|custom]
 ngin package search [query] [--workspace NGIN.ngin] [--format json]
-ngin add package <Name> [--exact V|--version V|version interval flags]
+ngin package add <Name> [--exact V|--version V|version interval flags]
                         [--export Kind:Name] [--option Name=Value]
 ngin add project-reference <Path>
-ngin add action <Package::Action> --kind <Generate|Analyze|Format|Validate|Custom>
-ngin package add|update|remove <Name> [version and activation options]
+ngin add action <Package/Action> --kind <Generate|Analyze|Format|Validate|Custom>
+ngin package update|remove <Name> [options]
 ngin format [--check] [--project <manifest>]
 ngin schema --format json
 ngin editor workspace
@@ -65,6 +65,12 @@ ngin editor snapshot
 ngin editor plan --intent <CreateItems|IncludeItems|ExcludeItems|RenameItems|MoveItems|DeleteItems|AddPackage|ChangePackageRequirement|RemovePackage>
                  --item <Kind|Visibility|relative-path>
 ```
+
+Commands reject options outside their declared option set. Use `ngin help COMMAND`
+for the accepted flags. Native platform selection uses `--platform`. A CMake
+build accepts `--target` for the File API target ID. Package edits preserve
+unspecified version constraints and option values, validate the proposed
+project, and replace the authored file atomically.
 
 The default scaffold layout is `split`. Use `--layout custom --source-root DIR
 --header-root DIR` to choose project-relative roots. `library` is an alias for

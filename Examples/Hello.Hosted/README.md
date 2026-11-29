@@ -11,7 +11,7 @@ Read [`Hello.Hosted.nginproj`](Hello.Hosted.nginproj),
 [`src/main.cpp`](src/main.cpp), and [`config/app.cfg`](config/app.cfg).
 
 ```bash
-ngin validate --project Examples/Hello.Hosted/Hello.Hosted.nginproj --configuration Debug
+ngin validate --project Examples/Hello.Hosted/Hello.Hosted.nginproj
 ngin build --project Examples/Hello.Hosted/Hello.Hosted.nginproj --configuration Debug --output build/manual/Hello.Hosted
 ngin run --project Examples/Hello.Hosted/Hello.Hosted.nginproj --configuration Debug --output build/manual/Hello.Hosted
 ```

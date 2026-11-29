@@ -97,7 +97,7 @@ TEST_CASE("project semantic model captures Stage Run Test and Publish intent")
     <Secret Name="API_TOKEN" From="gallery/token" />
   </Run>
   <Test Name="unit" Timeout="60"><Argument>--reporter</Argument><Argument>console</Argument></Test>
-  <Benchmark Name="render" Timeout="120" Repetitions="5" Warmup="2" />
+  <Benchmark Name="render" Timeout="120" Repetitions="5" WarmupSeconds="2" />
   <Publish><Archive Name="portable" Format="zip" Output="dist/${project.name}-${project.version}.zip" /></Publish>
 </Executable>)xml", "Gallery.nginproj");
     INFO((authored.diagnostics.empty() ? "" : authored.diagnostics.front().message));
@@ -126,7 +126,7 @@ TEST_CASE("resolver projects deployment intent into the backend-free graph")
   <Stage><File From="config/app.cfg" To="config/app.cfg" /></Stage>
   <Run Name="Development"><Argument>--dev</Argument></Run>
   <Test Timeout="30" />
-  <Benchmark Name="render" Repetitions="3" Warmup="1" />
+  <Benchmark Name="render" Repetitions="3" WarmupSeconds="1" />
   <Publish><Archive Name="portable" Format="zip" Output="dist/Gallery.zip" /></Publish>
 </Executable>)xml");
     const auto authored = ParseAuthoredManifest(projectPath);

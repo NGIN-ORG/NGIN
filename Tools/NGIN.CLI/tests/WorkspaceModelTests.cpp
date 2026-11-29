@@ -55,7 +55,7 @@ namespace NGIN::CLI::Tests
         CHECK(result.value->projects.front().project->name == "Hello");
         CHECK(result.value->projects.front().system == ProjectSystem::Ngin);
         CHECK(result.value->centralVersions.contains("fmt"));
-        CHECK(result.value->localPackages.at("fmt").coordinate.exactVersion == "11.0.2");
+        CHECK(result.value->localPackages.at({"fmt", "11.0.2"}).coordinate.exactVersion == "11.0.2");
         CHECK(result.value->selection.defaults.target == "desktop");
         REQUIRE(result.value->outputRoot.has_value());
         CHECK(result.value->outputRoot->value == ".ngin/build");
@@ -192,7 +192,7 @@ namespace NGIN::CLI::Tests
         const auto result = ParseWorkspaceFile(temp.path() / "NGIN.ngin");
         INFO(DiagnosticsText(result.diagnostics));
         REQUIRE(result.Succeeded());
-        REQUIRE(result.value->localPackages.at("Math").developmentProject.has_value());
-        CHECK(result.value->localPackages.at("Math").developmentProject->value == "../../libraries/Math");
+        REQUIRE(result.value->localPackages.at({"Math", "1.0.0"}).developmentProject.has_value());
+        CHECK(result.value->localPackages.at({"Math", "1.0.0"}).developmentProject->value == "../../libraries/Math");
     }
 }

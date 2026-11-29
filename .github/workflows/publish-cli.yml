@@ -94,7 +94,9 @@ jobs:
           python Tools/scripts/package_cli.py release-bundled
 
       - name: Build and consume CLI project templates
-        run: python Tools/NGIN.CLI/tests/test_scaffolds.py build/release/Tools/NGIN.CLI/ngin
+        run: |
+          python Tools/NGIN.CLI/tests/test_consumer_workflow.py build/release/Tools/NGIN.CLI/ngin
+          python Tools/NGIN.CLI/tests/test_scaffolds.py build/release/Tools/NGIN.CLI/ngin
 
       - name: Verify Linux artifacts
         if: runner.os == 'Linux'

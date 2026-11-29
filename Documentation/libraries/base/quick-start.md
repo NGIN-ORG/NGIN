@@ -69,7 +69,7 @@ behavior visible at the call site.
 ## Build the product
 
 ```bash
-ngin validate --project BaseDemo/BaseDemo.nginproj --configuration Debug
+ngin validate --project BaseDemo/BaseDemo.nginproj
 ngin build --project BaseDemo/BaseDemo.nginproj --configuration Debug
 ngin run --project BaseDemo/BaseDemo.nginproj --configuration Debug
 ```

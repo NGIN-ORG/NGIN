@@ -53,8 +53,11 @@ namespace NGIN::CLI
         ManifestSourceRange source{};
     };
 
+    enum class RequirementVisibility { Private, Public, Interface };
+
     struct PackageDependencyRequest
     {
+        RequirementVisibility visibility{RequirementVisibility::Private};
         std::string name{};
         std::optional<std::string> sourceBinding{};
         std::optional<SourcedVersionConstraint> constraint{};
@@ -67,6 +70,7 @@ namespace NGIN::CLI
 
     struct ProjectDependencyRequest
     {
+        RequirementVisibility visibility{RequirementVisibility::Private};
         std::string name{};
         std::optional<PortablePath> path{};
         DependencyContext context{DependencyContext::Target};
@@ -207,6 +211,7 @@ namespace NGIN::CLI
     {
         ActionKind kind{ActionKind::Custom};
         std::string qualifiedAction{};
+        std::optional<SourcedVersionConstraint> constraint{};
         std::vector<ProjectActionInput> inputs{};
         std::map<std::string, std::string, std::less<>> options{};
         std::vector<std::string> arguments{};
@@ -321,8 +326,17 @@ namespace NGIN::CLI
     [[nodiscard]] auto ProductArtifactKindName(ProductArtifactKind kind) -> std::string_view;
     [[nodiscard]] auto LibraryKindName(LibraryKind kind) -> std::string_view;
     [[nodiscard]] auto ParseSemanticProject(const AuthoredProjectManifest &project) -> SemanticProjectResult;
+    [[nodiscard]] auto ValidateProjectText(std::string text, const fs::path &path) -> std::vector<ManifestDiagnostic>;
     [[nodiscard]] auto ApplyProjectRefinements(const SemanticProject &project, const SelectionFacts &selection)
         -> SemanticProjectResult;
+    struct BuildConvention
+    {
+        BuildItemKind kind;
+        std::string_view name;
+        std::string_view pattern;
+        std::string_view destination{};
+    };
+    [[nodiscard]] auto ActiveBuildConventions(const SemanticProject &project) -> std::vector<BuildConvention>;
     [[nodiscard]] auto ResolveProjectBuild(const SemanticProject &project,
                                            const std::filesystem::path &projectDirectory,
                                            bool targetCaseInsensitive = false, bool allowSymlinks = false)

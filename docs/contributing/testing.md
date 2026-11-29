@@ -23,6 +23,14 @@ of each library header. Run this check against a specific CLI binary with:
 python3 Tools/NGIN.CLI/tests/test_scaffolds.py build/dev/Tools/NGIN.CLI/ngin
 ```
 
+The consumer workflow exercises a diamond of native libraries, a host analyzer,
+locked builds, CLI edits, effective selection, benchmark repetitions, and the
+contents of a published ZIP. Run it from the checkout with
+
+```bash
+python3 Tools/NGIN.CLI/tests/test_consumer_workflow.py build/dev/Tools/NGIN.CLI/ngin
+```
+
 ## Workspace flow
 
 ```bash

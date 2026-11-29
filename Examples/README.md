@@ -31,7 +31,7 @@ NGIN.UI and NGIN.ECS in a larger interactive example.
 From the repository root:
 
 ```bash
-ngin validate --project Examples/Hello.Native/Hello.Native.nginproj --configuration Debug
+ngin validate --project Examples/Hello.Native/Hello.Native.nginproj
 ngin build --project Examples/Hello.Native/Hello.Native.nginproj --configuration Debug
 ngin run --project Examples/Hello.Native/Hello.Native.nginproj --configuration Debug
 ```
@@ -40,3 +40,11 @@ Replace the project path with the example you want. Examples that require an
 external tool or platform dependency say so in their README.
 
 Generated output belongs under `build/` and is not part of the example source.
+
+The gallery executable and its shared project both declare NGIN.UI. Building
+the executable resolves those requirements together. To inspect the exact
+selected release, run this from the repository root.
+
+```sh
+ngin package lock --project Examples/NGIN.UI.Gallery/NGIN.UI.Gallery.nginproj --output build/gallery.lock
+```

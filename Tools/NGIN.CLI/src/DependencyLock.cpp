@@ -315,7 +315,11 @@ namespace NGIN::CLI
         LockVerificationResult result{};
         std::map<std::string, std::vector<const DependencyLockEntry *>, std::less<>> left{};
         std::map<std::string, std::vector<const DependencyLockEntry *>, std::less<>> right{};
-        for (const auto &entry : expected.Data().packages) left[LogicalKey(entry)].push_back(&entry);
+        std::set<std::string> consumed{};
+        for (const auto &entry : actual.Data().packages) consumed.insert(entry.packageInstance);
+        for (const auto &entry : expected.Data().packages)
+            if (!policy.allowUnusedInstances || consumed.contains(entry.packageInstance))
+                left[LogicalKey(entry)].push_back(&entry);
         for (const auto &entry : actual.Data().packages) right[LogicalKey(entry)].push_back(&entry);
         const auto sortEntries = [](auto &buckets) {
             for (auto &[_, entries] : buckets)

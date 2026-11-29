@@ -284,9 +284,9 @@ namespace NGIN::CLI
                             if (projectPath.Succeeded()) local.developmentProject = *projectPath.value;
                         }
                         if (const auto [existing, inserted] =
-                                model.localPackages.emplace(authored->name, std::move(local));
+                                model.localPackages.emplace(std::pair{authored->name, authored->version}, std::move(local));
                             !inserted)
-                            AddError(diagnostics, "duplicate discovered Package '" + authored->name + "'",
+                            AddError(diagnostics, "duplicate discovered Package '" + authored->name + "@" + authored->version + "'",
                                      node->source, {existing->second.source});
                     }
                 }

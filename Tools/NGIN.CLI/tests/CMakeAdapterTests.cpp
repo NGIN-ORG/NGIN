@@ -285,7 +285,7 @@ TEST_CASE("CMake ActionPlan binds selected Actions to host Tool targets")
     const auto generated = GenerateCMakeProject(*plans.build, *plans.actions);
     REQUIRE_THAT(generated, ContainsSubstring("add_custom_command(OUTPUT \"/workspace/actions/generated/meta.cpp\""));
     REQUIRE_THAT(generated, ContainsSubstring("DEPENDS MetaGen"));
-    REQUIRE_THAT(generated, ContainsSubstring("add_dependencies(Generated ngin_action_Meta__Generate)"));
+    REQUIRE_THAT(generated, ContainsSubstring("add_dependencies(Generated ngin_action_Generated_Meta__Generate)"));
 }
 
 TEST_CASE("CMake adapter rejects unsupported semantic capabilities explicitly")
@@ -380,4 +380,24 @@ TEST_CASE("CMake adapter maps every generated product artifact explicitly")
         REQUIRE(plans.Succeeded());
         REQUIRE(plans.build->targetKind == expected);
     }
+}
+
+TEST_CASE("shared package integrations honor dependencies introduced by a second product")
+{
+    const ActionPlan actions{};
+    const CMakePackagePlan shared{.packageInstance = "A", .source = "/shared"};
+    BuildPlan leaf{.targetName = "Leaf", .targetKind = "InterfaceLibrary", .packages = {shared}};
+    auto second = shared;
+    second.packageInstance = "A2";
+    second.dependencies = {"Z"};
+    BuildPlan root{.targetName = "Root", .targetKind = "Executable",
+                   .packages = {CMakePackagePlan{.packageInstance = "Z", .source = "/dependency"}, second}};
+    const CMakeProductPlan products[] = {{leaf, actions}, {root, actions}};
+    const auto cmake = GenerateCMakeWorkspace(products);
+    const auto dependency = cmake.find("/dependency");
+    const auto first = cmake.find("/shared");
+    REQUIRE(dependency != std::string::npos);
+    REQUIRE(first != std::string::npos);
+    CHECK(dependency < first);
+    CHECK(cmake.find("/shared", first + 1) == std::string::npos);
 }

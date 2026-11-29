@@ -127,7 +127,8 @@ namespace NGIN::CLI
 
         [[nodiscard]] auto RequirementVisibilityName(const RequirementVisibility visibility) -> std::string
         {
-            return visibility == RequirementVisibility::Public ? "Public" : "Private";
+            return visibility == RequirementVisibility::Public ? "Public" :
+                   visibility == RequirementVisibility::Interface ? "Interface" : "Private";
         }
 
         [[nodiscard]] auto ContributionKindName(const ContributionKind kind) -> std::string
@@ -216,14 +217,9 @@ namespace NGIN::CLI
                 if (std::ranges::find(value.optionValues[option], authored) == value.optionValues[option].end())
                     value.optionValues[option].push_back(authored);
             value.activateDefaults = value.activateDefaults || activateDefaults;
-            const auto originIdentity = origin.from + "\n" + origin.kind + "\n" + origin.reason + "\n" +
-                                        origin.source.path.generic_string() + ":" +
-                                        std::to_string(origin.source.begin.line);
             if (std::ranges::none_of(value.origins, [&](const PendingOrigin &existing) {
-                    return existing.from + "\n" + existing.kind + "\n" + existing.reason + "\n" +
-                               existing.source.path.generic_string() + ":" +
-                               std::to_string(existing.source.begin.line) ==
-                           originIdentity;
+                    return existing.from == origin.from && existing.kind == origin.kind && existing.reason == origin.reason &&
+                           existing.scope == origin.scope && existing.visibility == origin.visibility;
                 }))
                 value.origins.push_back(std::move(origin));
         }
@@ -319,6 +315,7 @@ namespace NGIN::CLI
                                    true, package->optionAssignments, package->sourceBinding,
                                    PendingOrigin{.from = request.project.name,
                                                  .kind = "ProjectDependency",
+                                                 .visibility = package->visibility,
                                                  .source = package->source,
                                                  .reason = DependencyContextName(package->context),
                                                  .scope = package->owner.value_or("")},
@@ -330,6 +327,7 @@ namespace NGIN::CLI
                                        package->optionAssignments, package->sourceBinding,
                                        PendingOrigin{.from = request.project.name,
                                                      .kind = "ProjectDependency",
+                                                     .visibility = package->visibility,
                                                      .source = package->source,
                                                      .reason = DependencyContextName(package->context),
                                                      .scope = package->owner.value_or("")},
@@ -343,6 +341,7 @@ namespace NGIN::CLI
                                   .from = request.project.name,
                                   .to = "Project:" + project->name,
                                   .kind = "ProjectDependency",
+                                  .visibility = RequirementVisibilityName(project->visibility),
                                   .context = DependencyContextName(project->context),
                                   .scope = project->owner.value_or(""),
                                   .provenance = Provenance(project->source, request.workspaceRoot, "ProjectDependency",
@@ -393,7 +392,7 @@ namespace NGIN::CLI
                 const ExportUse use{.kind = ExportUseKind::Action,
                                     .name = action.qualifiedAction.substr(separator + 2),
                                     .source = action.source};
-                AddPending(pending, package, PackageInstanceContext::Host, std::nullopt,
+                AddPending(pending, package, PackageInstanceContext::Host, action.constraint,
                            std::span<const ExportUse>{&use, 1}, false, {}, std::nullopt,
                            PendingOrigin{.from = request.project.name,
                                          .kind = "ActionSelection",
@@ -416,7 +415,8 @@ namespace NGIN::CLI
                 const auto resolved = provider->Resolve(PackageProviderRequest{.name = pending.name,
                                                                                .constraint = constraint,
                                                                                .sourceBinding = pending.sourceBinding,
-                                                                               .context = pending.context});
+                                                                               .context = pending.context,
+                                                                               .source = pending.origins.front().source});
                 if (resolved.Succeeded())
                     successes.push_back(*resolved.value);
                 else
@@ -479,48 +479,25 @@ namespace NGIN::CLI
         }
 
         [[nodiscard]] auto ResolveState(const PendingPackage &pending, const SemanticResolutionRequest &request,
-                                        std::vector<ManifestDiagnostic> &diagnostics)
+                                        const PackageProviderResult &provider, std::vector<ManifestDiagnostic> &diagnostics)
             -> std::optional<ResolvedPackageState>
         {
-            auto constraints = pending.constraints;
-            if (const auto central = request.centralVersions.find(pending.name);
-                central != request.centralVersions.end())
-                constraints.insert(constraints.end(), central->second.begin(), central->second.end());
-            std::optional<SourcedVersionConstraint> constraint{};
-            if (!constraints.empty())
-            {
-                const auto intersection = IntersectVersionConstraints(pending.name, constraints);
-                if (!intersection.Succeeded())
-                {
-                    diagnostics.insert(diagnostics.end(), intersection.diagnostics.begin(),
-                                       intersection.diagnostics.end());
-                    return std::nullopt;
-                }
-                constraint = intersection.value;
-            }
-            auto providerRequest = pending;
-            if (!providerRequest.sourceBinding.has_value())
-                if (const auto binding = request.packageSourceBindings.find(pending.name);
-                    binding != request.packageSourceBindings.end())
-                    providerRequest.sourceBinding = binding->second;
-            const auto provider = ResolveProvider(providerRequest, constraint, request.packageProviders, diagnostics);
-            if (!provider.has_value()) return std::nullopt;
-            if (request.providerIntegrityRequired && provider->integrity.empty())
+            if (request.providerIntegrityRequired && provider.integrity.empty())
             {
                 AddError(diagnostics, "NGIN6002",
                          "PackageProviderResult for '" + pending.name + "' has no integrity identity");
                 return std::nullopt;
             }
-            if (!request.allowNonHermeticProviders && !provider->hermetic)
+            if (!request.allowNonHermeticProviders && !provider.hermetic)
             {
                 AddError(diagnostics, "NGIN6002",
                          "workspace policy rejects non-hermetic PackageProviderResult for '" + pending.name + "'");
                 return std::nullopt;
             }
-            const auto package = ParseProviderPackage(*provider, diagnostics);
+            const auto package = ParseProviderPackage(provider, diagnostics);
             if (!package.has_value()) return std::nullopt;
-            if (package->semantic.coordinate.name != provider->coordinate.name ||
-                package->semantic.coordinate.exactVersion != provider->coordinate.exactVersion)
+            if (package->semantic.coordinate.name != provider.coordinate.name ||
+                package->semantic.coordinate.exactVersion != provider.coordinate.exactVersion)
             {
                 AddError(diagnostics, "NGIN6003", "PackageProviderResult coordinate does not match its manifest");
                 return std::nullopt;
@@ -543,7 +520,7 @@ namespace NGIN::CLI
                 pending.context == PackageInstanceContext::Host ? request.hostSelection : request.targetSelection;
             selection.options = options.values;
             auto compatibility = DeriveBinaryCompatibility(selection, "Default", package->semantic.options);
-            auto providerForContext = *provider;
+            auto providerForContext = provider;
             providerForContext.context = pending.context;
             auto instance = ConstructPackageInstance(providerForContext, compatibility, options.artifactValues);
             auto exports = pending.exports;
@@ -571,50 +548,29 @@ namespace NGIN::CLI
                                         .activation = activation};
         }
 
-    } // namespace
+        using PackageRequests = std::map<std::string, PendingPackage, std::less<>>;
 
-    auto SemanticResolutionResult::Succeeded() const -> bool { return graph.has_value() && diagnostics.empty(); }
-
-    auto ResolveComposition(const SemanticResolutionRequest &inputRequest) -> SemanticResolutionResult
-    {
-        SemanticResolutionResult result{};
-        auto request = inputRequest;
-        const auto refined = ApplyProjectRefinements(inputRequest.project, inputRequest.targetSelection);
-        result.diagnostics = refined.diagnostics;
-        if (!refined.Succeeded()) return result;
-        request.project = *refined.value;
-        std::map<std::string, PendingPackage, std::less<>> roots{};
-        std::vector<GraphEdge> projectEdges{};
-        std::vector<SemanticCapabilityRequirement> projectCapabilityRequirements{};
-        AddProjectRoots(request, roots, projectEdges, projectCapabilityRequirements, result.diagnostics);
-        if (!result.diagnostics.empty()) return result;
-
-        auto pending = roots;
-        std::map<std::string, ResolvedPackageState, std::less<>> states{};
-        CapabilityResolution capabilityResolution{};
-        std::vector<SemanticCapabilityRequirement> resolvedCapabilityRequirements{};
-        std::vector<CapabilityImplementation> resolvedCapabilityImplementations{};
-        bool converged = false;
-        for (std::size_t iteration = 0; iteration < 64; ++iteration)
+        struct ProductResolution
         {
-            states.clear();
-            std::vector<ManifestDiagnostic> iterationDiagnostics{};
-            for (const auto &[key, packageRequest] : pending)
-            {
-                const auto state = ResolveState(packageRequest, request, iterationDiagnostics);
-                if (state.has_value()) states.emplace(key, *state);
-            }
-            if (!iterationDiagnostics.empty())
-            {
-                result.diagnostics = std::move(iterationDiagnostics);
-                return result;
-            }
-
-            auto next = roots;
-            auto capabilityRequirements = projectCapabilityRequirements;
+            PackageRequests roots{};
+            PackageRequests pending{};
+            std::map<std::string, ResolvedPackageState, std::less<>> states{};
+            std::vector<GraphEdge> edges{};
+            std::vector<SemanticCapabilityRequirement> rootCapabilities{};
+            std::vector<SemanticCapabilityRequirement> requirements{};
             std::vector<CapabilityImplementation> implementations{};
+            CapabilityResolution capabilities{};
+        };
+
+        auto ExpandRequirements(ProductResolution &product, std::vector<ManifestDiagnostic> &diagnostics) -> bool
+        {
+            auto next = product.roots;
+            product.requirements = product.rootCapabilities;
+            auto &capabilityRequirements = product.requirements;
+            product.implementations.clear();
+            auto &implementations = product.implementations;
             std::map<std::string, std::pair<std::string, ExportUseKind>, std::less<>> implementationOwners{};
-            for (const auto &[key, state] : states)
+            for (const auto &[key, state] : product.states)
             {
                 for (const auto &exportName : state.activation.exports)
                 {
@@ -630,7 +586,7 @@ namespace NGIN::CLI
                                              .kind = "ActionToolRequirement",
                                              .source = exportModel.action->source,
                                              .reason = tool->second.name},
-                               result.diagnostics);
+                               diagnostics);
                 }
                 for (const auto &requirement : state.activation.requirements)
                 {
@@ -644,7 +600,7 @@ namespace NGIN::CLI
                                                      .visibility = package->visibility,
                                                      .source = package->source,
                                                      .reason = state.package.coordinate.name},
-                                       result.diagnostics);
+                                       diagnostics);
                         else
                             for (const auto &use : package->exports)
                                 AddPending(next, package->name, UseContext(use.kind, state.request.context),
@@ -655,7 +611,7 @@ namespace NGIN::CLI
                                                          .visibility = package->visibility,
                                                          .source = package->source,
                                                          .reason = state.package.coordinate.name},
-                                           result.diagnostics);
+                                           diagnostics);
                     }
                     else if (const auto *capability = std::get_if<SemanticCapabilityRequirement>(&requirement))
                     {
@@ -676,12 +632,12 @@ namespace NGIN::CLI
                         implementations.push_back(std::move(implementation));
                     }
             }
-            capabilityResolution = ResolveCapabilityBindings(capabilityRequirements, implementations);
-            for (const auto &binding : capabilityResolution.bindings)
+            product.capabilities = ResolveCapabilityBindings(capabilityRequirements, implementations);
+            for (const auto &binding : product.capabilities.bindings)
             {
                 const auto owner = implementationOwners.find(binding.packageInstance + "::" + binding.exportName);
                 if (owner == implementationOwners.end()) continue;
-                const auto &state = states.at(owner->second.first);
+                const auto &state = product.states.at(owner->second.first);
                 const ExportUse use{.kind = owner->second.second, .name = binding.exportName};
                 AddPending(next, state.request.name, state.request.context, std::nullopt,
                            std::span<const ExportUse>{&use, 1}, false, {}, state.request.sourceBinding,
@@ -689,50 +645,109 @@ namespace NGIN::CLI
                                          .kind = "CapabilityBinding",
                                          .source = state.package.exports.at(binding.exportName).source,
                                          .reason = binding.capability},
-                           result.diagnostics);
+                           diagnostics);
             }
-            if (!result.diagnostics.empty()) return result;
-            if (PendingSignature(next) == PendingSignature(pending))
+            const bool changed = PendingSignature(next) != PendingSignature(product.pending);
+            product.pending = std::move(next);
+            return changed;
+        }
+
+        struct Consumer
+        {
+            const PendingPackage &pending;
+            const SemanticResolutionRequest &request;
+            ProductResolution &product;
+        };
+
+        auto DescribeRequirement(const Consumer &consumer) -> std::string
+        {
+            std::string text = consumer.request.project.name;
+            for (const auto &constraint : consumer.pending.constraints)
             {
-                pending = std::move(next);
-                converged = true;
-                resolvedCapabilityRequirements = capabilityRequirements;
-                resolvedCapabilityImplementations = implementations;
-                if (!capabilityResolution.Succeeded()) result.diagnostics = capabilityResolution.diagnostics;
-                break;
+                if (constraint.lower) text += std::string(constraint.lower->inclusive ? " >= " : " > ") + VersionText(constraint.lower->version);
+                if (constraint.upper) text += std::string(constraint.upper->inclusive ? " <= " : " < ") + VersionText(constraint.upper->version);
             }
-            pending = std::move(next);
+            return text;
         }
-        if (!converged)
-        {
-            AddError(result.diagnostics, "NGIN6004", "semantic package resolution did not converge");
-            return result;
-        }
-        if (!result.diagnostics.empty()) return result;
 
-        std::map<std::string, std::vector<PackageInstanceUse>, std::less<>> coexistenceUses{};
-        std::map<std::string, PackageCoexistence, std::less<>> coexistencePolicies{};
-        for (const auto &[key, state] : states)
+        // Each provider offers its highest matching release. Lowering the ceiling to the
+        // smallest offer finds the highest common release even across different catalogs.
+        auto ResolveSharedPackage(const std::vector<Consumer> &consumers, const std::optional<SemanticVersion> &before,
+                                  std::vector<ManifestDiagnostic> &diagnostics) -> bool
         {
-            std::vector<std::string> activationPath{};
-            for (const auto &origin : state.request.origins) activationPath.push_back(origin.from);
-            const auto source =
-                state.request.origins.empty() ? ManifestSourceRange{} : state.request.origins.front().source;
-            coexistenceUses[state.package.coordinate.name].push_back(
-                PackageInstanceUse{.instance = state.instance,
-                                   .linkageClosure = request.project.name,
-                                   .activationPath = std::move(activationPath),
-                                   .source = source});
-            coexistencePolicies.emplace(state.package.coordinate.name, state.package.coexistence);
+            const auto &name = consumers.front().pending.name;
+            std::vector<SourcedVersionConstraint> constraints{};
+            for (const auto &[pending, request, product] : consumers)
+            {
+                constraints.insert(constraints.end(), pending.constraints.begin(), pending.constraints.end());
+                if (const auto central = request.centralVersions.find(name); central != request.centralVersions.end())
+                    constraints.insert(constraints.end(), central->second.begin(), central->second.end());
+            }
+            if (before) constraints.push_back({.upper = VersionBoundary{*before, false}});
+            auto intersection = IntersectVersionConstraints(name, constraints);
+            if (!intersection.Succeeded())
+            {
+                if (consumers.size() > 1)
+                {
+                    std::vector<std::string> descriptions{};
+                    for (const auto &consumer : consumers) descriptions.push_back(DescribeRequirement(consumer));
+                    std::ranges::sort(descriptions);
+                    for (const auto &description : descriptions) intersection.diagnostics.front().message += "; " + description;
+                }
+                diagnostics.insert(diagnostics.end(), intersection.diagnostics.begin(), intersection.diagnostics.end());
+                return false;
+            }
+            std::vector<PackageProviderResult> offers{};
+            while (true)
+            {
+                offers.clear();
+                std::optional<SemanticVersion> lowest{}, highest{};
+                for (const auto &[pending, request, product] : consumers)
+                {
+                    auto bound = pending;
+                    if (!bound.sourceBinding)
+                        if (const auto source = request.packageSourceBindings.find(name); source != request.packageSourceBindings.end())
+                            bound.sourceBinding = source->second;
+                    const auto firstError = diagnostics.size();
+                    const auto offer = ResolveProvider(bound, intersection.value, request.packageProviders, diagnostics);
+                    if (!offer)
+                    {
+                        for (auto i = firstError; i < diagnostics.size(); ++i)
+                            for (const auto &constraint : constraints)
+                                if (!constraint.source.path.empty() && constraint.source != diagnostics[i].source &&
+                                    !std::ranges::contains(diagnostics[i].relatedSources, constraint.source))
+                                    diagnostics[i].relatedSources.push_back(constraint.source);
+                        return false;
+                    }
+                    const auto version = ParseSemanticVersion(offer->coordinate.exactVersion);
+                    if (!version || !VersionConstraintContains(*intersection.value, *version))
+                    {
+                        AddError(diagnostics, "NGIN6002", "provider returned a release outside the requested range for '" + name + "'");
+                        return true;
+                    }
+                    if (!lowest || *version < *lowest) lowest = version;
+                    if (!highest || *version > *highest) highest = version;
+                    offers.push_back(*offer);
+                }
+                if (lowest == highest) break;
+                intersection.value->upper = VersionBoundary{.version = *lowest, .inclusive = true};
+            }
+            for (std::size_t i = 0; i < consumers.size(); ++i)
+            {
+                const auto &[pending, request, product] = consumers[i];
+                auto state = ResolveState(pending, request, offers[i], diagnostics);
+                if (state) product.states.emplace(RequestKey(name, pending.context), std::move(*state));
+            }
+            return true;
         }
-        for (const auto &[name, uses] : coexistenceUses)
-        {
-            const auto diagnostics = ValidatePackageInstanceCoexistence(uses, coexistencePolicies.at(name),
-                                                                        request.platformAllowsSideBySidePackages);
-            result.diagnostics.insert(result.diagnostics.end(), diagnostics.begin(), diagnostics.end());
-        }
-        if (!result.diagnostics.empty()) return result;
 
+    } // namespace
+
+    static auto BuildProductGraph(const SemanticResolutionRequest &request, const ProductResolution &product)
+        -> SemanticResolutionResult
+    {
+        SemanticResolutionResult result{};
+        const auto &states = product.states;
         std::vector<CMakeIntegrationBindings> cmakeIntegrations{};
         for (const auto &[_, state] : states)
         {
@@ -932,10 +947,10 @@ namespace NGIN::CLI
                     .provenance = Provenance(contribution.source, request.workspaceRoot, "Contribution",
                                              contribution.owner, "active package/export contribution")});
             }
-            for (const auto &origin : pending.at(key).origins)
+            for (const auto &origin : product.pending.at(key).origins)
                 graph.edges.push_back(GraphEdge{
                     .identity = origin.from + "->" + state.instance.identity + ":" + origin.kind + ":" +
-                                std::to_string(origin.source.begin.line),
+                                origin.reason + ":" + origin.scope + ":" + RequirementVisibilityName(origin.visibility),
                     .from = origin.from,
                     .to = state.instance.identity,
                     .kind = origin.kind,
@@ -945,24 +960,24 @@ namespace NGIN::CLI
                     .provenance = Provenance(origin.source, request.workspaceRoot, origin.kind, state.request.name,
                                              origin.reason)});
         }
-        graph.edges.insert(graph.edges.end(), projectEdges.begin(), projectEdges.end());
+        graph.edges.insert(graph.edges.end(), product.edges.begin(), product.edges.end());
 
-        for (const auto &binding : capabilityResolution.bindings)
+        for (const auto &binding : product.capabilities.bindings)
         {
             const auto identity = binding.requirement + "->Capability:" + binding.capability + "->" +
                                   binding.packageInstance + "::" + binding.exportName;
-            const auto requirement = std::ranges::find_if(resolvedCapabilityRequirements,
+            const auto requirement = std::ranges::find_if(product.requirements,
                                                           [&](const SemanticCapabilityRequirement &candidate) {
                                                               return candidate.requester == binding.requirement;
                                                           });
             const auto implementation =
-                std::ranges::find_if(resolvedCapabilityImplementations, [&](const CapabilityImplementation &candidate) {
+                std::ranges::find_if(product.implementations, [&](const CapabilityImplementation &candidate) {
                     return candidate.packageInstance == binding.packageInstance &&
                            candidate.exportName == binding.exportName && candidate.name == binding.capability;
                 });
             const auto requirementSource =
-                requirement == resolvedCapabilityRequirements.end() ? ManifestSourceRange{} : requirement->source;
-            const auto implementationSource = implementation == resolvedCapabilityImplementations.end()
+                requirement == product.requirements.end() ? ManifestSourceRange{} : requirement->source;
+            const auto implementationSource = implementation == product.implementations.end()
                                                   ? ManifestSourceRange{}
                                                   : implementation->source;
             graph.capabilities.push_back(GraphCapabilityBinding{
@@ -1099,5 +1114,177 @@ namespace NGIN::CLI
         if (!result.diagnostics.empty()) return result;
         result.graph.emplace(std::move(graph));
         return result;
+    }
+    namespace
+    {
+        using ReleaseCeilings = std::map<std::string, SemanticVersion>;
+
+        auto ScheduleEarlierParents(const std::vector<ProductResolution> &products,
+                                    const std::set<std::string> &parentInstances, const ReleaseCeilings &ceilings,
+                                    std::set<ReleaseCeilings> &scheduled, std::vector<ReleaseCeilings> &alternatives) -> void
+        {
+            std::map<std::string, std::vector<const ResolvedPackageState *>> states{};
+            for (const auto &product : products)
+                for (const auto &[key, state] : product.states)
+                    if (state.request.context == PackageInstanceContext::Target)
+                        states[state.instance.identity].push_back(&state);
+
+            // An earlier ancestor can remove the conflicting export entirely, even
+            // when its direct parent only has a single release.
+            std::set<std::string> visited{};
+            std::vector<std::string> pending(parentInstances.begin(), parentInstances.end());
+            ReleaseCeilings parents{};
+            while (!pending.empty())
+            {
+                auto identity = std::move(pending.back());
+                pending.pop_back();
+                if (!visited.insert(identity).second) continue;
+                const auto found = states.find(identity);
+                if (found == states.end()) continue;
+                for (const auto *state : found->second)
+                {
+                    parents.emplace(state->request.name, *ParseSemanticVersion(state->package.coordinate.exactVersion));
+                    for (const auto &origin : state->request.origins)
+                        if (origin.kind == "PackageRequirement") pending.push_back(origin.from);
+                }
+            }
+            for (const auto &[parent, version] : parents)
+            {
+                auto branch = ceilings;
+                branch[parent] = version;
+                if (scheduled.insert(branch).second) alternatives.push_back(std::move(branch));
+            }
+        }
+
+        auto SolvePackageRanges(const std::vector<SemanticResolutionRequest> &requests, std::vector<ProductResolution> &products,
+                                const ReleaseCeilings &ceilings, std::set<ReleaseCeilings> &scheduled,
+                                std::vector<ReleaseCeilings> &alternatives) -> std::vector<ManifestDiagnostic>
+        {
+            std::set<std::vector<std::string>> visited{};
+            while (true)
+            {
+                std::vector<std::string> signature{};
+                for (const auto &product : products) signature.push_back(PendingSignature(product.pending));
+                if (!visited.insert(std::move(signature)).second)
+                {
+                    std::set<std::string> parents{};
+                    for (const auto &product : products)
+                        for (const auto &[key, pending] : product.pending)
+                            for (const auto &origin : pending.origins)
+                                if (origin.kind == "PackageRequirement") parents.insert(origin.from);
+                    ScheduleEarlierParents(products, parents, ceilings, scheduled, alternatives);
+                    return {ManifestDiagnostic{.code = "NGIN6004", .message = "linked package requirements form a resolution cycle"}};
+                }
+                std::vector<ManifestDiagnostic> diagnostics{};
+                std::map<std::string, std::vector<Consumer>> linked{};
+                for (std::size_t i = 0; i < products.size(); ++i)
+                {
+                    auto &product = products[i];
+                    product.states.clear();
+                    for (const auto &[key, pending] : product.pending)
+                    {
+                        const Consumer consumer{pending, requests[i], product};
+                        if (pending.context == PackageInstanceContext::Target)
+                            linked[pending.name].push_back(consumer);
+                        else
+                            ResolveSharedPackage({consumer}, std::nullopt, diagnostics);
+                    }
+                }
+                std::set<std::string> rejectedParents{};
+                for (const auto &[name, consumers] : linked)
+                {
+                    const auto limit = ceilings.find(name);
+                    const auto before = limit == ceilings.end() ? std::nullopt : std::optional{limit->second};
+                    if (ResolveSharedPackage(consumers, before, diagnostics)) continue;
+                    for (const auto &consumer : consumers)
+                        for (const auto &origin : consumer.pending.origins)
+                            if (origin.kind == "PackageRequirement") rejectedParents.insert(origin.from);
+                }
+
+                bool changed = false;
+                for (auto &product : products)
+                    if (ExpandRequirements(product, diagnostics)) changed = true;
+                // Another product can introduce a tighter range, changing a selected
+                // release and removing requirements that failed in this iteration.
+                if (changed) continue;
+                for (const auto &product : products)
+                    diagnostics.insert(diagnostics.end(), product.capabilities.diagnostics.begin(), product.capabilities.diagnostics.end());
+                if (!diagnostics.empty())
+                {
+                    // Reconsider the release that introduced an unsatisfied dependency.
+                    // A narrower parent range is private to this search branch.
+                    ScheduleEarlierParents(products, rejectedParents, ceilings, scheduled, alternatives);
+                    return diagnostics;
+                }
+                return {};
+            }
+        }
+
+
+    } // namespace
+
+    auto SemanticResolutionResult::Succeeded() const -> bool { return graph.has_value() && diagnostics.empty(); }
+
+    auto ResolveLinkedCompositions(std::vector<SemanticResolutionRequest> requests) -> LinkedCompositionResult
+    {
+        LinkedCompositionResult result{};
+        std::vector<ProductResolution> products(requests.size());
+        for (std::size_t i = 0; i < requests.size(); ++i)
+        {
+            auto &request = requests[i];
+            auto refined = ApplyProjectRefinements(request.project, request.targetSelection);
+            if (!refined.Succeeded()) return {.diagnostics = std::move(refined.diagnostics)};
+            request.project = std::move(*refined.value);
+            auto &product = products[i];
+            AddProjectRoots(request, product.roots, product.edges, product.rootCapabilities, result.diagnostics);
+        }
+        if (!result.diagnostics.empty()) return result;
+        std::vector<ReleaseCeilings> alternatives(1);
+        std::set<ReleaseCeilings> scheduled{{}};
+        std::vector<ManifestDiagnostic> firstFailure{};
+        while (!alternatives.empty())
+        {
+            auto ceilings = std::move(alternatives.back());
+            alternatives.pop_back();
+            for (auto &product : products) product.pending = product.roots;
+            auto errors = SolvePackageRanges(requests, products, ceilings, scheduled, alternatives);
+            if (errors.empty()) break;
+            if (firstFailure.empty()) firstFailure = std::move(errors);
+            if (alternatives.empty()) return {.diagnostics = std::move(firstFailure)};
+        }
+        std::map<std::string, std::vector<PackageInstanceUse>> uses{};
+        std::map<std::string, bool> sideBySide{};
+        for (std::size_t i = 0; i < products.size(); ++i)
+            for (const auto &[key, state] : products[i].states)
+            {
+                if (state.request.context != PackageInstanceContext::Target) continue;
+                const auto &name = state.request.name;
+                const auto allowed = requests[i].platformAllowsSideBySidePackages &&
+                                     state.package.coexistence == PackageCoexistence::SideBySide;
+                auto &compatible = sideBySide.try_emplace(name, true).first->second;
+                compatible = compatible && allowed;
+                uses[name].push_back({.instance = state.instance, .linkageClosure = requests.front().project.name,
+                                      .source = state.request.origins.front().source});
+            }
+        for (const auto &[name, instances] : uses)
+        {
+            const auto errors = ValidatePackageInstanceCoexistence(instances, PackageCoexistence::SideBySide, sideBySide.at(name));
+            result.diagnostics.insert(result.diagnostics.end(), errors.begin(), errors.end());
+        }
+        if (!result.diagnostics.empty()) return result;
+        for (std::size_t i = 0; i < products.size(); ++i)
+        {
+            auto graph = BuildProductGraph(requests[i], products[i]);
+            result.diagnostics.insert(result.diagnostics.end(), graph.diagnostics.begin(), graph.diagnostics.end());
+            result.products.push_back(std::move(graph));
+        }
+        return result;
+    }
+
+    auto ResolveComposition(const SemanticResolutionRequest &request) -> SemanticResolutionResult
+    {
+        auto linked = ResolveLinkedCompositions({request});
+        if (!linked.diagnostics.empty()) return {.diagnostics = std::move(linked.diagnostics)};
+        return std::move(linked.products.front());
     }
 } // namespace NGIN::CLI

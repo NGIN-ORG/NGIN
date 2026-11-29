@@ -184,6 +184,7 @@ namespace NGIN::CLI
             }
         }
 
+        model.profileDefaults = model.defaults;
         const auto addBuiltInConfiguration = [&](Configuration value) {
             if (!std::ranges::contains(model.configurations, value.name, &Configuration::name))
                 model.configurations.push_back(std::move(value));

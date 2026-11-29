@@ -53,8 +53,7 @@ namespace NGIN::CLI
         }
 
         [[nodiscard]] auto SortPackagesDependencyFirst(
-            std::vector<CMakePackagePlan> &packages, const std::vector<GraphEdge> &edges,
-            const std::map<std::string, std::string, std::less<>> &representatives) -> bool
+            std::vector<CMakePackagePlan> &packages) -> bool
         {
             std::map<std::string, std::size_t, std::less<>> indices{};
             std::map<std::string, std::size_t, std::less<>> incoming{};
@@ -64,18 +63,11 @@ namespace NGIN::CLI
                 indices.emplace(packages[index].packageInstance, index);
                 incoming.emplace(packages[index].packageInstance, 0);
             }
-            for (const auto &edge : edges)
-            {
-                if (edge.kind != "PackageRequirement") continue;
-                const auto dependent = representatives.find(edge.from);
-                const auto dependency = representatives.find(edge.to);
-                if (dependent == representatives.end() || dependency == representatives.end() ||
-                    dependent->second == dependency->second || !indices.contains(dependent->second) ||
-                    !indices.contains(dependency->second))
-                    continue;
-                if (dependents[dependency->second].insert(dependent->second).second)
-                    ++incoming[dependent->second];
-            }
+            for (const auto &package : packages)
+                for (const auto &dependency : package.dependencies)
+                    if (dependency != package.packageInstance && indices.contains(dependency) &&
+                        dependents[dependency].insert(package.packageInstance).second)
+                        ++incoming[package.packageInstance];
 
             std::set<std::string, std::less<>> ready{};
             for (const auto &[package, count] : incoming)
@@ -316,10 +308,17 @@ namespace NGIN::CLI
                          "active Library Export has no CMake target binding: " + item.identity);
                 continue;
             }
+            std::optional<std::string> visibility{};
+            for (const auto &edge : data.edges)
+                if (edge.from == data.product.name && edge.kind == "ProjectDependency" && edge.to == item.packageInstance)
+                {
+                    const auto scope = edge.visibility.empty() ? std::string{"Private"} : edge.visibility;
+                    visibility = visibility && *visibility != scope ? "Public" : scope;
+                }
             build.links.push_back(BuildPlanLink{.identity = "CMakeLink:" + item.identity,
                                                 .graphIdentity = item.identity,
                                                 .targetName = target->second->targetName,
-                                                .visibility = "Private",
+                                                .visibility = visibility.value_or("Private"),
                                                 .provenance = item.provenance});
         }
         for (const auto &action : data.actions)
@@ -376,7 +375,18 @@ namespace NGIN::CLI
                                                    .provenance = action.provenance});
             build.actionDependencies.push_back(action.identity);
         }
-        if (!SortPackagesDependencyFirst(build.packages, data.edges, packageRepresentatives))
+        for (const auto &edge : data.edges)
+        {
+            if (edge.kind != "PackageRequirement") continue;
+            const auto from = packageRepresentatives.find(edge.from);
+            const auto to = packageRepresentatives.find(edge.to);
+            if (from == packageRepresentatives.end() || to == packageRepresentatives.end() || from->second == to->second)
+                continue;
+            const auto package = std::ranges::find(build.packages, from->second, &CMakePackagePlan::packageInstance);
+            if (package != build.packages.end() && !std::ranges::contains(package->dependencies, to->second))
+                package->dependencies.push_back(to->second);
+        }
+        if (!SortPackagesDependencyFirst(build.packages))
             AddError(result.diagnostics, "NGIN7107", "CMake package integrations contain a dependency cycle");
         if (!result.diagnostics.empty()) return result;
         SortByIdentity(build.items);
@@ -390,12 +400,14 @@ namespace NGIN::CLI
         return result;
     }
 
-    auto GenerateCMakeProject(const BuildPlan &plan, const ActionPlan &actions) -> std::string
+    auto CMakeActionTarget(const std::string_view product, const std::string_view action) -> std::string
     {
-        std::ostringstream out{};
-        out << "cmake_minimum_required(VERSION 3.28)\n";
-        out << "project(" << plan.targetName << " LANGUAGES CXX)\n\n";
-        for (const auto &package : plan.packages)
+        return "ngin_action_" + TargetName(std::string{product}) + "_" + TargetName(std::string{action});
+    }
+
+    static auto WritePackages(std::ostringstream &out, const std::vector<CMakePackagePlan> &packages) -> void
+    {
+        for (const auto &package : packages)
         {
             for (const auto &cache : package.cache)
                 out << "set(" << cache.name << " \"" << Escape(cache.value) << "\" CACHE " << cache.type
@@ -450,6 +462,10 @@ namespace NGIN::CLI
                 }
             }
         }
+    }
+
+    static auto WriteProduct(std::ostringstream &out, const BuildPlan &plan, const ActionPlan &actions) -> void
+    {
         out << '\n';
         if (plan.targetKind == "Executable")
             out << "add_executable(" << plan.targetName << ")\n";
@@ -522,7 +538,7 @@ namespace NGIN::CLI
         }
         for (const auto &action : actions.steps)
         {
-            const auto actionTarget = "ngin_action_" + TargetName(action.graphIdentity);
+            const auto actionTarget = CMakeActionTarget(plan.targetName, action.graphIdentity);
             if (action.outputs.empty())
             {
                 out << "add_custom_target(" << actionTarget << "\n  COMMAND ${CMAKE_COMMAND} -E env";
@@ -553,6 +569,59 @@ namespace NGIN::CLI
             }
             out << "add_dependencies(" << plan.targetName << ' ' << actionTarget << ")\n";
         }
+    }
+
+    auto GenerateCMakeWorkspace(const std::span<const CMakeProductPlan> products) -> std::string
+    {
+        if (products.empty()) throw std::invalid_argument("CMake workspace requires a root product");
+        std::map<std::string, std::string> representatives{};
+        std::ostringstream out{};
+        out << "cmake_minimum_required(VERSION 3.28)\nproject(" << products.back().build.targetName << " LANGUAGES CXX)\n";
+        std::vector<CMakePackagePlan> packages{};
+        for (const auto &product : products)
+        {
+            for (const auto &package : product.build.packages)
+            {
+                const auto existing = std::ranges::find_if(packages, [&](const CMakePackagePlan &candidate) {
+                    return candidate.packageInstance == package.packageInstance ||
+                           (!package.source.empty() && candidate.source == package.source);
+                });
+                representatives[package.packageInstance] =
+                    existing == packages.end() ? package.packageInstance : existing->packageInstance;
+                if (existing == packages.end()) packages.push_back(package);
+                else
+                {
+                    if (existing->kind != package.kind || existing->cache.size() != package.cache.size() ||
+                        !std::ranges::equal(existing->cache, package.cache, [](const auto &a, const auto &b) {
+                            return a.name == b.name && a.value == b.value && a.type == b.type;
+                        }))
+                        throw std::runtime_error("incompatible package bindings for " + package.source);
+                    existing->dependencies.insert(existing->dependencies.end(), package.dependencies.begin(), package.dependencies.end());
+                    for (const auto &target : package.targets)
+                    {
+                        const auto prior = std::ranges::find(existing->targets, target.targetName, &CMakeTargetBinding::targetName);
+                        if (prior == existing->targets.end()) existing->targets.push_back(target);
+                        else if (prior->importedKind != target.importedKind || prior->location != target.location ||
+                                 prior->includeDirectories != target.includeDirectories || prior->linkOptions != target.linkOptions ||
+                                 prior->compileDefinitions != target.compileDefinitions || prior->compileOptions != target.compileOptions)
+                            throw std::runtime_error("incompatible definitions for package target " + target.targetName);
+                    }
+                }
+            }
+        }
+        for (auto &package : packages)
+            for (auto &dependency : package.dependencies)
+                dependency = representatives.at(dependency);
+        if (!SortPackagesDependencyFirst(packages))
+            throw std::runtime_error("workspace package integrations contain a dependency cycle");
+        WritePackages(out, packages);
+        for (const auto &product : products) WriteProduct(out, product.build, product.actions);
         return out.str();
+    }
+
+    auto GenerateCMakeProject(const BuildPlan &plan, const ActionPlan &actions) -> std::string
+    {
+        const CMakeProductPlan product{plan, actions};
+        return GenerateCMakeWorkspace(std::span{&product, 1});
     }
 } // namespace NGIN::CLI

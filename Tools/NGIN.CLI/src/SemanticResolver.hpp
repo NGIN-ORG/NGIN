@@ -41,5 +41,13 @@ namespace NGIN::CLI
         [[nodiscard]] auto Succeeded() const -> bool;
     };
 
+    struct LinkedCompositionResult
+    {
+        std::vector<SemanticResolutionResult> products{};
+        std::vector<ManifestDiagnostic> diagnostics{};
+    };
+
+    [[nodiscard]] auto ResolveLinkedCompositions(std::vector<SemanticResolutionRequest> requests)
+        -> LinkedCompositionResult;
     [[nodiscard]] auto ResolveComposition(const SemanticResolutionRequest &request) -> SemanticResolutionResult;
 } // namespace NGIN::CLI

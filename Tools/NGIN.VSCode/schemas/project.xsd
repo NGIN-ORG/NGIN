@@ -254,6 +254,13 @@
     <xs:attribute name="Name" type="identifier" use="required" />
     <xs:attribute name="Version" type="versionCompatibility" />
     <xs:attribute name="Exact" type="semanticVersion" />
+    <xs:attribute name="Visibility">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="Private" />
+        <xs:enumeration value="Public" />
+        <xs:enumeration value="Interface" />
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
     <xs:assert test="count(Version) le 1" />
   </xs:complexType>
   <xs:complexType name="t_project_uses_library">
@@ -289,6 +296,13 @@
   </xs:complexType>
   <xs:complexType name="t_project_uses_project">
     <xs:attribute name="Path" type="nonEmptyString" use="required" />
+    <xs:attribute name="Visibility">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="Private" />
+        <xs:enumeration value="Public" />
+        <xs:enumeration value="Interface" />
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
   </xs:complexType>
   <xs:complexType name="t_project_uses_capability">
     <xs:choice minOccurs="0" maxOccurs="unbounded">
@@ -416,7 +430,7 @@
     <xs:attribute name="Name" type="identifier" />
     <xs:attribute name="Timeout" type="xs:long" />
     <xs:attribute name="Repetitions" type="xs:long" />
-    <xs:attribute name="Warmup" type="xs:long" />
+    <xs:attribute name="WarmupSeconds" type="xs:long" />
   </xs:complexType>
   <xs:complexType name="t_project_registration_argument" mixed="true">
   </xs:complexType>

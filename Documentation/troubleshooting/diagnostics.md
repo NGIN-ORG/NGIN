@@ -25,7 +25,7 @@ failure reproduces from a clean generated output directory.
 Include the smallest relevant authored manifest fragment and commands:
 
 ```bash
-ngin validate --project App.nginproj --profile Debug
+ngin validate --project App.nginproj
 ngin inspect --effective --format json \
   --project App.nginproj --profile Debug
 ngin graph --format json --project App.nginproj --profile Debug

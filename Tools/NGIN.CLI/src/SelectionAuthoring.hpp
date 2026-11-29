@@ -10,6 +10,7 @@ namespace NGIN::CLI
         std::vector<Target> targets{};
         std::vector<Toolchain> toolchains{};
         SelectionRequest defaults{};
+        SelectionRequest profileDefaults{};
         std::vector<Profile> profiles{};
     };
 

@@ -107,6 +107,8 @@ namespace NGIN::CLI
             manifest += "    <IncludeDirectory Path=\"" + header + "\" Visibility=\"" + visibility + "\" />\n";
         }
         manifest += "  </Build>\n</" + std::string(tag) + ">\n";
+        if (executable && arguments.layout == "split")
+            manifest = "<Executable Name=\"" + product + "\" />\n";
         files[product + ".nginproj"] = manifest;
         if (arguments.format == "json")
         {

@@ -7,7 +7,7 @@ Read [`Hello.Native.nginproj`](Hello.Native.nginproj) and
 [`src/main.cpp`](src/main.cpp), then run:
 
 ```bash
-ngin validate --project Examples/Hello.Native/Hello.Native.nginproj --configuration Debug
+ngin validate --project Examples/Hello.Native/Hello.Native.nginproj
 ngin doctor build --project Examples/Hello.Native/Hello.Native.nginproj
 ngin context --project Examples/Hello.Native/Hello.Native.nginproj
 ngin build --project Examples/Hello.Native/Hello.Native.nginproj --configuration Debug

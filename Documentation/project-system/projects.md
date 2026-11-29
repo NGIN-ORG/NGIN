@@ -53,7 +53,7 @@ Project behavior belongs in direct product sections:
 ## Validate the authored contract
 
 ```bash
-ngin validate --project Tool.nginproj --configuration Debug
+ngin validate --project Tool.nginproj
 ngin schema --format json
 ```
 

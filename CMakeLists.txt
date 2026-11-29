@@ -146,23 +146,23 @@ add_custom_target(ngin.workflow
 )
 
 add_test(NAME ngin.validate.workspace
-  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_HOSTED_PROJECT_PATH}" --configuration Debug
+  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_HOSTED_PROJECT_PATH}"
 )
 
 add_test(NAME ngin.validate.hello_native
-  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_NATIVE_PROJECT_PATH}" --configuration Debug
+  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_NATIVE_PROJECT_PATH}"
 )
 
 add_test(NAME ngin.validate.hello_hosted
-  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_HOSTED_PROJECT_PATH}" --configuration Debug
+  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_HOSTED_PROJECT_PATH}"
 )
 
 add_test(NAME ngin.validate.hello_reflection
-  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_REFLECTION_PROJECT_PATH}" --configuration Debug
+  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_REFLECTION_PROJECT_PATH}"
 )
 
 add_test(NAME ngin.validate.hello_analyzer
-  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_ANALYZER_PROJECT_PATH}" --configuration Debug
+  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_ANALYZER_PROJECT_PATH}"
 )
 
 add_test(NAME ngin.graph.hello_analyzer_tooling
@@ -170,7 +170,7 @@ add_test(NAME ngin.graph.hello_analyzer_tooling
 )
 
 add_test(NAME ngin.validate.hello_formatter
-  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_FORMATTER_PROJECT_PATH}" --configuration Debug
+  COMMAND $<TARGET_FILE:ngin_cli> validate --project "${NGIN_HELLO_FORMATTER_PROJECT_PATH}"
 )
 
 add_test(NAME ngin.graph.hello_formatter_tooling

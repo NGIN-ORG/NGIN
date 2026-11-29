@@ -55,7 +55,7 @@ a global registry.
 ## Build and run
 
 ```bash
-ngin validate --project ReflectionDemo/ReflectionDemo.nginproj --configuration Debug
+ngin validate --project ReflectionDemo/ReflectionDemo.nginproj
 ngin build --project ReflectionDemo/ReflectionDemo.nginproj --configuration Debug
 ngin run --project ReflectionDemo/ReflectionDemo.nginproj --configuration Debug
 ```

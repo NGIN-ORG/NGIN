@@ -28,6 +28,10 @@ repeat product behavior.
 native NGIN project. An explicitly named directory with a root `CMakeLists.txt`
 is a CMake project. CMake directory discovery is exact rather than recursive.
 
+Package discovery accepts multiple versions of the same name. Each exact
+name and version must identify one manifest. Projects linked into one binary
+resolve their target package ranges together.
+
 ## Built-ins
 
 NGIN provides inspectable Debug and Release configurations, target `host`,

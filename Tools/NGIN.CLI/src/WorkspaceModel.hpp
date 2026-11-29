@@ -106,7 +106,7 @@ namespace NGIN::CLI
         std::vector<WorkspaceCapabilityPreference> capabilityPreferences{};
         std::optional<PortablePath> outputRoot{};
         std::map<std::string, WorkspacePackageSource, std::less<>> packageSources{};
-        std::map<std::string, WorkspaceLocalPackage, std::less<>> localPackages{};
+        std::map<std::pair<std::string, std::string>, WorkspaceLocalPackage> localPackages{};
         std::map<std::string, SourcedVersionConstraint, std::less<>> centralVersions{};
         std::map<std::string, WorkspacePackageBinding, std::less<>> packageBindings{};
         WorkspacePackageProviderPolicy providerPolicy{};

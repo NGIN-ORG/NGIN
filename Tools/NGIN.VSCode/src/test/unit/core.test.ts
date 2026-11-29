@@ -381,7 +381,7 @@ test('lifecycle presentation keeps build and run output compact', () => {
   let output = '';
   const args = [
     'run', '--project', 'C:\\work\\NGIN.UI.Gallery.Hosted.nginproj', '--configuration', 'Debug',
-    '--target', 'host', '--toolchain', 'default', '--output', 'C:\\work\\build'
+    '--platform', 'host', '--toolchain', 'default', '--output', 'C:\\work\\build'
   ];
   const presenter = new LifecycleOutputPresenter({
     command: 'run', args, label: 'NGIN.UI.Gallery.Hosted', append: value => { output += value; }, now: () => now
@@ -485,8 +485,8 @@ test('large builds report slow compiles between percentage milestones', () => {
 
 test('lifecycle display uses command syntax instead of a configuration tagline', () => {
   assert.equal(formatLifecycleCommand(
-    ['build', '--configuration', 'Release', '--target', 'linux-arm64', '--toolchain', 'clang'], 'Demo App'
-  ), '> ngin build "Demo App" --configuration Release --target linux-arm64 --toolchain clang');
+    ['build', '--configuration', 'Release', '--platform', 'linux-arm64', '--toolchain', 'clang'], 'Demo App'
+  ), '> ngin build "Demo App" --configuration Release --platform linux-arm64 --toolchain clang');
   assert.equal(formatRuntimeLine(
     '[2026-08-11T22:20:55.354906500+0200][Info][Kernel] kernel entered Running state (Kernel.cpp:10)'
   ), '');
@@ -576,7 +576,7 @@ test('selection keys are deterministic and output paths are bounded', () => {
   const lock = dependencyLockPath(base);
   assert.equal(lock, path.join(output, 'ngin.lock'));
   assert.deepEqual(lifecycleArguments('lock', base), [
-    'package', 'lock', '--project', project.manifest, '--configuration', 'Debug', '--target', 'host',
+    'package', 'lock', '--project', project.manifest, '--configuration', 'Debug', '--platform', 'host',
     '--toolchain', 'auto', '--option', 'A=1', '--option', 'B=2', '--output', lock
   ]);
   assert.deepEqual(lifecycleArguments('analyze', base).slice(-4), ['--output', output, '--lock', lock]);

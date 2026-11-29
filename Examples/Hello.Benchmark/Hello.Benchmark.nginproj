@@ -4,5 +4,5 @@
   <Build>
     <Source Include="src/**/*.cpp" />
   </Build>
-  <Benchmark Name="smoke" Repetitions="3" Warmup="1" />
+  <Benchmark Name="smoke" Repetitions="3" WarmupSeconds="1" />
 </Executable>

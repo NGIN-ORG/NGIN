@@ -29,7 +29,10 @@ context. A Test is a registration, not a product kind.
 ## BenchmarkPlan
 
 BenchmarkPlan binds one Benchmark registration and additionally preserves
-repetitions and warm-up settings. `ngin benchmark` is distinct from Test
+repetitions and warm-up settings. `WarmupSeconds` runs complete warm-up
+invocations until the duration has elapsed. `Repetitions` sets the number
+of subsequent invocations. Defaults are zero seconds and one repetition.
+Each invocation gets its own timeout. A failed invocation stops the registration. `ngin benchmark` is distinct from Test
 execution and benchmarks are not parallelized by default.
 
 ## PublishPlan

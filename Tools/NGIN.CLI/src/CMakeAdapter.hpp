@@ -41,5 +41,12 @@ namespace NGIN::CLI
     [[nodiscard]] auto DeriveCMakePlans(const ResolvedCompositionGraph &graph,
                                         const ResolvedCMakeIntegrationBindings &bindings,
                                         const CMakeAdapterContext &context = {}) -> CMakePlanResult;
+    struct CMakeProductPlan
+    {
+        const BuildPlan &build;
+        const ActionPlan &actions;
+    };
+    [[nodiscard]] auto GenerateCMakeWorkspace(std::span<const CMakeProductPlan> products) -> std::string;
+    [[nodiscard]] auto CMakeActionTarget(std::string_view product, std::string_view action) -> std::string;
     [[nodiscard]] auto GenerateCMakeProject(const BuildPlan &plan, const ActionPlan &actions) -> std::string;
 }

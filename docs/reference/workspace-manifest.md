@@ -41,6 +41,10 @@ The CLI assigns each project a stable identity from the workspace manifest,
 project system, and canonical project root. The same checkout may therefore
 participate in two workspaces without sharing editor selection state.
 
+Package discovery accepts multiple versions of the same name. Each exact
+name and version must identify one manifest. Projects linked into one binary
+resolve their target package ranges together.
+
 ## Built-ins and explicit selection
 
 NGIN provides inspectable built-ins:

@@ -569,14 +569,14 @@ export class NginController implements vscode.Disposable {
         this.projects.find(project => this.contextIsProject(context, project)) ?? this.requireProject(), announce
       ));
     }
-    return this.validateManifest(context.projectManifest, announce, selectionArguments(context));
+    return this.validateManifest(context.projectManifest, announce);
   }
 
-  async validateManifest(manifest: string, announce = true, extraArguments: string[] = []): Promise<boolean> {
+  async validateManifest(manifest: string, announce = true): Promise<boolean> {
     const context = this.requireContext();
     try {
       const result = await this.cli.run(
-        ['validate', ...(extraArguments.length ? extraArguments : ['--project', manifest]), '--quiet'],
+        ['validate', '--project', manifest, '--quiet'],
         context.workspaceFolder,
         { cwd: path.dirname(manifest) }
       );

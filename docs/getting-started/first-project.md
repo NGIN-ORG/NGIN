@@ -26,9 +26,7 @@ int main() {
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Executable Name="Hello">
-  <Build><Source Include="src/**/*.cpp" /></Build>
-</Executable>
+<Executable Name="Hello" />
 ```
 
 ## Validate, build, and run

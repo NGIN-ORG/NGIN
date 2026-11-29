@@ -56,7 +56,7 @@ to `Velocity` and frame information.
 ## Run it
 
 ```bash
-ngin validate --project EcsDemo/EcsDemo.nginproj --configuration Debug
+ngin validate --project EcsDemo/EcsDemo.nginproj
 ngin run --project EcsDemo/EcsDemo.nginproj --configuration Debug
 ```
 

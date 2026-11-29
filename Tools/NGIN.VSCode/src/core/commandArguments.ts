@@ -5,7 +5,8 @@ export function selectionArguments(context: NginContext): string[] {
   const args = ['--project', context.projectManifest];
   if (context.workspaceManifest) args.push('--workspace', context.workspaceManifest);
   if (context.configuration) args.push('--configuration', context.configuration);
-  if (context.target) args.push('--target', context.target);
+  if (context.projectSystem === 'CMake') return args;
+  if (context.target) args.push('--platform', context.target);
   if (context.toolchain) args.push('--toolchain', context.toolchain);
   if (context.run) args.push('--run', context.run);
   if (context.profile) args.push('--profile', context.profile);

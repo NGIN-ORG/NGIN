@@ -26,7 +26,7 @@ Use [the daily workflow](./cli-workflow.md) for a guided path and the
 --project <file.nginproj>
 --workspace <file.ngin>
 --configuration <name>
---target <name-or-alias>
+--platform <name-or-alias>
 --toolchain <name>
 --run <name>
 --profile <name>
