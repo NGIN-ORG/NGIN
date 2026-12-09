@@ -202,6 +202,7 @@ namespace NGIN::CLI
 
     struct ProjectActionInput
     {
+        ActionFileKind kind{ActionFileKind::File};
         std::string include{};
         std::optional<std::string> exclude{};
         ManifestSourceRange source{};
@@ -310,6 +311,7 @@ namespace NGIN::CLI
         std::vector<ProjectTestingDefinition> tests{};
         std::vector<ProjectBenchmarkDefinition> benchmarks{};
         std::vector<ProjectPublishDefinition> publishes{};
+        std::map<std::string, std::string, std::less<>> publishedCompatibility{};
         std::vector<ProjectRefinement> refinements{};
         ProjectBuildModel build{};
         bool hasBuildSection{false};

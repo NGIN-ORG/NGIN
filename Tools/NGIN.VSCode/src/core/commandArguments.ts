@@ -22,7 +22,10 @@ export function dependencyLockPath(context: NginContext): string {
 
 export function lifecycleArguments(command: string, context: NginContext, extra: string[] = []): string[] {
   if (command === 'lock' || command === 'update-lock') {
-    return ['package', command, ...selectionArguments(context), '--output', dependencyLockPath(context), ...extra];
+    const args = ['package', command, '--project', context.projectManifest];
+    if (context.workspaceManifest) args.push('--workspace', context.workspaceManifest);
+    if (command === 'update-lock' && context.profile) args.push('--profile', context.profile);
+    return [...args, '--output', dependencyLockPath(context), ...extra];
   }
   const args = command === 'format'
     ? ['tooling', 'format', ...selectionArguments(context)]

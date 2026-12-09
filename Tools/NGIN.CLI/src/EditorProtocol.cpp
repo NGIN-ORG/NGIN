@@ -486,16 +486,16 @@ auto SerializeEditorProductSnapshot(const std::filesystem::path &projectPath,
     for (const auto &input : action.inputs)
       roles.emplace_back(CanonicalValue::Object{
           {"generated", false},
-          {"kind", "File"},
-          {"path", input},
+          {"kind", std::string(ActionFileKindName(input.kind))},
+          {"path", input.path},
           {"provenance", ProvenanceValue(action.provenance)},
           {"role", "ActionInput"},
           {"visibility", ""}});
     for (const auto &output : action.outputs)
       roles.emplace_back(CanonicalValue::Object{
           {"generated", true},
-          {"kind", "File"},
-          {"path", output},
+          {"kind", std::string(ActionFileKindName(output.kind))},
+          {"path", output.path},
           {"provenance", ProvenanceValue(action.provenance)},
           {"role", "ActionOutput"},
           {"visibility", ""}});
@@ -613,12 +613,12 @@ auto CreateEditorAuthoringPlan(const std::filesystem::path &projectPath,
         return "generated Build output";
     for (const auto &action : data.actions) {
       if (std::ranges::any_of(action.outputs, [&](const auto &value) {
-            return PathRole(projectDirectory, value) == path;
+            return PathRole(projectDirectory, value.path) == path;
           }))
         return "generated Action output";
       if (deleting &&
           std::ranges::any_of(action.inputs, [&](const auto &value) {
-            return PathRole(projectDirectory, value) == path;
+            return PathRole(projectDirectory, value.path) == path;
           }))
         return "Action input";
     }
@@ -693,15 +693,8 @@ auto CreateEditorAuthoringPlan(const std::filesystem::path &projectPath,
   CanonicalValue::Array textEdits{};
   if (diagnostics.empty()) {
     std::vector<std::string> markup{};
-    std::set<std::string_view> preserved{};
-    for (const auto &[item, operation] : declarations) {
-      if (operation == "Include") {
-        for (const auto &rule : ActiveBuildConventions(effective))
-          if (rule.kind == item.kind && !effective.build.namedConventions.contains(rule.name) && preserved.insert(rule.name).second)
-            markup.push_back("<Convention Name=\"" + std::string(rule.name) + "\" Enabled=\"true\" />");
-      }
+    for (const auto &[item, operation] : declarations)
       markup.push_back(Declaration(item, operation));
-    }
     if (const auto edit = PlanBuildInsertion(authored, manifestText, markup))
       plannedEdits.push_back(*edit);
     std::ranges::sort(plannedEdits, {}, &PlannedTextEdit::start);

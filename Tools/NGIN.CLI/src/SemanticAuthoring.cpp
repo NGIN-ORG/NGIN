@@ -40,39 +40,40 @@ namespace NGIN::CLI
                                                        .relatedSources = std::move(related)});
         }
 
-        [[nodiscard]] auto CompatibleConstraint(const std::string_view value, const ManifestSourceRange &source)
-            -> std::optional<SourcedVersionConstraint>
+    }
+
+    [[nodiscard]] auto CompatibleConstraint(const std::string_view value, const ManifestSourceRange &source)
+        -> std::optional<SourcedVersionConstraint>
+    {
+        std::vector<std::uint64_t> parts{};
+        std::size_t start = 0;
+        while (start <= value.size())
         {
-            std::vector<std::uint64_t> parts{};
-            std::size_t start = 0;
-            while (start <= value.size())
-            {
-                const auto dot = value.find('.', start);
-                const auto text = value.substr(start, dot == std::string_view::npos ? value.size() - start : dot - start);
-                std::uint64_t part{};
-                const auto parsed = std::from_chars(text.data(), text.data() + text.size(), part);
-                if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size()) return std::nullopt;
-                parts.push_back(part);
-                if (dot == std::string_view::npos) break;
-                start = dot + 1;
-            }
-            if (parts.empty() || parts.size() > 3) return std::nullopt;
-            const SemanticVersion lower{.major = parts[0], .minor = parts.size() > 1 ? parts[1] : 0,
-                                        .patch = parts.size() > 2 ? parts[2] : 0};
-            SemanticVersion upper{};
-            if (lower.major > 0)
-                upper.major = lower.major + 1;
-            else if (parts.size() > 1 && lower.minor > 0)
-                upper = SemanticVersion{.major = 0, .minor = lower.minor + 1};
-            else if (parts.size() > 2)
-                upper = SemanticVersion{.major = 0, .minor = 0, .patch = lower.patch + 1};
-            else
-                upper = SemanticVersion{.major = 1};
-            return SourcedVersionConstraint{.lower = VersionBoundary{lower, true},
-                                            .upper = VersionBoundary{upper, false},
-                                            .source = source,
-                                            .description = "Version=" + std::string(value)};
+            const auto dot = value.find('.', start);
+            const auto text = value.substr(start, dot == std::string_view::npos ? value.size() - start : dot - start);
+            std::uint64_t part{};
+            const auto parsed = std::from_chars(text.data(), text.data() + text.size(), part);
+            if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size()) return std::nullopt;
+            parts.push_back(part);
+            if (dot == std::string_view::npos) break;
+            start = dot + 1;
         }
+        if (parts.empty() || parts.size() > 3) return std::nullopt;
+        const SemanticVersion lower{.major = parts[0], .minor = parts.size() > 1 ? parts[1] : 0,
+                                    .patch = parts.size() > 2 ? parts[2] : 0};
+        SemanticVersion upper{};
+        if (lower.major > 0)
+            upper.major = lower.major + 1;
+        else if (parts.size() > 1 && lower.minor > 0)
+            upper = SemanticVersion{.major = 0, .minor = lower.minor + 1};
+        else if (parts.size() > 2)
+            upper = SemanticVersion{.major = 0, .minor = 0, .patch = lower.patch + 1};
+        else
+            upper = SemanticVersion{.major = 1};
+        return SourcedVersionConstraint{.lower = VersionBoundary{lower, true},
+                                        .upper = VersionBoundary{upper, false},
+                                        .source = source,
+                                        .description = "Version=" + std::string(value)};
     }
 
     auto ParseOptionDefinitions(const AuthoredElement &options, std::vector<ManifestDiagnostic> &diagnostics,

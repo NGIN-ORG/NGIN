@@ -603,6 +603,7 @@ namespace NGIN::CLI
                 if (child.name == "Header" || child.name == "Source" || child.name == "File")
                 {
                     selection.inputs.push_back(ProjectActionInput{
+                        .kind = child.name == "Header" ? ActionFileKind::Header : child.name == "Source" ? ActionFileKind::Source : ActionFileKind::File,
                         .include = AttributeValue(child, "Include"),
                         .exclude = HasAttribute(child, "Exclude")
                                        ? std::optional<std::string>{AttributeValue(child, "Exclude")}
@@ -746,6 +747,12 @@ namespace NGIN::CLI
         if (const auto *publish = Child(project.root, "project.publish"))
             for (const auto &output : publish->children)
             {
+                if (output.specId == "project.publish.compatible")
+                {
+                    if (!semantic.publishedCompatibility.emplace(AttributeValue(output, "Name"), AttributeValue(output, "Version")).second)
+                        AddError(result.diagnostics, "NGIN3004", "duplicate published dependency compatibility", output.source);
+                    continue;
+                }
                 const auto normalized = NormalizeStageDestination(AttributeValue(output, "Output"), output.source);
                 if (normalized.Succeeded())
                     semantic.publishes.push_back(ProjectPublishDefinition{
@@ -863,11 +870,7 @@ namespace NGIN::CLI
         for (const auto &rule : conventions)
         {
             const auto named = project.build.namedConventions.find(rule.name);
-            const bool include = named != project.build.namedConventions.end() ? named->second :
-                std::ranges::none_of(project.build.declarations, [&](const BuildItemDeclaration &declaration) {
-                    return declaration.kind == rule.kind && declaration.operation == BuildItemOperation::Include;
-                });
-            if (include) active.push_back(rule);
+            if (named == project.build.namedConventions.end() || named->second) active.push_back(rule);
         }
         return active;
     }
@@ -965,7 +968,9 @@ namespace NGIN::CLI
                 item.identity = ItemIdentity(item);
                 if (const auto existing = items.find(item.identity); existing != items.end())
                 {
-                    if (!EquivalentBuildItem(existing->second, item))
+                    if (existing->second.origin == BuildItemOriginKind::Convention && origin == BuildItemOriginKind::Authored)
+                        existing->second = std::move(item);
+                    else if (!EquivalentBuildItem(existing->second, item))
                         AddError(result.diagnostics, "NGIN3004",
                                  "incompatible duplicate build item '" + item.identity + "'", item.source,
                                  {existing->second.source});

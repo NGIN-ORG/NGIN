@@ -175,8 +175,8 @@ action. Normal builds execute selected Generate actions only.
 ```text
 ngin restore
 ngin package lock [--output <ngin.lock>]
-ngin package update-lock [--output <ngin.lock>]
-ngin package verify-lock [--lock <ngin.lock>]
+ngin package update-lock [--profile NAME] [--output <ngin.lock>]
+ngin package verify-lock [--profile NAME] [--lock <ngin.lock>]
 ```
 
 An existing lock pins package versions and sources during resolution. Run

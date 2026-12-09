@@ -13,6 +13,12 @@ not imply runtime loading. A staged directory contributes its contents relative
 to the declared destination. A project can select a sibling directory inside
 its workspace. A package directory contribution stays within the package root.
 
+Staging assembles the complete layout in a sibling directory on the same
+filesystem. An exclusive writer installs it after all copies succeed. Removed
+inputs disappear, and a failed copy leaves the previous layout usable.
+`ngin run --no-stage` and `ngin test --no-stage` check the selected
+destinations and file contents before using an existing layout.
+
 ## RunPlan
 
 RunPlan selects one Executable Run and binds its product or package Tool to a

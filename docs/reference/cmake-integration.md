@@ -247,6 +247,12 @@ host compiler. CMake supplies the generator's actual executable path to the
 target build. Rebuilding after a tool source edit rebuilds the host tool and
 reruns generation before the target compiler consumes its outputs.
 
+For generators, the ActionPlan and graph record each input and output as a
+path with its declared role. The XML generator context preserves those roles
+including Header, Source, File and Directory outputs. CMake tracks the context
+file as an input. Changes to options or input roles invalidate generated
+outputs, and an unchanged invocation preserves the context file timestamp.
+
 ## Plan and cache identity
 
 BuildPlan includes selected CMakeIntegrationBindings, adapter version,

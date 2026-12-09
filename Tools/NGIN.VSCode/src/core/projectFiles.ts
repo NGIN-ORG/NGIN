@@ -134,12 +134,12 @@ export function semanticFileIndex(
   for (const action of graph?.actions ?? []) {
     const owner = action.name ?? action.identity;
     for (const input of Array.isArray(action.inputs) ? action.inputs : []) {
-      if (typeof input === 'string' && !roles.has(normalizeForComparison(path.resolve(projectDirectory, input)))) {
-        add(input, 'input', plausibleBuildKind(input), owner, action.provenance?.reason);
+      if (typeof input?.path === 'string' && !roles.has(normalizeForComparison(path.resolve(projectDirectory, input.path)))) {
+        add(input.path, 'input', input.role, owner, action.provenance?.reason);
       }
     }
     for (const output of Array.isArray(action.outputs) ? action.outputs : []) {
-      if (typeof output === 'string') add(output, 'generated', plausibleBuildKind(output), owner, action.provenance?.reason);
+      if (typeof output?.path === 'string') add(output.path, 'generated', output.role, owner, action.provenance?.reason);
     }
   }
   for (const contribution of graph?.contributions ?? []) {

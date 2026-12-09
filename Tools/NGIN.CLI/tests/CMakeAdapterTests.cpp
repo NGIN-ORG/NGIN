@@ -279,7 +279,7 @@ TEST_CASE("CMake ActionPlan binds selected Actions to host Tool targets")
     REQUIRE(plans.Succeeded());
     REQUIRE(plans.actions->steps.size() == 1);
     REQUIRE(plans.actions->steps[0].toolTarget == "MetaGen");
-    REQUIRE(plans.actions->steps[0].outputs == std::vector<std::string>{"/workspace/actions/generated/meta.cpp"});
+    REQUIRE(plans.actions->steps[0].outputs == std::vector<ActionFile>{{"/workspace/actions/generated/meta.cpp", ActionFileKind::Source}});
     REQUIRE(plans.actions->steps[0].arguments[0] == "/workspace/project");
     REQUIRE(plans.actions->steps[0].arguments[1] == "/workspace/contexts/Meta__Generate.xml");
     const auto generated = GenerateCMakeProject(*plans.build, *plans.actions);

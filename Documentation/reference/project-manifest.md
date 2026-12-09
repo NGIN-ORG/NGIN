@@ -58,12 +58,12 @@ CMake target links in one build, including transitive static link requirements.
 
 ## Build
 
-With no explicit sources, a product discovers C and C++ sources under `src/`.
-An explicit `Source Include` supplies the complete source list. Header, module,
-and resource lists follow the same rule independently. A `Remove` or `Update`
-alone refines convention-discovered items. To extend the default sources, use
-`<Convention Name="NGIN.Cxx.Sources" Enabled="true" />` alongside the additional
-`Source Include`. A conventional executable needs only `<Executable Name="App" />`.
+The default source set includes C and C++ files under `src/`. An
+`Include` adds matches to that set. `Remove` subtracts matches and `Update`
+changes their settings. Headers, modules and resources use the same rules.
+For an exhaustive build list, write `<Build Conventions="false">`.
+To make only the source list exhaustive, disable `NGIN.Cxx.Sources` with
+`<Convention Name="NGIN.Cxx.Sources" Enabled="false"/>` in Build.
 
 Build contains repeated typed items such as `Language`, `Source`, `Header`,
 `CxxModule`, `Resource`, `IncludeDirectory`, `Define`, `CompileOption`,
@@ -123,3 +123,20 @@ one default.
 
 Use `ngin validate`, `ngin format --check`, and `ngin inspect --effective` to
 verify authored structure and normalized facts.
+
+## Published binary dependencies
+
+A binary library pins each installed link dependency to the release used
+during its build. To support additional releases, declare the compatible
+series on the library that makes the promise.
+
+```xml
+<Publish>
+  <CompatibleDependency Name="Base" Version="1" />
+  <Archive Name="sdk" Format="zip" Output="dist/sdk.zip" />
+</Publish>
+```
+
+The build's selected Base version must fall in that series. Consuming the SDK
+checks the dependency constraints, artifact options and recorded ABI fields
+during package resolution. Header-only interfaces omit the binary ABI record.

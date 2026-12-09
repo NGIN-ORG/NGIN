@@ -298,8 +298,10 @@ namespace NGIN::CLI
             Add(spec, "project.registration.environment", "Environment", {Required("Name"), Required("Value")});
 
             Add(spec, "project.publish", "Publish", {},
-                {C("project.publish.folder"), C("project.publish.archive"), C("project.publish.installer")}, false,
+                {C("project.publish.folder"), C("project.publish.archive"), C("project.publish.installer"), C("project.publish.compatible")}, false,
                 "Backend-neutral publish results.", {}, "publish");
+            Add(spec, "project.publish.compatible", "CompatibleDependency",
+                {Required("Name", ManifestValueKind::Identifier), Required("Version", ManifestValueKind::VersionCompatibility)});
             Add(spec, "project.publish.folder", "Folder",
                 {Required("Name", ManifestValueKind::Identifier), Required("Output", ManifestValueKind::Path)});
             Add(spec, "project.publish.archive", "Archive",

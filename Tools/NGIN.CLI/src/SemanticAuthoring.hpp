@@ -11,6 +11,7 @@
 
 namespace NGIN::CLI
 {
+    [[nodiscard]] auto CompatibleConstraint(std::string_view value, const ManifestSourceRange &source) -> std::optional<SourcedVersionConstraint>;
     [[nodiscard]] auto ParseOptionDefinitions(const AuthoredElement &options,
                                               std::vector<ManifestDiagnostic> &diagnostics,
                                               bool artifactByDefault = false)

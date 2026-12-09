@@ -158,6 +158,7 @@ namespace NGIN::CLI
         if (const auto *profiles = Child(workspace.root, "workspace.profiles"))
         {
             const auto defaultProfile = AttributeValue(*profiles, "Default");
+            model.defaultProfile = defaultProfile;
             for (const auto *node : Children(*profiles, "workspace.profile"))
             {
                 Profile profile{.name = AttributeValue(*node, "Name"),

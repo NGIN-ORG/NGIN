@@ -15,7 +15,9 @@ hash functions.
 ## Lock document
 
 The dependency lock is generated output, not XML authoring. Its canonical JSON
-root is `NGIN.DependencyLock`. Each package entry records:
+root is `NGIN.ProfileLock`. The `profiles` object maps workspace profile names
+to a fingerprint of the effective selection and a list of exact package instances.
+Projects without declared profiles use host Debug and Release. Each package entry records:
 
 - NGIN package name and exact semantic version;
 - consuming project manifests, qualified by the root of their joint resolution;
@@ -42,9 +44,15 @@ consumer receives its recorded version and source binding. A newer compatible
 release can appear in discovery without changing a locked build. If a pin is
 unavailable or violates an authored range, the command fails.
 
-`ngin package lock` creates a lock, or reuses its pins when the file exists.
+`ngin package lock` resolves every declared workspace profile and writes the
+document only after all profiles succeed. Existing sections retain their pins.
+A build can select a profile by name or by matching its effective selection.
+An undeclared locked selection fails with the available profile names.
 `ngin package update-lock` explicitly solves against the current catalog and
-atomically replaces the lock on success. Both accept `--output FILE`.
+atomically replaces the lock on success. Pass `--profile release` to update
+only that section of an existing lock. Both writers accept `--output FILE`.
+`package verify-lock` verifies all declared profiles by default and accepts
+`--profile NAME` for a single section.
 Regenerate locks from earlier formats with `package update-lock`.
 
 A project lock includes host packages introduced by all selected tooling.

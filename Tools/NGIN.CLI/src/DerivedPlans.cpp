@@ -144,9 +144,9 @@ namespace NGIN::CLI
             CanonicalValue::Array arguments{};
             for (const auto &argument : step.arguments) arguments.emplace_back(argument);
             CanonicalValue::Array inputs{};
-            for (const auto &input : step.inputs) inputs.emplace_back(input);
+            for (const auto &input : step.inputs) inputs.emplace_back(CanonicalValue::Object{{"path", input.path}, {"role", std::string(ActionFileKindName(input.kind))}});
             CanonicalValue::Array outputs{};
-            for (const auto &output : step.outputs) outputs.emplace_back(output);
+            for (const auto &output : step.outputs) outputs.emplace_back(CanonicalValue::Object{{"path", output.path}, {"role", std::string(ActionFileKindName(output.kind))}});
             steps.push_back(CanonicalValue::Object{{"arguments", arguments},
                                                    {"contextFile", step.contextFile},
                                                    {"deterministic", step.deterministic},

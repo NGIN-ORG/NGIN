@@ -329,6 +329,17 @@ namespace NGIN::CLI
             }
             const auto prefix = CpsPrefix(*root, cpsPath, source, diagnostics);
             if (!prefix.has_value()) return;
+            if (const auto abi = root->Find("x_ngin_abi"))
+            {
+                const auto fields = abi->TryObject();
+                if (!fields) { AddError(diagnostics, "NGIN4011", "invalid binary ABI record", source); return; }
+                for (const auto field : *fields)
+                {
+                    const auto text = field.Value().TryString();
+                    if (!text) { AddError(diagnostics, "NGIN4011", "invalid binary ABI value", source); return; }
+                    semantic.binaryAbi.emplace(std::string(field.Key()), std::string(*text));
+                }
+            }
             if (const auto value = root->Find("requires"); value.has_value())
             {
                 const auto packageRequirements = value->TryObject();
@@ -352,6 +363,35 @@ namespace NGIN::CLI
                                                 .name = std::string{*name},
                                                 .source = source,
                                             });
+                        const auto fields = member.Value().TryObject();
+                        if (!fields) { AddError(diagnostics, "NGIN4011", "invalid CPS requirement", source); continue; }
+                        const auto exact = JsonString(*fields, "x_ngin_exact");
+                        const auto minimum = JsonString(*fields, "version");
+                        const auto compatible = JsonString(*fields, "x_ngin_compatible");
+                        if (compatible) requirement.constraint = CompatibleConstraint(*compatible, source);
+                        else if (minimum || exact)
+                        {
+                            const auto version = ParseSemanticVersion(exact ? *exact : *minimum);
+                            if (version)
+                            {
+                                const VersionBoundary bound{*version, true};
+                                requirement.constraint = SourcedVersionConstraint{.lower = bound, .source = source,
+                                    .description = package.name + " requires " + requirement.name + (exact ? " == " : " >= ") +
+                                                   (exact ? *exact : *minimum)};
+                                if (exact) requirement.constraint->upper = bound;
+                            }
+                        }
+                        if ((compatible || minimum || exact) && !requirement.constraint)
+                            AddError(diagnostics, "NGIN4011", "invalid published version requirement for " + requirement.name, source);
+                        if (const auto options = fields->Find("x_ngin_options"))
+                        {
+                            const auto values = options->TryObject();
+                            if (!values) { AddError(diagnostics, "NGIN4011", "invalid published options", source); continue; }
+                            for (const auto value : *values)
+                                if (auto text = value.Value().TryString())
+                                    requirement.optionAssignments.emplace(std::string(value.Key()), std::string(*text));
+                                else AddError(diagnostics, "NGIN4011", "invalid published option", source);
+                        }
                         semantic.requirements.emplace_back(std::move(requirement));
                     }
             }
@@ -452,19 +492,19 @@ namespace NGIN::CLI
             return ActionKind::Custom;
         }
 
-        [[nodiscard]] auto ParseActionInputKind(const std::string_view value) -> ActionInputKind
+        [[nodiscard]] auto ParseActionInputKind(const std::string_view value) -> ActionFileKind
         {
-            if (value == "Header") return ActionInputKind::Header;
-            if (value == "Source") return ActionInputKind::Source;
-            return ActionInputKind::File;
+            if (value == "Header") return ActionFileKind::Header;
+            if (value == "Source") return ActionFileKind::Source;
+            return ActionFileKind::File;
         }
 
-        [[nodiscard]] auto ParseActionOutputKind(const std::string_view value) -> ActionOutputKind
+        [[nodiscard]] auto ParseActionOutputKind(const std::string_view value) -> ActionFileKind
         {
-            if (value == "Source") return ActionOutputKind::Source;
-            if (value == "Header") return ActionOutputKind::Header;
-            if (value == "Directory") return ActionOutputKind::Directory;
-            return ActionOutputKind::File;
+            if (value == "Source") return ActionFileKind::Source;
+            if (value == "Header") return ActionFileKind::Header;
+            if (value == "Directory") return ActionFileKind::Directory;
+            return ActionFileKind::File;
         }
 
         [[nodiscard]] auto ParseExportKind(const AuthoredElement &element) -> ExportUseKind
@@ -1251,6 +1291,12 @@ namespace NGIN::CLI
             result.diagnostics = request.options.diagnostics;
             return result;
         }
+        const auto &selection = request.selection;
+        const std::map<std::string, std::string> abi{{"os", selection.target.operatingSystem}, {"arch", selection.target.architecture},
+            {"runtime", selection.toolchain.runtimeLibrary}, {"compiler", selection.toolchain.compiler}, {"compilerVersion", selection.toolchain.compilerVersion}};
+        for (const auto &[key, value] : package.binaryAbi)
+            if (!value.empty() && (!abi.contains(key) || abi.at(key) != value))
+                AddError(result.diagnostics, "NGIN4011", package.coordinate.name + " requires binary ABI " + key + "=" + value, package.source);
         if (!package.compatibleTargets.empty() &&
             std::ranges::none_of(package.compatibleTargets, [&](const auto &allowed) {
                 return (allowed.first.empty() || allowed.first == request.selection.target.operatingSystem) &&

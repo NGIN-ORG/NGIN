@@ -203,9 +203,9 @@ namespace NGIN::CLI
         resolved.arguments.insert(resolved.arguments.end(), selection.arguments.begin(), selection.arguments.end());
         for (const auto &output : resolved.contract.outputs)
         {
-            if (output.kind != ActionOutputKind::Source && output.kind != ActionOutputKind::Header) continue;
+            if (output.kind != ActionFileKind::Source && output.kind != ActionFileKind::Header) continue;
             resolved.generatedItems.push_back(BuildItemDeclaration{
-                .kind = output.kind == ActionOutputKind::Source ? BuildItemKind::Source : BuildItemKind::Header,
+                .kind = output.kind == ActionFileKind::Source ? BuildItemKind::Source : BuildItemKind::Header,
                 .operation = BuildItemOperation::Include,
                 .pattern = output.path.value,
                 .generated = true,
@@ -325,9 +325,9 @@ namespace NGIN::CLI
                 {
                     if (existing.action == action.qualifiedAction) continue;
                     const auto collision = existing.output.path.value == output.path.value ||
-                                           (existing.output.kind == ActionOutputKind::Directory &&
+                                           (existing.output.kind == ActionFileKind::Directory &&
                                             IsWithinDirectory(output.path.value, existing.output.path.value)) ||
-                                           (output.kind == ActionOutputKind::Directory &&
+                                           (output.kind == ActionFileKind::Directory &&
                                             IsWithinDirectory(existing.output.path.value, output.path.value));
                     if (collision)
                         AddError(diagnostics, "NGIN5010",
@@ -351,7 +351,7 @@ namespace NGIN::CLI
             observed.insert(output.value);
             const auto declared = std::ranges::any_of(action.contract.outputs, [&](const ActionOutputDeclaration &item) {
                 return item.path.value == output.value ||
-                       (item.kind == ActionOutputKind::Directory && IsWithinDirectory(output.value, item.path.value));
+                       (item.kind == ActionFileKind::Directory && IsWithinDirectory(output.value, item.path.value));
             });
             if (!declared)
                 AddError(diagnostics, "NGIN5011",
@@ -359,7 +359,7 @@ namespace NGIN::CLI
                          action.source);
         }
         for (const auto &declared : action.contract.outputs)
-            if (declared.kind != ActionOutputKind::Directory && !observed.contains(declared.path.value))
+            if (declared.kind != ActionFileKind::Directory && !observed.contains(declared.path.value))
                 AddError(diagnostics, "NGIN5011",
                          "Action '" + action.qualifiedAction + "' did not produce declared output '" +
                              declared.path.value + "'",

@@ -28,8 +28,13 @@ locked builds, CLI edits, effective selection, benchmark repetitions, and the
 contents of a published ZIP. It verifies pins across a catalog upgrade,
 cross-project explanations and definitions, and an independent application
 built from an extracted static library with public and private dependencies.
-The cross-build case needs `clang++` with an ELF target backend. It builds
-a native generator twice and inspects the target architecture in the archive.
+It also builds both lock profiles in opposite orders, updates one profile,
+checks additive source membership, and checks the staged layout after a
+removal and a failed replacement. SDK consumers exercise exact and explicitly
+widened binary dependency constraints. The cross-build case needs `clang++`
+with an ELF target backend. It counts generator invocations after tool and
+option edits, checks declared input and output roles, and inspects the target
+architecture in the archive.
 Run it from the checkout with
 
 ```bash

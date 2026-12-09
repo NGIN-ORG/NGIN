@@ -577,8 +577,7 @@ test('selection keys are deterministic and output paths are bounded', () => {
   assert.equal(lock, path.join(path.dirname(project.manifest), 'ngin.lock'));
   assert.deepEqual(lifecycleArguments('update-lock', base).slice(0, 2), ['package', 'update-lock']);
   assert.deepEqual(lifecycleArguments('lock', base), [
-    'package', 'lock', '--project', project.manifest, '--configuration', 'Debug', '--platform', 'host',
-    '--toolchain', 'auto', '--option', 'A=1', '--option', 'B=2', '--output', lock
+    'package', 'lock', '--project', project.manifest, '--output', lock
   ]);
   assert.deepEqual(lifecycleArguments('analyze', base).slice(-4), ['--output', output, '--lock', lock]);
   const runArguments = lifecycleArguments('run', { ...base, run: 'diagnostics', profile: 'dev' });
@@ -710,7 +709,7 @@ test('product file projection separates physical existence from semantic classif
   const value = graph();
   value.actions = [{
     identity: 'Example.Generator::Generate', kind: 'Generate',
-    inputs: ['src/Player.hpp'], outputs: ['generated/action.cpp']
+    inputs: [{path: 'src/Player.hpp', role: 'Header'}], outputs: [{path: 'generated/action.cpp', role: 'Source'}]
   }];
   value.buildItems.push(
     { identity: 'Source:src/main.cpp', kind: 'Source', path: 'src/main.cpp' },

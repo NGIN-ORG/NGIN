@@ -1,6 +1,7 @@
 #include "DeploymentPlans.hpp"
 
 #include "Canonical.hpp"
+#include "SemanticAuthoring.hpp"
 #include "ManifestPaths.hpp"
 #include "Placeholders.hpp"
 
@@ -9,6 +10,9 @@
 #include <fstream>
 #include <set>
 #include <sstream>
+
+#include "ExclusiveFileLock.hpp"
+
 
 namespace NGIN::CLI
 {
@@ -769,7 +773,8 @@ namespace NGIN::CLI
         return SerializeCanonical(root);
     }
 
-    auto GenerateCpsDescription(const ResolvedCompositionGraph &graph, const StagePlan &stage) -> std::string
+    auto GenerateCpsDescription(const ResolvedCompositionGraph &graph, const StagePlan &stage,
+                                const std::map<std::string, std::string> &projectVersions) -> std::string
     {
         const auto &product = graph.Data().product;
         auto type = std::string{"executable"};
@@ -798,8 +803,31 @@ namespace NGIN::CLI
             auto &items = link.visibility == "Private" ? linkOnly : requirements;
             const CanonicalValue reference{link.package + ":" + link.component};
             if (!std::ranges::contains(items, reference)) items.push_back(reference);
-            dependencies.try_emplace(link.package, CanonicalValue::Object{});
+            const auto package = std::ranges::find_if(graph.Data().packages, [&](const auto &p) {
+                return p.context == PackageInstanceContext::Target && p.coordinate.name == link.package;
+            });
+            const auto version = link.project ? projectVersions.at(link.package) : package->coordinate.exactVersion;
+            CanonicalValue::Object bounds{{"version", version}, {"x_ngin_exact", version}};
+            if (const auto wide = product.publishedCompatibility.find(link.package); wide != product.publishedCompatibility.end())
+            {
+                const auto range = CompatibleConstraint(wide->second, {});
+                const auto built = ParseSemanticVersion(version);
+                if (!range || !built || !VersionConstraintContains(*range, *built))
+                    throw std::runtime_error("published compatibility excludes the build's " + link.package + "@" + version);
+                const auto &min = range->lower->version;
+                bounds = {{"x_ngin_compatible", wide->second}, {"version", std::to_string(min.major) + "." +
+                          std::to_string(min.minor) + "." + std::to_string(min.patch)}};
+            }
+            if (!link.project && !package->artifactOptions.empty())
+            {
+                CanonicalValue::Object options{};
+                for (const auto &[key, value] : package->artifactOptions) options.emplace(key, value);
+                bounds.emplace("x_ngin_options", std::move(options));
+            }
+            dependencies.emplace(link.package, std::move(bounds));
         }
+        for (const auto &[name, _] : product.publishedCompatibility)
+            if (!dependencies.contains(name)) throw std::runtime_error("unknown published dependency " + name + " on " + product.name);
         if (!requirements.empty()) component.emplace("requires", std::move(requirements));
         if (!linkOnly.empty()) component.emplace("link_requires", std::move(linkOnly));
         CanonicalValue::Array includes{};
@@ -829,8 +857,15 @@ namespace NGIN::CLI
         if (!linkFlags.empty()) component.emplace("link_flags", linkFlags);
         CanonicalValue::Object components{};
         components.emplace(product.name, std::move(component));
+        CanonicalValue::Object abi{};
+        if (type != "interface")
+        {
+            const auto &s = graph.Data().selection;
+            abi = {{"os", s.targetOperatingSystem}, {"arch", s.targetArchitecture}, {"runtime", s.runtimeLibrary},
+                   {"compiler", s.compiler == "default" ? "" : s.compiler}, {"compilerVersion", s.compilerVersion}};
+        }
         return SerializeCanonical(CanonicalValue::Object{
-            {"components", components},
+            {"components", components}, {"x_ngin_abi", std::move(abi)},
             {"cps_path", "@prefix@/share/cps"}, {"requires", std::move(dependencies)},
             {"cps_version", "0.15.0"},
             {"default_components", CanonicalValue::Array{product.name}},
@@ -859,76 +894,66 @@ namespace NGIN::CLI
         return Fingerprint(plan, "PublishPlanFingerprint", SerializePublishPlan);
     }
 
+    auto StageTransactionDirectory(const std::filesystem::path &stageRoot) -> std::filesystem::path
+    {
+        return stageRoot.parent_path() / ("." + stageRoot.filename().string() + "-transaction");
+    }
+
     auto ExecuteStagePlan(const StagePlan &plan) -> StageExecutionResult
     {
+        namespace fs = std::filesystem;
         StageExecutionResult result{};
-        if (plan.stageRoot.empty())
+        try
         {
-            AddError(result.diagnostics, "NGIN7240", "StagePlan has an empty stage root");
-            return result;
+            if (plan.stageRoot.empty()) throw std::runtime_error("empty stage root");
+            const auto root = fs::absolute(plan.stageRoot).lexically_normal();
+            if (root.filename().empty() || fs::is_symlink(root)) throw std::runtime_error("invalid stage root");
+            const auto state = StageTransactionDirectory(root);
+            if (fs::is_symlink(state)) throw std::runtime_error("stage transaction directory is a symlink");
+            fs::create_directories(state);
+            ExclusiveFileLock writer(state / "lock");
+            const auto next = state / "next";
+            const auto previous = state / "previous";
+            if (fs::exists(previous) && !fs::exists(root)) fs::rename(previous, root);
+            fs::remove_all(previous);
+            fs::remove_all(next);
+            fs::create_directory(next);
+            for (const auto &item : plan.items)
+            {
+                const auto path = NormalizeStageDestination(item.destination);
+                if (!path.Succeeded()) throw std::runtime_error("invalid stage destination: " + item.destination);
+                if (item.symbolicArtifact) throw std::runtime_error("unresolved stage artifact: " + item.source);
+                const auto destination = next / path.value->value;
+                fs::create_directories(destination.parent_path());
+                fs::copy_file(item.source, destination);
+                result.written.push_back(root / path.value->value);
+            }
+            {
+                std::ofstream receipt(state / "next.plan", std::ios::binary | std::ios::trunc);
+                receipt.exceptions(std::ios::failbit | std::ios::badbit);
+                receipt << FingerprintStagePlan(plan);
+                receipt.close();
+            }
+            if (fs::exists(root)) fs::rename(root, previous);
+            try
+            {
+                fs::rename(next, root);
+                fs::rename(state / "next.plan", state / "installed.plan");
+            }
+            catch (...)
+            {
+                if (fs::exists(root)) fs::rename(root, next);
+                if (fs::exists(previous)) fs::rename(previous, root);
+                throw;
+            }
+            // Old files can still be open. Retry cleanup on the next publication.
+            std::error_code ignored;
+            fs::remove_all(previous, ignored);
         }
-        std::error_code error{};
-        const auto root = std::filesystem::weakly_canonical(std::filesystem::path(plan.stageRoot), error);
-        if (error)
+        catch (const std::exception &error)
         {
-            std::filesystem::create_directories(plan.stageRoot, error);
-            if (!error) return ExecuteStagePlan(plan);
-            AddError(result.diagnostics, "NGIN7240", "cannot create stage root: " + error.message());
-            return result;
-        }
-        for (const auto &item : plan.items)
-        {
-            if (item.symbolicArtifact)
-            {
-                AddError(result.diagnostics, "NGIN7240", "stage artifact binding is unresolved: " + item.source,
-                         item.provenance);
-                continue;
-            }
-            const auto source = std::filesystem::path(item.source);
-            if (!std::filesystem::is_regular_file(source, error))
-            {
-                AddError(result.diagnostics, "NGIN7240", "stage source is missing: " + item.source, item.provenance);
-                continue;
-            }
-            const auto destination =
-                std::filesystem::weakly_canonical(root / std::filesystem::path(item.destination), error);
-            if (error)
-            {
-                error.clear();
-                const auto parent = (root / std::filesystem::path(item.destination)).parent_path();
-                std::filesystem::create_directories(parent, error);
-                if (!error)
-                {
-                    const auto target = (root / std::filesystem::path(item.destination)).lexically_normal();
-                    const auto relative = target.lexically_relative(root);
-                    if (!relative.empty() && !relative.is_absolute() && *relative.begin() != "..")
-                    {
-                        std::filesystem::copy_file(source, target, std::filesystem::copy_options::overwrite_existing,
-                                                   error);
-                        if (!error) result.written.push_back(target);
-                    }
-                }
-            }
-            else
-            {
-                const auto relative = destination.lexically_relative(root);
-                if (relative.empty() || relative.is_absolute() || *relative.begin() == "..")
-                    error = std::make_error_code(std::errc::permission_denied);
-                else
-                {
-                    std::filesystem::create_directories(destination.parent_path(), error);
-                    if (!error)
-                        std::filesystem::copy_file(source, destination,
-                                                   std::filesystem::copy_options::overwrite_existing, error);
-                    if (!error) result.written.push_back(destination);
-                }
-            }
-            if (error)
-            {
-                AddError(result.diagnostics, "NGIN7240", "cannot stage '" + item.destination + "': " + error.message(),
-                         item.provenance);
-                error.clear();
-            }
+            result.written.clear();
+            AddError(result.diagnostics, "NGIN7240", error.what());
         }
         std::ranges::sort(result.written);
         return result;

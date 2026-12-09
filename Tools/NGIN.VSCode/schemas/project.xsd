@@ -443,7 +443,12 @@
       <xs:element name="Folder" type="t_project_publish_folder" minOccurs="0" maxOccurs="unbounded" />
       <xs:element name="Archive" type="t_project_publish_archive" minOccurs="0" maxOccurs="unbounded" />
       <xs:element name="Installer" type="t_project_publish_installer" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="CompatibleDependency" type="t_project_publish_compatible" minOccurs="0" maxOccurs="unbounded" />
     </xs:choice>
+  </xs:complexType>
+  <xs:complexType name="t_project_publish_compatible">
+    <xs:attribute name="Name" type="identifier" use="required" />
+    <xs:attribute name="Version" type="versionCompatibility" use="required" />
   </xs:complexType>
   <xs:complexType name="t_project_publish_folder">
     <xs:attribute name="Name" type="identifier" use="required" />

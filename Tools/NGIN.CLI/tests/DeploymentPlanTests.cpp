@@ -280,3 +280,22 @@ TEST_CASE("StagePlan rejects missing sources unsafe destinations and ownership c
     REQUIRE_FALSE(executed.Succeeded());
     REQUIRE_FALSE(fs::exists(temp.path() / "escape.cfg"));
 }
+
+TEST_CASE("staging replaces an owned layout and rolls back a partially copied replacement")
+{
+    TempDir temp{};
+    const auto root = temp.path() / "stage";
+    const auto source = temp.path() / "payload.txt";
+    WriteFile(source, "first");
+    StagePlan plan{.stageRoot = root.generic_string(),
+                   .items = {{.source = source.generic_string(), .destination = "old/file.txt"}}};
+    REQUIRE(ExecuteStagePlan(plan).Succeeded());
+    plan.items.front().destination = "new/file.txt";
+    REQUIRE(ExecuteStagePlan(plan).Succeeded());
+    REQUIRE_FALSE(fs::exists(root / "old"));
+    WriteFile(source, "second");
+    plan.items.push_back({.source = (temp.path() / "missing").generic_string(), .destination = "other.txt"});
+    REQUIRE_FALSE(ExecuteStagePlan(plan).Succeeded());
+    REQUIRE(ReadFile(root / "new/file.txt") == "first");
+    REQUIRE_FALSE(fs::exists(root / "other.txt"));
+}

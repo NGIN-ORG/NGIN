@@ -162,6 +162,7 @@ namespace NGIN::CLI
         PackageCoexistence coexistence{PackageCoexistence::Context};
         std::vector<std::pair<std::string, std::string>> compatibleTargets{};
         std::vector<std::string> compatibleCompilers{};
+        std::map<std::string, std::string> binaryAbi{};
         ManifestSourceRange source{};
     };
 

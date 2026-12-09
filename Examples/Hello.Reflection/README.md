@@ -9,7 +9,7 @@ Read [`Hello.Reflection.nginproj`](Hello.Reflection.nginproj),
 
 ```bash
 cmake --build build/dev --target ngin_reflection_metagen
-ngin package lock --project Examples/Hello.Reflection/Hello.Reflection.nginproj --configuration Debug --output build/manual/Hello.Reflection/ngin.lock
+ngin package lock --project Examples/Hello.Reflection/Hello.Reflection.nginproj --output build/manual/Hello.Reflection/ngin.lock
 ngin build --project Examples/Hello.Reflection/Hello.Reflection.nginproj --configuration Debug --lock build/manual/Hello.Reflection/ngin.lock --output build/manual/Hello.Reflection
 ngin run --project Examples/Hello.Reflection/Hello.Reflection.nginproj --configuration Debug --lock build/manual/Hello.Reflection/ngin.lock --output build/manual/Hello.Reflection
 ```

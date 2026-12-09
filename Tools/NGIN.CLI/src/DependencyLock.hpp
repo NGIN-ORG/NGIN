@@ -59,6 +59,15 @@ namespace NGIN::CLI
         [[nodiscard]] auto Succeeded() const -> bool;
     };
 
+    struct ProfileLock
+    {
+        std::string selection;
+        ResolvedDependencyLock lock;
+    };
+    using ProfileLocks = std::map<std::string, ProfileLock, std::less<>>;
+    [[nodiscard]] auto ReadProfileLocks(std::string_view text) -> ProfileLocks;
+    [[nodiscard]] auto SerializeProfileLocks(const ProfileLocks &profiles) -> std::string;
+
     struct LockInvalidation
     {
         std::string package{};

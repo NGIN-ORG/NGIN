@@ -1,4 +1,5 @@
 #include "ManifestCli.hpp"
+#include "ExclusiveFileLock.hpp"
 #include "CommandHelp.hpp"
 
 #include "ActionDiagnostics.hpp"
@@ -387,6 +388,8 @@ namespace NGIN::CLI
             fs::path outputDirectory{};
             std::optional<std::string> selectedRun{};
             SelectionFacts selection{};
+            std::vector<Profile> profiles{};
+            std::string defaultProfile{};
             SelectionRequest workspaceDefaults{};
             SelectionRequest selectedInputs{};
             std::vector<GraphProvenance> fileRules{};
@@ -459,6 +462,8 @@ namespace NGIN::CLI
                     if (workspace.Succeeded())
                     {
                         workspaceRoot = workspace.value->root;
+                        loaded.profiles = workspace.value->selection.profiles;
+                        loaded.defaultProfile = workspace.value->selection.defaultProfile;
                         loaded.workspaceDefaults = workspace.value->selection.profileDefaults;
                         for (const auto &entry : workspace.value->projects)
                             if (entry.project.has_value()) workspaceProjects.emplace(entry.project->name, entry.path);
@@ -471,11 +476,16 @@ namespace NGIN::CLI
                         allowNonHermeticProviders = workspace.value->providerPolicy.allowNonHermetic;
                         if (arguments.profile.has_value())
                         {
-                            const auto profile = std::ranges::find(workspace.value->selection.profiles,
-                                                                   *arguments.profile, &Profile::name);
-                            if (profile == workspace.value->selection.profiles.end())
-                                throw std::runtime_error("unknown Profile '" + *arguments.profile + "'");
-                            auto expansion = ExpandProfile(*profile, requested);
+                            const auto name = *arguments.profile;
+                            const auto profile = std::ranges::find(loaded.profiles, name, &Profile::name);
+                            Profile builtin{.name = name, .selection = {.configuration = name}};
+                            if (profile == loaded.profiles.end() && !(loaded.profiles.empty() && (name == "Debug" || name == "Release")))
+                            {
+                                std::string available = loaded.profiles.empty() ? "Debug, Release" : "";
+                                for (const auto &p : loaded.profiles) available += (available.empty() ? "" : ", ") + p.name;
+                                throw std::runtime_error("unknown Profile '" + name + "'; available profiles: " + available);
+                            }
+                            auto expansion = ExpandProfile(profile == loaded.profiles.end() ? builtin : *profile, requested);
                             loaded.diagnostics.insert(loaded.diagnostics.end(), expansion.diagnostics.begin(),
                                                       expansion.diagnostics.end());
                             if (!expansion.Succeeded()) return;
@@ -653,8 +663,14 @@ namespace NGIN::CLI
                 }
             }
             loaded.workspaceRoot = workspaceRoot;
-            if (arguments.profile.has_value() && !foundWorkspace)
-                throw std::runtime_error("--profile requires a Workspace manifest");
+            if (arguments.profile && !foundWorkspace)
+            {
+                if (*arguments.profile != "Debug" && *arguments.profile != "Release")
+                    throw std::runtime_error("unknown Profile '" + *arguments.profile + "'; available profiles: Debug, Release");
+                if (requested.configuration && requested.configuration != arguments.profile)
+                    throw std::runtime_error("configuration conflicts with selected profile");
+                selection.configuration.name = *arguments.profile;
+            }
             if (!foundWorkspace)
             {
                 if (requested.target && *requested.target != "host" && *requested.target != "native")
@@ -677,7 +693,8 @@ namespace NGIN::CLI
                 selection.toolchain.compiler = DefaultToolchain().compiler;
             for (const auto &[name, authoredValue] : requested.options)
             {
-                if (isReferenced && !project.value->options.contains(name)) continue;
+                if (!project.value->options.contains(name) &&
+                    (isReferenced || !RequestedSelection(arguments).options.contains(name))) continue;
                 if (!project.value->options.contains(name))
                     throw std::runtime_error("unknown project Option '" + name + "'");
                 const auto parsed = ParseOptionValue(project.value->options.at(name), authoredValue);
@@ -894,6 +911,14 @@ namespace NGIN::CLI
             return ResolvedDependencyLock{std::move(data)};
         }
 
+        auto LockSelection(const LoadedComposition &product) -> std::string
+        {
+            const auto &s = product.selection;
+            return CanonicalFingerprint("LockSelection", {{"selection", CanonicalSelection(s)},
+                {"target", s.target.name}, {"toolchain", CanonicalToolchainIdentity(s.toolchain)},
+                {"toolchainName", s.toolchain.name == "default" ? "auto" : s.toolchain.name}});
+        }
+
         [[nodiscard]] auto Resolve(const fs::path &projectPath, const CliArguments &arguments,
                                    const std::string_view command = "inspect") -> LoadedComposition
         {
@@ -903,9 +928,32 @@ namespace NGIN::CLI
             {
                 if (fs::is_regular_file(lockPath))
                 {
-                    auto parsed = ParseDependencyLock(ReadText(lockPath));
-                    if (!parsed.Succeeded()) return {.diagnostics = std::move(parsed.diagnostics)};
-                    lock = std::move(parsed.lock);
+                    ProjectInput input{};
+                    LoadProjectInput(input, projectPath, arguments, "context", false);
+                    if (!input.product->diagnostics.empty()) return *input.product;
+                    const auto selection = LockSelection(*input.product);
+                    const auto sections = ReadProfileLocks(ReadText(lockPath));
+                    std::string available{};
+                    const auto preferred = arguments.profile.value_or(input.product->defaultProfile);
+                    for (const auto &[name, section] : sections)
+                    {
+                        const bool declared = input.product->profiles.empty() ? name == "Debug" || name == "Release" :
+                            std::ranges::contains(input.product->profiles, name, &Profile::name);
+                        if (!declared) continue;
+                        available += (available.empty() ? "" : ", ") + name;
+                        if (arguments.profile && name != *arguments.profile) continue;
+                        if (section.selection == selection)
+                        {
+                            if (name == preferred) { lock = section.lock; break; }
+                            if (sections.contains(preferred) && sections.at(preferred).selection == selection) continue;
+                            if (lock && lock->Fingerprint() != section.lock.Fingerprint())
+                                throw std::runtime_error("multiple profiles match this selection; specify --profile");
+                            lock = section.lock;
+                        }
+                    }
+                    if (!lock) throw std::runtime_error("unlocked selection " + arguments.profile.value_or(input.product->selection.configuration.name) +
+                                                        " (platform " + input.product->selection.target.name + ", toolchain " + input.product->selection.toolchain.name + ")" +
+                                                        "; available lock profiles: " + available);
                 }
                 else if (arguments.lockPath) throw std::runtime_error("specified dependency lock is missing: " + lockPath.string());
             }
@@ -1302,8 +1350,8 @@ namespace NGIN::CLI
             for (auto step = prepared.actions.steps.begin(); step != prepared.actions.steps.end();)
             {
                 const auto available = step->inputs;
-                std::erase_if(step->inputs, [&](const std::string &input) {
-                    return !requested.contains(fs::weakly_canonical(input));
+                std::erase_if(step->inputs, [&](const ActionFile &input) {
+                    return !requested.contains(fs::weakly_canonical(input.path));
                 });
                 if (step->inputs.empty())
                 {
@@ -1314,8 +1362,8 @@ namespace NGIN::CLI
                     });
                     if (requestedHeader != requested.end() && !available.empty())
                     {
-                        const auto distance = [&](const std::string &input) {
-                            const auto relative = fs::path{input}.parent_path().lexically_relative(requestedHeader->parent_path());
+                        const auto distance = [&](const ActionFile &input) {
+                            const auto relative = fs::path{input.path}.parent_path().lexically_relative(requestedHeader->parent_path());
                             return static_cast<std::size_t>(std::distance(relative.begin(), relative.end()));
                         };
                         step->inputs = {*std::ranges::min_element(available, {}, distance)};
@@ -1352,16 +1400,12 @@ namespace NGIN::CLI
             out << "  <Sources>\n";
             for (const auto &input : step.inputs)
             {
-                const auto extension = fs::path{input}.extension().string();
-                const auto role = extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx"
-                                      ? "Header"
-                                      : "Source";
-                out << "    <File Path=\"" << EscapeXml(input) << "\" Role=\"" << role << "\" />\n";
+                out << "    <File Path=\"" << EscapeXml(input.path) << "\" Role=\"" << ActionFileKindName(input.kind) << "\" />\n";
             }
             out << "  </Sources>\n  <IncludeDirectories>\n";
             std::set<std::string, std::less<>> includeDirectories{};
             for (const auto &input : step.inputs)
-                includeDirectories.insert(fs::path{input}.parent_path().generic_string());
+                includeDirectories.insert(fs::path{input.path}.parent_path().generic_string());
             for (const auto &directory : includeDirectories)
                 out << "    <IncludeDirectory Path=\"" << EscapeXml(directory) << "\" />\n";
             out << "  </IncludeDirectories>\n  <Arguments>\n";
@@ -1372,7 +1416,7 @@ namespace NGIN::CLI
                 out << "    <Option Name=\"" << EscapeXml(name) << "\" Value=\"" << EscapeXml(value) << "\" />\n";
             out << "  </Options>\n  <Outputs>\n";
             for (const auto &output : step.outputs)
-                out << "    <Generated Path=\"" << EscapeXml(output) << "\" Role=\"Source\" />\n";
+                out << "    <Generated Path=\"" << EscapeXml(output.path) << "\" Role=\"" << ActionFileKindName(output.kind) << "\" />\n";
             out << "  </Outputs>\n</GeneratorContext>\n";
             return out.str();
         }
@@ -1421,9 +1465,9 @@ namespace NGIN::CLI
                 for (const auto &child : node.projectDependencies) self(self, *child);
                 for (const auto &action : node.actions.steps)
                 {
-                    for (const auto &output : action.outputs) fs::create_directories(fs::path{output}.parent_path());
+                    for (const auto &output : action.outputs) fs::create_directories(fs::path{output.path}.parent_path());
                     fs::create_directories(action.workingDirectory);
-                    if (!action.contextFile.empty()) WriteText(action.contextFile, GenerateActionContext(node, action));
+                    if (!action.contextFile.empty()) (void)WriteTextIfChanged(action.contextFile, GenerateActionContext(node, action));
                 }
                 products.push_back({node.build, node.actions});
             };
@@ -1591,6 +1635,27 @@ namespace NGIN::CLI
                     throw std::runtime_error("staging failed");
                 if (!quiet) EmitEditorEvent("stage-end", prepared.build.targetName, {}, stage.plan->items.size());
             }
+            else
+            {
+                const auto state = StageTransactionDirectory(bindings.stageRoot);
+                if (!fs::is_directory(state) || fs::is_symlink(state) || fs::is_symlink(bindings.stageRoot))
+                    throw std::runtime_error("missing verified stage layout; run ngin stage");
+                ExclusiveFileLock reader(state / "lock");
+                if (!fs::is_regular_file(state / "installed.plan") || ReadText(state / "installed.plan") != stage.plan->plan.identity)
+                    throw std::runtime_error("stale stage plan; run ngin stage");
+                std::set<fs::path> expected{};
+                for (const auto &item : stage.plan->items)
+                {
+                    const auto file = bindings.stageRoot / item.destination;
+                    if (item.symbolicArtifact || fs::is_symlink(file) || !FilesHaveIdenticalBytes(item.source, file))
+                        throw std::runtime_error("stale stage layout: " + file.string() + "; run ngin stage");
+                    for (auto path = file.lexically_normal(); path != bindings.stageRoot; path = path.parent_path())
+                        expected.insert(path);
+                }
+                for (const auto &file : fs::recursive_directory_iterator(bindings.stageRoot))
+                    if (file.is_symlink() || !expected.contains(file.path().lexically_normal()))
+                        throw std::runtime_error("unexpected file in stage layout: " + file.path().string());
+            }
             return PreparedStage{
                 .build = std::move(prepared), .bindings = std::move(bindings), .plan = std::move(*stage.plan)};
         }
@@ -1736,7 +1801,6 @@ namespace NGIN::CLI
         if ((result.configurePreset || result.buildPreset || result.testPreset || !result.tests.empty()) &&
             result.projectPath && fs::is_regular_file(*result.projectPath))
             throw std::runtime_error("CMake presets and test names require a CMake project directory");
-        if (result.noStage && !result.launchPlan) throw std::runtime_error("--no-stage requires --launch-plan");
         if (result.launchPlan && (std::string_view{argv[1]} != "run" && std::string_view{argv[1]} != "test"))
             throw std::runtime_error("--launch-plan requires run or test");
         return result;
@@ -2702,12 +2766,19 @@ namespace NGIN::CLI
         if (PrintDiagnostics(publish.diagnostics, staged.build.composition.projectDirectory) != 0 ||
             !publish.Succeeded())
             throw std::runtime_error("PublishPlan derivation failed");
+        const auto packaging = staged.build.output / "publish" / name;
+        std::map<std::string, std::string> projectVersions{};
+        for (const auto &[_, node] : *staged.build.composition.application)
+        {
+            const auto &product = node->graph->Data().product;
+            projectVersions.emplace(product.name, product.version.value_or("0.0.0"));
+        }
         for (const auto &[id, node] : *staged.build.composition.application)
         {
             const auto &product = node->graph->Data().product;
             const auto metadata = [&](const std::string &suffix, const std::string &contents) {
                 const auto destination = "share/cps/" + product.name + suffix;
-                const auto path = staged.bindings.stageRoot / destination;
+                const auto path = packaging / "metadata" / destination;
                 auto existing = std::ranges::find(publish.plan->inputs, destination, &PublishPlanInput::destination);
                 if (existing == publish.plan->inputs.end())
                     publish.plan->inputs.push_back({.stageItem = product.identity + ":" + suffix, .owner = product.identity,
@@ -2715,16 +2786,16 @@ namespace NGIN::CLI
                                                     .destination = destination, .reason = "installed product interface"});
                 else if (existing->stageItem != product.identity + ":PublishedCPS")
                     throw std::runtime_error("publish metadata destination collision: " + destination);
+                else existing->source = path.generic_string();
                 WriteText(path, contents);
             };
-            metadata(".cps", GenerateCpsDescription(*node->graph, staged.plan));
+            metadata(".cps", GenerateCpsDescription(*node->graph, staged.plan, projectVersions));
             if (product.artifactKind == ProductArtifactKind::Library)
                 metadata(".nginpkg", "<Package Name=\"" + EscapeXml(product.name) + "\" Version=\"" +
                          EscapeXml(product.version.value_or("0.0.0")) + "\"><Import Cps=\"" +
                          EscapeXml(product.name) + ".cps\" /></Package>\n");
         }
         publish.plan->plan.identity = FingerprintPublishPlan(*publish.plan);
-        const auto packaging = staged.build.output / "publish" / name;
         const auto binary = packaging / "build";
         const auto destination = fs::absolute(root / publish.plan->output);
         WriteText(packaging / "CMakeLists.txt",
@@ -2806,23 +2877,52 @@ namespace NGIN::CLI
         return 0;
     }
 
+    static auto LockProfiles(const fs::path &project, const CliArguments &arguments) -> std::vector<std::string>
+    {
+        ProjectInput input{};
+        auto base = arguments;
+        base.profile.reset();
+        LoadProjectInput(input, project, base, "context", false);
+        if (PrintDiagnostics(input.product->diagnostics, project)) throw std::runtime_error("cannot load project lock profiles");
+        if (input.product->profiles.empty()) return {"Debug", "Release"};
+        std::vector<std::string> names{};
+        for (const auto &profile : input.product->profiles) names.push_back(profile.name);
+        return names;
+    }
+
     static auto SaveDependencyLock(const fs::path &root, const CliArguments &arguments, bool update) -> int
     {
         const auto project = FindProject(root, arguments);
         const auto path = arguments.outputPath ? fs::path{*arguments.outputPath} : project.parent_path() / "ngin.lock";
-        auto selected = arguments;
-        const bool reuse = !update && fs::is_regular_file(path);
-        if (reuse) selected.lockPath = path.string();
-        auto resolved = Resolve(project, selected, reuse ? "verify-lock" : "update-lock");
-        if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
-        const auto lock = CreateCompositionDependencyLock(resolved);
+        const auto names = LockProfiles(project, arguments);
+        if (arguments.profile && !std::ranges::contains(names, *arguments.profile))
+            throw std::runtime_error("undeclared lock profile " + *arguments.profile);
+        const auto lockState = fs::absolute(path).parent_path() / ".ngin" / "locks";
+        fs::create_directories(lockState);
+        ExclusiveFileLock writer(lockState / (path.filename().string() + ".writer"));
+        ProfileLocks sections{};
+        const bool existing = fs::is_regular_file(path);
+        if (update && arguments.profile && !existing) throw std::runtime_error("create the complete profile lock with ngin package lock first");
+        if (existing && (!update || arguments.profile)) sections = ReadProfileLocks(ReadText(path));
+        for (const auto &name : names)
+        {
+            if (update && arguments.profile && name != *arguments.profile) continue;
+            auto selected = arguments;
+            selected.profile = name;
+            const bool reuse = !update && sections.contains(name);
+            if (reuse) selected.lockPath = path.string();
+            auto resolved = Resolve(project, selected, reuse ? "verify-lock" : "update-lock");
+            if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
+            sections.insert_or_assign(name, ProfileLock{LockSelection(resolved), CreateCompositionDependencyLock(resolved)});
+        }
+        if (!arguments.profile) std::erase_if(sections, [&](const auto &entry) { return !std::ranges::contains(names, entry.first); });
         NGIN::IO::LocalFileSystem filesystem{};
         fs::create_directories(fs::absolute(path).parent_path());
         const auto encoded = fs::absolute(path).generic_u8string();
         if (!NGIN::IO::WriteAllTextAtomic(filesystem, NGIN::IO::Path(std::string(encoded.begin(), encoded.end())),
-                                          lock.CanonicalSerialization() + '\n').has_value())
+                                          SerializeProfileLocks(sections) + '\n').has_value())
             throw std::runtime_error("cannot write dependency lock: " + path.string());
-        if (!arguments.quiet) std::cout << "Wrote dependency lock " << path << "\n  fingerprint: " << lock.Fingerprint() << '\n';
+        if (!arguments.quiet) std::cout << "Wrote dependency lock " << path << '\n';
         return 0;
     }
 
@@ -2842,8 +2942,20 @@ namespace NGIN::CLI
         const auto path = arguments.lockPath ? fs::path{*arguments.lockPath} : project.parent_path() / "ngin.lock";
         auto selected = arguments;
         selected.lockPath = path.string();
-        auto resolved = Resolve(project, selected, "verify-lock");
-        if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
+        const auto names = LockProfiles(project, arguments);
+        const auto sections = ReadProfileLocks(ReadText(path));
+        if (arguments.profile && !std::ranges::contains(names, *arguments.profile))
+            throw std::runtime_error("undeclared lock profile " + *arguments.profile);
+        if (!arguments.profile)
+            for (const auto &[name, _] : sections)
+                if (!std::ranges::contains(names, name)) throw std::runtime_error("obsolete lock profile " + name);
+        for (const auto &name : names)
+        {
+            if (arguments.profile && name != *arguments.profile) continue;
+            selected.profile = name;
+            auto resolved = Resolve(project, selected, "verify-lock");
+            if (PrintDiagnostics(resolved.diagnostics, project) != 0 || !resolved.graph) return 1;
+        }
         std::cout << "Dependency lock verified\n";
         return 0;
     }

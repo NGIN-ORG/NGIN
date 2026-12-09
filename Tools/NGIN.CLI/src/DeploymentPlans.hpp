@@ -147,7 +147,8 @@ namespace NGIN::CLI
     [[nodiscard]] auto SerializeTestPlan(const TestPlan &plan) -> std::string;
     [[nodiscard]] auto SerializeBenchmarkPlan(const BenchmarkPlan &plan) -> std::string;
     [[nodiscard]] auto SerializePublishPlan(const PublishPlan &plan) -> std::string;
-    [[nodiscard]] auto GenerateCpsDescription(const ResolvedCompositionGraph &graph, const StagePlan &stage)
+    [[nodiscard]] auto GenerateCpsDescription(const ResolvedCompositionGraph &graph, const StagePlan &stage,
+                                const std::map<std::string, std::string> &projectVersions = {})
         -> std::string;
     [[nodiscard]] auto FingerprintStagePlan(const StagePlan &plan) -> std::string;
     [[nodiscard]] auto FingerprintRunPlan(const RunPlan &plan) -> std::string;
@@ -155,6 +156,7 @@ namespace NGIN::CLI
     [[nodiscard]] auto FingerprintBenchmarkPlan(const BenchmarkPlan &plan) -> std::string;
     [[nodiscard]] auto FingerprintPublishPlan(const PublishPlan &plan) -> std::string;
 
+    [[nodiscard]] auto StageTransactionDirectory(const std::filesystem::path &stageRoot) -> std::filesystem::path;
     [[nodiscard]] auto ExecuteStagePlan(const StagePlan &plan) -> StageExecutionResult;
     [[nodiscard]] auto GeneratePublishProject(const PublishPlan &plan, const GraphProduct &product) -> std::string;
 } // namespace NGIN::CLI

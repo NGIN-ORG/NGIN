@@ -12,6 +12,7 @@ namespace NGIN::CLI
         SelectionRequest defaults{};
         SelectionRequest profileDefaults{};
         std::vector<Profile> profiles{};
+        std::string defaultProfile{};
     };
 
     struct WorkspaceSelectionResult

@@ -808,6 +808,7 @@ namespace NGIN::CLI
                                                     ? std::optional<std::string>{VersionText(*request.project.version)}
                                                     : std::nullopt,
                                      .license = request.project.metadata.license,
+                                     .publishedCompatibility = request.project.publishedCompatibility,
                                      .languageStandard = request.project.build.language.standard,
                                      .languageExtensions = request.project.build.language.extensions,
                                      .languageRequired = request.project.build.language.required,
@@ -1058,8 +1059,8 @@ namespace NGIN::CLI
                 continue;
             }
             resolvedActions.push_back(*resolved.value);
-            std::vector<std::string> inputs{};
-            const auto expandInput = [&](const std::string &include, const std::optional<std::string> &exclude,
+            std::vector<ActionFile> inputs{};
+            const auto expandInput = [&](ActionFileKind kind, const std::string &include, const std::optional<std::string> &exclude,
                                          const ManifestSourceRange &source) {
                 const auto expanded = ExpandPortableGlob(request.projectDirectory, include,
                                                          request.targetCaseInsensitive, source, request.allowSymlinks);
@@ -1068,19 +1069,19 @@ namespace NGIN::CLI
                 for (const auto &match : expanded.matches)
                 {
                     if (exclude.has_value() && GlobMatchesPortable(*exclude, match.value)) continue;
-                    inputs.push_back(match.value);
+                    inputs.push_back({match.value, kind});
                 }
             };
             if (!resolved.value->inputs.empty())
                 for (const auto &input : resolved.value->inputs)
-                    expandInput(input.include, input.exclude, input.source);
+                    expandInput(input.kind, input.include, input.exclude, input.source);
             else
                 for (const auto &input : resolved.value->contract.inputs)
-                    expandInput(input.include, input.exclude, input.source);
+                    expandInput(input.kind, input.include, input.exclude, input.source);
             std::ranges::sort(inputs);
             inputs.erase(std::unique(inputs.begin(), inputs.end()), inputs.end());
-            std::vector<std::string> outputs{};
-            for (const auto &output : resolved.value->contract.outputs) outputs.push_back(output.path.value);
+            std::vector<ActionFile> outputs{};
+            for (const auto &output : resolved.value->contract.outputs) outputs.push_back({output.path.value, output.kind});
             graph.actions.push_back(GraphAction{
                 .identity = selection.qualifiedAction,
                 .kind = selection.kind,

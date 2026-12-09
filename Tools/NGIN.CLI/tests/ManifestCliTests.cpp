@@ -264,7 +264,7 @@ TEST_CASE("editor protocol snapshots roles and plans context-aware minimal membe
     emptyRequest.editorItems = {"Source||main.cpp"};
     ScopedStreamCapture emptyOutput{std::cout};
     REQUIRE(PlanEditorAuthoring(temp.path(), emptyRequest) == 0);
-    CHECK_THAT(emptyOutput.Text(), ContainsSubstring(R"(<Convention Name=\"NGIN.Cxx.Sources\" Enabled=\"true\" />)"));
+    CHECK_THAT(emptyOutput.Text(), !ContainsSubstring(R"(<Convention Name=\"NGIN.Cxx.Sources\" Enabled=\"true\" />)"));
     CHECK_THAT(emptyOutput.Text(), ContainsSubstring(R"(<Source Include=\"main.cpp\" />)"));
 }
 

@@ -221,30 +221,10 @@ namespace NGIN::CLI
         return SerializeCanonical(CanonicalValue::Object{{"kind", "NGIN.DependencyLock"}, {"packages", packages}});
     }
 
-    auto ParseDependencyLock(const std::string_view text) -> DependencyLockParseResult
+    static auto ParsePackages(const JsonObject &root) -> DependencyLockParseResult
     {
         DependencyLockParseResult result{};
-        auto parsed = NGIN::Serialization::JSON::Parse(text);
-        if (!parsed.has_value())
-        {
-            const auto &error = parsed.error();
-            AddParseError(result.diagnostics, "invalid dependency lock JSON: " + std::string(error.message.View()),
-                          error.location.line, error.location.column);
-            return result;
-        }
-        const auto root = parsed.value().Root().TryObject();
-        if (!root.has_value())
-        {
-            AddParseError(result.diagnostics, "dependency lock root must be an object");
-            return result;
-        }
-        const auto kind = StringMember(*root, "kind", result.diagnostics);
-        if (!kind || *kind != "NGIN.DependencyLock")
-        {
-            AddParseError(result.diagnostics, "dependency lock kind must be 'NGIN.DependencyLock'");
-            return result;
-        }
-        const auto packageValue = Required(*root, "packages", result.diagnostics);
+        const auto packageValue = Required(root, "packages", result.diagnostics);
         const auto packages = packageValue ? packageValue->TryArray() : std::nullopt;
         if (!packages.has_value())
         {
@@ -319,6 +299,69 @@ namespace NGIN::CLI
         }
         if (result.diagnostics.empty()) result.lock.emplace(std::move(data));
         return result;
+    }
+
+    auto ReadProfileLocks(std::string_view text) -> ProfileLocks
+    {
+        auto parsed = NGIN::Serialization::JSON::Parse(text);
+        if (!parsed.has_value()) throw std::runtime_error("invalid lockfile JSON");
+        auto root = parsed.value().Root().TryObject();
+        if (!root || !root->Find("profiles") || !root->Find("profiles")->TryObject())
+            throw std::runtime_error("expected a multi-profile lockfile; regenerate with ngin package update-lock");
+        std::vector<ManifestDiagnostic> diagnostics{};
+        if (StringMember(*root, "kind", diagnostics) != "NGIN.ProfileLock")
+            throw std::runtime_error("invalid multi-profile lockfile kind");
+        ProfileLocks profiles{};
+        const auto sections = *root->Find("profiles")->TryObject();
+        for (const auto member : sections)
+        {
+            const auto section = member.Value().TryObject();
+            if (!section) throw std::runtime_error("invalid profile lock section");
+            const auto selection = StringMember(*section, "selection", diagnostics);
+            auto packages = ParsePackages(*section);
+            if (!selection || !packages.Succeeded()) throw std::runtime_error("invalid lock section for " + std::string(member.Key()));
+            if (!profiles.emplace(std::string(member.Key()), ProfileLock{*selection, std::move(*packages.lock)}).second)
+                throw std::runtime_error("duplicate lock profile");
+        }
+        return profiles;
+    }
+
+    auto SerializeProfileLocks(const ProfileLocks &profiles) -> std::string
+    {
+        CanonicalValue::Object sections{};
+        for (const auto &[name, section] : profiles)
+        {
+            CanonicalValue::Array packages{};
+            for (const auto &entry : section.lock.Data().packages) packages.push_back(EntryValue(entry));
+            sections.emplace(name, CanonicalValue::Object{{"selection", section.selection}, {"packages", std::move(packages)}});
+        }
+        return SerializeCanonical(CanonicalValue::Object{{"kind", "NGIN.ProfileLock"}, {"profiles", std::move(sections)}});
+    }
+
+    auto ParseDependencyLock(const std::string_view text) -> DependencyLockParseResult
+    {
+        DependencyLockParseResult result{};
+        auto parsed = NGIN::Serialization::JSON::Parse(text);
+        if (!parsed.has_value())
+        {
+            const auto &error = parsed.error();
+            AddParseError(result.diagnostics, "invalid dependency lock JSON: " + std::string(error.message.View()),
+                          error.location.line, error.location.column);
+            return result;
+        }
+        const auto root = parsed.value().Root().TryObject();
+        if (!root.has_value())
+        {
+            AddParseError(result.diagnostics, "dependency lock root must be an object");
+            return result;
+        }
+        const auto kind = StringMember(*root, "kind", result.diagnostics);
+        if (!kind || *kind != "NGIN.DependencyLock")
+        {
+            AddParseError(result.diagnostics, "dependency lock kind must be 'NGIN.DependencyLock'");
+            return result;
+        }
+        return ParsePackages(*root);
     }
 
     auto VerifyDependencyLock(const ResolvedDependencyLock &expected, const ResolvedDependencyLock &actual,

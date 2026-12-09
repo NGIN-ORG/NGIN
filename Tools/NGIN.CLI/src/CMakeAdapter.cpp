@@ -336,19 +336,12 @@ namespace NGIN::CLI
                          "Action host Tool has no CMake target binding: " + toolIdentity);
                 continue;
             }
-            std::vector<std::string> inputs{};
-            for (const auto &input : action.inputs)
-                inputs.push_back(
-                    context.projectRoot.empty()
-                        ? input
-                        : (std::filesystem::path(context.projectRoot) / input).lexically_normal().generic_string());
-            std::vector<std::string> outputs{};
-            for (const auto &output : action.outputs)
-                outputs.push_back(context.actionOutputRoot.empty()
-                                      ? output
-                                      : (std::filesystem::path(context.actionOutputRoot) / output)
-                                            .lexically_normal()
-                                            .generic_string());
+            auto inputs = action.inputs;
+            for (auto &input : inputs)
+                input.path = (std::filesystem::path(context.projectRoot) / input.path).lexically_normal().generic_string();
+            auto outputs = action.outputs;
+            for (auto &output : outputs)
+                output.path = (std::filesystem::path(context.actionOutputRoot) / output.path).lexically_normal().generic_string();
             const auto workingDirectory =
                 context.actionOutputRoot.empty()
                     ? action.workingDirectory
@@ -587,7 +580,7 @@ namespace NGIN::CLI
             else
             {
                 out << "add_custom_command(OUTPUT";
-                for (const auto &output : action.outputs) out << " \"" << Escape(output) << "\"";
+                for (const auto &output : action.outputs) out << " \"" << Escape(output.path) << "\"";
                 out << "\n  COMMAND ${CMAKE_COMMAND} -E make_directory \"" << Escape(action.workingDirectory)
                     << "\"\n  COMMAND ${CMAKE_COMMAND} -E env";
             }
@@ -596,16 +589,17 @@ namespace NGIN::CLI
             if (!action.contextFile.empty()) out << " --context \"" << Escape(action.contextFile) << "\"";
             for (const auto &argument : action.arguments) out << " \"" << Escape(argument) << "\"";
             if (action.contextFile.empty())
-                for (const auto &input : action.inputs) out << " \"" << Escape(input) << "\"";
+                for (const auto &input : action.inputs) out << " \"" << Escape(input.path) << "\"";
             out << "\n  DEPENDS " << (plan.crossCompiling ? "\"" + executable + "\"" : action.toolTarget);
-            for (const auto &input : action.inputs) out << " \"" << Escape(input) << "\"";
+            for (const auto &input : action.inputs) out << " \"" << Escape(input.path) << "\"";
+            if (!action.contextFile.empty()) out << " \"" << Escape(action.contextFile) << "\"";
             if (!action.workingDirectory.empty())
                 out << "\n  WORKING_DIRECTORY \"" << Escape(action.workingDirectory) << "\"";
             out << "\n  VERBATIM\n)\n";
             if (!action.outputs.empty())
             {
                 out << "add_custom_target(" << actionTarget << " DEPENDS";
-                for (const auto &output : action.outputs) out << " \"" << Escape(output) << "\"";
+                for (const auto &output : action.outputs) out << " \"" << Escape(output.path) << "\"";
                 out << ")\n";
             }
             out << "add_dependencies(" << plan.targetName << ' ' << actionTarget << ")\n";

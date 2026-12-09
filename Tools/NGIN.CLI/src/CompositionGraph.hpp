@@ -33,6 +33,7 @@ namespace NGIN::CLI
         LibraryKind libraryKind{LibraryKind::None};
         std::optional<std::string> version{};
         std::optional<std::string> license{};
+        std::map<std::string, std::string, std::less<>> publishedCompatibility{};
         std::string languageStandard{"C++23"};
         bool languageExtensions{false};
         bool languageRequired{true};
@@ -109,8 +110,8 @@ namespace NGIN::CLI
         std::string actionExport{};
         std::string toolExport{};
         bool deterministic{false};
-        std::vector<std::string> inputs{};
-        std::vector<std::string> outputs{};
+        std::vector<ActionFile> inputs{};
+        std::vector<ActionFile> outputs{};
         std::vector<std::string> arguments{};
         std::string workingDirectory{"."};
         std::map<std::string, std::string, std::less<>> environment{};

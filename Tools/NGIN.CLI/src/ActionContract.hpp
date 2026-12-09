@@ -18,24 +18,29 @@ namespace NGIN::CLI
         Custom,
     };
 
-    enum class ActionInputKind
+    enum class ActionFileKind { Source, Header, File, Directory };
+
+    struct ActionFile
     {
-        Header,
-        Source,
-        File,
+        std::string path{};
+        ActionFileKind kind{ActionFileKind::File};
+        friend auto operator<=>(const ActionFile &, const ActionFile &) = default;
     };
 
-    enum class ActionOutputKind
+    [[nodiscard]] constexpr auto ActionFileKindName(ActionFileKind kind) -> std::string_view
     {
-        Source,
-        Header,
-        File,
-        Directory,
-    };
+        switch (kind)
+        {
+        case ActionFileKind::Source: return "Source";
+        case ActionFileKind::Header: return "Header";
+        case ActionFileKind::Directory: return "Directory";
+        default: return "File";
+        }
+    }
 
     struct ActionInputDeclaration
     {
-        ActionInputKind kind{ActionInputKind::File};
+        ActionFileKind kind{ActionFileKind::File};
         std::string include{};
         std::optional<std::string> exclude{};
         ManifestSourceRange source{};
@@ -43,7 +48,7 @@ namespace NGIN::CLI
 
     struct ActionOutputDeclaration
     {
-        ActionOutputKind kind{ActionOutputKind::File};
+        ActionFileKind kind{ActionFileKind::File};
         PortablePath path{};
         ManifestSourceRange source{};
     };

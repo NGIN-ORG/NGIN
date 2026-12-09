@@ -79,6 +79,7 @@ namespace NGIN::CLI
             CanonicalValue::Object product{{"identity", graph.product.identity},
                                            {"languageExtensions", graph.product.languageExtensions},
                                            {"languageRequired", graph.product.languageRequired},
+                                           {"publishedCompatibility", StringMapValue(graph.product.publishedCompatibility)},
                                            {"languageStandard", graph.product.languageStandard},
                                            {"artifactKind", std::string(ProductArtifactKindName(graph.product.artifactKind))},
                                            {"libraryKind", std::string(LibraryKindName(graph.product.libraryKind))},
@@ -105,9 +106,9 @@ namespace NGIN::CLI
                      CanonicalValue::Array arguments{};
                      for (const auto &argument : value.arguments) arguments.emplace_back(argument);
                      CanonicalValue::Array inputs{};
-                     for (const auto &input : value.inputs) inputs.emplace_back(input);
+                     for (const auto &input : value.inputs) inputs.emplace_back(CanonicalValue::Object{{"path", input.path}, {"role", std::string(ActionFileKindName(input.kind))}});
                      CanonicalValue::Array outputs{};
-                     for (const auto &output : value.outputs) outputs.emplace_back(output);
+                     for (const auto &output : value.outputs) outputs.emplace_back(CanonicalValue::Object{{"path", output.path}, {"role", std::string(ActionFileKindName(output.kind))}});
                      return CanonicalValue::Object{{"actionExport", value.actionExport},
                                                    {"arguments", arguments},
                                                    {"deterministic", value.deterministic},

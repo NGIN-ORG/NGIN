@@ -26,10 +26,15 @@ def check(cli, root):
         return result.stdout
 
     write("NGIN.ngin", """<Workspace Name="Consumer">
-      <Discover><Packages Include="Tools/Lint.nginpkg" /><Packages Include="Abi/Abi.nginpkg" /><Packages Include="releases/**/*.nginpkg" /></Discover>
+      <Discover><Packages Include="ReleaseSupport/ReleaseSupport.nginpkg"/><Packages Include="Tools/Lint.nginpkg" /><Packages Include="Abi/Abi.nginpkg" /><Packages Include="releases/**/*.nginpkg" /></Discover>
       <Targets><Target Name="foreign" OS="linux" Architecture="arm64"><Alias Name="cross" /></Target></Targets>
       <Trust><AllowActions From="Lint" Reason="Fixture analyzer" /></Trust>
+    <Profiles Default="Debug"><Profile Name="Debug" Configuration="Debug"/><Profile Name="Release" Configuration="Release"/></Profiles>
     </Workspace>""")
+    write("ReleaseSupport/ReleaseSupport.nginpkg", """<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="ReleaseSupport" Version="1.0.0">
+      <Library Name="Core" Default="true"/><Adapters><cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Core" Name="release_support"/></cmake:AddSubdirectory></Adapters></Package>""")
+    write("ReleaseSupport/CMakeLists.txt", "add_library(release_support INTERFACE)\n")
     write("Tools/Lint.nginpkg", """<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="Lint" Version="1.0.0">
       <Tool Name="Driver" /><Analyzer Name="Check" Tool="Driver"><Inputs><Source Include="src/**/*.cpp" /></Inputs></Analyzer>
       <Generator Name="Generate" Tool="Driver"><Outputs><Source Path="generated.cpp" /></Outputs></Generator>
@@ -52,8 +57,9 @@ def check(cli, root):
           <Uses><Project Path="../Base/Base.nginproj" Visibility="Public" /></Uses></Library>""")
         write(f"{name}/src/lib.cpp", f'#include <base.hpp>\nint {name}() {{ return base() + 1; }}\n')
     manifest = """<Executable Name="App" Version="1.0.0">
+      <When Configuration="Release"><Uses><Package Name="ReleaseSupport"/></Uses></When>
       <When Configuration="Debug"><Uses><Project Path="../Right/Right.nginproj" /></Uses></When>
-      <Build><Source Include="src/main.cpp" /></Build>
+      <Build Conventions="false"><Source Include="src/main.cpp" /></Build>
       <Tooling><Analyze Using="Lint/Check" /></Tooling>
       <Run><Environment Name="MODE" Value="first" /></Run>
       <Benchmark Name="sample" Repetitions="3" WarmupSeconds="0" />
@@ -62,12 +68,20 @@ def check(cli, root):
       <Publish><Archive Name="portable" Format="zip" Output="dist/app.zip" /></Publish>
     </Executable>"""
     write("App/App.nginproj", manifest)
-    write("App/src/main.cpp", '#include <base.hpp>\n#include <cstdio>\n#include <chrono>\n#include <thread>\nint Left(); int Right();\n'
+    write("App/src/main.cpp", '#include <base.hpp>\n#include <cstdio>\n#include <chrono>\n#include <thread>\nint Left();\n#ifdef NDEBUG\n#define Right Left\n#else\nint Right();\n#endif\n'
           'int main(int argc, char**) { if (argc == 2) std::this_thread::sleep_for(std::chrono::milliseconds(1100)); '
           'std::puts("CONSUMER_RAN"); return Left() + Right() != 42; }\n')
     write("App/src/unused.cpp", "#error explicit source list was ignored\n")
     write("App/config.txt", "consumer-config\n")
 
+    write("App/extra.cpp", "int platform_feature();")
+    write("App/App.nginproj", '<Executable Name="App"><When Target="foreign"><Build><Source Include="extra.cpp"/></Build></When></Executable>')
+    for flags, extra in (([], False), (["--platform", "foreign"], True)):
+        items = json.loads(ngin("graph", *flags))["buildItems"]
+        paths = {i["path"] for i in items if i["kind"] == "Source"}
+        assert paths == ({"src/main.cpp", "src/unused.cpp"} | ({"extra.cpp"} if extra else set()))
+    write("App/App.nginproj", manifest)
+    assert {i["path"] for i in json.loads(ngin("graph"))["buildItems"] if i["kind"] == "Source"} == {"src/main.cpp"}
     ngin("add", "project-reference", "../Left/Left.nginproj")
     ngin("validate")
     ngin("validate", "--layout", "custom", expect=1)
@@ -99,12 +113,18 @@ def check(cli, root):
     subprocess.run([cli, "package", "lock", "--project", libraries[1], "--output", root / "right.lock"],
                                  cwd=root, check=True, capture_output=True, timeout=120)
     right_lock = json.loads((root / "right.lock").read_text(encoding="utf-8"))
-    assert [p["version"] for p in right_lock["packages"] if p["name"] == "Abi"] == ["2.2.0"]
+    assert [p["version"] for p in right_lock["profiles"]["Debug"]["packages"] if p["name"] == "Abi"] == ["2.2.0"]
     lock = root / "joint.lock"
     ngin("package", "lock", "--output", lock)
-    packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    packages = json.loads(lock.read_text(encoding="utf-8"))["profiles"]["Debug"]["packages"]
     assert [p["version"] for p in packages if p["name"] == "Abi"] == ["1.9.0"]
-    ngin("build", "--lock", lock)
+    sections = json.loads(lock.read_text())["profiles"]
+    for profile in ("Release", "Debug", "Debug", "Release"):
+        assert any(p["name"] == "ReleaseSupport" for p in sections[profile]["packages"]) == (profile == "Release")
+        ngin("build", "--profile", profile, "--lock", lock)
+        products = json.loads(ngin("graph", "--profile", profile, "--lock", lock))["products"]
+        assert ("Right" in {p["product"]["name"] for p in products.values()}) == (profile == "Debug")
+    ngin("graph", "--platform", "foreign", "--lock", lock, expect=1, diagnostic=("unlocked selection", "Debug", "Release", "foreign"))
     app_graph = json.loads(ngin("graph", "--lock", lock))
     assert {p["product"]["name"] for p in app_graph["products"].values()} == {"App", "Base", "Left", "Right"}
     reasons = ngin("explain", "Abi", "--lock", lock)
@@ -122,8 +142,15 @@ def check(cli, root):
     before = lock.read_bytes()
     ngin("package", "lock", "--output", lock)
     assert lock.read_bytes() == before
+    snapshot = json.loads(before)["profiles"]["Debug"]
+    ngin("package", "update-lock", "--profile", "Release", "--output", lock)
+    partial = json.loads(lock.read_text())["profiles"]
+    section_bytes = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
+    assert section_bytes in before and section_bytes in lock.read_bytes()
+    assert partial["Debug"] == snapshot
+    assert any(p["version"] == "1.9.5" for p in partial["Release"]["packages"])
     ngin("package", "update-lock", "--output", lock)
-    updated_lock = json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    updated_lock = json.loads(lock.read_text(encoding="utf-8"))["profiles"]["Debug"]["packages"]
     assert [p["version"] for p in updated_lock if p["name"] == "Abi"] == ["1.9.5"]
     require_abi(1, "2.0.0", "3.0.0")
     ngin("build", "--lock", lock, expect=1, diagnostic=("NGIN2002", "Abi", "Left.nginproj", "Right.nginproj", "< 2.0.0", ">= 2.0.0"))
@@ -181,6 +208,20 @@ def check(cli, root):
     tool.write_bytes(original_tool)
     assert ngin("benchmark", "sample").count("CONSUMER_RAN") == 3
     assert ngin("benchmark", "warm").count("CONSUMER_RAN") == 3
+    ngin("stage", "--output", "layout")
+    staged = root / "layout/stage/data/config.txt"
+    assert staged.is_file()
+    assert "CONSUMER_RAN" in ngin("run", "--no-stage", "--output", "layout")
+    current = app_path.read_text(encoding="utf-8")
+    write(app_path, current.replace('To="data/config.txt"', 'To="data/new.txt"'))
+    ngin("run", "--launch-plan", "--no-stage", "--output", "layout", expect=1)
+    ngin("stage", "--output", "layout")
+    assert not staged.exists()
+    before = {p.relative_to(staged.parents[1]): p.read_bytes() for p in staged.parents[1].rglob("*") if p.is_file()}
+    write(app_path, current.replace('From="config.txt"', 'From="missing-file.txt"'))
+    ngin("stage", "--output", "layout", expect=1)
+    assert before == {p.relative_to(staged.parents[1]): p.read_bytes() for p in staged.parents[1].rglob("*") if p.is_file()}
+    write(app_path, current)
     ngin("publish", "portable")
     with zipfile.ZipFile(root / "dist/app.zip") as archive:
         assert archive.read("app/data/config.txt").decode().splitlines() == ["consumer-config"]
@@ -225,6 +266,31 @@ def published_consumer(cli, root):
     write(consumer / "src/main.cpp", '#include <Wrapper.hpp>\n#ifdef DETAIL_USAGE\n#error leaked private usage\n#endif\n'
           'int main(){return wrapper()!=42 || base()!=41;}\n')
     assert "Consumer -> Wrapper -> Base" in run(consumer, "explain", "Base", "--project", "App.nginproj")
+    base, = (consumer / "installed").rglob("Base.nginpkg")
+    write(consumer / "installed/alternate/Base.nginpkg",
+          '<Package Name="Base" Version="2.0.0"><Library Name="Base" Default="true"/></Package>')
+    graph = json.loads(run(consumer, "graph", "--project", "App.nginproj"))
+    assert [p["version"] for p in graph["packages"] if p["name"] == "Base"] == ["1.0.0"]
+    run(consumer, "run", "--project", "App.nginproj")
+    base.rename(base.with_suffix(".unavailable"))
+    failed = subprocess.run([cli, "graph", "--project", "App.nginproj"], cwd=consumer, capture_output=True, text=True)
+    assert failed.returncode and "Base" in failed.stderr and "Wrapper" in failed.stderr, failed.stderr
+
+    # The publisher can explicitly widen the dependency range to its supported series.
+    hidden = root / "unavailable-source"
+    hidden.rename(producer)
+    manifest = producer / "Wrapper/Wrapper.nginproj"
+    write(manifest, manifest.read_text().replace("<Publish>", '<Publish><CompatibleDependency Name="Base" Version="1"/>'))
+    run(producer, "publish", "sdk", "--project", "Wrapper/Wrapper.nginproj")
+    with zipfile.ZipFile(producer / "dist/sdk.zip") as archive:
+        archive.extractall(consumer / "installed")
+    producer.rename(hidden)
+    metadata = json.loads(base.with_suffix(".cps").read_text())
+    metadata["version"] = "1.1.0"
+    write(base.with_name("minor.cps"), json.dumps(metadata))
+    write(base.with_name("minor.nginpkg"), '<Package Name="Base" Version="1.1.0"><Import Cps="minor.cps"/></Package>')
+    graph = json.loads(run(consumer, "graph", "--project", "App.nginproj"))
+    assert [p["version"] for p in graph["packages"] if p["name"] == "Base"] == ["1.1.0"]
     run(consumer, "run", "--project", "App.nginproj")
 
 
@@ -247,21 +313,38 @@ def cross_generator(cli, root):
     package = root / "Generator"
     package.mkdir()
     (package / "Codegen.nginpkg").write_text("""<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="Codegen" Version="1.0.0">
-      <Tool Name="Writer"/><Generator Name="Write" Tool="Writer"><Outputs><Source Path="generated.cpp"/></Outputs></Generator>
+      <Tool Name="Writer"/><Generator Name="Write" Tool="Writer"><Outputs><Source Path="generated.cpp"/><Header Path="generated.hpp"/></Outputs></Generator>
       <Adapters><cmake:AddSubdirectory Source="."><cmake:Target Export="Writer" Name="writer"/></cmake:AddSubdirectory></Adapters>
       </Package>""")
     (package / "CMakeLists.txt").write_text('if(CMAKE_CROSSCOMPILING)\nmessage(FATAL_ERROR "foreign generator")\nendif()\n'
                                             'add_executable(writer writer.cpp)\nset_target_properties(writer PROPERTIES OUTPUT_NAME actual-writer)\n')
-    (root / "Firmware.nginproj").write_text('<Library Name="Firmware" Kind="Static"><Generate Using="Codegen/Write"/></Library>')
-    for revision in (1, 2):
-        (package / "writer.cpp").write_text(
-            '#include <fstream>\nint main(){std::ofstream out("generated.cpp");'
-            f'out << "#ifndef {macro}\\n#error wrong target\\n#endif\\nint revision(){{return {revision};}}\\n";'
-            'return !out;}\n')
+    (root / "model.def").write_text("fixture")
+    def configure(value):
+        (root / "Firmware.nginproj").write_text('<Library Name="Firmware" Kind="Static"><Generate Using="Codegen/Write">'
+            f'<Header Include="model.def"/><Option Name="Flavor" Value="{value}"/></Generate></Library>')
+
+    configure("original")
+    for revision, flavor, count in ((1, "original", 1), (2, "original", 2), (2, "edited", 3), (2, "edited", 3)):
+        if count <= 2:
+            (package / "writer.cpp").write_text(
+                '#include <fstream>\n#include <string>\n#include <iterator>\n'
+                'int main(int argc,char** argv){if(argc!=3)return 1; std::ifstream context(argv[2]);'
+                'std::string xml((std::istreambuf_iterator<char>(context)),{});'
+                'for(auto token:{"model.def\\" Role=\\"Header","generated.cpp\\" Role=\\"Source",'
+                '"generated.hpp\\" Role=\\"Header"}) if(xml.find(token)==std::string::npos)return 2;'
+                'bool edited=xml.find("Name=\\"Flavor\\" Value=\\"edited\\"")!=std::string::npos;'
+                'std::ofstream("runs.log",std::ios::app)<<"run\\n";'
+                'std::ofstream("generated.hpp")<<"#define FLAVOR "<<edited<<"\\n";'
+                'std::ofstream out("generated.cpp");out<<"#include \\"generated.hpp\\"\\n";'
+                f'out << "#ifndef {macro}\\n#error wrong target\\n#endif\\nint revision(){{return {revision};}}\\n";'
+                'return !out;}\n')
+        configure(flavor)
         result = subprocess.run([cli, "build", "--project", "Firmware.nginproj", "--platform", "foreign",
                                  "--toolchain", "bare", "--output", "out"], cwd=root, capture_output=True, text=True, timeout=120)
         assert result.returncode == 0, result.stdout + result.stderr
         assert f"return {revision};" in (root / "out/actions/generated.cpp").read_text()
+        assert (root / "out/actions/runs.log").read_text().splitlines() == ["run"] * count
+        assert (root / "out/actions/generated.hpp").read_text().strip() == f"#define FLAVOR {int(flavor == 'edited')}"
         artifact, = (root / "out/cmake").glob("*Firmware.a")
         payload = artifact.read_bytes()
         header = payload.index(b"\x7fELF")

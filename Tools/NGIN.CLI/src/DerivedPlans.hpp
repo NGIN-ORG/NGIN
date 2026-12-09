@@ -82,8 +82,8 @@ namespace NGIN::CLI
         std::string toolGraphIdentity{};
         std::string toolTarget{};
         bool deterministic{false};
-        std::vector<std::string> inputs{};
-        std::vector<std::string> outputs{};
+        std::vector<ActionFile> inputs{};
+        std::vector<ActionFile> outputs{};
         std::vector<std::string> arguments{};
         std::string workingDirectory{};
         std::map<std::string, std::string, std::less<>> environment{};
