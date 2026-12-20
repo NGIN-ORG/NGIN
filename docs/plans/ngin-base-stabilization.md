@@ -38,7 +38,61 @@ and the workspace commands below together. For native Windows use an x64 MSVC
 developer shell and save the complete IOCP results. For macOS record AppleClang,
 SDK, kqueue, fallback, fiber and NEON results. Keep unavailable backend skips
 visible. The first stabilization commit was `ce18418`, pinned by workspace `46ea560`.
-The runner and native build follow-up is `09f65f8`.
+The runner and native build follow-up is `09f65f8`, pinned by `e0812ed`.
+
+[Workspace run 50687058580](https://github.com/NGIN-ORG/NGIN/actions/runs/50687058580)
+passed Linux and Windows Hello.IO. The macOS CLI build required an explicit
+`<algorithm>` include. Both native hosts completed five timing rounds.
+[macOS results](https://github.com/NGIN-ORG/NGIN/actions/runs/50687058580/artifacts/17391221226)
+show median cancellation and shutdown of 26 and 73.292 µs, fallback files
+and zero retained bytes across the measured overload cases.
+[Windows results](https://github.com/NGIN-ORG/NGIN/actions/runs/50687058580/artifacts/17391650256)
+show 20.3 and 95.7 µs respectively. Two Windows allocation fixtures correctly
+rejected incomplete PMR instrumentation. Repeat with the static MSVC runtime
+so replacement new covers the standard resource. For native reproduction of
+the benchmark build use `cmake --preset benchmarks -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`
+in a fresh tree. The Debug tests and shared library checks keep their normal CRT.
+
+## Requirement and verification index
+
+The [task register](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/Tasks.md)
+maps each requirement to its tasks. The index below identifies the implementation
+and executable checks in the pinned Base tree. Test names are file stems under
+[`tests/Async`](../../Dependencies/NGIN/NGIN.Base/tests/Async) unless qualified.
+The [audit](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md) records
+the test configurations, counts and limitations. A test here identifies coverage.
+Release acceptance also requires the results in phases 5 through 7.
+
+| Requirement | Implementation | Checks and evidence |
+| --- | --- | --- |
+| R01 | Runtime loop, runner, manual and external driving | IO/RuntimeLoopTests, IO/RuntimeRunnerTests, Hello.IO |
+| R02 | Task start and single result consumption | Task, Sequential, ChildLifetime |
+| R03 | Direct child await and ownership in Task | Sequential, structural depth counters in AsyncRuntimeBenchmarks |
+| R04 | Ready Task representation and frame accounting | Ready, AsyncRuntimeAllocationBenchmarks |
+| R05 | AsyncEnvironment and TaskContext inheritance | Environment, TaskContext |
+| R06 | ExecutorTransitions and caller restoration | ExecutorTransitions, ExecutorAffinity, IO/ExecutorPlacement, Net/ExecutorPlacement |
+| R07 | WorkBudget, inline dispatch and forced deferral | Sequential, IO/RuntimeLoopTests, fairness counters in AsyncRuntimeBenchmarks |
+| R08 | TaskScope ownership and scoped operations | ScopedOperation, ChildLifetime, ScopeAdmission |
+| R09 | Inherited cancellation and registrations at suspension | Cancellation, TaskContext, [T10 registration measurements](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/Stage2.md) |
+| R10 | Completion publication and operation retirement | Completion, CompletionAwait, IO/FileOperationGateTests |
+| R11 | Wait-only cancellation and operation stop | ScopedOperation, FirstCompleted, Cancellation |
+| R12 | TaskScope closure and asynchronous join | TaskScope, WithScope, ScopeAllocation |
+| R13 | ScopeReport and sibling policy | TaskScope, ScopedWhenAll, WithScope |
+| R14 | Non-consuming observation and owning Race | FirstCompleted, Race |
+| R15 | WithDeadline, WithTimeout and stop reasons | Deadline, StopReason |
+| R16 | TaskSupervisor transfers and shutdown | TaskSupervisor, IO/RunTaskTests |
+| R17 | Admission limits and guaranteed completion delivery | ScopeAdmission, IO/AsyncDispatchTests, IORuntimeFileAllocationBenchmarks, [resource bounds](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/ResourceBounds.md) |
+| R18 | File gates, socket state and backend retirement | IO/AsyncFileHandleTests, IO/IocpFileBackendTests, Net/SocketStateTests, Net/SocketOperationTests |
+| R19 | RuntimeRunner and supervisor drain | IO/RuntimeRunnerTests, IO/RuntimeTests, Net/RuntimeTests, TaskSupervisor |
+| R20 | Async and runtime timing and allocation fixtures | [Attribution](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/OptimizationPlan.md), [raw comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-samples.txt) |
+| R21 | End-to-end file, network and mixed workloads | Phase 5, [matched and historical limits](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-runtime.csv). Open |
+| R22 | Standalone, installed and workspace builds | Phases 3, 4 and 6. User Windows confirmation remains open |
+| R23 | Public headers, guides, ownership example and package bindings | Base.Async.Readme.Ownership, public header checks, installed consumers and Hello.IO. Final sign-off depends on R21 and R22 |
+
+T01–T21 retain their stage records. T22 has refreshed Linux evidence.
+T23 controls performance acceptance, T24 covers the implemented consumer
+transition, T25 and T26 cover native results and T27 owns final sign-off.
+The expansion checklist's CI item is tracked by the phase 7 matrix below.
 
 ## Delivery order
 

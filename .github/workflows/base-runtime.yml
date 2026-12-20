@@ -70,7 +70,11 @@ jobs:
           mkdir -p build/evidence
           git rev-parse HEAD | tee build/evidence/base.txt
           uname -a | tee build/evidence/host.txt
-          cmake --preset benchmarks -DNGIN_BENCH_USE_SIMDJSON=OFF -DNGIN_BENCH_USE_RAPIDJSON=OFF \
+          # Keep the standard PMR resource in the same binary as replacement new.
+          # The allocation fixtures verify coverage before reporting numbers.
+          runtime=()
+          if [[ "$RUNNER_OS" == Windows ]]; then runtime+=(-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded); fi
+          cmake --preset benchmarks "${runtime[@]}" -DNGIN_BENCH_USE_SIMDJSON=OFF -DNGIN_BENCH_USE_RAPIDJSON=OFF \
             -DNGIN_BENCH_USE_PUGIXML=OFF -DNGIN_BENCH_USE_TINYXML2=OFF -DNGIN_BENCH_USE_GLM=OFF
           cmake --build build/benchmarks --config Release --target \
             AsyncRuntimeBenchmarks IORuntimeBenchmarks IORuntimeFileBenchmarks \

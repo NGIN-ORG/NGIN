@@ -1,5 +1,6 @@
 #include "SemanticAuthoring.hpp"
 
+#include <algorithm>
 #include <charconv>
 
 namespace NGIN::CLI
