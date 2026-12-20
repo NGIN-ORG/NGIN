@@ -1,0 +1,72 @@
+name: Base Linux performance evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dependencies/NGIN/NGIN.Base"
+      - ".github/workflows/base-performance.yml"
+      - "Tools/scripts/measure_base_runtime.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: Dependencies/NGIN/NGIN.Base
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
+      - name: Reconstruct the controls and build all four Release trees
+        run: |
+          mkdir -p build/performance/evidence
+          {
+            uname -a
+            lscpu
+            cmake --version
+            c++ --version
+          } > build/performance/evidence/host.txt
+          for version in original checkpoint ce18418 candidate; do
+            case "$version" in
+              original) revision=203f704e97a704259ef2db1ee8c93bf92763a7e1 ;;
+              checkpoint) revision=b44612eb896ab013463876e22a40e221a4fd8c5f ;;
+              ce18418) revision=ce18418713fee212e5b6d0dd9da2934b1d71a2bb ;;
+              candidate) revision=HEAD ;;
+            esac
+            tree="build/performance/$version"
+            mkdir "$tree"
+            echo "$version $(git rev-parse "$revision")" | tee -a build/performance/evidence/revisions.txt
+            git archive "$revision" | tar -xf - -C "$tree"
+            targets=(IORuntimeBenchmarks IORuntimeFileBenchmarks IORuntimeNetworkBenchmarks)
+            if [[ "$version" == original || "$version" == checkpoint ]]; then
+              patch -d "$tree" -p1 < "docs/measurements/async-runtime-t23-$version-harness.patch"
+            else
+              targets+=(IORuntimeMixedBenchmarks)
+            fi
+            if [[ "$version" != original ]]; then targets+=(AsyncRuntimeBenchmarks); fi
+            if [[ "$version" == candidate ]]; then
+              targets+=(AsyncRuntimeAllocationBenchmarks IORuntimeAllocationBenchmarks IORuntimeFileAllocationBenchmarks)
+            fi
+            (
+              cd "$tree"
+              cmake --preset benchmarks -DNGIN_BENCH_USE_SIMDJSON=OFF -DNGIN_BENCH_USE_RAPIDJSON=OFF \
+                -DNGIN_BENCH_USE_PUGIXML=OFF -DNGIN_BENCH_USE_TINYXML2=OFF -DNGIN_BENCH_USE_GLM=OFF
+              cmake --build build/benchmarks --config Release -j4 --target "${targets[@]}"
+            )
+            cp "$tree/build/benchmarks/CMakeCache.txt" "build/performance/evidence/$version-cache.txt"
+          done
+      - name: Measure serially and evaluate the unchanged latency limits
+        run: python3 ../../../Tools/scripts/measure_base_runtime.py build/performance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-runtime-comparison
+          path: Dependencies/NGIN/NGIN.Base/build/performance/evidence
