@@ -23,18 +23,18 @@ and [first comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/stabi
 The [workspace runtime jobs](../../.github/workflows/base-runtime.yml) verify
 Hello.IO and capture native measurements for the pinned Base revision.
 The baseline observations below describe the reviewed revision. Checked items
-have local evidence. Native platform acceptance remains separate.
+have recorded evidence. Native Windows and macOS CI provide platform verification.
 
 | Phase | Result |
 | --- | --- |
-| 0–2 | All six original failures have regression coverage. GCC Debug passed 1,062 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
+| 0–2 | All six original failures have regression coverage. GCC Debug passed 1,064 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
 | 3 | The follow-up builds fixed Apple headers, Windows DLL exports, Linux shared loading and AArch64 context preservation. The hosted sanitizer run executed AVX-512, and AppleClang ran NEON. |
-| 4 | Serialization now needs only Foundation. The nine wrapper names match the CMake exports. Hello.IO exercises the named IO and Net libraries. The portable local endpoint query passed Linux and macOS checks. All three native Hello.IO jobs passed. |
+| 4 | Serialization now needs only Foundation. The nine wrapper names match the CMake exports. Hello.IO exercises the named IO and Net libraries. The portable local endpoint query passed Linux, Windows and macOS checks. All three native Hello.IO jobs passed. |
 | 5 | Linux T22 refreshed. On WSL2, `d7b590a` passed 47 of 47 matched limits and 21 of 37 historical limits. The rebuilt original missed 17 historical limits. Keep T23 open. |
-| 6 | Ownership and API guides, CLI, Core, Log, Reflection, ECS, UI async, workspace workflow, workspace CTest and the four Hello examples passed local checks. T24 awaits T23. T25 and T26 need native evidence. |
+| 6 | Ownership and API guides, CLI, Core, Log, Reflection, ECS, UI async, workspace workflow, workspace CTest and the four Hello examples passed local checks. T24 awaits T23. T25 and T26 have native CI evidence for `0b00203`. |
 | 7 | Updated the workflow, installed consumers, provider checks, measurements and size inventory. The earlier expansion plan's remaining CI item carries forward here. T27 still requires results on one committed candidate. |
 
-Use the [native handoff](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#native-verification-and-release-decision)
+Use the [native verification instructions](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#native-verification-and-release-decision)
 and the workspace commands below together. For native Windows use an x64 MSVC
 developer shell and save the complete IOCP results. For macOS record AppleClang,
 SDK, kqueue, fallback, fiber and NEON results. Keep unavailable backend skips
@@ -64,8 +64,8 @@ The [Windows artifact](https://github.com/NGIN-ORG/NGIN/actions/runs/50688293402
 records all five rounds and three successful allocation fixtures. The static
 CRT restored PMR coverage. Median cancellation and shutdown took 18.6 and
 114.9 µs. Native and fallback file overload each completed 5,120 operations
-with no retained bytes after teardown. Hosted evidence supplements the user
-verification required by R22.
+with no retained bytes after teardown. Native CI evidence satisfies R22 when the required
+checks pass on the candidate.
 
 The [Linux workflow](../../.github/workflows/base-performance.yml) reconstructs
 the original, checkpoint, previous revision and pinned candidate in separate trees.
@@ -87,6 +87,15 @@ separates the root change from the subsequent supervisor search change.
 The CLI smoke script now passes configuration only to build and run.
 All three script targets passed after refreshing the old single-profile
 Reflection lock in the build tree with `ngin package update-lock`.
+
+[Base run 50691201347](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50691201347)
+verified all 13 MSVC and four AppleClang fixes on `0b00203`.
+[Workspace run 50691242254](https://github.com/NGIN-ORG/NGIN/actions/runs/50691242254)
+passed all five jobs on `a8a4d46`. The [native measurements](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#native-verification-after-the-msvc-and-supervisor-fixes)
+include file retention, idle CPU, cancellation and shutdown. The
+[Linux performance job](https://github.com/NGIN-ORG/NGIN/actions/runs/50691242255)
+passed 41/47 matched and 37/37 historical limits. WSL2 passed 46/47 and 19/37.
+These are independent comparisons. Neither host satisfied every limit.
 
 ## Requirement and verification index
 
@@ -121,7 +130,7 @@ Release acceptance also requires the results in phases 5 through 7.
 | R19 | RuntimeRunner and supervisor drain | IO/RuntimeRunnerTests, IO/RuntimeTests, Net/RuntimeTests, TaskSupervisor |
 | R20 | Async and runtime timing and allocation fixtures | [Attribution](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/OptimizationPlan.md), [raw comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-samples.txt) |
 | R21 | End-to-end file, network and mixed workloads | Phase 5, [matched and historical limits](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-runtime.csv). Open |
-| R22 | Standalone, installed and workspace builds | Phases 3, 4 and 6. User Windows confirmation remains open |
+| R22 | Standalone, installed and workspace builds | Phases 3, 4 and 6. Native CI results qualify on Windows and macOS |
 | R23 | Public headers, guides, ownership example and package bindings | Base.Async.Readme.Ownership, public header checks, installed consumers and Hello.IO. Final sign-off depends on R21 and R22 |
 
 T01–T21 retain their stage records. T22 has refreshed Linux evidence.
@@ -535,10 +544,9 @@ inputs and the responsible component.
 
 ### 6.3 Obtain native evidence for T25 and T26
 
-Prepare a Windows handoff with the exact source revisions, MSVC environment,
-commands below, benchmark settings and expected artifacts. Collect the user's
-native Windows results as specified by R22. Run the corresponding AppleClang
-checks on native macOS. Record architecture, selected backends and skips.
+Collect native Windows CI results with the exact source revisions, MSVC
+environment, commands below, benchmark settings and artifacts. Run the
+corresponding AppleClang checks on native macOS as specified by R22. Record architecture, selected backends and skips.
 
 - [ ] **T25.** Windows IOCP file and socket completion, association lifetime,
   cancellation, close, shutdown, executor placement, Hello.IO and relevant
