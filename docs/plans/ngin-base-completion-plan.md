@@ -1,6 +1,8 @@
 # NGIN.Base Completion and Expansion Plan
 
-Status: Proposed
+Status: Earlier expansion milestone. Follow the [stabilization and completion plan](ngin-base-stabilization.md)
+for current work and release criteria. The checkboxes below record the earlier scope.
+
 Created: 2026-08-03
 Scope: `Dependencies/NGIN/NGIN.Base`, its package wrapper, and direct consumers
 

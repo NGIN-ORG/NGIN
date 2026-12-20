@@ -73,8 +73,8 @@ thread: first drive fixes ownership for the runtime's lifetime.
   terminal completion before releasing its listener. The application context
   remains usable afterward.
 
-The small native BoundPort helper reads the OS-selected loopback port because
-SocketHandle has no local-endpoint query. Network operations themselves use NGIN.
+The listener binds to loopback port zero. `SocketHandle::LocalEndpoint()`
+returns the OS-selected address and port used by the probe.
 Each mode creates a unique scratch directory and removes it after joining. Cleanup
 is also attempted on failure.
 

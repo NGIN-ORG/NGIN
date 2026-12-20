@@ -1,15 +1,3 @@
-// SocketHandle currently has no local-endpoint query. Keep the small native
-// getsockname bridge here so the listener can use an OS-selected port.
-#if defined(_WIN32)
-#include <winsock2.h>
-#include <ws2tcpip.h>
-// Keep the Win32 macro from renaming NGIN's filesystem API.
-#undef RemoveDirectory
-#else
-#include <arpa/inet.h>
-#include <sys/socket.h>
-#endif
-
 #include "Application.hpp"
 
 #include <NGIN/Async/Task.hpp>
@@ -24,12 +12,10 @@
 #include <NGIN/Net/Transport/TcpByteStream.hpp>
 
 #include <array>
-#include <cerrno>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -185,28 +171,6 @@ Async::Task<std::string, IO::IOError> SaveMissionLog(Async::TaskContext &ctx,
   co_return restoredText;
 }
 
-NGIN::UInt16 BoundPort(const Net::SocketHandle &handle) {
-  sockaddr_in address{};
-#if defined(_WIN32)
-  int length = sizeof(address);
-  if (::getsockname(static_cast<SOCKET>(handle.Native()),
-                    reinterpret_cast<sockaddr *>(&address), &length) != 0) {
-    throw std::system_error(WSAGetLastError(), std::system_category(),
-                            "query loopback port");
-  }
-#else
-  socklen_t length = sizeof(address);
-  if (::getsockname(static_cast<int>(handle.Native()),
-                    reinterpret_cast<sockaddr *>(&address), &length) != 0) {
-    throw std::system_error(errno, std::system_category(),
-                            "query loopback port");
-  }
-#endif
-  const auto port = ntohs(address.sin_port);
-  Expect(port != 0, "listener did not receive an ephemeral port");
-  return port;
-}
-
 Net::TcpListener OpenStation(IO::Runtime &io) {
   Net::TcpListener listener(io);
   Require(listener.Open(Net::AddressFamily::V4), "open station listener");
@@ -261,8 +225,8 @@ ExchangeWithMissionControl(Application &app,
   auto listener = OpenStation(app.Io());
   Net::TcpSocket probe(app.Io());
   Require(probe.Open(Net::AddressFamily::V4), "open probe socket");
-  const Net::Endpoint station{Net::IpAddress::LoopbackV4(),
-                              BoundPort(listener.Handle())};
+  const auto station = Require(listener.Handle().LocalEndpoint(), "query station endpoint");
+  Expect(station.port != 0, "listener did not receive an ephemeral port");
   auto exchange = [&](Async::TaskScope<Net::NetError> &children)
       -> Async::Task<void, Net::NetError> {
     auto server = children.Spawn([&listener](Async::TaskContext &child) {
