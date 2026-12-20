@@ -34,11 +34,11 @@ jobs:
             cmake --version
             c++ --version
           } > build/performance/evidence/host.txt
-          for version in original checkpoint ce18418 candidate; do
+          for version in original checkpoint previous candidate; do
             case "$version" in
               original) revision=203f704e97a704259ef2db1ee8c93bf92763a7e1 ;;
               checkpoint) revision=b44612eb896ab013463876e22a40e221a4fd8c5f ;;
-              ce18418) revision=ce18418713fee212e5b6d0dd9da2934b1d71a2bb ;;
+              previous) revision=d7b590a69f35ecdb6dd6e2f190b223c25b632771 ;;
               candidate) revision=HEAD ;;
             esac
             tree="build/performance/$version"

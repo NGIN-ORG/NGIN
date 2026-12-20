@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
-VERSIONS = ("original", "checkpoint", "ce18418", "candidate")
+VERSIONS = ("original", "checkpoint", "previous", "candidate")
 IO = ("IORuntime", "IORuntimeFile", "IORuntimeNetwork")
 LIMITS = Path(__file__).resolve().parents[2] / "Dependencies/NGIN/NGIN.Base/docs/measurements/stabilization-runtime.csv"
 
@@ -24,7 +24,7 @@ def trials():
         for version in order:
             if version != "original":
                 yield version, "AsyncRuntime", index
-            if version in ("ce18418", "candidate"):
+            if version in VERSIONS[2:]:
                 yield version, "IORuntimeMixed", index
     for fixture in ("AsyncRuntime", "IORuntime", "IORuntimeFile"):
         yield "candidate", fixture + "Allocation", 0

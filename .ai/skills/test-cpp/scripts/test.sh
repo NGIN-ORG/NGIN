@@ -10,7 +10,7 @@ smoke_project() {
   local project="$1"
   local output="$2"
   local configuration="${3:-Debug}"
-  "$cli" validate --project "$project" --configuration "$configuration"
+  "$cli" validate --project "$project"
   "$cli" build --project "$project" --configuration "$configuration" --output "$output"
 }
 
@@ -49,11 +49,9 @@ case "$target" in
   hello-reflection)
     cmake --build "$repo_root/build/dev" --target ngin_reflection_metagen
     "$cli" validate \
-      --project "$repo_root/Examples/Hello.Reflection/Hello.Reflection.nginproj" \
-      --configuration Debug
+      --project "$repo_root/Examples/Hello.Reflection/Hello.Reflection.nginproj"
     "$cli" package lock \
       --project "$repo_root/Examples/Hello.Reflection/Hello.Reflection.nginproj" \
-      --configuration Debug \
       --output "$repo_root/build/manual/Hello.Reflection/ngin.lock"
     "$cli" build \
       --project "$repo_root/Examples/Hello.Reflection/Hello.Reflection.nginproj" \

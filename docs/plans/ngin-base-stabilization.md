@@ -17,8 +17,9 @@ own R01–R23 and T01–T27. Update those records as the work lands. The separat
 
 **Hold for release.** See the [candidate audit](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md)
 for source digests, test results, migration notes and native commands.
-The [runner follow-up](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-runtime.csv)
-preserves results alongside the [first comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/stabilization-runtime.csv).
+The [committed comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/committed-runtime.csv)
+preserves results alongside the [runner follow-up](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-runtime.csv)
+and [first comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/stabilization-runtime.csv).
 The [workspace runtime jobs](../../.github/workflows/base-runtime.yml) verify
 Hello.IO and capture native measurements for the pinned Base revision.
 The baseline observations below describe the reviewed revision. Checked items
@@ -26,10 +27,10 @@ have local evidence. Native platform acceptance remains separate.
 
 | Phase | Result |
 | --- | --- |
-| 0–2 | All six original failures have regression coverage. GCC Debug passed 1,061 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
-| 3 | Run 50686069852 exposed additional Apple certificate, Windows DLL, Linux shared install and AArch64 context issues. Base `09f65f8` addresses them. Verify the corrected matrix. |
-| 4 | Serialization now needs only Foundation. The nine wrapper names match the CMake exports. Hello.IO exercises the named IO and Net libraries. The portable local endpoint query passed Linux checks. Windows and macOS remain open. |
-| 5 | Linux T22 refreshed. After changing runner startup, one of 47 matched measurements exceeded its cold limit. Eighteen of 37 historical comparisons missed. Keep T23 open. |
+| 0–2 | All six original failures have regression coverage. GCC Debug passed 1,062 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
+| 3 | The follow-up builds fixed Apple headers, Windows DLL exports, Linux shared loading and AArch64 context preservation. The hosted sanitizer run executed AVX-512, and AppleClang ran NEON. |
+| 4 | Serialization now needs only Foundation. The nine wrapper names match the CMake exports. Hello.IO exercises the named IO and Net libraries. The portable local endpoint query passed Linux and macOS checks. All three native Hello.IO jobs passed. |
+| 5 | Linux T22 refreshed. On WSL2, `d7b590a` passed 47 of 47 matched limits and 21 of 37 historical limits. The rebuilt original missed 17 historical limits. Keep T23 open. |
 | 6 | Ownership and API guides, CLI, Core, Log, Reflection, ECS, UI async, workspace workflow, workspace CTest and the four Hello examples passed local checks. T24 awaits T23. T25 and T26 need native evidence. |
 | 7 | Updated the workflow, installed consumers, provider checks, measurements and size inventory. The earlier expansion plan's remaining CI item carries forward here. T27 still requires results on one committed candidate. |
 
@@ -52,6 +53,40 @@ rejected incomplete PMR instrumentation. Repeat with the static MSVC runtime
 so replacement new covers the standard resource. For native reproduction of
 the benchmark build use `cmake --preset benchmarks -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`
 in a fresh tree. The Debug tests and shared library checks keep their normal CRT.
+
+[Workspace run 50688293402](https://github.com/NGIN-ORG/NGIN/actions/runs/50688293402)
+used `d7b590a` and `8ae3372`. Hello.IO passed on Linux, macOS and Windows.
+The [macOS artifact](https://github.com/NGIN-ORG/NGIN/actions/runs/50688293402/artifacts/17391003097)
+records five timings per fixture and separate allocation checks. Median
+cancellation and shutdown took 27.041 and 60.125 µs. Native files are
+unavailable on Darwin. The fallback workload returned to zero retained bytes.
+The [Windows artifact](https://github.com/NGIN-ORG/NGIN/actions/runs/50688293402/artifacts/17390564538)
+records all five rounds and three successful allocation fixtures. The static
+CRT restored PMR coverage. Median cancellation and shutdown took 18.6 and
+114.9 µs. Native and fallback file overload each completed 5,120 operations
+with no retained bytes after teardown. Hosted evidence supplements the user
+verification required by R22.
+
+The [Linux workflow](../../.github/workflows/base-performance.yml) reconstructs
+the original, checkpoint, previous revision and pinned candidate in separate trees.
+Run [the comparison script](../../Tools/scripts/measure_base_runtime.py) with
+`--report-only` and a directory containing the extracted `evidence/` folder
+to repeat the calculations. The job reports any missed limits as a failure
+and retains the original logs and binary hashes.
+
+Base `0b00203` addresses the four AppleClang and thirteen MSVC failures in
+[run 50687904837](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50687904837).
+LocalEndpoint and native IOCP cases already passed that run. It also passed
+all six installed configurations, both sanitizers, all Linux toolchains, the
+three provider jobs, scan configurations and corpus replay. The
+[native Linux timing run](https://github.com/NGIN-ORG/NGIN/actions/runs/50688619928)
+passed all 37 historical limits but missed five matched limits. The next
+comparison uses `d7b590a` as its previous revision. The
+[root allocation trial](../../Dependencies/NGIN/NGIN.Base/docs/measurements/root-runtime.csv)
+separates the root change from the subsequent supervisor search change.
+The CLI smoke script now passes configuration only to build and run.
+All three script targets passed after refreshing the old single-profile
+Reflection lock in the build tree with `ngin package update-lock`.
 
 ## Requirement and verification index
 
@@ -390,7 +425,7 @@ Keep native calls and error translation in the platform sources. Reuse existing
 address conversion, including IPv6 scope IDs. Document unopened, unbound and
 closed behavior. Migrate the duplicated callers and remove obsolete OS includes.
 
-- [ ] **Acceptance.** TCP listeners and UDP sockets bound to port zero report the
+- [x] **Acceptance.** TCP listeners and UDP sockets bound to port zero report the
   assigned nonzero port and correct address family. Connect or send to the
   reported loopback endpoint. Verify IPv4, available IPv6, moved and closed
   handles, native errors and runtime-bound sockets on all three platforms.
@@ -453,7 +488,7 @@ deciding which optimizations remain necessary.
 
 - [ ] Every applicable workload passes the original limits. A faster helper or
   a successful benchmark exit cannot compensate for a failed end-to-end case.
-- [ ] R03/R04/R07/R09/R17 pass. Ready results incur zero scheduling and
+- [x] R03/R04/R07/R09/R17 pass. Ready results incur zero scheduling and
   allocation. Depths 1, 8 and 64 add no per-helper queue hops, reservations or
   cancellation registrations within budget. Deeper chains remain stack-bounded
   and fair. Cannot-stop tokens incur zero cancellation-specific work.
@@ -530,7 +565,7 @@ a passing result for each required configuration to the candidate.
 
 ### 7.2 Close T27 and record the verdict
 
-- [ ] Map every R01–R23 requirement to the implementation, tests and evidence
+- [x] Map every R01–R23 requirement to the implementation, tests and evidence
   for the candidate. Reconcile T01–T27 and the earlier expansion checklist.
   Rerun affected checks after any candidate change.
 - [ ] All six regression cases, three failed CI jobs and phase acceptance
