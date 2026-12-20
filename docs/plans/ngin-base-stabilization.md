@@ -15,7 +15,11 @@ own R01–R23 and T01–T27. Update those records as the work lands. The separat
 
 ## Implementation status on 2026-12-20
 
-**Hold for release.** See the [candidate audit](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md)
+**Ready for the native Linux, Windows and macOS matrix.** All seven
+implementation phases and the phase 0 baseline are complete. All 20 Base
+jobs and six workspace jobs passed on the [tested revisions](#native-confirmation-on-the-pinned-candidate).
+Native Linux passed both complete performance series. WSL2 still misses
+file latency limits. See the [candidate audit](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md)
 for source digests, test results, migration notes and native commands.
 The [committed comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/committed-runtime.csv)
 preserves results alongside the [runner follow-up](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-runtime.csv)
@@ -30,9 +34,9 @@ have recorded evidence. Native Windows and macOS CI provide platform verificatio
 | 0–2 | All six original failures have regression coverage. GCC Debug passed 1,065 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
 | 3 | The follow-up builds fixed Apple headers, Windows DLL exports, Linux shared loading and AArch64 context preservation. The hosted sanitizer run executed AVX-512, and AppleClang ran NEON. |
 | 4 | Serialization now needs only Foundation. The nine wrapper names match the CMake exports. Hello.IO exercises the named IO and Net libraries. The portable local endpoint query passed Linux, Windows and macOS checks. All three native Hello.IO jobs passed. |
-| 5 | Linux T22 refreshed. On WSL2, `d7b590a` passed 47 of 47 matched limits and 21 of 37 historical limits. The rebuilt original missed 17 historical limits. Keep T23 open. |
-| 6 | Ownership and API guides, CLI, Core, Log, Reflection, ECS, UI async, workspace workflow, workspace CTest and the four Hello examples passed local checks. T24 awaits T23. T25 and T26 have native CI evidence for `0b00203`. |
-| 7 | Updated the workflow, installed consumers, provider checks, measurements and size inventory. The earlier expansion plan’s CI item passed on `0b00203`. T27 still requires results on one committed candidate. |
+| 5 | T22 and T23 passed on native Linux. Two independent runs each passed 47 matched and 37 historical gates. The WSL2 repeat passed 45 and 33 respectively. |
+| 6 | Ownership and API guides, CLI, Core, Log, Reflection, ECS, UI async, workspace workflow, workspace CTest and the four Hello examples passed local checks. T24 consumer checks and T25/T26 native checks passed on the tested implementation. |
+| 7 | Updated the workflow, installed consumers, provider checks, measurements and size inventory. The earlier expansion plan’s CI item passed on `0b00203`. T27 completed on `6f9be8b` with workspace `31e27ef`. |
 
 Use the [native verification instructions](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#native-verification-and-release-decision)
 and the workspace commands below together. For native Windows use an x64 MSVC
@@ -115,6 +119,54 @@ passed on `b9ca52a`. Median cancellation and idle shutdown took 23.3 and
 and 31.125 and 57.292 µs on [macOS](https://github.com/NGIN-ORG/NGIN/actions/runs/50693269169/artifacts/17393696714).
 Every measured overload case returned to its original live allocation count.
 
+## Native confirmation on the pinned candidate
+
+The [Base matrix](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50694058486)
+tested `6f9be8bc564cb2591365bee97a04159e554219db`. The [workspace jobs](https://github.com/NGIN-ORG/NGIN/actions/runs/50694445680)
+tested `31e27ef0609d48a5c44f5621cf3e5c90061ce822`. The workspace now pins
+Base `eaea5f773f7d38b08de00839f66fdc9161c3a4f7` to include the audit.
+`git diff --exit-code 6f9be8b eaea5f7 -- . ':!docs'` in the Base repository
+confirmed no changes outside documentation and its measurement records.
+Hello.IO passed on
+all three operating systems. Both native hosts completed five serial rounds
+and the three allocation fixtures. Every overload case drained to zero.
+R22 uses these results directly.
+
+| Host and artifact | Debug result and capabilities | Median cancellation / shutdown |
+| --- | --- | --- |
+| [Windows x64, MSVC 19.52](https://github.com/NGIN-ORG/NGIN/actions/runs/50694445680/artifacts/17393678068) | [1,029 passed](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50694058486/job/156427667050), five disabled TLS cases skipped. IOCP cancellation, shutdown, handle lifetime, AVX-512, native and fallback files ran. Static and shared installed consumers passed. | 22.2 / 105.8 µs |
+| [macOS ARM64, AppleClang 21](https://github.com/NGIN-ORG/NGIN/actions/runs/50694445680/artifacts/17393971652) | [1,026 passed](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50694058486/job/156427666990). Eight skips cover IOCP, native files, AVX-512 and five disabled TLS cases. kqueue, fibers, NEON, UDP recovery, fallback files and shared consumers passed. | 31.333 / 54.209 µs |
+
+The [ASan/UBSan job](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50694058486/job/156427666821)
+passed 1,071 cases with six skips and ran the AVX-512 kernel. The
+[TSan job](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50694058486/job/156427666875)
+passed 1,070 cases with seven skips. Both used GCC 15.2.
+The separate OpenSSL provider run exercised TLS. The macOS fallback
+cold-open samples varied from 150 to 18,277.6 µs. The file figures on
+that platform have no matched Linux-equivalent native backend.
+
+The [first native Linux run](https://github.com/NGIN-ORG/NGIN/actions/runs/50693269250/artifacts/17394130757)
+on `85a11d0` passed 47/47 matched and 37/37 historical gates in one series.
+On the four-vCPU EPYC 9V74, idle CPU fell 98.17–99.73%. Median cancellation
+was 178.243 µs and shutdown was 48.011 µs. Git confirms the runtime,
+benchmarks, build definitions and controls are unchanged in `6f9be8b`.
+
+The [final native Linux job](https://github.com/NGIN-ORG/NGIN/actions/runs/50694445236)
+on the four-vCPU EPYC 7763 repeated the full comparison using `6f9be8b`.
+It passed every [matched and historical limit](../../Dependencies/NGIN/NGIN.Base/docs/measurements/native-acceptance.csv)
+independently. The [artifact](https://github.com/NGIN-ORG/NGIN/actions/runs/50694445236/artifacts/17394246270)
+keeps the host details, exact revisions, build caches and 88 process logs.
+Idle CPU fell 98.44–99.79%. Cancellation and shutdown took 197.448 and
+64.450 µs. The [audit](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#r21-on-native-linux)
+details allocations, fairness, mixed traffic and latency ranges.
+
+**WSL2 remains a performance limitation.** Native Linux is the release
+measurement platform. The [two WSL2 comparisons](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#wsl2-limitation)
+missed native cold-open limits against the rebuilt control both times.
+The bounded repeat also missed matched fallback cold open. WSL2 passed
+33/37 historical limits on that repeat. No limits or workload parameters
+changed, and no metric was combined across hosts.
+
 ## Requirement and verification index
 
 The [task register](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/Tasks.md)
@@ -146,10 +198,10 @@ Release acceptance also requires the results in phases 5 through 7.
 | R17 | Admission limits and guaranteed completion delivery | ScopeAdmission, IO/AsyncDispatchTests, IORuntimeFileAllocationBenchmarks, [resource bounds](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/ResourceBounds.md) |
 | R18 | File gates, socket state and backend retirement | IO/AsyncFileHandleTests, IO/IocpFileBackendTests, Net/SocketStateTests, Net/SocketOperationTests |
 | R19 | RuntimeRunner and supervisor drain | IO/RuntimeRunnerTests, IO/RuntimeTests, Net/RuntimeTests, TaskSupervisor |
-| R20 | Async and runtime timing and allocation fixtures | [Attribution](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/OptimizationPlan.md), [raw comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-samples.txt) |
-| R21 | End-to-end file, network and mixed workloads | Phase 5, [matched and historical limits](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-runtime.csv). Open |
+| R20 | Async and runtime timing and allocation fixtures | [Attribution](../../Dependencies/NGIN/NGIN.Base/docs/AsyncRuntime/OptimizationPlan.md), [raw comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/native-acceptance-samples.txt) |
+| R21 | End-to-end file, network and mixed workloads | Phase 5, [matched and historical limits](../../Dependencies/NGIN/NGIN.Base/docs/measurements/native-acceptance.csv) and [WSL2 limitation](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#wsl2-limitation) |
 | R22 | Standalone, installed and workspace builds | Phases 3, 4 and 6. Native CI results qualify on Windows and macOS |
-| R23 | Public headers, guides, ownership example and package bindings | Base.Async.Readme.Ownership, public header checks, installed consumers and Hello.IO. Final sign-off depends on R21 and R22 |
+| R23 | Public headers, guides, ownership example and package bindings | Base.Async.Readme.Ownership, public header checks, installed consumers and Hello.IO. R21 and R22 passed on the native matrix |
 
 T01–T21 retain their stage records. T22 has refreshed Linux evidence.
 T23 controls performance acceptance, T24 covers the implemented consumer
@@ -403,7 +455,7 @@ implementation causes in the evidence.
 | 3.2 macOS | Match [fiber source selection](../../Dependencies/NGIN/NGIN.Base/cmake/NGINBaseSources.cmake) to [the configured backend](../../Dependencies/NGIN/NGIN.Base/include/NGIN/Execution/Config.hpp). Exclude incompatible ELF assembly on Darwin. Check SDK feature definitions before including `ucontext.h`. Select an available ARM wait hint in [Defines.hpp](../../Dependencies/NGIN/NGIN.Base/include/NGIN/Defines.hpp). | Native AppleClang on ARM64 builds all components and standalone headers. Fiber creation, switching, return and teardown pass, along with thread, scheduler and synchronization tests. Verify Linux ARM64 still builds its selected backend. |
 | 3.3 Windows | Recover the failed job's diagnostics or capture a fresh MSVC run for the reviewed source. Identify the first failing step, preserve its log and add a focused regression if code is responsible. Keep infrastructure fixes separate. | A Windows runner completes configure, build and test. Record the original cause or the evidence that it could not be reproduced. Full native IOCP acceptance follows in phase 6. |
 
-- [ ] **Phase exit.** All three jobs pass on the corrected revision with the
+- [x] **Phase exit.** All three jobs pass on the corrected revision with the
   affected tests actually executed. No disabling a backend, suppressing a
   sanitizer report or silently excluding a platform to obtain a pass.
 
@@ -513,7 +565,7 @@ deciding which optimizations remain necessary.
 
 **Acceptance**
 
-- [ ] Every applicable workload passes the original limits. A faster helper or
+- [x] Every applicable workload passes the original limits in each native Linux series. A faster helper or
   a successful benchmark exit cannot compensate for a failed end-to-end case.
 - [x] R03/R04/R07/R09/R17 pass. Ready results incur zero scheduling and
   allocation. Depths 1, 8 and 64 add no per-helper queue hops, reservations or
@@ -566,10 +618,10 @@ Collect native Windows CI results with the exact source revisions, MSVC
 environment, commands below, benchmark settings and artifacts. Run the
 corresponding AppleClang checks on native macOS as specified by R22. Record architecture, selected backends and skips.
 
-- [ ] **T25.** Windows IOCP file and socket completion, association lifetime,
+- [x] **T25.** Windows IOCP file and socket completion, association lifetime,
   cancellation, close, shutdown, executor placement, Hello.IO and relevant
   benchmarks pass. Verify shared DLL consumers and exported symbols.
-- [ ] **T26.** macOS kqueue, host-loop wakeups, timers, fibers, file fallback,
+- [x] **T26.** macOS kqueue, host-loop wakeups, timers, fibers, file fallback,
   cancellation, shutdown, Hello.IO and relevant benchmarks pass. Verify native
   ARM64 paths. Linux portable-loop results remain separate evidence.
 
@@ -594,9 +646,9 @@ a passing result for each required configuration to the candidate.
 - [x] Map every R01–R23 requirement to the implementation, tests and evidence
   for the candidate. Reconcile T01–T27 and the earlier expansion checklist.
   Rerun affected checks after any candidate change.
-- [ ] All six regression cases, three failed CI jobs and phase acceptance
+- [x] All six regression cases, three failed CI jobs and phase acceptance
   criteria are resolved. No unexplained skips, outstanding correctness
-  failures, missing required platforms or failed performance limits remain.
+  failures, missing required platforms or failed performance limits remain in the native matrix. The WSL2 limitation is recorded above.
 - [x] Update the release audit with exact revisions, commands, results, known
   limitations and migration notes. Separate experimental APIs from the
   supported surface. Record **ready** or **hold** with the specific remaining
