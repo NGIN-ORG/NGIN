@@ -737,6 +737,6 @@ The plan is complete when:
 - [x] JSON and XML accept arbitrary chunk boundaries through their incremental
   APIs.
 - [x] Public documentation and include tests cover all supported areas.
-- [ ] CI exercises supported platforms and relevant provider configurations.
+- [x] CI exercises supported platforms and relevant provider configurations. [All 20 jobs passed on `0b00203`](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50691201347). See the [stabilization plan](ngin-base-stabilization.md) for subsequent acceptance runs.
 - [x] Targeted and integration verification results are recorded for each
   delivered change set.

@@ -27,12 +27,12 @@ have recorded evidence. Native Windows and macOS CI provide platform verificatio
 
 | Phase | Result |
 | --- | --- |
-| 0–2 | All six original failures have regression coverage. GCC Debug passed 1,064 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
+| 0–2 | All six original failures have regression coverage. GCC Debug passed 1,065 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
 | 3 | The follow-up builds fixed Apple headers, Windows DLL exports, Linux shared loading and AArch64 context preservation. The hosted sanitizer run executed AVX-512, and AppleClang ran NEON. |
 | 4 | Serialization now needs only Foundation. The nine wrapper names match the CMake exports. Hello.IO exercises the named IO and Net libraries. The portable local endpoint query passed Linux, Windows and macOS checks. All three native Hello.IO jobs passed. |
 | 5 | Linux T22 refreshed. On WSL2, `d7b590a` passed 47 of 47 matched limits and 21 of 37 historical limits. The rebuilt original missed 17 historical limits. Keep T23 open. |
 | 6 | Ownership and API guides, CLI, Core, Log, Reflection, ECS, UI async, workspace workflow, workspace CTest and the four Hello examples passed local checks. T24 awaits T23. T25 and T26 have native CI evidence for `0b00203`. |
-| 7 | Updated the workflow, installed consumers, provider checks, measurements and size inventory. The earlier expansion plan's remaining CI item carries forward here. T27 still requires results on one committed candidate. |
+| 7 | Updated the workflow, installed consumers, provider checks, measurements and size inventory. The earlier expansion plan’s CI item passed on `0b00203`. T27 still requires results on one committed candidate. |
 
 Use the [native verification instructions](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#native-verification-and-release-decision)
 and the workspace commands below together. For native Windows use an x64 MSVC
@@ -96,6 +96,24 @@ include file retention, idle CPU, cancellation and shutdown. The
 [Linux performance job](https://github.com/NGIN-ORG/NGIN/actions/runs/50691242255)
 passed 41/47 matched and 37/37 historical limits. WSL2 passed 46/47 and 19/37.
 These are independent comparisons. Neither host satisfied every limit.
+
+All 20 jobs on `0b00203` ultimately passed, including ASan/UBSan and TSan.
+The [next comparison](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md#single-worker-acceptance-and-udp-test-correction)
+isolates the single-worker wait in Base `85a11d0` with workspace `b9ca52a`.
+The [native run](https://github.com/NGIN-ORG/NGIN.Base/actions/runs/50693237235)
+passed Windows. AppleClang exposed an immediate UDP receive after send
+completion in the admission test. Base `6f9be8b` changes the test and audit
+only. A bounded WouldBlock retry checks the recovered packet and a distinct
+payload identifies any delayed rejected send. The two affected regression
+cases each passed 100 times. Both sanitizers passed 180 focused cases before
+the test correction and 21 affected cases after it. Core passed all 44
+checks and UI passed all six async checks after the scheduler change.
+
+[All five integration jobs](https://github.com/NGIN-ORG/NGIN/actions/runs/50693269169)
+passed on `b9ca52a`. Median cancellation and idle shutdown took 23.3 and
+125.4 µs on [Windows](https://github.com/NGIN-ORG/NGIN/actions/runs/50693269169/artifacts/17393526493)
+and 31.125 and 57.292 µs on [macOS](https://github.com/NGIN-ORG/NGIN/actions/runs/50693269169/artifacts/17393696714).
+Every measured overload case returned to its original live allocation count.
 
 ## Requirement and verification index
 
