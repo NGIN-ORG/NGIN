@@ -1,0 +1,99 @@
+name: Base runtime integration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dependencies/NGIN/NGIN.Base"
+      - "Examples/Hello.IO/**"
+      - "Packages/NGIN.Base/**"
+      - ".github/workflows/base-runtime.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
+jobs:
+  hello-io:
+    name: Hello.IO (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Validate, build and run the three runtime modes
+        shell: bash
+        run: |
+          git submodule status
+          cmake --preset dev
+          cmake --build build/dev --target ngin_cli
+          cli=build/dev/Tools/NGIN.CLI/ngin
+          if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
+          project=Examples/Hello.IO/Hello.IO.nginproj
+          "$cli" validate --project "$project"
+          for command in build run test; do
+            "$cli" "$command" --project "$project" --configuration Debug --output build/manual/Hello.IO
+          done
+
+  native-evidence:
+    name: Runtime measurements (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: Dependencies/NGIN/NGIN.Base
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Build runtime benchmarks
+        run: |
+          mkdir -p build/evidence
+          git rev-parse HEAD | tee build/evidence/base.txt
+          uname -a | tee build/evidence/host.txt
+          cmake --preset benchmarks -DNGIN_BENCH_USE_SIMDJSON=OFF -DNGIN_BENCH_USE_RAPIDJSON=OFF \
+            -DNGIN_BENCH_USE_PUGIXML=OFF -DNGIN_BENCH_USE_TINYXML2=OFF -DNGIN_BENCH_USE_GLM=OFF
+          cmake --build build/benchmarks --config Release --target \
+            AsyncRuntimeBenchmarks IORuntimeBenchmarks IORuntimeFileBenchmarks \
+            IORuntimeNetworkBenchmarks IORuntimeMixedBenchmarks AsyncRuntimeAllocationBenchmarks \
+            IORuntimeAllocationBenchmarks IORuntimeFileAllocationBenchmarks
+      - name: Record five serial runs and separate allocation checks
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then ulimit -Sn 4096; fi
+          bin=build/benchmarks/benchmarks/Release
+          failed=0
+          for i in 1 2 3 4 5; do
+            for name in AsyncRuntime IORuntime IORuntimeFile IORuntimeNetwork IORuntimeMixed; do
+              "$bin/${name}Benchmarks" 2>&1 | tee "build/evidence/$name-$i.txt" || failed=1
+            done
+          done
+          for name in AsyncRuntime IORuntime IORuntimeFile; do
+            "$bin/${name}AllocationBenchmarks" 2>&1 | tee "build/evidence/$name-allocation.txt" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-${{ matrix.os }}
+          path: |
+            Dependencies/NGIN/NGIN.Base/build/evidence/
+            Dependencies/NGIN/NGIN.Base/build/benchmarks/CMakeCache.txt

@@ -16,17 +16,20 @@ own R01–R23 and T01–T27. Update those records as the work lands. The separat
 ## Implementation status on 2026-12-20
 
 **Hold for release.** See the [candidate audit](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness.md)
-for source digests, test results, migration notes, native commands and the
-[performance comparisons](../../Dependencies/NGIN/NGIN.Base/docs/measurements/stabilization-runtime.csv).
+for source digests, test results, migration notes and native commands.
+The [runner follow-up](../../Dependencies/NGIN/NGIN.Base/docs/measurements/runner-runtime.csv)
+preserves results alongside the [first comparison](../../Dependencies/NGIN/NGIN.Base/docs/measurements/stabilization-runtime.csv).
+The [workspace runtime jobs](../../.github/workflows/base-runtime.yml) verify
+Hello.IO and capture native measurements for the pinned Base revision.
 The baseline observations below describe the reviewed revision. Checked items
 have local evidence. Native platform acceptance remains separate.
 
 | Phase | Result |
 | --- | --- |
 | 0–2 | All six original failures have regression coverage. GCC Debug passed 1,061 non-package cases with seven documented skips. Focused Clang, ASan/UBSan and TSan checks passed on supported hardware. |
-| 3 | Darwin and AVX-512 fixes and CI diagnostics are in the working tree. Windows failure cause is unknown. Recheck hosted jobs, AVX-512 and ARM64 on capable hosts. |
+| 3 | Run 50686069852 exposed additional Apple certificate, Windows DLL, Linux shared install and AArch64 context issues. Base `09f65f8` addresses them. Verify the corrected matrix. |
 | 4 | Serialization now needs only Foundation. The nine wrapper names match the CMake exports. Hello.IO exercises the named IO and Net libraries. The portable local endpoint query passed Linux checks. Windows and macOS remain open. |
-| 5 | Linux T22 refreshed. Three of 47 matched measurements exceeded cold limits. Nineteen of 37 historical comparisons missed. Keep T23 open. |
+| 5 | Linux T22 refreshed. After changing runner startup, one of 47 matched measurements exceeded its cold limit. Eighteen of 37 historical comparisons missed. Keep T23 open. |
 | 6 | Ownership and API guides, CLI, Core, Log, Reflection, ECS, UI async, workspace workflow, workspace CTest and the four Hello examples passed local checks. T24 awaits T23. T25 and T26 need native evidence. |
 | 7 | Updated the workflow, installed consumers, provider checks, measurements and size inventory. The earlier expansion plan's remaining CI item carries forward here. T27 still requires results on one committed candidate. |
 
@@ -34,8 +37,8 @@ Use the [native handoff](../../Dependencies/NGIN/NGIN.Base/docs/ReleaseReadiness
 and the workspace commands below together. For native Windows use an x64 MSVC
 developer shell and save the complete IOCP results. For macOS record AppleClang,
 SDK, kqueue, fallback, fiber and NEON results. Keep unavailable backend skips
-visible. Record the actual submodule commit and update the workspace pointer
-when the changes are committed.
+visible. The first stabilization commit was `ce18418`, pinned by workspace `46ea560`.
+The runner and native build follow-up is `09f65f8`.
 
 ## Delivery order
 
