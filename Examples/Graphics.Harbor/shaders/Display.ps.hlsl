@@ -1,0 +1,58 @@
+Texture2D<float4> hdr : register(t0);
+Texture2D<float> depth : register(t1);
+SamplerState imageSampler : register(s2);
+
+float3 SampleScene(float2 uv)
+{
+    return hdr.SampleLevel(imageSampler, uv, 0).rgb;
+}
+
+float Luma(float3 c)
+{
+    return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
+{
+    uint w, h;
+    hdr.GetDimensions(w, h);
+    float2 pixel = 1.0 / float2(w, h);
+    float3 center = SampleScene(uv);
+    float3 nw = SampleScene(uv - pixel);
+    float3 ne = SampleScene(uv + pixel * float2(1, -1));
+    float3 sw = SampleScene(uv + pixel * float2(-1, 1));
+    float3 se = SampleScene(uv + pixel);
+    float4 l = float4(Luma(nw), Luma(ne), Luma(sw), Luma(se));
+    float2 dir = float2(l.z + l.w - l.x - l.y, l.x + l.z - l.y - l.w);
+    float reduce = max(dot(l, 0.03125), 0.0078125);
+    dir = clamp(dir / (min(abs(dir.x),abs(dir.y)) + reduce), -6, 6) * pixel;
+    float3 a = 0.5 * (SampleScene(uv - dir / 6) + SampleScene(uv + dir / 6));
+    float3 b = 0.5 * a + 0.25 * (SampleScene(uv - dir / 2) + SampleScene(uv + dir / 2));
+    float low = min(Luma(center), min(min(l.x, l.y), min(l.z, l.w)));
+    float high = max(Luma(center), max(max(l.x, l.y), max(l.z, l.w)));
+    float3 aa = (Luma(b) < low || Luma(b) > high) ? a : b;
+    float3 c = lerp(center, aa, 0.78 * smoothstep(0.06, 0.26, high - low));
+
+    // Reconstruct linear distances from the reversed depth projection. Limit
+    // contact darkening to nearby geometry, excluding the sky and silhouettes.
+    int2 at = int2(position.xy);
+    float z = 0.1 / max(0.0001, depth.Load(int3(at, 0)));
+    float occ = 0;
+    [unroll] for (int i = 0; i < 8; ++i)
+    {
+        float angle = 2.39996 * i;
+        float radius = clamp(h * 0.32 / z, 2, 20) * (0.28 + i * 0.1);
+        int2 location = clamp(at + int2(round(float2(cos(angle), sin(angle)) * radius)), 0, int2(w, h) - 1);
+        float other = 0.1 / max(0.0001, depth.Load(int3(location, 0)));
+        float delta = z - other;
+        occ += smoothstep(0.03, 0.19, delta) * saturate(1 - delta / 1.3);
+    }
+    c *= 1 - occ * 0.046;
+    float2 corner = uv * 2 - 1;
+    c *= 0.95 - 0.075 * dot(corner, corner);
+    // White-preserving shoulder plus a soft toe and sRGB display encoding.
+    c = max(c, 0);
+    c = (c * (1.72 * c + 0.13)) / (c * (1.57 * c + 0.75) + 0.16);
+    c = lerp(Luma(c).xxx, c, 1.11);
+    return float4(pow(saturate(c), 1 / 2.2), 1);
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Graphics.Harbor" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+    <Package Name="NGIN.RenderGraph" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <When OS="linux">
+    <Build>
+      <LinkOption Value="-Wl,--push-state,--no-as-needed,-lxcb,--pop-state" />
+    </Build>
+  </When>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+  </When>
+  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
+    <File Include="shaders/**/*.hlsl" />
+    <File Include="shaders/**/*.hlsli" />
+  </Generate>
+</Executable>

@@ -44,8 +44,9 @@ ngin schema --format json
 See the [libraries index](libraries/README.md) for `NGIN.Base`, `NGIN.Core`,
 `NGIN.Log`, `NGIN.Reflection`, `NGIN.ECS`, and `NGIN.UI`.
 
-For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md) and
-[Hello.Graphics](../Examples/Hello.Graphics/README.md).
+For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md), the
+[graphics checks](../Examples/Hello.Graphics/README.md) and the
+[Porto Lume demo](../Examples/Graphics.Harbor/README.md).
 
 For async work, see the [NGIN.Base async contract](../Dependencies/NGIN/NGIN.Base/docs/Async.md)
 and the [Hello.IO example](../Examples/Hello.IO/README.md).

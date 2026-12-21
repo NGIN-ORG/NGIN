@@ -262,21 +262,25 @@ namespace NGIN::Graphics::D3D12::Detail
         return {};
     }
 
-    auto CommandEncoder::BeginRendering(NativeResource& native, const Rendering& rendering,
+    auto CommandEncoder::BeginRendering(NativeResource* native, const Rendering& rendering,
                                         NativeResource* depth) -> Result<void>
     {
-        auto& target = static_cast<Resource&>(native);
+        auto& target = static_cast<Resource&>(native ? *native : *depth);
         // RTV contents are copied during recording. One CPU descriptor per
         // recorder suffices even for passes with different render targets.
-        if (!m_storage->rtv)
+        if (native && !m_storage->rtv)
         {
             const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 1, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
             const HRESULT hr = m_device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&m_storage->rtv));
             if (FAILED(hr))
                 return Failure(hr, "CreateDescriptorHeap RTV");
         }
-        const auto rtv = m_storage->rtv->GetCPUDescriptorHandleForHeapStart();
-        m_device->CreateRenderTargetView(target.object.Get(), nullptr, rtv);
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv{};
+        if (native)
+        {
+            rtv = m_storage->rtv->GetCPUDescriptorHandleForHeapStart();
+            m_device->CreateRenderTargetView(target.object.Get(), nullptr, rtv);
+        }
         D3D12_CPU_DESCRIPTOR_HANDLE dsv{};
         if (depth)
         {
@@ -294,10 +298,10 @@ namespace NGIN::Graphics::D3D12::Detail
             view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
             m_device->CreateDepthStencilView(static_cast<Resource&>(*depth).object.Get(), &view, dsv);
         }
-        m_commands->OMSetRenderTargets(1, &rtv, FALSE, depth ? &dsv : nullptr);
+        m_commands->OMSetRenderTargets(native ? 1u : 0u, native ? &rtv : nullptr, FALSE, depth ? &dsv : nullptr);
         if (!rendering.preserve)
         {
-            m_commands->ClearRenderTargetView(rtv, rendering.clearColor.data(), 0, nullptr);
+            if (native) m_commands->ClearRenderTargetView(rtv, rendering.clearColor.data(), 0, nullptr);
             if (depth)
                 m_commands->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, rendering.clearDepth, 0, 0, nullptr);
         }

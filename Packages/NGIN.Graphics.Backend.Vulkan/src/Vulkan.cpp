@@ -151,6 +151,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 context.family = i;
                 context.info = {Api::Vulkan, properties.deviceName, software, properties.limits.maxDrawIndirectCount,
                                 {0, n > 1 ? 1u : 0u, n > 2 ? 2u : 0u}};
+                context.shaderDemote = v13.shaderDemoteToHelperInvocation;
                 context.extendedDescriptors = v12.descriptorBindingSampledImageUpdateAfterBind;
                 if (v12.shaderSampledImageArrayNonUniformIndexing && core.features.shaderSampledImageArrayDynamicIndexing)
                 {
@@ -215,6 +216,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         v12.pNext = &v13;
         v13.dynamicRendering = true;
         v13.synchronization2 = true;
+        v13.shaderDemoteToHelperInvocation = context.shaderDemote;
         v13.maintenance4 = true; // LocalSizeId in Vulkan 1.3 compute shaders
         auto create = Structure<VkDeviceCreateInfo>(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO);
         auto maintenance = Structure<VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT>(

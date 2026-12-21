@@ -7,6 +7,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         struct Shader final
         {
             VkDevice device;
+            bool shaderDemote{};
             VkShaderModule module{};
             VkPipelineShaderStageCreateInfo stage{};
 
@@ -27,6 +28,7 @@ namespace NGIN::Graphics::Vulkan::Detail
 
                 // Check the cooked module belongs to this stage before passing it
                 // to the driver. Full SPIR-V validation belongs in the shader cook.
+                constexpr uint32_t capability = 17, demoteToHelperInvocation = 5379;
                 constexpr uint32_t entryPoint = 15; // OpEntryPoint
                 const auto model = kind == VK_SHADER_STAGE_VERTEX_BIT ? 0u : kind == VK_SHADER_STAGE_FRAGMENT_BIT ? 4u : 5u;
                 bool found = false;
@@ -35,6 +37,10 @@ namespace NGIN::Graphics::Vulkan::Detail
                     const auto length = words[i] >> 16;
                     if (!length || length > words.size() - i)
                         return std::unexpected(Error{ErrorCode::InvalidArgument, "Truncated SPIR-V instruction"});
+                    // DXC emits this capability for HLSL clip and discard.
+                    if ((words[i] & 0xffffu) == capability && length == 2 &&
+                        words[i + 1] == demoteToHelperInvocation && !shaderDemote)
+                        return std::unexpected(Error{ErrorCode::Unsupported, "Shader requires shaderDemoteToHelperInvocation"});
                     if ((words[i] & 0xffffu) == entryPoint && length >= 5 && words[i + 1] == model &&
                         std::memcmp(words.data() + i + 3, "main", sizeof("main")) == 0)
                         found = true;
@@ -125,15 +131,17 @@ namespace NGIN::Graphics::Vulkan::Detail
         auto CreateGraphics(Pipeline& pipeline, const PipelineDesc& desc) -> Result<void>
         {
             const auto device = pipeline.context->device;
-            Shader vertex{device}, fragment{device};
+            Shader vertex{device}, fragment{device, pipeline.context->shaderDemote};
             if (auto result = vertex.Create(desc.vertex, VK_SHADER_STAGE_VERTEX_BIT); !result)
                 return result;
-            if (auto result = fragment.Create(desc.fragment, VK_SHADER_STAGE_FRAGMENT_BIT); !result)
-                return result;
+            const bool colorOutput = desc.colorFormat != Format::NoColor;
+            if (colorOutput)
+                if (auto result = fragment.Create(desc.fragment, VK_SHADER_STAGE_FRAGMENT_BIT); !result)
+                    return result;
             const VkPipelineShaderStageCreateInfo stages[] = {vertex.stage, fragment.stage};
             const auto format = NativeFormat(desc.colorFormat);
             auto rendering = Structure<VkPipelineRenderingCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO);
-            rendering.colorAttachmentCount = 1;
+            rendering.colorAttachmentCount = colorOutput ? 1u : 0u;
             rendering.pColorAttachmentFormats = &format;
             auto depth = Structure<VkPipelineDepthStencilStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO);
             if (desc.depth != DepthMode::Disabled)
@@ -160,7 +168,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             color.dstColorBlendFactor = color.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
             color.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
             auto blend = Structure<VkPipelineColorBlendStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO);
-            blend.attachmentCount = 1;
+            blend.attachmentCount = rendering.colorAttachmentCount;
             blend.pAttachments = &color;
             const VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
             auto dynamic = Structure<VkPipelineDynamicStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO);
@@ -169,7 +177,7 @@ namespace NGIN::Graphics::Vulkan::Detail
 
             auto create = Structure<VkGraphicsPipelineCreateInfo>(VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO);
             create.pNext = &rendering;
-            create.stageCount = 2;
+            create.stageCount = colorOutput ? 2u : 1u;
             create.pStages = stages;
             create.pVertexInputState = &input;
             create.pInputAssemblyState = &assembly;

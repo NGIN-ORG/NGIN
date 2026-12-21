@@ -19,6 +19,7 @@ current path through the project system or an NGIN library.
 | 10 | [Hello.Plugin](Hello.Plugin) | Loadable Plugin library artifact without runtime activation |
 | 11 | [Hello.IO](Hello.IO) | Async application setup, file I/O, loopback TCP, and cancellation |
 | 12 | [Hello.Graphics](Hello.Graphics) | Native Vulkan and D3D12 GPU culling, indirect draws and readback |
+| 13 | [Graphics.Harbor](Graphics.Harbor) | A 3D camera tour with sun shadows, water reflections and streamed materials |
 
 Start UI development with [NGIN.UI.Settings](NGIN.UI.Settings). It mounts the same
 component tree in a desktop window and an engine-owned frame.

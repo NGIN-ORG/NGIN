@@ -338,15 +338,20 @@ namespace NGIN::Graphics
     auto Device::CreatePipeline(const PipelineDesc& desc) -> Result<Pipeline>
     {
         const bool compute = !desc.compute.empty();
-        if (compute == !desc.vertex.empty() || compute == !desc.fragment.empty() ||
-            desc.colorFormat < Format::RGBA8 || desc.colorFormat > Format::RGBA16Float || desc.colorFormat == Format::D32Float ||
-            desc.depth < DepthMode::Disabled || desc.depth > DepthMode::GreaterEqual || (compute && desc.depth != DepthMode::Disabled))
-            return Invalid("Supply either compute or both vertex and fragment shaders");
+        const bool depthOnly = desc.colorFormat == Format::NoColor;
+        if (desc.depth < DepthMode::Disabled || desc.depth > DepthMode::GreaterEqual ||
+            desc.colorFormat < Format::RGBA8 || desc.colorFormat > Format::NoColor || desc.colorFormat == Format::D32Float)
+            return Invalid("Invalid attachment format or depth mode");
+        if (compute && (!desc.vertex.empty() || !desc.fragment.empty() || desc.depth != DepthMode::Disabled || depthOnly))
+            return Invalid("Compute pipelines cannot specify graphics stages or depth");
+        if (!compute && (desc.vertex.empty() || desc.fragment.empty() != depthOnly ||
+                         (depthOnly && (desc.depth == DepthMode::Disabled || desc.premultipliedAlpha))))
+            return Invalid("A vertex-only pipeline needs a depth attachment and no color output");
         std::uint64_t textures = 0;
         for (const auto& layout : desc.bindings)
         {
             const bool buffer = layout.type == BindingType::ReadBuffer || layout.type == BindingType::WriteBuffer;
-            if (layout.type < BindingType::ReadBuffer || layout.type > BindingType::Sampler || (buffer && (!layout.stride || layout.stride % 4)) ||
+            if ((depthOnly && !buffer) || layout.type < BindingType::ReadBuffer || layout.type > BindingType::Sampler || (buffer && (!layout.stride || layout.stride % 4)) ||
                 (compute && !buffer) || (!compute && layout.type == BindingType::WriteBuffer))
                 return Invalid("Invalid binding type or structured buffer stride");
             if (std::ranges::count(desc.bindings, layout.slot, &BindingLayout::slot) != 1)
@@ -622,9 +627,15 @@ namespace NGIN::Graphics
         auto p = record.Get(pipeline, Kind::Pipeline, Access::Undefined);
         if (!p) return std::unexpected(p.error());
         const auto& desc = **p;
-        if (desc.compute == (record.target != nullptr) ||
-            (record.target && (desc.texture.format != record.target->texture.format || record.depth != desc.depth)))
+        if (desc.compute == (record.target != nullptr))
             return State("Pipeline incompatible with current rendering scope");
+        if (record.target)
+        {
+            const auto target = record.target->texture.format;
+            const auto color = target == Format::D32Float ? Format::NoColor : target;
+            if (desc.texture.format != color || record.depth != desc.depth)
+                return State("Pipeline attachments do not match the rendering scope");
+        }
         if (bindings.size() != desc.layout.size()) return Invalid("Binding count mismatch");
         record.bindings.clear();
         record.textureDescriptors.clear();
@@ -687,24 +698,31 @@ namespace NGIN::Graphics
     auto CommandRecorder::BeginRendering(Texture target, const Rendering& rendering, Texture depth) -> Result<void>
     {
         if (!m_recording || m_recording->target) return State("Invalid rendering scope");
-        auto t = m_recording->Get(target, Kind::Texture, Access::ColorAttachment);
-        if (!t) return std::unexpected(t.error());
-        NativeResource* attachment = nullptr;
+        Resource* color = nullptr;
+        Resource* attachment = nullptr;
+        if (target != Texture{})
+        {
+            auto t = m_recording->Get(target, Kind::Texture, Access::ColorAttachment);
+            if (!t) return std::unexpected(t.error());
+            color = *t;
+        }
         if (depth != Texture{})
         {
             auto d = m_recording->Get(depth, Kind::Texture, Access::DepthWrite);
             if (!d) return std::unexpected(d.error());
-            if ((*d)->texture.width != (*t)->texture.width || (*d)->texture.height != (*t)->texture.height ||
+            if ((color && ((*d)->texture.width != color->texture.width || (*d)->texture.height != color->texture.height)) ||
                 !(rendering.clearDepth >= 0.f && rendering.clearDepth <= 1.f))
-                return Invalid("Depth extent or clear value incompatible with color attachment");
-            attachment = (*d)->native.get();
+                return Invalid("Invalid depth extent or clear value");
+            attachment = *d;
         }
+        if (!color && !attachment) return Invalid("Rendering requires at least one attachment");
         auto result = m_recording->context->Invoke([&] {
-            return m_recording->payload.encoder->BeginRendering(*(*t)->native, rendering, attachment);
+            return m_recording->payload.encoder->BeginRendering(color ? color->native.get() : nullptr, rendering,
+                                                                attachment ? attachment->native.get() : nullptr);
         });
         if (result)
         {
-            m_recording->target = *t;
+            m_recording->target = color ? color : attachment;
             m_recording->depth = attachment != nullptr;
             m_recording->pipeline = nullptr;
             m_recording->indices = nullptr;

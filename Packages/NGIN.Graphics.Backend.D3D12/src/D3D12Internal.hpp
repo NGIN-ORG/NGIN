@@ -51,6 +51,7 @@ namespace NGIN::Graphics::D3D12::Detail
     {
         switch (format)
         {
+        case Format::NoColor: return DXGI_FORMAT_UNKNOWN;
         case Format::RGBA8: return DXGI_FORMAT_R8G8B8A8_UNORM;
         case Format::BGRA8: return DXGI_FORMAT_B8G8R8A8_UNORM;
         case Format::R8:    return DXGI_FORMAT_R8_UNORM;
@@ -134,7 +135,7 @@ namespace NGIN::Graphics::D3D12::Detail
         auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool) -> Result<void> override;
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override;
         auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override;
-        auto BeginRendering(NativeResource&, const Rendering&, NativeResource*) -> Result<void> override;
+        auto BeginRendering(NativeResource*, const Rendering&, NativeResource*) -> Result<void> override;
         auto Scissor(Rect) -> Result<void> override;
         auto SetIndexBuffer(NativeResource&) -> Result<void> override;
         auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override;

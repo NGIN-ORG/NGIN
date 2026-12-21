@@ -33,7 +33,7 @@ namespace NGIN::Graphics
     enum class Memory { Device, Upload, Readback };
     enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler };
     enum class Filter { Nearest, Linear };
-    enum class Format { RGBA8, BGRA8, R8, D32Float, RGBA16Float };
+    enum class Format { RGBA8, BGRA8, R8, D32Float, RGBA16Float, NoColor };
     enum class DepthMode { Disabled, LessEqual, GreaterEqual };
     enum class Access
     {
@@ -110,7 +110,7 @@ namespace NGIN::Graphics
     {
         std::span<const std::byte> compute, vertex, fragment;
         std::span<const BindingLayout> bindings;
-        Format colorFormat = Format::RGBA8;
+        Format colorFormat = Format::RGBA8; // NoColor selects a vertex-only depth pipeline.
         bool premultipliedAlpha = false;
         std::string label;
         DepthMode depth = DepthMode::Disabled;

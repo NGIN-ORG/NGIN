@@ -259,7 +259,7 @@ namespace NGIN::Graphics::D3D12::Detail
             }
             state.SampleDesc.Count = 1;
             state.SampleMask = UINT_MAX;
-            state.NumRenderTargets = 1;
+            state.NumRenderTargets = desc.colorFormat == Format::NoColor ? 0u : 1u;
             state.RTVFormats[0] = NativeFormat(desc.colorFormat);
             auto& target = state.BlendState.RenderTarget[0];
             target.BlendEnable = desc.premultipliedAlpha;

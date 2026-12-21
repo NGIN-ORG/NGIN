@@ -31,6 +31,10 @@ use structured buffers. Check `DeviceInfo::maxSampledTextures` before using
 non-uniform texture arrays. Every binding operation writes a fresh descriptor
 set that remains valid until its command list retires.
 
+The provider enables `shaderDemoteToHelperInvocation` when available.
+If DXC emits that capability for fragment operations such as HLSL `clip`,
+pipeline creation reports `Unsupported` on devices without the feature.
+
 Use `RGBA16Float` for HDR rendering and `D32Float` for depth. Transition
 depth from `DepthWrite` to `FragmentRead` before reading it in a later pass.
 Use texture loads or nearest filtering for depth on portable shaders.

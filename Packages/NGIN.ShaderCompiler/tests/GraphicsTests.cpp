@@ -21,6 +21,15 @@ namespace
             std::cerr << result.error().message << '\n';
             return false;
         }
+        auto depth = desc;
+        depth.fragment = {};
+        depth.colorFormat = G::Format::NoColor;
+        depth.bindings = std::span(layout).first(1);
+        if (ValidatePipeline(depth, api)) return false;
+        depth.depth = G::DepthMode::LessEqual;
+        if (!ValidatePipeline(depth, api)) return false;
+        depth.fragment = desc.fragment;
+        if (ValidatePipeline(depth, api)) return false;
         auto bad = layout;
         desc.bindings = bad;
         bad[1].count = 4095;

@@ -5,8 +5,10 @@
 > **Implementation status.** The [graphics guide](../guides/ngin-graphics.md)
 > documents the experimental packages and their current limits.
 > [Hello.Graphics](../../Examples/Hello.Graphics/) exercises native rendering,
-> streaming and scheduling. The adoption gates below remain targets for
-> hardware qualification.
+> streaming and scheduling. [Graphics.Harbor](../../Examples/Graphics.Harbor/)
+> combines camera motion, lighting, shadows and texture streaming in an
+> interactive scene. The adoption gates below remain targets for hardware
+> qualification.
 
 Build an optional C++23 rendering hardware interface (RHI) called **`NGIN.Graphics`**
 with **native Direct3D 12 and Vulkan backends**. Give the engine control over
@@ -357,10 +359,27 @@ existing constexpr errors in NGIN.Base SIMD headers. Windows execution
 policy blocked the newly built tests and host tool, so the Windows runtime
 and end-to-end Windows build remain unverified.
 
+### Representative scene
+
+[Porto Lume](../../Examples/Graphics.Harbor/README.md) renders 75,647 triangles
+with GPU visibility testing for 949 opaque groups. It uses a moving sun,
+a depth-only shadow pass, planar reflections and a tone-mapped HDR scene.
+Its disk worker streams resolution levels for eight materials. The 3 MiB
+default budget counts published texels. In-flight images, staging and
+driver allocations consume additional memory.
+
+On Linux with Mesa llvmpipe under WSLg, the staged viewer presented 1,050
+frames with Vulkan validation enabled. During a separate 960-frame capture
+at 1280×720, the streamer published 46 replacements including 19 evictions.
+The offscreen check varies texture detail, shadows, time and camera position
+independently and checks the GPU visibility count. The Windows application
+and its content and window tests linked with MSVC using the same shader
+build arrangement described above. Windows execution remains unverified.
+
+The large candidate set, 4,096-texture stress case and UI integration still
+run separately in [Hello.Graphics](../../Examples/Hello.Graphics/README.md).
 These results cover software rendering and build integration. No physical
-GPU, native performance comparison or long-duration memory run has been
-qualified. The [example instructions](../../Examples/Hello.Graphics/README.md)
-describe how to repeat the checks.
+GPU, native performance comparison or long-duration memory run has been qualified.
 
 ### Proposed performance gates
 

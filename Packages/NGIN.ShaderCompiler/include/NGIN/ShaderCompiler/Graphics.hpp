@@ -23,8 +23,10 @@ namespace NGIN::ShaderCompiler
                                                   desc.label.empty() ? message : desc.label + ": " + message});
         };
         const bool compute = !desc.compute.empty();
-        if (compute == !desc.vertex.empty() || compute == !desc.fragment.empty())
-            return fail("expected compute or vertex and fragment shaders");
+        const bool depthOnly = desc.colorFormat == Graphics::Format::NoColor;
+        if (compute == !desc.vertex.empty() || (compute && (!desc.fragment.empty() || depthOnly)) ||
+            (!compute && (desc.fragment.empty() != depthOnly || (depthOnly && desc.depth == Graphics::DepthMode::Disabled))))
+            return fail("incompatible shader stages and attachment layout");
         if (api != Graphics::Api::Vulkan && api != Graphics::Api::D3D12)
             return fail("unknown graphics API");
 
@@ -77,7 +79,8 @@ namespace NGIN::ShaderCompiler
         else
         {
             if (auto result = validate(desc.vertex, ".vs"); !result) return result;
-            if (auto result = validate(desc.fragment, ".ps"); !result) return result;
+            if (!depthOnly)
+                if (auto result = validate(desc.fragment, ".ps"); !result) return result;
         }
         if (slots.size() != desc.bindings.size())
             return fail("pipeline layout contains unused or duplicate bindings");

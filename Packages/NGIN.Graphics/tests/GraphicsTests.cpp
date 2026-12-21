@@ -35,7 +35,7 @@ namespace
         auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool) -> Result<void> override { return {}; }
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override { return {}; }
         auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override { return {}; }
-        auto BeginRendering(NativeResource&, const Rendering&, NativeResource*) -> Result<void> override { return {}; }
+        auto BeginRendering(NativeResource*, const Rendering&, NativeResource*) -> Result<void> override { return {}; }
         auto Scissor(Rect) -> Result<void> override { return {}; }
         auto SetIndexBuffer(NativeResource&) -> Result<void> override { return {}; }
         auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override { return {}; }
@@ -161,6 +161,35 @@ namespace
         Take(device.Destroy(resource));
     }
 
+    void DepthOnly()
+    {
+        Device device(std::make_unique<Provider>());
+        auto map = Take(device.CreateTexture({64, 64, Format::D32Float}));
+        CHECK(!device.CreateTexture({64, 64, Format::NoColor}));
+        const std::array code{std::byte{1}};
+        PipelineDesc desc{.vertex = code, .colorFormat = Format::NoColor};
+        CHECK(!device.CreatePipeline(desc));
+        desc.depth = DepthMode::LessEqual;
+        auto pipeline = Take(device.CreatePipeline(desc));
+        desc.fragment = code;
+        CHECK(!device.CreatePipeline(desc));
+        desc.colorFormat = Format::RGBA8;
+        auto opaque = Take(device.CreatePipeline(desc));
+        auto cmd = Take(device.Record());
+        CHECK(!cmd.BeginRendering({}));
+        Take(cmd.Barrier(map, Access::Undefined, Access::DepthWrite));
+        Take(cmd.BeginRendering({}, {}, map));
+        CHECK(!cmd.Bind(opaque, {}));
+        Take(cmd.Bind(pipeline, {}));
+        Take(cmd.Scissor({0, 0, 64, 64}));
+        Take(cmd.EndRendering());
+        Take(cmd.Barrier(map, Access::DepthWrite, Access::FragmentRead));
+        Take(device.Wait(Take(device.Submit(Take(cmd.Close())))));
+        Take(device.Destroy(pipeline));
+        Take(device.Destroy(opaque));
+        Take(device.Destroy(map));
+    }
+
     void HostAndScopes()
     {
         Device device(std::make_unique<Provider>());
@@ -217,5 +246,6 @@ int main()
 {
     Lifetime();
     DeviceRemoval();
+    DepthOnly();
     HostAndScopes();
 }

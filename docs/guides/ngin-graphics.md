@@ -5,8 +5,10 @@ The application selects a native device and controls submission, presentation
 and frame pacing. It can use the interface alone or let `NGIN.RenderGraph`
 plan a frame. No SDL or NVRHI runtime is involved.
 
-Start with [Hello.Graphics](../../Examples/Hello.Graphics/README.md) for a
-runnable project, prerequisites and test commands. The
+Start with [Hello.Graphics](../../Examples/Hello.Graphics/README.md) for
+focused rendering checks. Run [Porto Lume](../../Examples/Graphics.Harbor/README.md)
+to explore an interactive scene with animated lighting, shadows, water
+reflections and streamed materials. The
 [architecture proposal](../plans/ngin-graphics-proposal.md) describes the
 longer-term engine requirements. The implementation below covers a first
 set of native workloads. Hardware qualification is outstanding.
@@ -72,6 +74,20 @@ reported `DeviceLost` error and stops accepting GPU work. Drop old recordings,
 swapchains, caches and handles before recreating the device and rebuilding
 the renderer's assets. Object destruction remains available after loss.
 
+## Render a shadow map
+
+Create a `D32Float` texture and a vertex-only pipeline with
+`colorFormat = Format::NoColor` and `depth = DepthMode::LessEqual`.
+Leave the fragment shader empty and disable blending. `NoColor` is a
+pipeline setting and cannot be used to allocate a texture. Transition
+the map to `DepthWrite`, then call `BeginRendering({}, {}, shadowMap)`.
+The map determines the viewport and clears to 1 by default. Draw the
+casters, end rendering and transition the map to `FragmentRead` before
+sampling it. Use texture loads or nearest filtering for portable depth
+reads. The [harbor passes](../../Examples/Graphics.Harbor/src/Renderer.cpp)
+declare these accesses to the graph and share one map across the reflected
+and main views.
+
 ## Plan a frame
 
 Import each external buffer or texture with its current access and, when
@@ -136,18 +152,18 @@ for packet ownership and upload retries.
 
 ## Qualification boundary
 
-The current surface has single-sample, single-level 2D images, one color
-attachment and optional D32 depth. HDR color is supported offscreen.
+The current surface has single-sample, single-level 2D images, up to one
+color attachment and optional D32 depth. HDR color is supported offscreen.
 Swapchains are 8-bit. Vulkan uses a single queue family and requires
 swapchain maintenance extensions for presentation. D3D12 uses three direct
 queues. Identical-texture reuse does not cover aliasing distinct native
 objects in overlapping heap ranges. The graph has no subresource scheduler,
 residency manager or automatic recovery policy.
 
-The example exercises culling, streaming, HDR resolve and UI presentation
-as focused correctness workloads. A full moving-camera scene with shadows
-and lighting, native performance baselines, sustained memory pressure,
-physical GPU coverage and Windows runtime qualification remain part of the
+The harbor streams complete images at different resolutions under a budget
+for published texels. Native subresource streaming, performance baselines,
+sustained memory pressure, physical GPU coverage and Windows runtime
+qualification remain part of the
 [adoption gates](../plans/ngin-graphics-proposal.md#what-must-pass-before-adoption).
 Software Vulkan runs cannot establish throughput or queue overlap on hardware.
 

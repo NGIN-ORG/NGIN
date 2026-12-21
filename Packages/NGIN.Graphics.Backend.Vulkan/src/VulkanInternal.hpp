@@ -58,6 +58,7 @@ namespace NGIN::Graphics::Vulkan::Detail
     {
         switch (format)
         {
+        case Format::NoColor: return VK_FORMAT_UNDEFINED;
         case Format::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
         case Format::BGRA8: return VK_FORMAT_B8G8R8A8_UNORM;
         case Format::R8:    return VK_FORMAT_R8_UNORM;
@@ -118,6 +119,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         std::shared_mutex cacheMutex;
         bool memoryBudget{};
         bool extendedDescriptors{};
+        bool shaderDemote{};
         VkPhysicalDeviceVulkan12Properties descriptorLimits{};
         uint32_t family{};
         std::array<QueueState, 3> queues{};

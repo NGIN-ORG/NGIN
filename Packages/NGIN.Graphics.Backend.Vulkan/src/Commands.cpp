@@ -217,9 +217,9 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return {};
             }
 
-            auto BeginRendering(NativeResource& target, const Rendering& rendering, NativeResource* depth) -> Result<void> override
+            auto BeginRendering(NativeResource* target, const Rendering& rendering, NativeResource* depth) -> Result<void> override
             {
-                const auto& texture = static_cast<Texture&>(target);
+                const auto& texture = static_cast<Texture&>(target ? *target : *depth);
                 auto color = Structure<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
                 color.imageView = texture.view;
                 color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -229,8 +229,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                 auto info = Structure<VkRenderingInfo>(VK_STRUCTURE_TYPE_RENDERING_INFO);
                 info.renderArea.extent = texture.extent;
                 info.layerCount = 1;
-                info.colorAttachmentCount = 1;
-                info.pColorAttachments = &color;
+                info.colorAttachmentCount = target ? 1u : 0u;
+                info.pColorAttachments = target ? &color : nullptr;
                 auto depthAttachment = Structure<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
                 if (depth)
                 {

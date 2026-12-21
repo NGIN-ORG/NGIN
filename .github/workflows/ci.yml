@@ -84,6 +84,12 @@ jobs:
           cmake --build build/graphics-contract --target NGINGraphicsTests NGINRenderGraphTests
           ctest --test-dir build/graphics-contract --output-on-failure --no-tests=error
 
+      - name: Check the harbor scene, camera and material cache
+        run: |
+          cmake -S Examples/Graphics.Harbor/tests -B build/harbor-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/harbor-cpu
+          ctest --test-dir build/harbor-cpu --output-on-failure --no-tests=error
+
       - name: Exercise the consumer workspace workflow
         run: python Tools/NGIN.CLI/tests/test_consumer_workflow.py build/dev/Tools/NGIN.CLI/ngin
 

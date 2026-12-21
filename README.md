@@ -135,6 +135,7 @@ Start with the example closest to what you want to build:
 | [Hello.Benchmark](Examples/Hello.Benchmark) | Executable Benchmark registration |
 | [Hello.Plugin](Examples/Hello.Plugin) | Loadable Plugin library artifact |
 | [Hello.Graphics](Examples/Hello.Graphics) | GPU culling, indirect draws and native graphics validation |
+| [Graphics.Harbor](Examples/Graphics.Harbor) | Interactive 3D harbor with moving sunlight, shadows, reflections and streamed textures |
 | [NGIN.UI.Gallery](Examples/NGIN.UI.Gallery) | Standalone UI gallery |
 | [NGIN.UI.Gallery.Hosted](Examples/NGIN.UI.Gallery.Hosted) | UI hosted through `NGIN.Core` |
 

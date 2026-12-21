@@ -110,6 +110,7 @@ namespace NGIN::Graphics
         [[nodiscard]] auto CopyTexture(Texture, Buffer, std::uint32_t rowPitch, bool toTexture) -> Result<void>;
         [[nodiscard]] auto Bind(Pipeline, std::span<const Binding>) -> Result<void>;
         [[nodiscard]] auto Dispatch(std::uint32_t x, std::uint32_t y = 1, std::uint32_t z = 1) -> Result<void>;
+        /// Pass an empty color handle and a D32Float depth texture for a depth-only pass.
         [[nodiscard]] auto BeginRendering(Texture target, const Rendering& = {}, Texture depth = {}) -> Result<void>;
         [[nodiscard]] auto Scissor(Rect) -> Result<void>;
         [[nodiscard]] auto SetIndexBuffer(Buffer) -> Result<void>;
