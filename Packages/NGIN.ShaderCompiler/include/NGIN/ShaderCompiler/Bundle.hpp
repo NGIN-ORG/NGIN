@@ -1,0 +1,52 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+namespace NGIN::ShaderCompiler
+{
+    /// Bytecode format of an offline shader variant.
+    enum class Format { SpirV, Dxil };
+
+    /// Register classes are distinct in DXIL and share a namespace in SPIR-V.
+    enum class BindingKind { ConstantBuffer, ShaderResource, UnorderedAccess, Sampler };
+
+    /// A reflected binding in the backend's own register or descriptor space.
+    struct Binding
+    {
+        std::string_view name;
+        BindingKind kind;
+        std::uint32_t slot;
+        std::uint32_t space;
+        std::uint32_t count = 1;   ///< Zero denotes a runtime-sized descriptor array.
+        std::uint32_t stride = 0;  ///< Structured element size in bytes, or zero when absent.
+        bool texture2D = false;    ///< A non-arrayed, single-sample 2D image descriptor.
+    };
+
+    /// Offline artifact. All storage belongs to the generated translation unit.
+    struct Shader
+    {
+        std::string_view name;
+        Format format;
+        std::span<const std::byte> bytecode;
+        std::span<const Binding> bindings;
+        std::uint64_t buildFingerprint;
+    };
+
+    /// Returns every variant built for this product. Safe to share across threads.
+    [[nodiscard]] auto Shaders() noexcept -> std::span<const Shader>;
+
+    /// Find a shader by filename without its final .hlsl suffix, e.g. "Scene.vs".
+    /// A missing variant returns an empty span.
+    [[nodiscard]] inline auto FindShader(std::string_view name, Format format,
+                                         std::span<const Shader> bundle = Shaders()) noexcept
+        -> std::span<const std::byte>
+    {
+        for (const auto& shader : bundle)
+            if (shader.name == name && shader.format == format)
+                return shader.bytecode;
+        return {};
+    }
+}

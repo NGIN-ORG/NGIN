@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.ShaderCompiler" Version="0.1.0">
+  <Metadata>
+    <Description>Offline HLSL compilation, descriptor reflection and C++ shader bundles.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Library Name="Bundle" Default="true" />
+  <Tool Name="ShaderCompiler">
+    <Uses>
+      <Package Name="NGIN.Base" Version="0.1">
+        <Library Name="IO" />
+        <Library Name="Serialization" />
+      </Package>
+    </Uses>
+  </Tool>
+  <Generator Name="CompileShaders" Tool="ShaderCompiler">
+    <Inputs>
+      <File Include="**/*.hlsl" />
+      <File Include="**/*.hlsli" />
+    </Inputs>
+    <Outputs>
+      <Source Path="generated/shaders.generated.cpp" />
+    </Outputs>
+  </Generator>
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Bundle" Name="NGIN::ShaderCompiler::Bundle" />
+      <cmake:Target Export="ShaderCompiler" Name="ngin_shader_compiler" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

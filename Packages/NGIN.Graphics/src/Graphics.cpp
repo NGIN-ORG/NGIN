@@ -1,0 +1,782 @@
+#include <NGIN/Graphics/Backend.hpp>
+#include <NGIN/Graphics/Graphics.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <deque>
+#include <limits>
+#include <mutex>
+#include <unordered_map>
+
+namespace NGIN::Graphics
+{
+    namespace
+    {
+        auto Invalid(std::string message, ErrorCode code = ErrorCode::InvalidArgument)
+        {
+            return std::unexpected(Error{code, std::move(message)});
+        }
+
+        auto State(std::string message)
+        {
+            return Invalid(std::move(message), ErrorCode::InvalidState);
+        }
+
+        auto Fits(std::uint64_t size, std::uint64_t offset, std::uint64_t bytes) -> bool
+        {
+            return bytes && offset < size && bytes <= size - offset;
+        }
+
+        auto IsCompute(Access access) -> bool
+        {
+            return access == Access::ComputeRead || access == Access::ComputeWrite;
+        }
+    }
+
+    namespace Detail
+    {
+        enum class Kind { Buffer, Texture, Pipeline };
+
+        struct Resource
+        {
+            std::shared_ptr<NativeSwapchain> owner;
+            NativePtr native;
+            Kind kind{};
+            BufferDesc buffer;
+            TextureDesc texture;
+            bool compute = false;
+            bool depth = false;
+            std::vector<BindingLayout> layout;
+            Access state = Access::Undefined;
+            QueuePoint lastUse{};
+            std::atomic<bool> destroyed = false;
+
+            auto Supports(Access access) const -> bool
+            {
+                if (kind == Kind::Pipeline) return false;
+                if (owner) return access == Access::Present || access == Access::ColorAttachment;
+                if (kind == Kind::Texture && texture.format == Format::D32Float)
+                    return access == Access::DepthWrite || access == Access::FragmentRead;
+                if (kind == Kind::Texture)
+                    return access == Access::CopySource || access == Access::CopyDest ||
+                           access == Access::ColorAttachment || access == Access::FragmentRead;
+                if (buffer.memory == Memory::Upload) return access == Access::CopySource;
+                if (buffer.memory == Memory::Readback)
+                    return access == Access::CopyDest || access == Access::HostRead;
+                return IsCompute(access) || access == Access::CopySource || access == Access::CopyDest ||
+                       access == Access::VertexRead || access == Access::IndexRead || access == Access::IndirectRead;
+            }
+        };
+
+        struct Use
+        {
+            std::shared_ptr<Resource> resource;
+            Access first;
+            Access current;
+            bool declared = false;
+        };
+
+        struct Payload
+        {
+            std::unordered_map<std::uint64_t, Use> uses;
+            std::unique_ptr<Encoder> encoder;
+        };
+
+        struct Batch
+        {
+            std::uint64_t value;
+            std::vector<Payload> payloads;
+        };
+
+        struct Timeline
+        {
+            std::uint64_t submitted = 0;
+            std::uint64_t completed = 0;
+            std::deque<Batch> pending;
+        };
+
+        struct Slot
+        {
+            std::uint32_t generation = 1;
+            std::shared_ptr<Resource> resource;
+        };
+
+        struct Context
+        {
+            explicit Context(std::unique_ptr<Backend> provider) : backend(std::move(provider))
+            {
+                static std::atomic<std::uint64_t> s_nextId{1};
+                id = s_nextId++;
+            }
+
+            ~Context()
+            {
+                for (std::uint32_t i = 0; i < timelines.size(); ++i)
+                    if (!timelines[i].pending.empty())
+                        static_cast<void>(backend->Wait(i, timelines[i].submitted));
+            }
+
+            std::unique_ptr<Backend> backend;
+            std::uint64_t id;
+            std::mutex mutex;
+            std::vector<Slot> slots;
+            std::vector<std::uint32_t> freeSlots;
+            std::array<Timeline, 3> timelines;
+            std::atomic<bool> lost = false;
+            std::once_flag firstLoss;
+            Error loss{};
+
+            // Preserve the first failure, including the native diagnostics. A
+            // lost device may release objects but cannot accept more GPU work.
+            template<class F>
+            auto Invoke(F&& operation) -> decltype(operation())
+            {
+                if (lost.load(std::memory_order_acquire)) return std::unexpected(loss);
+                auto result = operation();
+                if (!result && result.error().code == ErrorCode::DeviceLost)
+                {
+                    std::call_once(firstLoss, [&] {
+                        loss = result.error();
+                        lost.store(true, std::memory_order_release);
+                    });
+                }
+                return result;
+            }
+
+            auto Insert(std::shared_ptr<Resource> resource) -> ResourceHandle
+            {
+                std::lock_guard lock(mutex);
+                if (freeSlots.empty())
+                {
+                    freeSlots.push_back(static_cast<std::uint32_t>(slots.size()));
+                    slots.emplace_back();
+                }
+                const auto index = freeSlots.back();
+                freeSlots.pop_back();
+                slots[index].resource = std::move(resource);
+                return {id, index, slots[index].generation};
+            }
+
+            // The caller holds mutex. Acquiring a strong reference pins the native object.
+            auto Lookup(ResourceHandle handle) -> std::shared_ptr<Resource>
+            {
+                if (handle.device != id || handle.slot >= slots.size()) return {};
+                const auto& slot = slots[handle.slot];
+                return slot.generation == handle.generation ? slot.resource : nullptr;
+            }
+
+            void Release(ResourceHandle handle)
+            {
+                auto& slot = slots[handle.slot];
+                slot.resource->destroyed = true;
+                slot.resource.reset();
+                if (++slot.generation) freeSlots.push_back(handle.slot);
+            }
+
+            auto Valid(QueuePoint point) const -> bool
+            {
+                return point.device == id && point.queue < timelines.size() &&
+                       point.value && point.value <= timelines[point.queue].submitted;
+            }
+
+            void Retire(std::uint32_t queue, std::uint64_t value)
+            {
+                auto& timeline = timelines[queue];
+                timeline.completed = std::max(timeline.completed, value);
+                while (!timeline.pending.empty() && timeline.pending.front().value <= value)
+                    timeline.pending.pop_front();
+            }
+
+            auto HostBuffer(Buffer handle, Memory memory, std::uint64_t offset, std::size_t bytes)
+                -> Result<std::shared_ptr<Resource>>
+            {
+                auto resource = Lookup(handle);
+                if (!resource || resource->kind != Kind::Buffer || resource->buffer.memory != memory ||
+                    !Fits(resource->buffer.size, offset, bytes))
+                    return Invalid("Invalid buffer, host memory class or byte range");
+                // Registry + this local reference. Any recording or pending batch prevents host access.
+                if (resource.use_count() > 2) return State("Buffer is pinned by GPU work");
+                if (memory == Memory::Readback && resource->state != Access::HostRead)
+                    return State("Readback requires a completed HostRead transition");
+                return resource;
+            }
+        };
+
+        struct Recording
+        {
+            std::shared_ptr<Context> context;
+            std::uint32_t queue;
+            Payload payload;
+            bool restricted = false;
+            Resource* target = nullptr;
+            bool depth = false;
+            Resource* pipeline = nullptr;
+            Resource* indices = nullptr;
+            std::vector<NativeBinding> bindings;
+            std::vector<NativeResource*> textureDescriptors;
+
+            auto Pin(ResourceHandle handle, Access required) -> Result<Resource*>
+            {
+                if (handle.device != context->id) return Invalid("Foreign or null handle");
+                const auto key = (std::uint64_t(handle.generation) << 32) | handle.slot;
+                auto it = payload.uses.find(key);
+                if (it == payload.uses.end())
+                {
+                    std::lock_guard lock(context->mutex);
+                    auto resource = context->Lookup(handle);
+                    if (!resource) return Invalid("Stale resource handle");
+                    if (restricted && resource->kind != Kind::Pipeline)
+                        return State("Pass used an undeclared buffer or texture");
+                    it = payload.uses.emplace(key, Use{std::move(resource), required, required}).first;
+                }
+                if (it->second.resource->destroyed) return Invalid("Released resource handle");
+                if (it->second.current != required) return State("Missing barrier or inconsistent before access");
+                return it->second.resource.get();
+            }
+
+            auto Get(ResourceHandle handle, Kind kind, Access required) -> Result<Resource*>
+            {
+                auto resource = Pin(handle, required);
+                if (!resource) return std::unexpected(resource.error());
+                if ((*resource)->kind != kind || (kind != Kind::Pipeline && !(*resource)->Supports(required)))
+                    return Invalid("Incompatible resource kind or access");
+                return *resource;
+            }
+        };
+    }
+
+    using namespace Detail;
+
+    Device::Device(std::unique_ptr<Backend> backend) : m_context(std::make_shared<Context>(std::move(backend))) {}
+    Device::~Device() = default;
+    auto Device::Info() const -> const DeviceInfo& { return m_context->backend->Info(); }
+    auto Device::Budget() const -> MemoryBudget { return m_context->backend->Budget(); }
+    auto Device::PipelineCache() -> Result<std::vector<std::byte>>
+    {
+        return m_context->Invoke([&] { return m_context->backend->PipelineCache(); });
+    }
+
+    auto Device::CreateSwapchain(const SwapchainDesc& desc) -> Result<std::unique_ptr<Swapchain>>
+    {
+        if (!desc.width || !desc.height || !desc.window.window) return Invalid("Missing window or extent");
+        auto chain = m_context->Invoke([&] { return m_context->backend->CreateSwapchain(desc); });
+        if (!chain) return std::unexpected(chain.error());
+        return std::unique_ptr<Swapchain>(new Swapchain(m_context, std::move(*chain)));
+    }
+
+    Swapchain::Swapchain(std::shared_ptr<Context> context, std::unique_ptr<NativeSwapchain> chain)
+        : m_context(std::move(context)), m_chain(std::move(chain)) {}
+
+    Swapchain::~Swapchain()
+    {
+        std::lock_guard lock(m_context->mutex);
+        if (auto resource = m_context->Lookup(m_current))
+        {
+            if (resource->lastUse.value) m_lastUse = resource->lastUse;
+            m_context->Release(m_current);
+        }
+        if (m_lastUse.value && m_context->backend->Wait(m_lastUse.queue, m_lastUse.value))
+            m_context->Retire(m_lastUse.queue, m_lastUse.value);
+        m_chain.reset();
+    }
+
+    auto Swapchain::Acquire() -> Result<AcquiredImage>
+    {
+        if (m_current.device) return State("Present the outstanding image before acquiring again");
+        auto image = m_context->Invoke([&] { return m_chain->Acquire(); });
+        if (!image) return std::unexpected(image.error());
+        auto resource = std::make_shared<Resource>();
+        resource->kind = Kind::Texture;
+        resource->native = std::move(image->resource);
+        resource->texture = image->desc;
+        resource->owner = m_chain;
+        resource->state = image->initial;
+        m_current = Texture{m_context->Insert(std::move(resource))};
+        return AcquiredImage{m_current, std::move(image->desc), image->initial};
+    }
+
+    auto Swapchain::Present() -> Result<void>
+    {
+        std::lock_guard lock(m_context->mutex);
+        auto image = m_context->Lookup(m_current);
+        if (!image || !image->lastUse.value || image->state != Access::Present)
+            return State("Presentation requires a submitted image in Present state");
+        m_lastUse = image->lastUse;
+        auto result = m_context->Invoke([&] { return m_chain->Present(); });
+        m_context->Release(m_current);
+        m_current = {};
+        return result;
+    }
+
+    auto Device::CreateBuffer(const BufferDesc& desc) -> Result<Buffer>
+    {
+        if (!desc.size || desc.memory < Memory::Device || desc.memory > Memory::Readback) return Invalid("Invalid buffer descriptor");
+        auto native = m_context->Invoke([&] { return m_context->backend->CreateBuffer(desc); });
+        if (!native) return std::unexpected(native.error());
+        auto r = std::make_shared<Resource>();
+        r->kind = Kind::Buffer;
+        r->native = std::move(*native);
+        r->buffer = desc;
+        if (desc.memory == Memory::Upload) r->state = Access::CopySource;
+        if (desc.memory == Memory::Readback) r->state = Access::CopyDest;
+        return Buffer{m_context->Insert(std::move(r))};
+    }
+
+    auto Device::CreateTexture(const TextureDesc& desc) -> Result<Texture>
+    {
+        if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA16Float)
+            return Invalid("Invalid texture descriptor");
+        auto native = m_context->Invoke([&] { return m_context->backend->CreateTexture(desc); });
+        if (!native) return std::unexpected(native.error());
+        auto r = std::make_shared<Resource>();
+        r->kind = Kind::Texture;
+        r->native = std::move(*native);
+        r->texture = desc;
+        return Texture{m_context->Insert(std::move(r))};
+    }
+
+    auto Device::CreatePipeline(const PipelineDesc& desc) -> Result<Pipeline>
+    {
+        const bool compute = !desc.compute.empty();
+        if (compute == !desc.vertex.empty() || compute == !desc.fragment.empty() ||
+            desc.colorFormat < Format::RGBA8 || desc.colorFormat > Format::RGBA16Float || desc.colorFormat == Format::D32Float ||
+            desc.depth < DepthMode::Disabled || desc.depth > DepthMode::GreaterEqual || (compute && desc.depth != DepthMode::Disabled))
+            return Invalid("Supply either compute or both vertex and fragment shaders");
+        std::uint64_t textures = 0;
+        for (const auto& layout : desc.bindings)
+        {
+            const bool buffer = layout.type == BindingType::ReadBuffer || layout.type == BindingType::WriteBuffer;
+            if (layout.type < BindingType::ReadBuffer || layout.type > BindingType::Sampler || (buffer && (!layout.stride || layout.stride % 4)) ||
+                (compute && !buffer) || (!compute && layout.type == BindingType::WriteBuffer))
+                return Invalid("Invalid binding type or structured buffer stride");
+            if (std::ranges::count(desc.bindings, layout.slot, &BindingLayout::slot) != 1)
+                return Invalid("Duplicate binding slot");
+            if (!layout.count || (layout.type != BindingType::SampledTexture && layout.count != 1))
+                return Invalid("Only sampled textures support descriptor arrays");
+            if (layout.type == BindingType::SampledTexture)
+            {
+                const auto end = std::uint64_t(layout.slot) + layout.count;
+                if (end > (std::uint64_t{1} << 32)) return Invalid("Descriptor range overflows");
+                for (const auto& other : desc.bindings)
+                    if ((other.type == BindingType::SampledTexture || other.type == BindingType::ReadBuffer) &&
+                        other.slot > layout.slot && other.slot < end)
+                        return Invalid("Overlapping shader resource register ranges");
+                textures += layout.count;
+                if (textures > Info().maxSampledTextures)
+                    return Invalid("Sampled texture limit exceeded", ErrorCode::Unsupported);
+            }
+        }
+        auto native = m_context->Invoke([&] { return m_context->backend->CreatePipeline(desc); });
+        if (!native) return std::unexpected(native.error());
+        auto r = std::make_shared<Resource>();
+        r->kind = Kind::Pipeline;
+        r->compute = compute;
+        r->depth = desc.depth != DepthMode::Disabled;
+        r->texture.format = desc.colorFormat;
+        r->layout.assign(desc.bindings.begin(), desc.bindings.end());
+        r->native = std::move(*native);
+        return Pipeline{m_context->Insert(std::move(r))};
+    }
+
+    auto Device::Destroy(ResourceHandle handle) -> Result<void>
+    {
+        std::lock_guard lock(m_context->mutex);
+        auto resource = m_context->Lookup(handle);
+        if (!resource) return Invalid("Stale or foreign handle");
+        if (resource->owner) return State("Swapchain owns this texture");
+        m_context->Release(handle);
+        return {};
+    }
+
+    auto Device::Write(Buffer handle, std::uint64_t offset, std::span<const std::byte> bytes) -> Result<void>
+    {
+        std::lock_guard lock(m_context->mutex);
+        auto r = m_context->HostBuffer(handle, Memory::Upload, offset, bytes.size());
+        if (!r) return std::unexpected(r.error());
+        return m_context->Invoke([&] { return m_context->backend->Write(*(*r)->native, offset, bytes); });
+    }
+
+    auto Device::Read(Buffer handle, std::uint64_t offset, std::span<std::byte> bytes) -> Result<void>
+    {
+        std::lock_guard lock(m_context->mutex);
+        auto r = m_context->HostBuffer(handle, Memory::Readback, offset, bytes.size());
+        if (!r) return std::unexpected(r.error());
+        return m_context->Invoke([&] { return m_context->backend->Read(*(*r)->native, offset, bytes); });
+    }
+
+    auto Device::Record(Queue role, const std::string& label) -> Result<CommandRecorder>
+    {
+        if (role < Queue::Graphics || role > Queue::Transfer) return Invalid("Unknown queue role");
+        const auto queue = Info().queues[static_cast<std::size_t>(role)];
+        if (queue >= m_context->timelines.size()) return Invalid("Invalid backend queue mapping");
+        auto encoder = m_context->Invoke([&] { return m_context->backend->Record(queue); });
+        if (!encoder) return std::unexpected(encoder.error());
+        (*encoder)->SetName(label.empty() ? "NGIN commands" : label);
+        auto r = std::make_unique<Recording>();
+        r->context = m_context;
+        r->queue = queue;
+        r->payload.encoder = std::move(*encoder);
+        return CommandRecorder{std::move(r)};
+    }
+
+    auto Device::Submit(CommandList&& list, std::span<const WaitPoint> waits) -> Result<QueuePoint>
+    {
+        return Submit(std::span(&list, 1), waits);
+    }
+
+    auto Device::Submit(std::span<CommandList> lists, std::span<const WaitPoint> waits) -> Result<QueuePoint>
+    {
+        if (lists.empty() || !lists.front().m_recording) return Invalid("Empty submission");
+        auto& context = *m_context;
+        std::lock_guard lock(context.mutex);
+        const auto queue = lists.front().m_recording->queue;
+        auto& timeline = context.timelines[queue];
+        std::array<NativeWait, 3> dependencies{};
+        for (const auto& [point, consumer] : waits)
+        {
+            if (consumer < Access::Undefined || consumer > Access::DepthWrite) return Invalid("Invalid wait access");
+            if (!context.Valid(point)) return Invalid("Unknown queue point");
+            if (point.queue == queue) continue;
+            auto& dep = dependencies[point.queue];
+            const auto scope = dep.value && dep.consumer != consumer ? Access::Undefined : consumer;
+            dep = {point.queue, std::max(dep.value, point.value), scope};
+        }
+        std::vector<NativeWait> nativeWaits;
+        for (const auto& dep : dependencies)
+            if (dep.value) nativeWaits.push_back(dep);
+
+        std::unordered_map<Resource*, Access> states;
+        std::vector<Encoder*> encoders;
+        for (const auto& list : lists)
+        {
+            const auto& r = list.m_recording;
+            if (!r || r->context.get() != &context || r->queue != queue)
+                return Invalid("Consumed list, foreign device or mixed queues");
+            encoders.push_back(r->payload.encoder.get());
+            for (const auto& [key, use] : r->payload.uses)
+            {
+                auto* resource = use.resource.get();
+                if (resource->kind == Kind::Pipeline) continue;
+                if (resource->owner && (resource->destroyed || queue != Info().queues[0]))
+                    return State("Swapchain image expired or submitted on a non-graphics queue");
+                auto [it, first] = states.try_emplace(resource, resource->state);
+                if (it->second != use.first) return State("Submitted access disagrees with resource state");
+                const auto last = resource->lastUse;
+                if (first && last.value && last.queue != queue && dependencies[last.queue].value < last.value)
+                    return State("Missing cross-queue dependency");
+                it->second = use.current;
+            }
+        }
+
+        // Allocate retention storage before crossing the native submission boundary.
+        const QueuePoint point{context.id, queue, timeline.submitted + 1};
+        auto& batch = timeline.pending.emplace_back();
+        batch.value = point.value;
+        batch.payloads.reserve(lists.size());
+        auto result = context.Invoke([&] { return context.backend->Submit(queue, encoders, nativeWaits, point.value); });
+        if (!result)
+        {
+            timeline.pending.pop_back();
+            return std::unexpected(result.error());
+        }
+        for (const auto& [resource, access] : states)
+        {
+            resource->state = access;
+            resource->lastUse = point;
+        }
+        for (auto& list : lists)
+        {
+            batch.payloads.push_back(std::move(list.m_recording->payload));
+            list.m_recording.reset();
+        }
+        timeline.submitted = point.value;
+        return point;
+    }
+
+    auto Device::Poll(QueuePoint point) -> Result<bool>
+    {
+        std::lock_guard lock(m_context->mutex);
+        if (!m_context->Valid(point)) return Invalid("Unknown queue point");
+        auto value = m_context->Invoke([&] { return m_context->backend->Completed(point.queue); });
+        if (!value) return std::unexpected(value.error());
+        m_context->Retire(point.queue, *value);
+        return *value >= point.value;
+    }
+
+    auto Device::Wait(QueuePoint point) -> Result<void>
+    {
+        {
+            std::lock_guard lock(m_context->mutex);
+            if (!m_context->Valid(point)) return Invalid("Unknown queue point");
+            if (m_context->lost) return std::unexpected(m_context->loss);
+            if (m_context->timelines[point.queue].completed >= point.value) return {};
+        }
+        auto result = m_context->Invoke([&] { return m_context->backend->Wait(point.queue, point.value); });
+        if (!result) return result;
+        std::lock_guard lock(m_context->mutex);
+        m_context->Retire(point.queue, point.value);
+        return {};
+    }
+
+    auto Device::Collect() -> Result<void>
+    {
+        std::lock_guard lock(m_context->mutex);
+        if (m_context->lost) return std::unexpected(m_context->loss);
+        for (std::uint32_t i = 0; i < m_context->timelines.size(); ++i)
+        {
+            if (m_context->timelines[i].pending.empty()) continue;
+            auto completed = m_context->Invoke([&] { return m_context->backend->Completed(i); });
+            if (!completed) return std::unexpected(completed.error());
+            m_context->Retire(i, *completed);
+        }
+        return {};
+    }
+
+    CommandList::CommandList(std::unique_ptr<Recording> r) : m_recording(std::move(r)) {}
+    CommandList::CommandList(CommandList&&) noexcept = default;
+    auto CommandList::operator=(CommandList&&) noexcept -> CommandList& = default;
+    CommandList::~CommandList() = default;
+    CommandRecorder::CommandRecorder(std::unique_ptr<Recording> r) : m_recording(std::move(r)) {}
+    CommandRecorder::CommandRecorder(CommandRecorder&&) noexcept = default;
+    auto CommandRecorder::operator=(CommandRecorder&&) noexcept -> CommandRecorder& = default;
+    CommandRecorder::~CommandRecorder() = default;
+
+    auto CommandRecorder::Barrier(ResourceHandle handle, Access before, Access after) -> Result<void>
+    {
+        if (!m_recording || m_recording->target) return State("Barrier requires recording outside rendering");
+        if (m_recording->restricted) return State("Pass cannot override declared resource transitions");
+        auto r = m_recording->Pin(handle, before);
+        if (!r) return std::unexpected(r.error());
+        if (!(*r)->Supports(after) || (before != Access::Undefined && !(*r)->Supports(before)))
+            return Invalid("Access incompatible with resource");
+        auto result = m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->Barrier(*(*r)->native, before, after);
+        });
+        if (result)
+        {
+            const auto key = (std::uint64_t(handle.generation) << 32) | handle.slot;
+            m_recording->payload.uses.at(key).current = after;
+            m_recording->pipeline = nullptr;
+        }
+        return result;
+    }
+
+    auto CommandRecorder::RestrictTo(std::span<const ResourceAccess> declarations) -> Result<void>
+    {
+        if (!m_recording || m_recording->target || m_recording->restricted)
+            return State("Expected a recorder after its initial barriers");
+        auto& recording = *m_recording;
+        // The preamble can only contain resources from the declaration.
+        // Mark each entry to also reject duplicate declarations.
+        for (const auto& [handle, access] : declarations)
+        {
+            auto resource = recording.Pin(handle, access);
+            if (!resource) return std::unexpected(resource.error());
+            if (!(*resource)->Supports(access)) return Invalid("Incompatible declared access");
+            auto& use = recording.payload.uses.at((std::uint64_t(handle.generation) << 32) | handle.slot);
+            if (use.declared) return Invalid("Duplicate resource declaration");
+            use.declared = true;
+        }
+        if (recording.payload.uses.size() != declarations.size())
+            return State("Initial barriers reference undeclared resources");
+        recording.restricted = true;
+        return {};
+    }
+
+    auto CommandRecorder::CopyBuffer(Buffer src, std::uint64_t srcOffset, Buffer dst,
+                                     std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void>
+    {
+        if (!m_recording || m_recording->target) return State("Copy requires recording outside rendering");
+        auto from = m_recording->Get(src, Kind::Buffer, Access::CopySource);
+        if (!from) return std::unexpected(from.error());
+        auto to = m_recording->Get(dst, Kind::Buffer, Access::CopyDest);
+        if (!to) return std::unexpected(to.error());
+        if (!Fits((*from)->buffer.size, srcOffset, bytes) || !Fits((*to)->buffer.size, dstOffset, bytes))
+            return Invalid("Buffer copy out of range");
+        return m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->CopyBuffer(*(*from)->native, srcOffset, *(*to)->native, dstOffset, bytes);
+        });
+    }
+
+    auto CommandRecorder::CopyTexture(Texture texture, Buffer buffer, std::uint32_t pitch, bool toTexture) -> Result<void>
+    {
+        if (!m_recording || m_recording->target) return State("Copy requires recording outside rendering");
+        auto t = m_recording->Get(texture, Kind::Texture, toTexture ? Access::CopyDest : Access::CopySource);
+        if (!t) return std::unexpected(t.error());
+        auto b = m_recording->Get(buffer, Kind::Buffer, toTexture ? Access::CopySource : Access::CopyDest);
+        if (!b) return std::unexpected(b.error());
+        const auto& desc = (*t)->texture;
+        const auto width = std::uint64_t(desc.width) * (desc.format == Format::R8 ? 1 :
+                                                       desc.format == Format::RGBA16Float ? 8 : 4);
+        if (pitch % 256 || pitch < width || std::uint64_t(pitch) * desc.height > (*b)->buffer.size)
+            return Invalid("Texture copy requires a 256-byte aligned pitch and enough rows");
+        return m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->CopyTexture(*(*t)->native, *(*b)->native, pitch, toTexture);
+        });
+    }
+
+    auto CommandRecorder::Bind(Pipeline pipeline, std::span<const Binding> bindings) -> Result<void>
+    {
+        if (!m_recording) return State("Recorder closed");
+        auto& record = *m_recording;
+        auto p = record.Get(pipeline, Kind::Pipeline, Access::Undefined);
+        if (!p) return std::unexpected(p.error());
+        const auto& desc = **p;
+        if (desc.compute == (record.target != nullptr) ||
+            (record.target && (desc.texture.format != record.target->texture.format || record.depth != desc.depth)))
+            return State("Pipeline incompatible with current rendering scope");
+        if (bindings.size() != desc.layout.size()) return Invalid("Binding count mismatch");
+        record.bindings.clear();
+        record.textureDescriptors.clear();
+        std::size_t total = 0;
+        for (const auto& layout : desc.layout)
+            if (layout.count > 1) total += layout.count;
+        record.textureDescriptors.reserve(total);
+        for (std::size_t i = 0; i < bindings.size(); ++i)
+        {
+            const auto& binding = bindings[i];
+            const auto& layout = desc.layout[i];
+            if (layout.count > 1)
+            {
+                if (binding.resource.device || binding.textures.size() != layout.count)
+                    return Invalid("Expected a complete sampled texture table");
+                const auto offset = record.textureDescriptors.size();
+                for (auto texture : binding.textures)
+                {
+                    auto t = record.Get(texture, Kind::Texture, Access::FragmentRead);
+                    if (!t) return std::unexpected(t.error());
+                    record.textureDescriptors.push_back((*t)->native.get());
+                }
+                record.bindings.push_back({layout, nullptr, Filter::Nearest,
+                    std::span(record.textureDescriptors).subspan(offset, layout.count)});
+                continue;
+            }
+            if (!binding.textures.empty()) return Invalid("Unexpected texture array");
+            NativeResource* native = nullptr;
+            if (layout.type == BindingType::Sampler)
+            {
+                if (binding.resource.device || binding.filter < Filter::Nearest || binding.filter > Filter::Linear) return Invalid("Invalid sampler");
+            }
+            else
+            {
+                const bool texture = layout.type == BindingType::SampledTexture;
+                const auto access = texture ? Access::FragmentRead :
+                    !desc.compute ? Access::VertexRead :
+                    layout.type == BindingType::WriteBuffer ? Access::ComputeWrite : Access::ComputeRead;
+                auto resource = record.Get(binding.resource, texture ? Kind::Texture : Kind::Buffer, access);
+                if (!resource) return std::unexpected(resource.error());
+                if (!texture && (*resource)->buffer.size % layout.stride)
+                    return Invalid("Buffer size must be divisible by the binding stride");
+                native = (*resource)->native.get();
+            }
+            record.bindings.push_back({layout, native, binding.filter});
+        }
+        auto result = record.context->Invoke([&] { return record.payload.encoder->Bind(*desc.native, record.bindings); });
+        record.pipeline = result ? *p : nullptr;
+        return result;
+    }
+
+    auto CommandRecorder::Dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) -> Result<void>
+    {
+        if (!m_recording || !m_recording->pipeline || !m_recording->pipeline->compute)
+            return State("Dispatch requires a compute pipeline");
+        if (!x || !y || !z || x > 65535 || y > 65535 || z > 65535) return Invalid("Invalid dispatch dimensions");
+        return m_recording->context->Invoke([&] { return m_recording->payload.encoder->Dispatch(x, y, z); });
+    }
+
+    auto CommandRecorder::BeginRendering(Texture target, const Rendering& rendering, Texture depth) -> Result<void>
+    {
+        if (!m_recording || m_recording->target) return State("Invalid rendering scope");
+        auto t = m_recording->Get(target, Kind::Texture, Access::ColorAttachment);
+        if (!t) return std::unexpected(t.error());
+        NativeResource* attachment = nullptr;
+        if (depth != Texture{})
+        {
+            auto d = m_recording->Get(depth, Kind::Texture, Access::DepthWrite);
+            if (!d) return std::unexpected(d.error());
+            if ((*d)->texture.width != (*t)->texture.width || (*d)->texture.height != (*t)->texture.height ||
+                !(rendering.clearDepth >= 0.f && rendering.clearDepth <= 1.f))
+                return Invalid("Depth extent or clear value incompatible with color attachment");
+            attachment = (*d)->native.get();
+        }
+        auto result = m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->BeginRendering(*(*t)->native, rendering, attachment);
+        });
+        if (result)
+        {
+            m_recording->target = *t;
+            m_recording->depth = attachment != nullptr;
+            m_recording->pipeline = nullptr;
+            m_recording->indices = nullptr;
+        }
+        return result;
+    }
+
+    auto CommandRecorder::Scissor(Rect rect) -> Result<void>
+    {
+        if (!m_recording || !m_recording->target) return State("Scissor requires a rendering scope");
+        const auto& t = m_recording->target->texture;
+        if (!Fits(t.width, rect.x, rect.width) || !Fits(t.height, rect.y, rect.height))
+            return Invalid("Scissor outside target");
+        return m_recording->context->Invoke([&] { return m_recording->payload.encoder->Scissor(rect); });
+    }
+
+    auto CommandRecorder::SetIndexBuffer(Buffer buffer) -> Result<void>
+    {
+        if (!m_recording || !m_recording->target) return State("Index binding requires a rendering scope");
+        auto b = m_recording->Get(buffer, Kind::Buffer, Access::IndexRead);
+        if (!b) return std::unexpected(b.error());
+        if ((*b)->buffer.size % 4) return Invalid("Index buffers require 32-bit elements");
+        auto result = m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->SetIndexBuffer(*(*b)->native);
+        });
+        if (result) m_recording->indices = *b;
+        return result;
+    }
+
+    auto CommandRecorder::DrawIndexed(const DrawIndexedArguments& args) -> Result<void>
+    {
+        if (!m_recording || !m_recording->target || !m_recording->pipeline || !m_recording->indices)
+            return State("Draw requires graphics pipeline and index buffer");
+        if (!Fits(m_recording->indices->buffer.size / 4, args.firstIndex, args.indexCount) || !args.instanceCount)
+            return Invalid("Draw outside index buffer or no instances");
+        return m_recording->context->Invoke([&] { return m_recording->payload.encoder->DrawIndexed(args); });
+    }
+
+    auto CommandRecorder::DrawIndexedIndirectCount(Buffer args, Buffer count, std::uint32_t maxDraws) -> Result<void>
+    {
+        if (!m_recording || !m_recording->target || !m_recording->pipeline || !m_recording->indices)
+            return State("Indirect draw requires graphics pipeline and index buffer");
+        auto a = m_recording->Get(args, Kind::Buffer, Access::IndirectRead);
+        if (!a) return std::unexpected(a.error());
+        auto c = m_recording->Get(count, Kind::Buffer, Access::IndirectRead);
+        if (!c) return std::unexpected(c.error());
+        if (!maxDraws || maxDraws > m_recording->context->backend->Info().maxDrawCount ||
+            (*a)->buffer.size / sizeof(DrawIndexedArguments) < maxDraws || (*c)->buffer.size < 4)
+            return Invalid("Invalid indirect draw capacity");
+        return m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->DrawIndexedIndirectCount(*(*a)->native, *(*c)->native, maxDraws);
+        });
+    }
+
+    auto CommandRecorder::EndRendering() -> Result<void>
+    {
+        if (!m_recording || !m_recording->target) return State("No rendering scope to end");
+        auto result = m_recording->context->Invoke([&] { return m_recording->payload.encoder->EndRendering(); });
+        if (result)
+        {
+            m_recording->target = nullptr;
+            m_recording->pipeline = nullptr;
+            m_recording->indices = nullptr;
+        }
+        return result;
+    }
+
+    auto CommandRecorder::Close() -> Result<CommandList>
+    {
+        if (!m_recording || m_recording->target) return State("Invalid close or unclosed rendering scope");
+        auto result = m_recording->context->Invoke([&] { return m_recording->payload.encoder->Close(); });
+        if (!result) return std::unexpected(result.error());
+        return CommandList{std::move(m_recording)};
+    }
+}

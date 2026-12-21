@@ -1,0 +1,221 @@
+#include <NGIN/Graphics/Backend.hpp>
+#include <NGIN/Graphics/Graphics.hpp>
+#include <cstdlib>
+#include <iostream>
+
+namespace
+{
+    using namespace NGIN::Graphics;
+    #define CHECK(test) do { if (!(test)) { std::cerr << __LINE__ << ": " #test "\n"; std::abort(); } } while (false)
+
+    template<class T>
+    auto Take(Result<T> result) -> T
+    {
+        if (!result)
+        {
+            std::cerr << result.error().message << '\n';
+            std::abort();
+        }
+        return std::move(result).value();
+    }
+
+    struct Object : NativeResource
+    {
+        explicit Object(int& live) : m_live(live) { ++m_live; }
+        ~Object() override { --m_live; }
+        int& m_live;
+    };
+
+    class Commands final : public Encoder
+    {
+    public:
+        auto Barrier(NativeResource&, Access, Access) -> Result<void> override { return {}; }
+        auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t)
+            -> Result<void> override { return {}; }
+        auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool) -> Result<void> override { return {}; }
+        auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override { return {}; }
+        auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override { return {}; }
+        auto BeginRendering(NativeResource&, const Rendering&, NativeResource*) -> Result<void> override { return {}; }
+        auto Scissor(Rect) -> Result<void> override { return {}; }
+        auto SetIndexBuffer(NativeResource&) -> Result<void> override { return {}; }
+        auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override { return {}; }
+        auto DrawIndexedIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void> override { return {}; }
+        auto EndRendering() -> Result<void> override { return {}; }
+        auto Close() -> Result<void> override { return {}; }
+    };
+
+    struct MockSwapchain final : NativeSwapchain
+    {
+        int live = 0;
+        auto Acquire() -> Result<NativeImage> override
+        {
+            return NativeImage{std::make_unique<Object>(live), {8, 8, Format::RGBA8, "window"}};
+        }
+        auto Present() -> Result<void> override { return {}; }
+    };
+
+    // Completion advances only when the test says so, independently on each queue.
+    class Provider final : public Backend
+    {
+    public:
+        DeviceInfo info{Api::Vulkan, "delayed queues", false, 1, {0, 1, 2}};
+        std::uint64_t completed[3]{};
+        bool fail = false;
+        bool removed = false;
+        std::size_t submissions = 0;
+        int live = 0;
+        std::vector<NativeWait> waits;
+        auto Info() const -> const DeviceInfo& override { return info; }
+        auto CreateSwapchain(const SwapchainDesc&) -> Result<std::unique_ptr<NativeSwapchain>> override
+        {
+            return std::make_unique<MockSwapchain>();
+        }
+        auto CreateBuffer(const BufferDesc&) -> Result<NativePtr> override { return std::make_unique<Object>(live); }
+        auto CreateTexture(const TextureDesc&) -> Result<NativePtr> override { return std::make_unique<Object>(live); }
+        auto CreatePipeline(const PipelineDesc&) -> Result<NativePtr> override { return std::make_unique<Object>(live); }
+        auto Write(NativeResource&, std::uint64_t, std::span<const std::byte>) -> Result<void> override { return {}; }
+        auto Read(NativeResource&, std::uint64_t, std::span<std::byte>) -> Result<void> override { return {}; }
+        auto Record(std::uint32_t) -> Result<std::unique_ptr<Encoder>> override { return std::make_unique<Commands>(); }
+        auto Submit(std::uint32_t, std::span<Encoder* const>, std::span<const NativeWait> dependencies, std::uint64_t)
+            -> Result<void> override
+        {
+            ++submissions;
+            if (removed) return std::unexpected(Error{ErrorCode::DeviceLost, "injected removal", -42});
+            if (fail) return std::unexpected(Error{ErrorCode::BackendFailure, "injected queue failure"});
+            waits.assign(dependencies.begin(), dependencies.end());
+            return {};
+        }
+        auto Completed(std::uint32_t q) -> Result<std::uint64_t> override { return completed[q]; }
+        auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
+    };
+
+    void Lifetime()
+    {
+        auto backend = std::make_unique<Provider>();
+        auto& provider = *backend;
+        Device device(std::move(backend));
+        Device other(std::make_unique<Provider>());
+        auto b = Take(device.CreateBuffer({64}));
+        CHECK(!other.Destroy(b));
+        CHECK(!device.CreateBuffer({0}));
+        CHECK(!device.Record(static_cast<Queue>(-1)));
+        CHECK(!device.CreateTexture({1, 1, static_cast<Format>(-1)}));
+        {
+            auto discarded = Take(device.Record());
+            Take(discarded.Barrier(b, Access::Undefined, Access::ComputeWrite));
+            Take(device.Destroy(b));
+            CHECK(provider.live == 1);
+            CHECK(!discarded.Barrier(b, Access::ComputeWrite, Access::VertexRead));
+        }
+        CHECK(provider.live == 0);
+        auto replacement = Take(device.CreateBuffer({64}));
+        CHECK(replacement.slot == b.slot && replacement.generation != b.generation);
+        CHECK(!device.Destroy(b));
+        auto compute = Take(device.Record(Queue::Compute));
+        Take(compute.Barrier(replacement, Access::Undefined, Access::ComputeWrite));
+        auto recorded = Take(compute.Close());
+        CHECK(!compute.Close());
+        provider.fail = true;
+        CHECK(!device.Submit(std::move(recorded)));
+        provider.fail = false;
+        auto done = Take(device.Submit(std::move(recorded)));
+        CHECK(done.value == 1 && done.queue == 1);
+        CHECK(!device.Submit(std::move(recorded)));
+        CHECK(!other.Wait(done));
+        CHECK(!Take(device.Poll(done)));
+        auto graphics = Take(device.Record());
+        Take(graphics.Barrier(replacement, Access::ComputeWrite, Access::VertexRead));
+        auto draw = Take(graphics.Close());
+        Take(device.Destroy(replacement));
+        CHECK(!device.Submit(std::move(draw)));
+        const std::array deps{WaitPoint{done, Access::VertexRead}, WaitPoint{done, Access::IndirectRead}};
+        auto finish = Take(device.Submit(std::move(draw), deps));
+        CHECK(provider.waits.size() == 1 && provider.waits[0].consumer == Access::Undefined);
+        Take(device.Wait(done));
+        CHECK(provider.live == 1);
+        Take(device.Wait(finish));
+        CHECK(provider.live == 0);
+    }
+
+    void DeviceRemoval()
+    {
+        auto backend = std::make_unique<Provider>();
+        auto& provider = *backend;
+        Device device(std::move(backend));
+        auto resource = Take(device.CreateBuffer({64}));
+        auto first = Take(device.Record());
+        Take(first.Barrier(resource, Access::Undefined, Access::CopyDest));
+        auto done = Take(device.Submit(Take(first.Close())));
+        auto list = Take(Take(device.Record()).Close());
+        provider.removed = true;
+        auto failure = device.Submit(std::move(list));
+        CHECK(!failure && failure.error().code == ErrorCode::DeviceLost);
+        provider.removed = false;
+        CHECK(!device.Submit(std::move(list)) && provider.submissions == 2);
+        CHECK(!device.Poll(done));
+        CHECK(!device.Wait(done));
+        CHECK(!device.Collect());
+        CHECK(!device.CreateBuffer({64}));
+        auto record = device.Record();
+        CHECK(!record && record.error().message == "injected removal" && record.error().nativeCode == -42);
+        Take(device.Destroy(resource));
+    }
+
+    void HostAndScopes()
+    {
+        Device device(std::make_unique<Provider>());
+        std::array<std::byte, 12> bytes{};
+        auto upload = Take(device.CreateBuffer({12, Memory::Upload}));
+        CHECK(!device.Write(upload, UINT64_MAX, bytes));
+        Take(device.Write(upload, 0, bytes));
+        auto readback = Take(device.CreateBuffer({12, Memory::Readback}));
+        {
+            auto pass = Take(device.Record());
+            const std::array uses{ResourceAccess{upload, Access::CopySource}};
+            Take(pass.RestrictTo(uses));
+            CHECK(!pass.CopyBuffer(upload, 0, readback, 0, 12));
+            CHECK(!pass.Barrier(upload, Access::CopySource, Access::CopySource));
+            CHECK(!pass.RestrictTo(uses));
+        }
+        auto cmd = Take(device.Record());
+        CHECK(!cmd.Dispatch(1));
+        CHECK(!cmd.EndRendering());
+        CHECK(!cmd.CopyBuffer(upload, 0, readback, 8, 12));
+        Take(cmd.CopyBuffer(upload, 0, readback, 0, 12));
+        CHECK(!device.Write(upload, 0, bytes));
+        Take(cmd.Barrier(readback, Access::CopyDest, Access::HostRead));
+        auto point = Take(device.Submit(Take(cmd.Close())));
+        CHECK(!device.Read(readback, 0, bytes));
+        Take(device.Wait(point));
+        Take(device.Read(readback, 0, bytes));
+        Take(device.Write(upload, 0, bytes));
+
+        auto chain = Take(device.CreateSwapchain({{WindowSystem::Xcb, nullptr, 1}, 8, 8}));
+        CHECK(!chain->Present());
+        auto image = Take(chain->Acquire());
+        CHECK(!chain->Acquire());
+        CHECK(!device.Destroy(image.texture));
+        auto frame = Take(device.Record());
+        CHECK(!frame.Barrier(image.texture, image.initial, Access::CopyDest));
+        Take(frame.Barrier(image.texture, image.initial, Access::ColorAttachment));
+        Take(frame.BeginRendering(image.texture));
+        CHECK(!frame.Scissor({0, 0, 9, 8}));
+        CHECK(!frame.Close());
+        Take(frame.EndRendering());
+        Take(frame.Barrier(image.texture, Access::ColorAttachment, Access::Present));
+        auto stale = Take(device.Record());
+        Take(stale.Barrier(image.texture, Access::Present, Access::ColorAttachment));
+        CHECK(!chain->Present());
+        Take(device.Submit(Take(frame.Close())));
+        Take(chain->Present());
+        CHECK(!chain->Present());
+        CHECK(!device.Submit(Take(stale.Close())));
+    }
+}
+
+int main()
+{
+    Lifetime();
+    DeviceRemoval();
+    HostAndScopes();
+}

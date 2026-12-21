@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.RenderGraph" Version="0.1.0">
+  <Metadata>
+    <Description>Render pass dependency analysis and scheduling for NGIN.Graphics.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses><Package Name="NGIN.Graphics" Version="0.1" Public="true" /></Uses>
+  <Library Name="RenderGraph" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="RenderGraph" Name="NGIN::RenderGraph" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

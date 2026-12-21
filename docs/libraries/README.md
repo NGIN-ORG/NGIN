@@ -10,6 +10,8 @@ application needs.
 | `NGIN.Core` | Optional application host, services, modules, configuration, and lifecycle | [README](../../Packages/NGIN.Core/README.md) |
 | `NGIN.Reflection` | Runtime reflection metadata and access | [README](../../Dependencies/NGIN/NGIN.Reflection/README.md) |
 | `NGIN.ECS` | Entity-component storage, queries, systems, and scheduling | [README](../../Dependencies/NGIN/NGIN.ECS/README.md) |
+| `NGIN.Graphics` | Native Vulkan and Direct3D 12 rendering, compute and presentation | [Guide](../guides/ngin-graphics.md) |
+| `NGIN.RenderGraph` | GPU pass scheduling, barriers and temporary textures | [Example](../../Examples/Hello.Graphics/) |
 | `NGIN.UI` | Backend-neutral desktop UI toolkit | [README](../../Packages/NGIN.UI/README.md) |
 
 Integration packages provide reflection generation, the SDL3 UI backend,

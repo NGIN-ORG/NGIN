@@ -1,0 +1,86 @@
+#pragma once
+
+#include <NGIN/Graphics/Types.hpp>
+#include <NGIN/ShaderCompiler/Bundle.hpp>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace NGIN::ShaderCompiler
+{
+    /// Checks a graphics pipeline's complete binding layout against the selected
+    /// offline variants. This optional adapter requires the NGIN.Graphics headers.
+    /// Use it at pipeline creation, outside command recording.
+    [[nodiscard]] inline auto ValidatePipeline(const Graphics::PipelineDesc& desc, Graphics::Api api,
+                                               std::span<const Shader> bundle = Shaders())
+        -> Graphics::Result<void>
+    {
+        using Type = Graphics::BindingType;
+        const auto fail = [&](std::string message)
+        {
+            return std::unexpected(Graphics::Error{Graphics::ErrorCode::InvalidArgument,
+                                                  desc.label.empty() ? message : desc.label + ": " + message});
+        };
+        const bool compute = !desc.compute.empty();
+        if (compute == !desc.vertex.empty() || compute == !desc.fragment.empty())
+            return fail("expected compute or vertex and fragment shaders");
+        if (api != Graphics::Api::Vulkan && api != Graphics::Api::D3D12)
+            return fail("unknown graphics API");
+
+        const auto format = api == Graphics::Api::Vulkan ? Format::SpirV : Format::Dxil;
+        std::vector<std::uint32_t> slots;
+        slots.reserve(desc.bindings.size());
+        const auto validate = [&](std::span<const std::byte> code, std::string_view stage) -> Graphics::Result<void>
+        {
+            const auto shader = std::ranges::find_if(bundle, [&](const Shader& variant)
+            {
+                return variant.format == format && variant.name.ends_with(stage) &&
+                       variant.bytecode.size() == code.size() &&
+                       (variant.bytecode.data() == code.data() || std::ranges::equal(variant.bytecode, code));
+            });
+            if (shader == bundle.end())
+                return fail("missing or mismatched " + std::string(stage) + " shader bytecode");
+            for (const auto& resource : shader->bindings)
+            {
+                const auto detail = [&]
+                {
+                    return std::string(shader->name) + " resource " + std::string(resource.name) +
+                           " at slot " + std::to_string(resource.slot);
+                };
+                if (resource.space != 0 || !resource.count)
+                    return fail(detail() + " requires space zero and a fixed count");
+                if (std::ranges::find(slots, resource.slot) != slots.end())
+                    return fail(detail() + " overlaps another binding");
+                slots.push_back(resource.slot);
+                const auto layout = std::ranges::find(desc.bindings, resource.slot, &Graphics::BindingLayout::slot);
+                if (layout == desc.bindings.end() || layout->stride != resource.stride || layout->count != resource.count)
+                    return fail(detail() + " has no matching slot, stride and descriptor count");
+                const bool valid =
+                    (stage != ".ps" && layout->type == Type::ReadBuffer && resource.kind == BindingKind::ShaderResource &&
+                     resource.stride && resource.count == 1) ||
+                    (stage == ".cs" && layout->type == Type::WriteBuffer && resource.kind == BindingKind::UnorderedAccess &&
+                     resource.stride && resource.count == 1) ||
+                    (stage == ".ps" && layout->type == Type::SampledTexture && resource.kind == BindingKind::ShaderResource &&
+                     resource.texture2D && !resource.stride) ||
+                    (stage == ".ps" && layout->type == Type::Sampler && resource.kind == BindingKind::Sampler &&
+                     !resource.stride && resource.count == 1);
+                if (!valid) return fail(detail() + " has an incompatible type or stage");
+            }
+            return {};
+        };
+
+        if (compute)
+        {
+            if (auto result = validate(desc.compute, ".cs"); !result) return result;
+        }
+        else
+        {
+            if (auto result = validate(desc.vertex, ".vs"); !result) return result;
+            if (auto result = validate(desc.fragment, ".ps"); !result) return result;
+        }
+        if (slots.size() != desc.bindings.size())
+            return fail("pipeline layout contains unused or duplicate bindings");
+        return {};
+    }
+}

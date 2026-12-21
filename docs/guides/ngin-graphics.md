@@ -1,0 +1,161 @@
+# Native graphics on Windows and Linux
+
+`NGIN.Graphics` is an experimental C++23 rendering hardware interface.
+The application selects a native device and controls submission, presentation
+and frame pacing. It can use the interface alone or let `NGIN.RenderGraph`
+plan a frame. No SDL or NVRHI runtime is involved.
+
+Start with [Hello.Graphics](../../Examples/Hello.Graphics/README.md) for a
+runnable project, prerequisites and test commands. The
+[architecture proposal](../plans/ngin-graphics-proposal.md) describes the
+longer-term engine requirements. The implementation below covers a first
+set of native workloads. Hardware qualification is outstanding.
+
+## Choose packages
+
+Declare each dependency under `Uses` at version `0.1`. The
+[example manifest](../../Examples/Hello.Graphics/Hello.Graphics.nginproj)
+selects the D3D12 provider only on Windows and invokes the shader generator
+through the existing project model.
+
+| Package | Responsibility |
+| --- | --- |
+| [NGIN.Graphics](../../Packages/NGIN.Graphics/include/NGIN/Graphics/Graphics.hpp) | Public device, typed handles, recorders, queues, swapchains and errors. Only requires the C++ standard library. |
+| [NGIN.Graphics.Backend.Vulkan](../../Packages/NGIN.Graphics.Backend.Vulkan/) | Vulkan 1.3, synchronization2, timeline semaphores, dynamic rendering and Win32, XCB or Wayland surfaces. |
+| [NGIN.Graphics.Backend.D3D12](../../Packages/NGIN.Graphics.Backend.D3D12/) | Direct3D 12, enhanced barriers, direct queues with independent fences, DXGI flip presentation and DRED diagnostics. |
+| [NGIN.RenderGraph](../../Packages/NGIN.RenderGraph/include/NGIN/RenderGraph/RenderGraph.hpp) | Pass liveness, dependencies, temporary textures, access transitions and recording on caller-selected workers. |
+| [NGIN.ShaderCompiler](../../Packages/NGIN.ShaderCompiler/) | Offline HLSL compilation through DXC, reflected descriptor layouts and embedded SPIR-V or DXIL. |
+| [NGIN.UI.Renderer.Graphics](../../Packages/NGIN.UI.Renderer.Graphics/) | UI draw packets, textures and glyph coverage recorded onto an engine-owned target. The host retains the window and presents once. |
+
+Include `<NGIN/Graphics/Graphics.hpp>` and the selected provider header,
+either `<NGIN/Graphics/Backend/Vulkan.hpp>` or
+`<NGIN/Graphics/Backend/D3D12.hpp>`. Call `Vulkan::CreateDevice(desc)` or
+`D3D12::CreateDevice(desc)` in `NGIN::Graphics`. Operations return
+`Result<T>`, an expected value or an error with a code, message and native
+status. Software devices, validation and presentation are independent opt-ins.
+Check `Info()` for the adapter, queue mapping and descriptor limits. Query
+`Budget()` only when its result reports `available`.
+
+## Record and retire work
+
+1. Create buffers, images and pipelines before recording. Device-local
+   resources start in `Access::Undefined`. Upload buffers start in
+   `CopySource` and readback buffers in `CopyDest`. Host writes use upload
+   memory. Full-image transfers use a row pitch in bytes divisible by 256.
+2. Open one `CommandRecorder` per worker with `Device::Record(role)`.
+   Keep each recorder on a single writer. A barrier names the actual previous
+   access and the next access. Issue barriers outside rendering, including
+   write-to-write dependencies. A graphics pipeline must match the target
+   format and depth mode. Select `GreaterEqual` and clear depth to zero for
+   reversed depth. Use 32-bit indices and the five-field
+   [indexed draw layout](../../Packages/NGIN.Graphics/include/NGIN/Graphics/Types.hpp).
+3. Close each list once. Submit one list or a span on the same physical
+   queue. `QueuePoint` identifies the device, physical queue and timeline
+   value. When a resource changes queues, include a wait on its last use
+   with the first consumer access. `Undefined` in a wait covers all stages.
+   Queue roles can share one physical queue. Compare `Info().queues` before
+   assuming overlap.
+4. `Destroy` invalidates the handle immediately. Previously recorded lists
+   retain the underlying allocation and descriptor contents. Discarding an
+   unsubmitted list releases its references. Successful submission moves
+   them to the queue until completion. Reusing an index advances its
+   generation. A handle from a different device always fails validation.
+5. Limit frames in flight in the host. Use `Poll` or `Wait` on the point
+   for a frame slot before reusing it. Call `Collect` to retire completed
+   batches on other queues. To read results, transition the destination
+   to `HostRead` and wait for completion. A recorded or pending reference
+   prevents CPU access even if the buffer is mapped.
+
+Discard a recorder on a recording error. On a submission failure, earlier
+successful submissions remain in flight. The device preserves the first
+reported `DeviceLost` error and stops accepting GPU work. Drop old recordings,
+swapchains, caches and handles before recreating the device and rebuilding
+the renderer's assets. Object destruction remains available after loss.
+
+## Plan a frame
+
+Import each external buffer or texture with its current access and, when
+needed, a producer queue point from an earlier frame. Use
+`Graph::CreateTexture` for graph-local targets. Declare one access per
+resource per pass. A write replaces the previous contents unless its
+`preserve` field is true. Set this flag for accumulation, load operations
+and counters initialized by another pass. A read needs an initialized import
+or a previous writer.
+
+`Compile(outputs)` follows the last writers of exported imports and passes
+marked `sideEffect`. It removes unneeded passes and orders surviving uses,
+including read-before-overwrite hazards and explicit `after` dependencies.
+Inspect `Plan::Passes()` for barriers, consumer scopes and waits. Scheduled pass names label native
+command lists in D3D12 and Vulkan validation runs. A callback
+may bind pipelines and use only its declared resources. The graph supplies
+transitions. Resolve a logical texture through `resources[texture]` in the
+callback. The public recorder rejects undeclared references and extra
+barriers in a graph pass.
+
+The graph reuses a physical texture only when format and extent match and
+the previous last use precedes the new first use on a queue or through a
+chain of waits. Its previous layout carries over. Unordered work keeps
+separate allocations. Inspect `PhysicalTextureCount()` or compare with
+`Compile(outputs, false)` to disable reuse. The
+[reuse test](../../Examples/Hello.Graphics/src/Transients.cpp) checks
+both plans against the same reference pixels.
+
+Use `Plan::Execute` for sequential recording. For parallel recording, call
+`Allocate(device)` once per frame, then `Record(device, i, *resources)`
+for each scheduled pass. Join workers and pass the lists to `Submit` in
+plan order. The frame allocation object can be dropped after recording.
+The device must outlive it. Reimport changed external states for the next
+frame. The graph currently tracks whole resources and conservatively orders
+readers across queues.
+
+## Shaders, windows and UI
+
+Cook stages ahead of time. Call `ShaderCompiler::ValidatePipeline` before
+creating a pipeline to compare the selected bytecode and binding layout.
+The initial contract supports structured buffers in compute and vertex
+shaders, writable compute buffers, sampled 2D textures, fixed texture arrays
+and point or linear samplers in fragment shaders. Use space zero and unique
+register numbers. The [shader package](../../Packages/NGIN.ShaderCompiler/)
+documents register and reflection limits. Pipeline cache data is optional,
+device-specific and intended for trusted local storage. Keep the shader
+bundle available for cold starts and rejected caches.
+
+The host creates a native window and supplies its handles to
+`CreateSwapchain`. Acquire one image, transition from its reported state to
+`ColorAttachment`, render, then transition to `Present` and submit on the
+graphics queue. Present once. Skip zero-sized windows. On `SurfaceChanged`,
+release outstanding recordings and recreate that window's chain. Keep the
+window and display alive until their last chain and recordings are gone.
+
+For a Settings overlay, finish the scene rendering scope and call
+`renderer->Record` before the present transition. It can upload resources
+internally, so use a separate unrestricted recorder after graph work. Call
+`OnSubmitted()` only after a successful submission. See the
+[frame contract](../../Packages/NGIN.UI.Renderer.Graphics/README.md#frame-contract)
+for packet ownership and upload retries.
+
+## Qualification boundary
+
+The current surface has single-sample, single-level 2D images, one color
+attachment and optional D32 depth. HDR color is supported offscreen.
+Swapchains are 8-bit. Vulkan uses a single queue family and requires
+swapchain maintenance extensions for presentation. D3D12 uses three direct
+queues. Identical-texture reuse does not cover aliasing distinct native
+objects in overlapping heap ranges. The graph has no subresource scheduler,
+residency manager or automatic recovery policy.
+
+The example exercises culling, streaming, HDR resolve and UI presentation
+as focused correctness workloads. A full moving-camera scene with shadows
+and lighting, native performance baselines, sustained memory pressure,
+physical GPU coverage and Windows runtime qualification remain part of the
+[adoption gates](../plans/ngin-graphics-proposal.md#what-must-pass-before-adoption).
+Software Vulkan runs cannot establish throughput or queue overlap on hardware.
+
+To run the portable checks without an SDK or display, use the same commands
+as CI from the repository root.
+
+```sh
+cmake -S Packages/NGIN.RenderGraph -B build/graphics-contract -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_GRAPHICS_BUILD_TESTS=ON -DNGIN_RENDER_GRAPH_BUILD_TESTS=ON
+cmake --build build/graphics-contract --target NGINGraphicsTests NGINRenderGraphTests
+ctest --test-dir build/graphics-contract --output-on-failure --no-tests=error
+```

@@ -1,0 +1,200 @@
+#include "VulkanInternal.hpp"
+
+namespace NGIN::Graphics::Vulkan::Detail
+{
+    namespace
+    {
+        struct Shader final
+        {
+            VkDevice device;
+            VkShaderModule module{};
+            VkPipelineShaderStageCreateInfo stage{};
+
+            ~Shader()
+            {
+                vkDestroyShaderModule(device, module, nullptr);
+            }
+
+            auto Create(std::span<const std::byte> bytes, VkShaderStageFlagBits kind) -> Result<void>
+            {
+                if (bytes.size() < 5 * sizeof(uint32_t) || bytes.size() % sizeof(uint32_t))
+                    return std::unexpected(Error{ErrorCode::InvalidArgument, "Expected a SPIR-V module with a complete word header"});
+                // Bytecode can come from an unaligned slice of a cooked shader package.
+                std::vector<uint32_t> words(bytes.size() / sizeof(uint32_t));
+                std::memcpy(words.data(), bytes.data(), bytes.size());
+                if (words[0] != 0x07230203 || words[1] < 0x00010000 || words[1] > 0x00010600 || !words[3] || words[4])
+                    return std::unexpected(Error{ErrorCode::InvalidArgument, "Invalid or unsupported SPIR-V header"});
+
+                // Check the cooked module belongs to this stage before passing it
+                // to the driver. Full SPIR-V validation belongs in the shader cook.
+                constexpr uint32_t entryPoint = 15; // OpEntryPoint
+                const auto model = kind == VK_SHADER_STAGE_VERTEX_BIT ? 0u : kind == VK_SHADER_STAGE_FRAGMENT_BIT ? 4u : 5u;
+                bool found = false;
+                for (std::size_t i = 5; i < words.size();)
+                {
+                    const auto length = words[i] >> 16;
+                    if (!length || length > words.size() - i)
+                        return std::unexpected(Error{ErrorCode::InvalidArgument, "Truncated SPIR-V instruction"});
+                    if ((words[i] & 0xffffu) == entryPoint && length >= 5 && words[i + 1] == model &&
+                        std::memcmp(words.data() + i + 3, "main", sizeof("main")) == 0)
+                        found = true;
+                    i += length;
+                }
+                if (!found)
+                    return std::unexpected(Error{ErrorCode::InvalidArgument, "SPIR-V module has no main entry point for this stage"});
+
+                auto create = Structure<VkShaderModuleCreateInfo>(VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO);
+                create.codeSize = bytes.size();
+                create.pCode = words.data();
+                if (const auto status = CreateHandle(module, vkCreateShaderModule, device, &create, nullptr); status != VK_SUCCESS)
+                    return Failure("vkCreateShaderModule", status);
+                stage = Structure<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
+                stage.stage = kind;
+                stage.module = module;
+                stage.pName = "main";
+                return {};
+            }
+        };
+
+        auto CreateLayout(Pipeline& pipeline, const PipelineDesc& desc) -> Result<void>
+        {
+            const bool compute = !desc.compute.empty();
+            const auto& limits = pipeline.context->properties.limits;
+            const auto device = pipeline.context->device;
+            std::vector<VkDescriptorSetLayoutBinding> bindings;
+            bindings.reserve(desc.bindings.size());
+            uint64_t buffers{}, textures{}, samplers{};
+            for (const auto& layout : desc.bindings)
+            {
+                const auto type = DescriptorType(layout.type);
+                if (type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+                    ++buffers;
+                else if (type == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)
+                    textures += layout.count;
+                else
+                    ++samplers;
+                const VkShaderStageFlags visibility = compute ? VK_SHADER_STAGE_COMPUTE_BIT :
+                    type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? VK_SHADER_STAGE_VERTEX_BIT : VK_SHADER_STAGE_FRAGMENT_BIT;
+                bindings.push_back({layout.slot, type, layout.count, visibility, nullptr});
+            }
+            auto set = Structure<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
+            if (buffers > std::min({limits.maxPerStageDescriptorStorageBuffers, limits.maxDescriptorSetStorageBuffers, limits.maxPerStageResources}) ||
+                textures > std::min(limits.maxPerStageDescriptorSampledImages, limits.maxDescriptorSetSampledImages) ||
+                samplers > std::min(limits.maxPerStageDescriptorSamplers, limits.maxDescriptorSetSamplers) ||
+                textures + samplers > limits.maxPerStageResources)
+            {
+                // Some adapters expose large texture tables only on the alternate
+                // update-after-bind limits. A recorder still writes each set only once.
+                const auto& wide = pipeline.context->descriptorLimits;
+                if (!pipeline.context->extendedDescriptors ||
+                    buffers > std::min({wide.maxPerStageDescriptorUpdateAfterBindStorageBuffers,
+                                       wide.maxDescriptorSetUpdateAfterBindStorageBuffers, wide.maxPerStageUpdateAfterBindResources}) ||
+                    textures > std::min(wide.maxPerStageDescriptorUpdateAfterBindSampledImages, wide.maxDescriptorSetUpdateAfterBindSampledImages) ||
+                    samplers > std::min(wide.maxPerStageDescriptorUpdateAfterBindSamplers, wide.maxDescriptorSetUpdateAfterBindSamplers) ||
+                    textures + samplers > wide.maxPerStageUpdateAfterBindResources ||
+                    textures + samplers + buffers > wide.maxUpdateAfterBindDescriptorsInAllPools)
+                    return std::unexpected(Error{ErrorCode::Unsupported, "Pipeline binding layout exceeds Vulkan descriptor limits"});
+                set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
+                pipeline.extendedDescriptors = true;
+            }
+
+            set.bindingCount = static_cast<uint32_t>(bindings.size());
+            set.pBindings = bindings.data();
+            if (const auto status = CreateHandle(pipeline.descriptors, vkCreateDescriptorSetLayout, device, &set, nullptr); status != VK_SUCCESS)
+                return Failure("vkCreateDescriptorSetLayout", status);
+            auto layout = Structure<VkPipelineLayoutCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
+            layout.setLayoutCount = 1;
+            layout.pSetLayouts = &pipeline.descriptors;
+            return Checked("vkCreatePipelineLayout", CreateHandle(pipeline.layout, vkCreatePipelineLayout, device, &layout, nullptr));
+        }
+
+        auto CreateCompute(Pipeline& pipeline, const PipelineDesc& desc) -> Result<void>
+        {
+            const auto device = pipeline.context->device;
+            Shader compute{device};
+            if (auto result = compute.Create(desc.compute, VK_SHADER_STAGE_COMPUTE_BIT); !result)
+                return result;
+            auto create = Structure<VkComputePipelineCreateInfo>(VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO);
+            create.stage = compute.stage;
+            create.layout = pipeline.layout;
+            pipeline.bindPoint = VK_PIPELINE_BIND_POINT_COMPUTE;
+            std::shared_lock lock(pipeline.context->cacheMutex);
+            return Checked("vkCreateComputePipelines", vkCreateComputePipelines(device, pipeline.context->cache, 1, &create, nullptr, &pipeline.handle));
+        }
+
+        auto CreateGraphics(Pipeline& pipeline, const PipelineDesc& desc) -> Result<void>
+        {
+            const auto device = pipeline.context->device;
+            Shader vertex{device}, fragment{device};
+            if (auto result = vertex.Create(desc.vertex, VK_SHADER_STAGE_VERTEX_BIT); !result)
+                return result;
+            if (auto result = fragment.Create(desc.fragment, VK_SHADER_STAGE_FRAGMENT_BIT); !result)
+                return result;
+            const VkPipelineShaderStageCreateInfo stages[] = {vertex.stage, fragment.stage};
+            const auto format = NativeFormat(desc.colorFormat);
+            auto rendering = Structure<VkPipelineRenderingCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO);
+            rendering.colorAttachmentCount = 1;
+            rendering.pColorAttachmentFormats = &format;
+            auto depth = Structure<VkPipelineDepthStencilStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO);
+            if (desc.depth != DepthMode::Disabled)
+            {
+                rendering.depthAttachmentFormat = VK_FORMAT_D32_SFLOAT;
+                depth.depthTestEnable = depth.depthWriteEnable = VK_TRUE;
+                depth.depthCompareOp = desc.depth == DepthMode::LessEqual ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
+            }
+
+            auto input = Structure<VkPipelineVertexInputStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
+            auto assembly = Structure<VkPipelineInputAssemblyStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO);
+            assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            auto viewport = Structure<VkPipelineViewportStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO);
+            viewport.viewportCount = viewport.scissorCount = 1;
+            auto raster = Structure<VkPipelineRasterizationStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO);
+            raster.polygonMode = VK_POLYGON_MODE_FILL;
+            raster.lineWidth = 1;
+            auto samples = Structure<VkPipelineMultisampleStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO);
+            samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+            VkPipelineColorBlendAttachmentState color{};
+            color.blendEnable = desc.premultipliedAlpha;
+            color.srcColorBlendFactor = color.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            color.dstColorBlendFactor = color.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            color.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            auto blend = Structure<VkPipelineColorBlendStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO);
+            blend.attachmentCount = 1;
+            blend.pAttachments = &color;
+            const VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+            auto dynamic = Structure<VkPipelineDynamicStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO);
+            dynamic.dynamicStateCount = 2;
+            dynamic.pDynamicStates = states;
+
+            auto create = Structure<VkGraphicsPipelineCreateInfo>(VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO);
+            create.pNext = &rendering;
+            create.stageCount = 2;
+            create.pStages = stages;
+            create.pVertexInputState = &input;
+            create.pInputAssemblyState = &assembly;
+            create.pViewportState = &viewport;
+            create.pRasterizationState = &raster;
+            create.pMultisampleState = &samples;
+            create.pColorBlendState = &blend;
+            create.pDepthStencilState = &depth;
+            create.pDynamicState = &dynamic;
+            create.layout = pipeline.layout;
+            pipeline.bindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+            std::shared_lock lock(pipeline.context->cacheMutex);
+            return Checked("vkCreateGraphicsPipelines", vkCreateGraphicsPipelines(device, pipeline.context->cache, 1, &create, nullptr, &pipeline.handle));
+        }
+    }
+
+    auto VulkanBackend::CreatePipeline(const PipelineDesc& desc) -> Result<NativePtr>
+    {
+        auto pipeline = std::make_unique<Pipeline>(m_context);
+        if (auto result = CreateLayout(*pipeline, desc); !result)
+            return std::unexpected(result.error());
+        auto result = desc.compute.empty() ? CreateGraphics(*pipeline, desc) : CreateCompute(*pipeline, desc);
+        if (!result)
+            return std::unexpected(result.error());
+        m_context->Name(VK_OBJECT_TYPE_PIPELINE, pipeline->handle, desc.label);
+        return pipeline;
+    }
+}

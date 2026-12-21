@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Hello.Graphics" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+    <Package Name="NGIN.RenderGraph" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Build>
+    <Define Name="NGIN_EXAMPLE_VULKAN" />
+  </Build>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+    <Build><Define Name="NGIN_EXAMPLE_D3D12" /></Build>
+  </When>
+  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
+    <File Include="shaders/**/*.hlsl" />
+  </Generate>
+</Executable>

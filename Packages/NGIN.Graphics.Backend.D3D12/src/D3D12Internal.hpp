@@ -1,0 +1,175 @@
+#pragma once
+
+#include <NGIN/Graphics/Backend.hpp>
+
+#include <mutex>
+#include <utility>
+#include <unordered_set>
+
+#include <windows.h>
+#include <d3d12.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
+
+namespace NGIN::Graphics::D3D12::Detail
+{
+    using Microsoft::WRL::ComPtr;
+
+    [[nodiscard]] inline auto Failure(HRESULT hr, std::string operation) -> std::unexpected<Error>
+    {
+        ErrorCode code = ErrorCode::BackendFailure;
+        switch (hr)
+        {
+        case DXGI_ERROR_DEVICE_REMOVED:
+        case DXGI_ERROR_DEVICE_RESET:
+        case DXGI_ERROR_DEVICE_HUNG:
+        case DXGI_ERROR_DRIVER_INTERNAL_ERROR:
+            code = ErrorCode::DeviceLost;
+            break;
+        case E_OUTOFMEMORY: code = ErrorCode::OutOfMemory; break;
+        case E_INVALIDARG: code = ErrorCode::InvalidArgument; break;
+        case DXGI_ERROR_UNSUPPORTED:
+        case E_NOINTERFACE: code = ErrorCode::Unsupported; break;
+        }
+        return std::unexpected(Error{code, "D3D12: " + operation, hr});
+    }
+
+    inline void SetLabel(ID3D12Object* object, const std::string& label)
+    {
+        if (label.empty())
+            return;
+        const int length = MultiByteToWideChar(CP_UTF8, 0, label.c_str(), -1, nullptr, 0);
+        if (length > 0)
+        {
+            std::wstring name(static_cast<std::size_t>(length), L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, label.c_str(), -1, name.data(), length);
+            object->SetName(name.c_str());
+        }
+    }
+
+    [[nodiscard]] constexpr auto NativeFormat(Format format) -> DXGI_FORMAT
+    {
+        switch (format)
+        {
+        case Format::RGBA8: return DXGI_FORMAT_R8G8B8A8_UNORM;
+        case Format::BGRA8: return DXGI_FORMAT_B8G8R8A8_UNORM;
+        case Format::R8:    return DXGI_FORMAT_R8_UNORM;
+        case Format::RGBA16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+        case Format::D32Float: return DXGI_FORMAT_D32_FLOAT;
+        }
+        return DXGI_FORMAT_UNKNOWN;
+    }
+
+    struct HeapLease;
+
+    struct Resource final : NativeResource
+    {
+        // Release the native object before returning the placement to its heap.
+        std::shared_ptr<HeapLease> lease;
+        ComPtr<ID3D12Resource> object;
+        D3D12_RESOURCE_DESC1 desc{};
+
+        [[nodiscard]] auto IsBuffer() const -> bool { return desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER; }
+    };
+
+    [[nodiscard]] auto MakeSwapchain(ID3D12CommandQueue& queue,
+                                     IDXGIFactory6& factory, const SwapchainDesc& desc)
+        -> Result<std::unique_ptr<NativeSwapchain>>;
+
+    struct Pipeline final : NativeResource
+    {
+        ComPtr<ID3D12RootSignature> root;
+        ComPtr<ID3D12PipelineState> state;
+        bool compute = false;
+        UINT textureCount = 0;
+        UINT samplerCount = 0;
+    };
+
+    class PipelineCacheStore
+    {
+    public:
+        auto Initialize(ID3D12Device10& device, std::span<const std::byte> data) -> Result<bool>;
+        auto Export() -> Result<std::vector<std::byte>>;
+        auto Create(ID3D12Device& device, const PipelineDesc& desc) -> Result<NativePtr>;
+
+    private:
+        // The driver retains a pointer to the input bytes for the lifetime
+        // of the library, even when the caller has released its cache.
+        std::vector<std::byte> m_blob;
+        ComPtr<ID3D12PipelineLibrary> m_library;
+        std::unordered_set<UINT64> m_keys;
+        std::mutex m_mutex;
+    };
+
+    struct CommandStorage
+    {
+        ComPtr<ID3D12CommandAllocator> allocator;
+        ComPtr<ID3D12GraphicsCommandList7> commands;
+        ComPtr<ID3D12DescriptorHeap> rtv;
+        ComPtr<ID3D12DescriptorHeap> dsv;
+        std::array<std::vector<ComPtr<ID3D12DescriptorHeap>>, 2> heaps;
+        std::unique_ptr<CommandStorage> next;
+    };
+
+    // An encoder returns storage only when its recording has been discarded
+    // or the owning device has observed the submission's fence.
+    struct RecorderPool
+    {
+        std::mutex mutex;
+        std::unique_ptr<CommandStorage> available;
+        std::size_t count = 0;
+    };
+
+    class CommandEncoder final : public Encoder
+    {
+    public:
+        explicit CommandEncoder(RecorderPool& pool) : m_pool(pool) {}
+        ~CommandEncoder() override;
+        auto Initialize(ID3D12Device& device, ID3D12CommandSignature& signature) -> Result<void>;
+        [[nodiscard]] auto List() const -> ID3D12GraphicsCommandList7* { return m_commands; }
+
+        void SetName(const std::string& name) override { SetLabel(m_commands, name); }
+        auto Barrier(NativeResource&, Access before, Access after) -> Result<void> override;
+        auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t) -> Result<void> override;
+        auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool) -> Result<void> override;
+        auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override;
+        auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override;
+        auto BeginRendering(NativeResource&, const Rendering&, NativeResource*) -> Result<void> override;
+        auto Scissor(Rect) -> Result<void> override;
+        auto SetIndexBuffer(NativeResource&) -> Result<void> override;
+        auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override;
+        auto DrawIndexedIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void> override;
+        auto EndRendering() -> Result<void> override;
+        auto Close() -> Result<void> override;
+
+    private:
+        // Shader-visible pages are private to the recorder. Old pages must stay
+        // live through the last GPU use of this list, even after a heap switch.
+        struct Page
+        {
+            ID3D12DescriptorHeap* heap = nullptr;
+            D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+            D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+            UINT increment = 0;
+            UINT available = 0;
+            std::size_t next = 0;
+
+            void Advance()
+            {
+                cpu.ptr += increment;
+                gpu.ptr += increment;
+                --available;
+            }
+        };
+        auto Reserve(Page& page, D3D12_DESCRIPTOR_HEAP_TYPE type, UINT count) -> Result<void>;
+
+        ID3D12Device* m_device = nullptr;
+        ID3D12CommandSignature* m_signature = nullptr;
+        RecorderPool& m_pool;
+        std::unique_ptr<CommandStorage> m_storage;
+        ID3D12GraphicsCommandList7* m_commands = nullptr;
+        bool m_closed = false;
+        Page m_textures;
+        Page m_samplers;
+    };
+}

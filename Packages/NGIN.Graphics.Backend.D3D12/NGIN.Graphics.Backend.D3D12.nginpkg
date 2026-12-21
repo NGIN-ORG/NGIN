@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Graphics.Backend.D3D12" Version="0.1.0">
+  <Metadata>
+    <Description>Native Direct3D 12 backend for NGIN.Graphics.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+  </Uses>
+  <Library Name="D3D12" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="D3D12" Name="NGIN::Graphics::D3D12" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

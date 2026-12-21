@@ -14,6 +14,12 @@ installed artifacts join a build.
 | `NGIN.Reflection` | Reflection runtime wrapper |
 | `NGIN.Reflection.MetaGen` | Reflection generator tool |
 | `NGIN.ECS` | Entity-component-system wrapper |
+| [NGIN.Graphics](../docs/guides/ngin-graphics.md) | GPU resource, command, queue and swapchain contracts |
+| [NGIN.Graphics.Backend.Vulkan](NGIN.Graphics.Backend.Vulkan) | Native Vulkan 1.3 provider for Windows and Linux |
+| [NGIN.Graphics.Backend.D3D12](NGIN.Graphics.Backend.D3D12) | Native Direct3D 12 provider for Windows |
+| [NGIN.RenderGraph](../docs/guides/ngin-graphics.md#plan-a-frame) | Pass scheduling, barriers and transient texture reuse |
+| [NGIN.ShaderCompiler](NGIN.ShaderCompiler) | Offline DXC compilation and reflected shader bundles |
+| [NGIN.UI.Renderer.Graphics](NGIN.UI.Renderer.Graphics) | UI packets rendered into an engine-owned GPU target |
 | `NGIN.UI` | Backend-neutral UI toolkit |
 | `NGIN.UI.Backend.SDL3` | SDL3 platform and renderer backend |
 | `NGIN.UI.Accessibility.Windows` | Windows UI Automation provider |

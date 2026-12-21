@@ -1,0 +1,100 @@
+# NGIN.Graphics.Backend.Vulkan
+
+Select this package on Windows or Linux and call
+`NGIN::Graphics::Vulkan::CreateDevice` from
+[`Vulkan.hpp`](include/NGIN/Graphics/Backend/Vulkan.hpp).
+The [graphics example](../../Examples/Hello.Graphics/) selects this provider
+with `--vulkan`. Offscreen workloads need no window or display server.
+
+## Device requirements
+
+- Build against Vulkan headers that define `VK_EXT_swapchain_maintenance1`
+  and a Vulkan loader. The SDK supplies both.
+- The runtime requires Vulkan 1.3, dynamic rendering, synchronization2,
+  maintenance4, timeline semaphores, counted multi-draw indirect and
+  nonzero indirect first-instance support. Hardware devices take priority.
+  Software adapters require `DeviceDesc::allowSoftware`.
+- `DeviceDesc::validation` requires the Khronos validation layer. It enables
+  synchronization validation and reports driver and layer diagnostics to
+  standard error.
+- The provider uses up to three queues from one graphics and compute
+  family. Check `DeviceInfo::queues` for shared roles. Each physical queue
+  has its own timeline. Cross-queue waits include the consumer stages and
+  any image transitions leading to that use.
+
+## Shaders, resources and caching
+
+Supply cooked SPIR-V with a `main` entry point. Set 0 uses each explicit
+binding slot. Graphics pipelines read structured buffers in the vertex
+shader and textures and samplers in the fragment shader. Compute pipelines
+use structured buffers. Check `DeviceInfo::maxSampledTextures` before using
+non-uniform texture arrays. Every binding operation writes a fresh descriptor
+set that remains valid until its command list retires.
+
+Use `RGBA16Float` for HDR rendering and `D32Float` for depth. Transition
+depth from `DepthWrite` to `FragmentRead` before reading it in a later pass.
+Use texture loads or nearest filtering for depth on portable shaders.
+The framebuffer origin is top left. Clip-space Y points up.
+
+When `VK_EXT_memory_budget` is available, `Budget()` sums the usage and
+budget of all device-local heaps. Check `available` before using these values.
+Persist the opaque bytes from `PipelineCache()` in trusted local storage and
+supply them through `DeviceDesc::pipelineCache`. The provider checks size,
+integrity, adapter and driver compatibility. Check `DeviceInfo::cacheRestored`
+and retain cooked shaders so pipelines can be rebuilt after a cache miss.
+
+## Presentation
+
+Set `DeviceDesc::presentation` before device creation. Presentation
+requires the platform surface extension, `VK_KHR_swapchain`,
+`VK_EXT_surface_maintenance1` and `VK_EXT_swapchain_maintenance1`.
+The host retains ownership of the window and display until its swapchain
+and any outstanding recordings have been released.
+
+| Window system | `NativeWindow::display` | `NativeWindow::window` |
+| --- | --- | --- |
+| Win32 | `HINSTANCE`, or null for the current process | `HWND` |
+| XCB | `xcb_connection_t*` | `xcb_window_t` |
+| Wayland | `wl_display*` | `wl_surface*` |
+
+Install XCB headers when building for XCB. Pass native window handles as
+`std::uintptr_t`. Acquire waits on the host for the returned image and
+its previous presentation fence. An acquisition timeout allows a retry.
+Use the graphics queue, transition from the acquired image's `initial`
+access to `ColorAttachment`, then transition to `Present` and submit before
+calling `Present()`. A binary semaphore and present fence per image track
+presentation separately from rendering completion. Recreate the chain
+after a resize or `SurfaceChanged`. Skip minimized windows with zero extent.
+Presentation currently uses 8-bit RGBA or BGRA surfaces with sRGB nonlinear
+color space. Disabling vsync prefers mailbox, then immediate, then FIFO.
+
+## Native checks
+
+Run from the repository root with a compatible Vulkan implementation and
+the Khronos validation layer. The tests allow software adapters.
+
+```sh
+cmake -S Packages/NGIN.Graphics.Backend.Vulkan -B build/graphics-vk -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNGIN_GRAPHICS_VULKAN_BUILD_TESTS=ON
+cmake --build build/graphics-vk
+ctest --test-dir build/graphics-vk --output-on-failure
+```
+
+These checks cover failed creation, cache restoration and corruption,
+pitched transfers, resource retirement, mapped allocation reuse,
+HDR preservation, depth transitions and invalid shader input. Use
+[Hello.Graphics](../../Examples/Hello.Graphics/) for the shader-driven
+scene, material array and windowed presentation checks.
+
+The optional Wayland test opens a real window on the current Wayland
+desktop. It requires the Wayland client development files, `wayland-scanner`
+and the stable xdg-shell XML from `wayland-protocols`. Generated protocol
+files stay in the build tree. These tools are only used by this test.
+
+```sh
+cmake -S Packages/NGIN.Graphics.Backend.Vulkan -B build/graphics-wayland -G Ninja -DNGIN_GRAPHICS_VULKAN_BUILD_WAYLAND_TEST=ON
+cmake --build build/graphics-wayland
+ctest --test-dir build/graphics-wayland -R Graphics.Vulkan.Wayland --output-on-failure
+```
+
+The check presents 24 frames, recreates the swapchain at a second extent,
+exercises both vsync settings and rejects double acquisition and presentation.

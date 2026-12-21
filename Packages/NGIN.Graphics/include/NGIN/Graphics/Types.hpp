@@ -1,0 +1,140 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace NGIN::Graphics
+{
+    enum class ErrorCode
+    {
+        InvalidArgument, InvalidState, Unsupported, Unavailable, OutOfMemory,
+        DeviceLost, BackendFailure, Timeout, SurfaceChanged
+    };
+
+    struct Error
+    {
+        ErrorCode code;
+        std::string message;
+        std::int64_t nativeCode = 0;
+    };
+
+    template<class T>
+    using Result = std::expected<T, Error>;
+
+    enum class Api { Vulkan, D3D12 };
+    enum class Queue { Graphics, Compute, Transfer };
+    enum class Memory { Device, Upload, Readback };
+    enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler };
+    enum class Filter { Nearest, Linear };
+    enum class Format { RGBA8, BGRA8, R8, D32Float, RGBA16Float };
+    enum class DepthMode { Disabled, LessEqual, GreaterEqual };
+    enum class Access
+    {
+        Undefined, CopySource, CopyDest, ComputeRead, ComputeWrite, VertexRead,
+        IndexRead, IndirectRead, ColorAttachment, FragmentRead, Present, HostRead, DepthWrite
+    };
+
+    struct DeviceDesc
+    {
+        bool validation = false;
+        bool allowSoftware = false;
+        bool presentation = false;
+        std::span<const std::byte> pipelineCache{};
+    };
+
+    enum class WindowSystem { Win32, Xcb, Wayland };
+    struct NativeWindow
+    {
+        WindowSystem system;
+        void* display;
+        std::uintptr_t window;
+    };
+
+    struct SwapchainDesc
+    {
+        NativeWindow window;
+        std::uint32_t width, height;
+        bool vsync = true;
+    };
+
+    struct DeviceInfo
+    {
+        Api api{};
+        std::string adapter;
+        bool software = false;
+        std::uint32_t maxDrawCount = 1;
+        // Equal indices mean the roles share one native queue and timeline.
+        std::array<std::uint32_t, 3> queues{0, 0, 0};
+        std::uint32_t maxSampledTextures = 1;
+        bool cacheRestored = false;
+    };
+
+    struct MemoryBudget
+    {
+        std::uint64_t usage = 0;
+        std::uint64_t budget = 0;
+        bool available = false;
+    };
+
+    struct BufferDesc
+    {
+        std::uint64_t size = 0;
+        Memory memory = Memory::Device;
+        std::string label;
+    };
+
+    struct TextureDesc
+    {
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        Format format = Format::RGBA8;
+        std::string label;
+    };
+
+    struct BindingLayout
+    {
+        std::uint32_t slot;
+        BindingType type;
+        std::uint32_t stride = 0; // structured buffer element size in bytes
+        std::uint32_t count = 1; // fixed-size sampled texture array
+    };
+
+    struct PipelineDesc
+    {
+        std::span<const std::byte> compute, vertex, fragment;
+        std::span<const BindingLayout> bindings;
+        Format colorFormat = Format::RGBA8;
+        bool premultipliedAlpha = false;
+        std::string label;
+        DepthMode depth = DepthMode::Disabled;
+    };
+
+    struct Rendering
+    {
+        std::array<float, 4> clearColor{};
+        bool preserve = false;
+        float clearDepth = 1.f;
+    };
+
+    struct Rect
+    {
+        std::uint32_t x, y, width, height;
+    };
+
+    struct DrawIndexedArguments
+    {
+        std::uint32_t indexCount, instanceCount, firstIndex;
+        std::int32_t vertexOffset;
+        std::uint32_t firstInstance;
+    };
+    static_assert(sizeof(DrawIndexedArguments) == 20);
+
+    class Device;
+}

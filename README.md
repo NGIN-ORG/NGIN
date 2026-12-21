@@ -47,6 +47,7 @@ The project tooling and application libraries are separate.
 | `NGIN.Reflection` | Runtime reflection APIs |
 | `NGIN.Reflection.MetaGen` | Compiler-preprocessed, Clang-free reflection metadata generation |
 | `NGIN.ECS` | Entity-component-system library |
+| [NGIN.Graphics](docs/guides/ngin-graphics.md) | Native Vulkan and Direct3D 12 rendering with an optional render graph |
 | `NGIN.UI` | Backend-neutral application UI toolkit |
 | `NGIN.UI.Backend.SDL3` | SDL3 windowing and rendering backend |
 | `NGIN.UI.Hosting` | Integration between `NGIN.UI` and `NGIN.Core` |
@@ -133,6 +134,7 @@ Start with the example closest to what you want to build:
 | [Hello.Formatter](Examples/Hello.Formatter) | Package-provided formatting |
 | [Hello.Benchmark](Examples/Hello.Benchmark) | Executable Benchmark registration |
 | [Hello.Plugin](Examples/Hello.Plugin) | Loadable Plugin library artifact |
+| [Hello.Graphics](Examples/Hello.Graphics) | GPU culling, indirect draws and native graphics validation |
 | [NGIN.UI.Gallery](Examples/NGIN.UI.Gallery) | Standalone UI gallery |
 | [NGIN.UI.Gallery.Hosted](Examples/NGIN.UI.Gallery.Hosted) | UI hosted through `NGIN.Core` |
 

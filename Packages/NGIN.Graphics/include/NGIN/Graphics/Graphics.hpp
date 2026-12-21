@@ -1,0 +1,157 @@
+#pragma once
+
+#include <NGIN/Graphics/Types.hpp>
+
+namespace NGIN::Graphics
+{
+    class Backend;
+    class NativeSwapchain;
+    namespace Detail
+    {
+        struct Context;
+        struct Recording;
+    }
+
+    struct ResourceHandle
+    {
+        std::uint64_t device = 0;
+        std::uint32_t slot = 0;
+        std::uint32_t generation = 0;
+        auto operator==(const ResourceHandle&) const -> bool = default;
+    };
+
+    struct Buffer : ResourceHandle {};
+    struct Texture : ResourceHandle {};
+    struct Pipeline : ResourceHandle {};
+
+    struct ResourceAccess
+    {
+        ResourceHandle handle;
+        Access access;
+    };
+
+    struct Binding
+    {
+        ResourceHandle resource{};
+        Filter filter = Filter::Nearest;
+        std::span<const Texture> textures{};
+    };
+
+    struct QueuePoint
+    {
+        std::uint64_t device = 0;
+        std::uint32_t queue = 0;
+        std::uint64_t value = 0;
+        auto operator==(const QueuePoint&) const -> bool = default;
+    };
+
+    struct WaitPoint
+    {
+        QueuePoint point;
+        Access consumer;
+    };
+
+    struct AcquiredImage
+    {
+        Texture texture;
+        TextureDesc desc;
+        Access initial;
+    };
+
+    /// One outstanding acquisition per chain. The host owns the native window.
+    class Swapchain
+    {
+    public:
+        ~Swapchain();
+        Swapchain(const Swapchain&) = delete;
+        auto operator=(const Swapchain&) -> Swapchain& = delete;
+        [[nodiscard]] auto Acquire() -> Result<AcquiredImage>;
+        /// Requires a graphics submission ending in Access::Present.
+        [[nodiscard]] auto Present() -> Result<void>;
+
+    private:
+        friend class Device;
+        Swapchain(std::shared_ptr<Detail::Context>, std::unique_ptr<NativeSwapchain>);
+        std::shared_ptr<Detail::Context> m_context;
+        std::shared_ptr<NativeSwapchain> m_chain;
+        Texture m_current;
+        QueuePoint m_lastUse{};
+    };
+
+    /// A closed, single-use list. An unsubmitted list releases all its pins on destruction.
+    class CommandList
+    {
+    public:
+        CommandList(CommandList&&) noexcept;
+        auto operator=(CommandList&&) noexcept -> CommandList&;
+        ~CommandList();
+
+    private:
+        friend class CommandRecorder;
+        friend class Device;
+        explicit CommandList(std::unique_ptr<Detail::Recording>);
+        std::unique_ptr<Detail::Recording> m_recording;
+    };
+
+    /// Single writer. Separate recorders may be used on separate threads.
+    class CommandRecorder
+    {
+    public:
+        CommandRecorder(CommandRecorder&&) noexcept;
+        auto operator=(CommandRecorder&&) noexcept -> CommandRecorder&;
+        ~CommandRecorder();
+
+        [[nodiscard]] auto Barrier(ResourceHandle, Access before, Access after) -> Result<void>;
+        /// After initial barriers, pin the declared resources and prohibit other
+        /// buffers, textures and transitions for the rest of this list.
+        [[nodiscard]] auto RestrictTo(std::span<const ResourceAccess>) -> Result<void>;
+        [[nodiscard]] auto CopyBuffer(Buffer src, std::uint64_t srcOffset, Buffer dst,
+                                      std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void>;
+        [[nodiscard]] auto CopyTexture(Texture, Buffer, std::uint32_t rowPitch, bool toTexture) -> Result<void>;
+        [[nodiscard]] auto Bind(Pipeline, std::span<const Binding>) -> Result<void>;
+        [[nodiscard]] auto Dispatch(std::uint32_t x, std::uint32_t y = 1, std::uint32_t z = 1) -> Result<void>;
+        [[nodiscard]] auto BeginRendering(Texture target, const Rendering& = {}, Texture depth = {}) -> Result<void>;
+        [[nodiscard]] auto Scissor(Rect) -> Result<void>;
+        [[nodiscard]] auto SetIndexBuffer(Buffer) -> Result<void>;
+        [[nodiscard]] auto DrawIndexed(const DrawIndexedArguments&) -> Result<void>;
+        [[nodiscard]] auto DrawIndexedIndirectCount(Buffer args, Buffer count, std::uint32_t maxDraws) -> Result<void>;
+        [[nodiscard]] auto EndRendering() -> Result<void>;
+        [[nodiscard]] auto Close() -> Result<CommandList>;
+
+    private:
+        friend class Device;
+        explicit CommandRecorder(std::unique_ptr<Detail::Recording>);
+        std::unique_ptr<Detail::Recording> m_recording;
+    };
+
+    class Device
+    {
+    public:
+        explicit Device(std::unique_ptr<Backend>);
+        ~Device();
+        Device(const Device&) = delete;
+        auto operator=(const Device&) -> Device& = delete;
+
+        [[nodiscard]] auto Info() const -> const DeviceInfo&;
+        [[nodiscard]] auto Budget() const -> MemoryBudget;
+        [[nodiscard]] auto PipelineCache() -> Result<std::vector<std::byte>>;
+        [[nodiscard]] auto CreateSwapchain(const SwapchainDesc&) -> Result<std::unique_ptr<Swapchain>>;
+        [[nodiscard]] auto CreateBuffer(const BufferDesc&) -> Result<Buffer>;
+        [[nodiscard]] auto CreateTexture(const TextureDesc&) -> Result<Texture>;
+        [[nodiscard]] auto CreatePipeline(const PipelineDesc&) -> Result<Pipeline>;
+        [[nodiscard]] auto Destroy(ResourceHandle) -> Result<void>;
+        [[nodiscard]] auto Write(Buffer, std::uint64_t offset, std::span<const std::byte>) -> Result<void>;
+        [[nodiscard]] auto Read(Buffer, std::uint64_t offset, std::span<std::byte>) -> Result<void>;
+        [[nodiscard]] auto Record(Queue role = Queue::Graphics, const std::string& label = {})
+            -> Result<CommandRecorder>;
+        /// On success every list is consumed. All lists must use the same physical queue.
+        [[nodiscard]] auto Submit(std::span<CommandList>, std::span<const WaitPoint> waits = {}) -> Result<QueuePoint>;
+        [[nodiscard]] auto Submit(CommandList&&, std::span<const WaitPoint> waits = {}) -> Result<QueuePoint>;
+        [[nodiscard]] auto Poll(QueuePoint) -> Result<bool>;
+        [[nodiscard]] auto Wait(QueuePoint) -> Result<void>;
+        [[nodiscard]] auto Collect() -> Result<void>;
+
+    private:
+        std::shared_ptr<Detail::Context> m_context;
+    };
+}

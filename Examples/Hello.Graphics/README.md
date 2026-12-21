@@ -1,0 +1,72 @@
+# Hello.Graphics
+
+This executable checks the [native graphics API](../../docs/guides/ngin-graphics.md)
+against CPU reference data. The [project](Hello.Graphics.nginproj) uses
+Vulkan on Linux and builds both D3D12 and Vulkan on Windows. The default
+path renders offscreen and has no windowing, SDL, Core, ECS or UI dependency.
+The shader generator uses NGIN.Base on the build host.
+
+## Run the staged example
+
+Use a C++23 toolchain with `std::expected`, the Vulkan 1.3 SDK with
+swapchain maintenance headers and a DXC that emits SPIR-V. On Windows also
+install a recent Windows SDK with enhanced barriers and a DXC with the DXIL
+validator. See the [shader compiler setup](../../Packages/NGIN.ShaderCompiler/)
+and the [Vulkan](../../Packages/NGIN.Graphics.Backend.Vulkan/) and
+[D3D12](../../Packages/NGIN.Graphics.Backend.D3D12/) device requirements.
+For validation, install the Khronos validation layer or Windows Graphics Tools.
+
+Run from the repository root with `ngin` on PATH.
+
+```sh
+ngin validate --project Examples/Hello.Graphics/Hello.Graphics.nginproj
+ngin build --project Examples/Hello.Graphics/Hello.Graphics.nginproj --configuration Debug --output build/manual/Hello.Graphics
+ngin run --project Examples/Hello.Graphics/Hello.Graphics.nginproj --configuration Debug --output build/manual/Hello.Graphics -- --vulkan --validation
+```
+
+On Windows use `--d3d12` to exercise the other provider. The program defaults
+to D3D12 there. Software adapters require `--allow-software` and must pass
+the feature checks. Each failed comparison exits with a nonzero status.
+
+| Run | Evidence |
+| --- | --- |
+| Default | The [six-pass graph](src/main.cpp) uploads boxes, culls on compute, issues a counted indexed indirect draw into RGBA16F and reversed D32 depth, samples both targets, copies the results and makes readback visible to the host. A separate worker records each pass. |
+| `--materials` | [Stream 4,096 textures](src/Materials.cpp) through a non-uniform array. Replace alternating pages while three versions are in flight. Compare every texel in all three outputs. This test requires a 4,096-entry sampled texture table. |
+| `--transients` | [Render two images](src/Transients.cpp) and check every pixel twice. The second run reuses a single physical texture across graphics and copy work. |
+| `--present` | The [optional window test](tests/Presentation.cpp) opens two Win32 or XCB windows, records the retained Settings panel, presents 24 frames with up to three in flight and rebuilds chains after resize. |
+
+The default test compares 64 fully clipped, 64 fully visible and 100,032
+partially visible candidates. The last case must produce 25,008 instances.
+It checks the indirect arguments, count buffer and sorted visible IDs exactly.
+Each occupied 4×4 cell must have a green center pixel. Empty centers must be
+black. A mismatch between depth and HDR color resolves to magenta. The
+readbacks and CPU waits are deliberate correctness checks.
+
+## Run the native test suite
+
+The CMake harness builds the same sources and adds opt-in tests. For example,
+on a Linux desktop with XCB headers, the NGIN.UI text dependencies, the SDKs
+above and a compatible device, run the following from the repository root.
+
+```sh
+cmake -S Examples/Hello.Graphics -B build/graphics -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DNGIN_GRAPHICS_EXAMPLE_VALIDATION=ON -DNGIN_GRAPHICS_EXAMPLE_WINDOW=ON \
+  -DNGIN_GRAPHICS_BUILD_TESTS=ON -DNGIN_RENDER_GRAPH_BUILD_TESTS=ON \
+  -DNGIN_GRAPHICS_VULKAN_BUILD_TESTS=ON -DNGIN_SHADER_COMPILER_BUILD_TESTS=ON \
+  -DNGIN_UI_GRAPHICS_BUILD_TESTS=ON
+cmake --build build/graphics
+ctest --test-dir build/graphics --output-on-failure --no-tests=error
+```
+
+- For a headless run omit the window and UI switches. Add
+  `-DNGIN_GRAPHICS_EXAMPLE_SOFTWARE=ON` to permit software adapters.
+- For a separate native Wayland window add
+  `-DNGIN_GRAPHICS_VULKAN_BUILD_WAYLAND_TEST=ON` and the
+  [Wayland development tools](../../Packages/NGIN.Graphics.Backend.Vulkan/README.md#native-checks).
+- On Windows the harness registers common tests for both APIs. Add
+  `-DNGIN_GRAPHICS_D3D12_BUILD_TESTS=ON` for the provider's additional
+  descriptor and HWND checks. Use `clang-cl` in a Visual Studio developer
+  shell if MSVC rejects the existing NGIN.Base SIMD constexpr functions.
+- The window switch adds the UI adapter only to this test harness. An
+  application using the project system can select the
+  [renderer package](../../Packages/NGIN.UI.Renderer.Graphics/) directly.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Graphics.Backend.Vulkan" Version="0.1.0">
+  <Metadata>
+    <Description>Native Vulkan 1.3 backend for NGIN.Graphics.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+  </Uses>
+  <Library Name="Vulkan" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Vulkan" Name="NGIN::Graphics::Vulkan" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

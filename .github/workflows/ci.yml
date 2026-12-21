@@ -78,6 +78,12 @@ jobs:
       - name: Run workspace tests
         run: ctest --test-dir build/dev --output-on-failure
 
+      - name: Test graphics contracts without GPU SDKs
+        run: |
+          cmake -S Packages/NGIN.RenderGraph -B build/graphics-contract -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_GRAPHICS_BUILD_TESTS=ON -DNGIN_RENDER_GRAPH_BUILD_TESTS=ON
+          cmake --build build/graphics-contract --target NGINGraphicsTests NGINRenderGraphTests
+          ctest --test-dir build/graphics-contract --output-on-failure --no-tests=error
+
       - name: Exercise the consumer workspace workflow
         run: python Tools/NGIN.CLI/tests/test_consumer_workflow.py build/dev/Tools/NGIN.CLI/ngin
 

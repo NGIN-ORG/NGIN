@@ -1,0 +1,358 @@
+#include "D3D12Internal.hpp"
+
+#include <algorithm>
+
+namespace NGIN::Graphics::D3D12::Detail
+{
+    namespace
+    {
+        struct Scope
+        {
+            D3D12_BARRIER_SYNC sync;
+            D3D12_BARRIER_ACCESS access;
+            D3D12_BARRIER_LAYOUT layout = D3D12_BARRIER_LAYOUT_UNDEFINED;
+        };
+
+        constexpr auto Translate(Access access) -> Scope
+        {
+            switch (access)
+            {
+            case Access::CopySource:
+                return {D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE, D3D12_BARRIER_LAYOUT_COPY_SOURCE};
+            case Access::CopyDest:
+                return {D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST, D3D12_BARRIER_LAYOUT_COPY_DEST};
+            case Access::ComputeRead:
+                return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
+            case Access::ComputeWrite:
+                return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS};
+            case Access::VertexRead:
+                return {D3D12_BARRIER_SYNC_VERTEX_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
+            case Access::IndexRead:
+                return {D3D12_BARRIER_SYNC_INDEX_INPUT, D3D12_BARRIER_ACCESS_INDEX_BUFFER};
+            case Access::IndirectRead:
+                return {D3D12_BARRIER_SYNC_EXECUTE_INDIRECT, D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT};
+            case Access::DepthWrite:
+                return {D3D12_BARRIER_SYNC_DEPTH_STENCIL, D3D12_BARRIER_ACCESS_DEPTH_STENCIL_WRITE,
+                        D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_WRITE};
+            case Access::ColorAttachment:
+                return {D3D12_BARRIER_SYNC_RENDER_TARGET, D3D12_BARRIER_ACCESS_RENDER_TARGET, D3D12_BARRIER_LAYOUT_RENDER_TARGET};
+            case Access::FragmentRead:
+                return {D3D12_BARRIER_SYNC_PIXEL_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE, D3D12_BARRIER_LAYOUT_SHADER_RESOURCE};
+            case Access::Present:
+                return {D3D12_BARRIER_SYNC_NONE, D3D12_BARRIER_ACCESS_NO_ACCESS, D3D12_BARRIER_LAYOUT_PRESENT};
+            case Access::HostRead:
+            case Access::Undefined:
+                return {D3D12_BARRIER_SYNC_NONE, D3D12_BARRIER_ACCESS_NO_ACCESS};
+            }
+            std::unreachable();
+        }
+
+        auto Buffer(NativeResource& object) -> ID3D12Resource*
+        {
+            return static_cast<Resource&>(object).object.Get();
+        }
+    }
+
+    CommandEncoder::~CommandEncoder()
+    {
+        if (!m_closed)
+            return;
+        const std::lock_guard lock(m_pool.mutex);
+        // Keep the cache bounded after a burst of parallel work.
+        if (m_pool.count < 32)
+        {
+            m_storage->next = std::move(m_pool.available);
+            m_pool.available = std::move(m_storage);
+            ++m_pool.count;
+        }
+    }
+
+    auto CommandEncoder::Initialize(ID3D12Device& device, ID3D12CommandSignature& signature) -> Result<void>
+    {
+        m_device = &device;
+        m_signature = &signature;
+        {
+            const std::lock_guard lock(m_pool.mutex);
+            if (m_pool.available)
+            {
+                m_storage = std::move(m_pool.available);
+                m_pool.available = std::move(m_storage->next);
+                --m_pool.count;
+            }
+        }
+        if (m_storage)
+        {
+            if (const HRESULT hr = m_storage->allocator->Reset(); FAILED(hr))
+                return Failure(hr, "Reset command allocator");
+            if (const HRESULT hr = m_storage->commands->Reset(m_storage->allocator.Get(), nullptr); FAILED(hr))
+                return Failure(hr, "Reset command list");
+        }
+        else
+        {
+            m_storage = std::make_unique<CommandStorage>();
+            constexpr auto type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            HRESULT hr = device.CreateCommandAllocator(type, IID_PPV_ARGS(&m_storage->allocator));
+            if (FAILED(hr))
+                return Failure(hr, "CreateCommandAllocator");
+            hr = device.CreateCommandList(0, type, m_storage->allocator.Get(), nullptr, IID_PPV_ARGS(&m_storage->commands));
+            if (FAILED(hr))
+                return Failure(hr, "CreateCommandList");
+        }
+        m_commands = m_storage->commands.Get();
+        return {};
+    }
+
+    auto CommandEncoder::Barrier(NativeResource& native, Access before, Access after) -> Result<void>
+    {
+        auto& resource = static_cast<Resource&>(native);
+        const auto src = Translate(before);
+        const auto dst = Translate(after);
+        D3D12_BARRIER_GROUP group{};
+        group.NumBarriers = 1;
+        if (resource.IsBuffer())
+        {
+            const D3D12_BUFFER_BARRIER barrier{src.sync, dst.sync, src.access, dst.access,
+                                              resource.object.Get(), 0, UINT64_MAX};
+            group.Type = D3D12_BARRIER_TYPE_BUFFER;
+            group.pBufferBarriers = &barrier;
+            m_commands->Barrier(1, &group);
+        }
+        else
+        {
+            const D3D12_TEXTURE_BARRIER barrier{src.sync, dst.sync, src.access, dst.access, src.layout, dst.layout,
+                resource.object.Get(), {0, 1, 0, 1, 0, 1},
+                before == Access::Undefined ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE};
+            group.Type = D3D12_BARRIER_TYPE_TEXTURE;
+            group.pTextureBarriers = &barrier;
+            m_commands->Barrier(1, &group);
+        }
+        return {};
+    }
+
+    auto CommandEncoder::CopyBuffer(NativeResource& src, std::uint64_t srcOffset, NativeResource& dst,
+                                    std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void>
+    {
+        m_commands->CopyBufferRegion(Buffer(dst), dstOffset, Buffer(src), srcOffset, bytes);
+        return {};
+    }
+
+    auto CommandEncoder::CopyTexture(NativeResource& texture, NativeResource& buffer,
+                                     std::uint32_t rowPitch, bool toTexture) -> Result<void>
+    {
+        auto& image = static_cast<Resource&>(texture);
+        D3D12_TEXTURE_COPY_LOCATION subresource{};
+        subresource.pResource = image.object.Get();
+        subresource.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        D3D12_TEXTURE_COPY_LOCATION footprint{};
+        footprint.pResource = Buffer(buffer);
+        footprint.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        const auto desc = image.object->GetDesc();
+        m_device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint.PlacedFootprint, nullptr, nullptr, nullptr);
+        footprint.PlacedFootprint.Footprint.RowPitch = rowPitch;
+        m_commands->CopyTextureRegion(toTexture ? &subresource : &footprint, 0, 0, 0,
+                                      toTexture ? &footprint : &subresource, nullptr);
+        return {};
+    }
+
+    auto CommandEncoder::Reserve(Page& page, D3D12_DESCRIPTOR_HEAP_TYPE type, UINT count) -> Result<void>
+    {
+        if (page.available >= count)
+            return {};
+        const UINT capacity = std::max(256u, count);
+        const D3D12_DESCRIPTOR_HEAP_DESC desc{type, capacity, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0};
+        auto& pages = m_storage->heaps[type == D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER ? 1 : 0];
+        if (page.next == pages.size())
+            pages.emplace_back();
+        auto& next = pages[page.next];
+        if (!next || next->GetDesc().NumDescriptors < count)
+        {
+            const HRESULT hr = m_device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(next.ReleaseAndGetAddressOf()));
+            if (FAILED(hr))
+                return Failure(hr, "CreateDescriptorHeap");
+        }
+        ++page.next;
+        page.heap = next.Get();
+        page.cpu = page.heap->GetCPUDescriptorHandleForHeapStart();
+        page.gpu = page.heap->GetGPUDescriptorHandleForHeapStart();
+        page.increment = m_device->GetDescriptorHandleIncrementSize(type);
+        page.available = page.heap->GetDesc().NumDescriptors;
+        return {};
+    }
+
+    auto CommandEncoder::Bind(NativeResource& native, std::span<const NativeBinding> bindings) -> Result<void>
+    {
+        auto& pipeline = static_cast<Pipeline&>(native);
+        if (auto result = Reserve(m_textures, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, pipeline.textureCount); !result)
+            return result;
+        if (auto result = Reserve(m_samplers, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, pipeline.samplerCount); !result)
+            return result;
+
+        ID3D12DescriptorHeap* heaps[2]{};
+        UINT count = 0;
+        if (pipeline.textureCount)
+            heaps[count++] = m_textures.heap;
+        if (pipeline.samplerCount)
+            heaps[count++] = m_samplers.heap;
+        if (count)
+            m_commands->SetDescriptorHeaps(count, heaps);
+
+        m_commands->SetPipelineState(pipeline.state.Get());
+        if (pipeline.compute)
+            m_commands->SetComputeRootSignature(pipeline.root.Get());
+        else
+            m_commands->SetGraphicsRootSignature(pipeline.root.Get());
+
+        for (UINT index = 0; index < bindings.size(); ++index)
+        {
+            const auto& binding = bindings[index];
+            switch (binding.layout.type)
+            {
+            case BindingType::ReadBuffer:
+            {
+                const auto address = Buffer(*binding.resource)->GetGPUVirtualAddress();
+                if (pipeline.compute)
+                    m_commands->SetComputeRootShaderResourceView(index, address);
+                else
+                    m_commands->SetGraphicsRootShaderResourceView(index, address);
+                break;
+            }
+            case BindingType::WriteBuffer:
+                m_commands->SetComputeRootUnorderedAccessView(index, Buffer(*binding.resource)->GetGPUVirtualAddress());
+                break;
+            case BindingType::SampledTexture:
+            {
+                const auto base = m_textures.gpu;
+                for (UINT i = 0; i < binding.layout.count; ++i)
+                {
+                    auto* nativeImage = binding.layout.count == 1 ? binding.resource : binding.textures[i];
+                    auto& image = static_cast<Resource&>(*nativeImage);
+                    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+                    view.Format = image.desc.Format == DXGI_FORMAT_R32_TYPELESS ? DXGI_FORMAT_R32_FLOAT : image.desc.Format;
+                    view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+                    view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                    view.Texture2D.MipLevels = 1;
+                    m_device->CreateShaderResourceView(image.object.Get(), &view, m_textures.cpu);
+                    m_textures.Advance();
+                }
+                m_commands->SetGraphicsRootDescriptorTable(index, base);
+                break;
+            }
+            case BindingType::Sampler:
+            {
+                D3D12_SAMPLER_DESC sampler{};
+                sampler.Filter = binding.filter == Filter::Nearest ? D3D12_FILTER_MIN_MAG_MIP_POINT
+                                                                   : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+                sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+                sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+                sampler.MaxAnisotropy = 1;
+                sampler.MaxLOD = D3D12_FLOAT32_MAX;
+                m_device->CreateSampler(&sampler, m_samplers.cpu);
+                m_commands->SetGraphicsRootDescriptorTable(index, m_samplers.gpu);
+                m_samplers.Advance();
+                break;
+            }
+            }
+        }
+        return {};
+    }
+
+    auto CommandEncoder::Dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) -> Result<void>
+    {
+        m_commands->Dispatch(x, y, z);
+        return {};
+    }
+
+    auto CommandEncoder::BeginRendering(NativeResource& native, const Rendering& rendering,
+                                        NativeResource* depth) -> Result<void>
+    {
+        auto& target = static_cast<Resource&>(native);
+        // RTV contents are copied during recording. One CPU descriptor per
+        // recorder suffices even for passes with different render targets.
+        if (!m_storage->rtv)
+        {
+            const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 1, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
+            const HRESULT hr = m_device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&m_storage->rtv));
+            if (FAILED(hr))
+                return Failure(hr, "CreateDescriptorHeap RTV");
+        }
+        const auto rtv = m_storage->rtv->GetCPUDescriptorHandleForHeapStart();
+        m_device->CreateRenderTargetView(target.object.Get(), nullptr, rtv);
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv{};
+        if (depth)
+        {
+            if (!m_storage->dsv)
+            {
+                const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1,
+                                                       D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
+                const HRESULT hr = m_device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&m_storage->dsv));
+                if (FAILED(hr))
+                    return Failure(hr, "CreateDescriptorHeap DSV");
+            }
+            dsv = m_storage->dsv->GetCPUDescriptorHandleForHeapStart();
+            D3D12_DEPTH_STENCIL_VIEW_DESC view{};
+            view.Format = DXGI_FORMAT_D32_FLOAT;
+            view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+            m_device->CreateDepthStencilView(static_cast<Resource&>(*depth).object.Get(), &view, dsv);
+        }
+        m_commands->OMSetRenderTargets(1, &rtv, FALSE, depth ? &dsv : nullptr);
+        if (!rendering.preserve)
+        {
+            m_commands->ClearRenderTargetView(rtv, rendering.clearColor.data(), 0, nullptr);
+            if (depth)
+                m_commands->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, rendering.clearDepth, 0, 0, nullptr);
+        }
+        const D3D12_VIEWPORT viewport{0, 0, static_cast<float>(target.desc.Width),
+                                      static_cast<float>(target.desc.Height), 0, 1};
+        m_commands->RSSetViewports(1, &viewport);
+        m_commands->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        return Scissor({0, 0, static_cast<UINT>(target.desc.Width), target.desc.Height});
+    }
+
+    auto CommandEncoder::Scissor(Rect rect) -> Result<void>
+    {
+        const D3D12_RECT scissor{static_cast<LONG>(rect.x), static_cast<LONG>(rect.y),
+                                 static_cast<LONG>(rect.x + rect.width), static_cast<LONG>(rect.y + rect.height)};
+        m_commands->RSSetScissorRects(1, &scissor);
+        return {};
+    }
+
+    auto CommandEncoder::SetIndexBuffer(NativeResource& native) -> Result<void>
+    {
+        auto& resource = static_cast<Resource&>(native);
+        if (resource.desc.Width > UINT_MAX)
+            return Failure(E_INVALIDARG, "index buffer exceeds D3D12 view size");
+        const D3D12_INDEX_BUFFER_VIEW view{resource.object->GetGPUVirtualAddress(),
+                                           static_cast<UINT>(resource.desc.Width), DXGI_FORMAT_R32_UINT};
+        m_commands->IASetIndexBuffer(&view);
+        return {};
+    }
+
+    auto CommandEncoder::DrawIndexed(const DrawIndexedArguments& args) -> Result<void>
+    {
+        m_commands->DrawIndexedInstanced(args.indexCount, args.instanceCount, args.firstIndex,
+                                         args.vertexOffset, args.firstInstance);
+        return {};
+    }
+
+    auto CommandEncoder::DrawIndexedIndirectCount(NativeResource& args, NativeResource& count,
+                                                  std::uint32_t maxDraws) -> Result<void>
+    {
+        m_commands->ExecuteIndirect(m_signature, maxDraws, Buffer(args), 0, Buffer(count), 0);
+        return {};
+    }
+
+    auto CommandEncoder::EndRendering() -> Result<void>
+    {
+        m_commands->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+        return {};
+    }
+
+    auto CommandEncoder::Close() -> Result<void>
+    {
+        const HRESULT hr = m_commands->Close();
+        if (FAILED(hr))
+            return Failure(hr, "Close command list");
+        m_closed = true;
+        return {};
+    }
+}

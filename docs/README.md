@@ -44,6 +44,9 @@ ngin schema --format json
 See the [libraries index](libraries/README.md) for `NGIN.Base`, `NGIN.Core`,
 `NGIN.Log`, `NGIN.Reflection`, `NGIN.ECS`, and `NGIN.UI`.
 
+For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md) and
+[Hello.Graphics](../Examples/Hello.Graphics/README.md).
+
 For async work, see the [NGIN.Base async contract](../Dependencies/NGIN/NGIN.Base/docs/Async.md)
 and the [Hello.IO example](../Examples/Hello.IO/README.md).
 
@@ -59,5 +62,6 @@ Active repository implementation plans live under [`docs/plans`](plans/). Git
 history preserves superseded designs. Release and migration material is kept
 when it defines a supported or in-progress repository transition.
 
+- [Native graphics architecture proposal](plans/ngin-graphics-proposal.md)
 - [NGIN.Base stabilization and completion plan](plans/ngin-base-stabilization.md)
 - [Async coroutine API and propagation redesign (draft)](plans/async-coroutine-redesign.md)

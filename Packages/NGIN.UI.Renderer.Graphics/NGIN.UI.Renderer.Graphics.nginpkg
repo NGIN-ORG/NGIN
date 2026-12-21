@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.UI.Renderer.Graphics" Version="0.1.0">
+  <Metadata>
+    <Description>Native graphics render packet adapter for engine-owned targets.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.UI" Version="0.4" Public="true" />
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="Renderer" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Renderer" Name="NGIN::UI::Renderer::Graphics" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>
