@@ -80,6 +80,11 @@ namespace NGIN::Editor
 
                 const auto grid = Grid(app);
                 auto begin = Require(m_device.Record());
+                if (!app.viewport.width && m_pipeline)
+                {
+                    m_pipeline.reset();
+                    m_generation = 0;
+                }
                 if (app.viewport.width && m_generation != app.Generation())
                 {
                     Containers::Vector<Assets::AssetId> meshes;
@@ -106,7 +111,11 @@ namespace NGIN::Editor
                     const auto origin = app.camera.Origin();
                     m_instances.Clear();
                     for (const auto& object : app.Snapshot().objects)
-                        m_instances.PushBack({object.id, object.mesh, Math::RelativeToOrigin<float>(object.current, origin)});
+                    {
+                        const auto& t = object.tint.channels;
+                        m_instances.PushBack({object.id, object.mesh, Math::RelativeToOrigin<float>(object.current, origin),
+                                              {t[0], t[1], t[2], t[3]}});
+                    }
                     RenderGraph::Graph graph;
                     Require(graph.Import(image.texture, G::Access::ColorAttachment));
                     const R::Target target{image.texture, image.desc.width, image.desc.height, true};

@@ -226,6 +226,12 @@ namespace NGIN::Editor
                     Box(p.x, y + end - 9, p.w, 1, Line);
                     Label(x, y + end, p.w - 28, "Mesh", White, 14, true);
                 }
+                if (object->mesh.value && inside(end + 85))
+                {
+                    Label(x, y + end + 85, p.w - 64, "Tint and opacity", Paper, 13);
+                    const auto& t = object->tint.channels;
+                    Box(x + p.w - 54, y + end + 87, 26, 13, {t[0], t[1], t[2], 1}, 2);
+                }
                 if (app.inspectorLimit > 0)
                 {
                     const auto bar = p.h * p.h / (p.h + app.inspectorLimit);
@@ -509,14 +515,19 @@ namespace NGIN::Editor
                     const auto focus = int(c.id) == app.ActiveField();
                     Box(x, y, a, b, Base, 2);
                     Box(x, y, a, b, focus ? accent : over ? Dim : Line, 2, 1);
-                    Label(x + 8, cy - 9, 14, TransformProperties(app.Properties().matrix)[c.id].label.View(), Axes[c.id % 3], 12, true);
-                    const auto value = app.Properties().values[c.id];
-                    auto number = std::format("{:.3f}", value);
+                    const auto material = c.id >= 12;
+                    const auto label = material ? std::string_view("RGBA").substr(c.id - 12, 1)
+                                                : TransformProperties(app.Properties().matrix)[c.id].label.View();
+                    Label(x + (material ? 5 : 8), cy - 9, 14, label, c.id == 15 ? Paper : Axes[c.id % 3], 12, true);
+                    const auto value = material ? app.Document().Find(app.Document().Selected())->tint.channels[c.id - 12]
+                                                : app.Properties().values[c.id];
+                    auto number = material ? std::format("{:.2f}", value) : std::format("{:.3f}", value);
                     if (number == "-0.000") number = "0.000";
                     if (number.size() > 7) number = std::format("{:.3g}", value);
                     if (focus && !app.Typed().empty()) number = app.Typed();
-                    if (focus) Box(x + 22, y + 6, a - 29, b - 12, Selected, 2);
-                    Label(x + 22, cy - 9, a - 30, number, c.enabled ? White : Muted, 12, false, TextAlignment::End);
+                    const auto inset = material ? 16.f : 22.f;
+                    if (focus) Box(x + inset, y + 6, a - inset - 4, b - 12, Selected, 2);
+                    Label(x + inset, cy - 9, a - inset - 5, number, c.enabled ? White : Muted, 12, false, TextAlignment::End);
                     break;
                 }
                 case Action::SaveFirst: Box(x, y, a, b, Gold, 5); caption("Save", Base); break;

@@ -150,6 +150,7 @@ namespace NGIN::Editor
         F64 m_rotation{};
         Math::Vector2D m_last{};
         Fields m_fields{};
+        Scene::Tint m_tint{};
         Axis m_axis{};
         int m_field{-1};
         bool m_scrub{}, m_held{}, m_step{};

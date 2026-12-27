@@ -156,7 +156,11 @@ namespace Player
             const auto camera = View(float(target.width) / target.height);
             m_items.Clear();
             for (const auto& item : snapshot.objects)
-                m_items.PushBack(R::Instance{item.id, item.mesh, Math::RelativeToOrigin<float>(item.current, camera.origin)});
+            {
+                const auto& t = item.tint.channels;
+                m_items.PushBack(R::Instance{item.id, item.mesh, Math::RelativeToOrigin<float>(item.current, camera.origin),
+                                            {t[0], t[1], t[2], t[3]}});
+            }
 
             const std::span items(m_items.data(), m_items.Size());
             Require(m_pipeline->AddPasses(graph, target, camera.projection, items));

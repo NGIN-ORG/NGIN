@@ -113,7 +113,8 @@ namespace NGIN::Editor
         {
             const auto fields = Properties();
             const auto rows = fields.matrix ? 4u : 3u;
-            inspectorLimit = std::max(0.f, 230.f + rows * 65 - p.h);
+            const auto material = doc.Find(doc.Selected())->mesh.value != 0;
+            inspectorLimit = std::max(0.f, (material ? 295.f : 230.f) + rows * 65 - p.h);
             inspectorOffset = std::clamp(inspectorOffset, 0.f, inspectorLimit);
             const auto x = p.x + 14, y = p.y - inspectorOffset;
             const auto field = [&](Action action, float a, float b, float w, float h, bool enabled, UInt64 id = 0) {
@@ -130,6 +131,12 @@ namespace NGIN::Editor
             const auto base = y + 160 + rows * 65;
             field(Action::Assign, x, base, p.w - 66, 42, edit);
             field(Action::ClearMesh, x + p.w - 58, base, 30, 42, edit && doc.Find(doc.Selected())->mesh.value);
+            if (material)
+            {
+                const auto width = (p.w - 24) / 4;
+                for (unsigned i = 0; i < 4; ++i)
+                    field(Action::Field, x + i * width, base + 82, width - 4, 30, edit, 12 + i);
+            }
         }
         if (menu != Action::None && menuHost == host) MenuControls();
     }

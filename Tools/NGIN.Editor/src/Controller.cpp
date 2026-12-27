@@ -86,7 +86,10 @@ namespace NGIN::Editor
     void OpenScene::Refresh()
     {
         for (auto& instance : edit.objects)
+        {
             instance.previous = instance.current = session.WorldTransform(instance.id).value();
+            instance.tint = session.Find(instance.id)->tint;
+        }
     }
 
     Controller::Controller(Containers::Vector<Source> projects) : sources(std::move(projects))
@@ -152,10 +155,12 @@ namespace NGIN::Editor
         }
         if (m_scene->structure != Document().StructureRevision())
         {
+            const auto prior = std::move(m_scene->edit.objects);
             m_scene->Rebuild();
             selection.Clear();
             if (Document().Selected()) selection.PushBack(Document().Selected());
-            ++m_generation;
+            if (!std::ranges::equal(prior, m_scene->edit.objects, {}, &World::Instance::mesh, &World::Instance::mesh))
+                ++m_generation;
         }
         m_scene->Refresh();
         message.clear();
@@ -273,6 +278,7 @@ namespace NGIN::Editor
         m_rotation = 0;
         m_last = mouse;
         m_local = doc.Find(doc.Selected())->local;
+        m_tint = doc.Find(doc.Selected())->tint;
         m_fields = Properties();
         m_scrub = false;
         m_held = true;
@@ -327,6 +333,14 @@ namespace NGIN::Editor
             const double dx = mouse.X() - m_from.X();
             if (std::abs(dx) < 3 && !m_scrub) return;
             m_scrub = true;
+            if (m_field >= 12)
+            {
+                auto tint = m_tint;
+                auto& channel = tint.channels[m_field - 12];
+                channel = float(std::clamp(channel + dx * .01, 0., 1.));
+                Apply(doc.PreviewTint(tint));
+                return;
+            }
             const auto speed = TransformProperties(m_fields.matrix)[m_field].step;
             auto next = Replace(m_local, m_fields, m_field, m_fields.values[m_field] + dx * speed);
             if (next) Apply(doc.Preview(*next));
@@ -347,9 +361,19 @@ namespace NGIN::Editor
                 message = "Enter a finite number or press Escape";
                 return false;
             }
-            auto next = Replace(m_local, m_fields, m_field, number);
-            if (!next) { message = next.error().CStr(); return false; }
-            if (!Apply(doc.Preview(*next))) return false;
+            if (m_field >= 12)
+            {
+                if (number < 0 || number > 1) { message = "Enter a value between 0 and 1"; return false; }
+                auto tint = m_tint;
+                tint.channels[m_field - 12] = float(number);
+                if (!Apply(doc.PreviewTint(tint))) return false;
+            }
+            else
+            {
+                auto next = Replace(m_local, m_fields, m_field, number);
+                if (!next) { message = next.error().CStr(); return false; }
+                if (!Apply(doc.Preview(*next))) return false;
+            }
         }
         if (!Apply(doc.Commit())) return false;
         m_axis = Axis::None;
@@ -370,7 +394,7 @@ namespace NGIN::Editor
                 const auto next = m_field + 1;
                 if (Finish() && key == Key::Tab)
                 {
-                    StartDrag(Axis::None, next % (Properties().matrix ? 12 : 9));
+                    StartDrag(Axis::None, next > 12 ? 12 + next % 4 : next % (Properties().matrix ? 12 : 9));
                     m_held = false;
                 }
                 return;
