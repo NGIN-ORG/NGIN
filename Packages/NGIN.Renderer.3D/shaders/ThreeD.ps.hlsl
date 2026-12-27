@@ -9,5 +9,7 @@ float4 main(Varyings input) : SV_Target0
     float3 sky = lerp(float3(0.31, 0.27, 0.23), float3(0.65, 0.77, 0.94), n.y * 0.5 + 0.5);
     float sun = saturate(dot(n, normalize(float3(-0.65, 0.8, 0.55))));
     float3 light = sky + sun * float3(0.84, 0.75, 0.59);
-    return float4(albedo.Sample(pointSampler, input.uv).rgb * light, 1);
+    float4 color = albedo.Sample(pointSampler, input.uv) * input.material;
+    clip(color.a - CoverageThreshold(input.position.xy));
+    return float4(color.rgb * light, 1);
 }

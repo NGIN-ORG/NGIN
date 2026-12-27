@@ -9,5 +9,6 @@ Varyings main(uint id : SV_VertexID, uint instance : SV_InstanceID)
     output.position = Project(relative);
     output.relative = relative.xyz;
     output.uv = float2(v.u, v.v);
+    output.material = InstanceMaterial(instance);
     return output;
 }

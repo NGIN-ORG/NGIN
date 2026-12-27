@@ -82,12 +82,22 @@ namespace NGIN::RenderGraph
         RecordPass record;
     };
 
+    struct TextureLifetime
+    {
+        Graphics::Texture texture;
+        Graphics::TextureDesc desc;
+        std::size_t slot, firstPass, lastPass;
+    };
+
     /// Passes are indexed in execution order. Each Record call can run on a different worker.
     class Plan
     {
     public:
         [[nodiscard]] auto Passes() const -> std::span<const ScheduledPass> { return m_passes; }
         [[nodiscard]] auto PhysicalTextureCount() const -> std::size_t;
+        /// Live graph-local textures in first-use order. The pass interval is inclusive.
+        /// Sharing a slot means the same physical allocation backs multiple textures.
+        [[nodiscard]] auto TextureLifetimes() const -> std::span<const TextureLifetime> { return m_textures; }
         [[nodiscard]] auto Allocate(Graphics::Device&) const -> Graphics::Result<std::unique_ptr<Resources>>;
         [[nodiscard]] auto Record(Graphics::Device&, std::size_t pass, const Resources&) const
             -> Graphics::Result<Graphics::CommandList>;
@@ -105,6 +115,7 @@ namespace NGIN::RenderGraph
         explicit Plan(std::shared_ptr<const Detail::Layout> layout) : m_layout(std::move(layout)) {}
         std::shared_ptr<const Detail::Layout> m_layout;
         std::vector<ScheduledPass> m_passes;
+        std::vector<TextureLifetime> m_textures;
     };
 
     /// Whole-resource access declarations. Each write defines a new version.
@@ -115,6 +126,8 @@ namespace NGIN::RenderGraph
                                   std::optional<Graphics::QueuePoint> ready = {}) -> Graphics::Result<void>;
         /// Graph-local handle. Resolve it through Resources inside a pass.
         [[nodiscard]] auto CreateTexture(Graphics::TextureDesc) -> Graphics::Result<Graphics::Texture>;
+        /// Imported and unknown handles have no graph-local descriptor.
+        [[nodiscard]] auto Describe(Graphics::Texture) const -> std::optional<Graphics::TextureDesc>;
         auto Add(Pass pass) -> std::size_t;
         /// Export imported resources only. Transients cannot escape the frame.
         [[nodiscard]] auto Compile(std::span<const Graphics::ResourceHandle> outputs = {},

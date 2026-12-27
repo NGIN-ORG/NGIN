@@ -79,6 +79,7 @@ namespace NGIN::Renderer::Detail
             G::Pipeline pipeline;
             std::string label;
             G::Rendering rendering;
+            G::Format format;
             bool depth{};
         };
 
@@ -194,8 +195,16 @@ namespace NGIN::Renderer::Detail
                 UInt32 count = 0;
                 do
                 {
-                    const auto model = Math::ToMatrix4(instances.front().transform);
+                    auto model = Math::ToMatrix4(instances.front().transform);
                     if (!Finite(model)) return Invalid("Non-finite instance transform");
+                    // Affine transforms have an implicit last row (0,0,0,1).
+                    // Store the four material parameters there at no extra stride.
+                    const auto& m = instances.front().material;
+                    const F32 tint[]{m.red, m.green, m.blue, m.opacity};
+                    if (!std::ranges::all_of(tint, [](F32 v) { return v >= 0 && v <= 1; }))
+                        return Invalid("Instance " + std::to_string(instances.front().id) +
+                                       " has a material component outside [0,1]");
+                    std::ranges::copy(tint, model.Data() + 12);
                     matrices.PushBack(model);
                     ++count;
                     instances = instances.subspan(1);
@@ -217,26 +226,64 @@ namespace NGIN::Renderer::Detail
         public:
             explicit CookedPipeline(std::shared_ptr<const Resident> assets) : m_assets(std::move(assets)) {}
 
-            auto AddPasses(RG::Graph& graph, Target target, const Math::Matrix4F& camera,
-                           std::span<const Instance> instances) const -> Result<void> override
+            auto AddViews(RG::Graph& graph, std::span<const View> views) const -> Result<Workload> override
             {
-                if (target.color == G::Texture{} || !target.width || !target.height)
-                    return Invalid("Missing color target or extent");
-                auto frame = std::make_shared<Frame>(m_assets->device);
-                if (auto r = Prepare(*frame, *m_assets, camera, instances); !r) return r;
+                if (views.empty()) return Invalid("Expected at least one view");
+                const auto& limits = m_assets->device.Info();
+                Workload result{views.size()};
+                std::vector<std::shared_ptr<Frame>> frames;
+                frames.reserve(views.size());
+                // Validate and snapshot the whole family before appending any pass.
+                for (const auto& view : views)
+                {
+                    const auto& t = view.target;
+                    if (t.color == G::Texture{} || !t.width || !t.height)
+                        return Invalid("Missing color target or extent");
+                    if ((limits.maxTextureWidth && t.width > limits.maxTextureWidth) ||
+                        (limits.maxTextureHeight && t.height > limits.maxTextureHeight))
+                        return Invalid("View exceeds device texture extent limits");
+                    if (t.format && *t.format != m_assets->format)
+                        return Invalid("View format differs from the pipeline");
+                    if (!t.color.device)
+                    {
+                        const auto desc = graph.Describe(t.color);
+                        if (!desc || desc->format != m_assets->format ||
+                            desc->width != t.width || desc->height != t.height)
+                            return Invalid("Graph color target disagrees with view extent or format");
+                    }
+                    auto& frame = *frames.emplace_back(std::make_shared<Frame>(m_assets->device));
+                    if (auto r = Prepare(frame, *m_assets, view.viewProjection, view.instances); !r)
+                        return std::unexpected(r.error());
+                    result.instances += view.instances.size();
+                    result.draws += frame.batches.Size();
+                }
+                result.uploadBytes = (result.instances + result.draws) * sizeof(Math::Matrix4F);
+                Containers::FlatHashMap<UInt32, bool> imported;
+                for (UIntSize i = 0; i < views.size(); ++i)
+                    if (auto r = Append(graph, views[i], frames[i], imported); !r)
+                        return std::unexpected(r.error());
+                return result;
+            }
+
+        private:
+            auto Append(RG::Graph& graph, const View& view, const std::shared_ptr<Frame>& frame,
+                        Containers::FlatHashMap<UInt32, bool>& imported) const -> Result<void>
+            {
+                const auto target = view.target;
+                const auto label = view.name.empty() ? m_assets->label : std::string(view.name) + " / " + m_assets->label;
 
                 std::vector<RG::ResourceUse> draws{{target.color, Access::ColorAttachment, target.preserve}};
                 G::Texture depth{};
                 if (m_assets->depth)
                 {
-                    auto attachment = graph.CreateTexture({target.width, target.height, G::Format::D32Float, "Scene depth"});
+                    auto attachment = graph.CreateTexture({target.width, target.height, G::Format::D32Float, label + " depth"});
                     if (!attachment) return std::unexpected(attachment.error());
                     depth = *attachment;
                     // Graphics loads or clears both attachments together. Clear
                     // depth first if the host supplied a color background.
                     if (target.preserve)
                     {
-                        graph.Add({m_assets->label + " clear depth", G::Queue::Graphics, {{depth, Access::DepthWrite}},
+                        graph.Add({label + " clear depth", G::Queue::Graphics, {{depth, Access::DepthWrite}},
                             [depth, clear = m_assets->rendering.clearDepth](G::CommandRecorder& cmd,
                                                                           const RG::Resources& resources)
                             {
@@ -251,7 +298,7 @@ namespace NGIN::Renderer::Detail
                 {
                     if (auto r = graph.Import(frame->upload, Access::CopySource); !r) return r;
                     std::vector<RG::ResourceUse> copies{{frame->upload, Access::CopySource}};
-                    Containers::FlatHashMap<UInt32, bool> imported;
+                    Containers::FlatHashMap<UInt32, bool> used;
                     for (const auto& batch : frame->batches)
                     {
                         if (auto r = graph.Import(batch.transforms, Access::Undefined); !r) return r;
@@ -261,16 +308,20 @@ namespace NGIN::Renderer::Detail
                             {batch.mesh.indices, Access::IndexRead}, {batch.mesh.texture, Access::FragmentRead}};
                         for (auto use : resources)
                         {
-                            if (imported.Contains(use.handle.slot)) continue;
-                            imported.Insert(use.handle.slot, true);
-                            if (auto r = graph.Import(use.handle, use.access); !r) return r;
+                            if (used.Contains(use.handle.slot)) continue;
+                            used.Insert(use.handle.slot, true);
+                            if (!imported.Contains(use.handle.slot))
+                            {
+                                if (auto r = graph.Import(use.handle, use.access); !r) return r;
+                                imported.Insert(use.handle.slot, true);
+                            }
                             draws.push_back(use);
                         }
                     }
-                    graph.Add({m_assets->label + " transforms", G::Queue::Graphics, std::move(copies),
+                    graph.Add({label + " transforms", G::Queue::Graphics, std::move(copies),
                         [frame](G::CommandRecorder& cmd, const RG::Resources&) { return frame->Copy(cmd); }, false, {}});
                 }
-                graph.Add({m_assets->label, G::Queue::Graphics, std::move(draws),
+                graph.Add({label, G::Queue::Graphics, std::move(draws),
                     [assets = m_assets, frame, target, depth](G::CommandRecorder& cmd, const RG::Resources& resources)
                     {
                         return frame->Draw(cmd, *assets, resources[target.color], resources[depth], target.preserve);
@@ -278,7 +329,6 @@ namespace NGIN::Renderer::Detail
                 return {};
             }
 
-        private:
             std::shared_ptr<const Resident> m_assets;
         };
     }
@@ -290,6 +340,7 @@ namespace NGIN::Renderer::Detail
         auto assets = std::make_shared<Resident>(device);
         assets->label = desc.label;
         assets->rendering = rendering;
+        assets->format = desc.colorFormat;
         assets->depth = desc.depth != G::DepthMode::Disabled;
         auto pipeline = assets->handles.Own(device.CreatePipeline(desc));
         if (!pipeline) return std::unexpected(pipeline.error());

@@ -63,6 +63,13 @@ namespace NGIN::RenderGraph
         return texture;
     }
 
+    auto Graph::Describe(Texture texture) const -> std::optional<TextureDesc>
+    {
+        const auto it = m_indices.find(texture);
+        if (it == m_indices.end()) return {};
+        return m_inputs[it->second].texture;
+    }
+
     auto Graph::Add(Pass pass) -> std::size_t
     {
         m_passes.push_back(std::move(pass));
@@ -234,6 +241,8 @@ namespace NGIN::RenderGraph
                 // will have no barrier of their own.
                 lastUse[slot] = positions[*last[index(barrier.handle)]];
                 lastAccess[slot] = barrier.after;
+                if (first)
+                    plan.m_textures.push_back({Texture{barrier.handle}, desc, slot, i, lastUse[slot]});
             }
             clock[queue] = i + 1;
             clocks.push_back(clock);

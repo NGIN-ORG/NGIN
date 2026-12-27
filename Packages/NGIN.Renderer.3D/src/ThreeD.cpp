@@ -15,14 +15,32 @@ namespace NGIN::Renderer
     {
         const auto shaders = ShaderCompiler::RendererThreeDShaders();
         const auto backend = ShaderCompiler::FormatFor(device.Info().api);
+        for (const auto& fragment : shaders)
+            if (fragment.name == "ThreeD.ps" && fragment.format == backend)
+                return Create3DWithFragment(device, uploads, format, pack, meshes, fragment);
+        return std::unexpected(Graphics::Error{Graphics::ErrorCode::Unsupported, "Missing 3D lighting shader"});
+    }
+
+    auto Create3DWithFragment(Graphics::Device& device, Graphics::CommandRecorder& uploads, Graphics::Format format,
+                              const Assets::PackView& pack, std::span<const Assets::AssetId> meshes,
+                              const ShaderCompiler::Shader& fragment)
+        -> Graphics::Result<std::unique_ptr<Pipeline>>
+    {
+        const auto shaders = ShaderCompiler::RendererThreeDShaders();
+        const auto backend = ShaderCompiler::FormatFor(device.Info().api);
+        if (fragment.format != backend || !fragment.name.ends_with(".ps") || fragment.bytecode.empty())
+            return std::unexpected(Graphics::Error{Graphics::ErrorCode::InvalidArgument, "Invalid 3D fragment variant"});
+        std::vector<ShaderCompiler::Shader> variants{fragment};
+        for (const auto& s : shaders)
+            if (s.name == "ThreeD.vs" && s.format == backend) variants.push_back(s);
         Graphics::PipelineDesc desc{};
         desc.label = "NGIN.Renderer.3D";
         desc.vertex = ShaderCompiler::FindShader("ThreeD.vs", backend, shaders);
-        desc.fragment = ShaderCompiler::FindShader("ThreeD.ps", backend, shaders);
+        desc.fragment = fragment.bytecode;
         desc.bindings = Detail::CookedBindings;
         desc.colorFormat = format;
         desc.depth = Graphics::DepthMode::GreaterEqual;
-        if (auto result = ShaderCompiler::ValidatePipeline(desc, device.Info().api, shaders); !result)
+        if (auto result = ShaderCompiler::ValidatePipeline(desc, device.Info().api, variants); !result)
             return std::unexpected(result.error());
 
         Graphics::Rendering rendering{};

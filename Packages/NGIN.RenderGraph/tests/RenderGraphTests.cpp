@@ -62,6 +62,7 @@ int main()
     auto y = *scratch.CreateTexture(desc);
     auto z = *scratch.CreateTexture(desc);
     auto unused = *scratch.CreateTexture(desc);
+    CHECK(scratch.Describe(x)->width == 64 && !scratch.Describe({}));
     scratch.Add({"Initialize", Queue::Graphics, {{x, Access::ColorAttachment}}, record});
     scratch.Add({"Read", Queue::Graphics, {{x, Access::FragmentRead}}, record, true});
     scratch.Add({"Concurrent", Queue::Transfer, {{y, Access::CopyDest}}, record, true});
@@ -69,11 +70,16 @@ int main()
     scratch.Add({"Dead", Queue::Graphics, {{unused, Access::ColorAttachment}}, record});
     auto packed = scratch.Compile();
     CHECK(packed && packed->PhysicalTextureCount() == 2);
+    const auto lifetimes = packed->TextureLifetimes();
+    CHECK(lifetimes.size() == 3 && lifetimes[0].texture == x && lifetimes[2].texture == z);
+    CHECK(lifetimes[0].firstPass == 0 && lifetimes[0].lastPass == 1 && lifetimes[2].firstPass == 3);
+    CHECK(lifetimes[1].slot != lifetimes[0].slot && lifetimes[0].slot == lifetimes[2].slot);
     CHECK(packed->Passes().back().barriers.at(0).before == Access::FragmentRead);
     CHECK(scratch.Compile({}, false)->PhysicalTextureCount() == 3);
     CHECK(!scratch.Compile(std::array<ResourceHandle, 1>{x}));
     scratch.Add({"Later read", Queue::Graphics, {{x, Access::FragmentRead}}, record, true});
-    CHECK(scratch.Compile()->PhysicalTextureCount() == 3);
+    const auto extended = scratch.Compile();
+    CHECK(extended->PhysicalTextureCount() == 3 && extended->TextureLifetimes()[0].lastPass == 4);
 
     Graph ordered;
     x = *ordered.CreateTexture(desc);

@@ -32,7 +32,7 @@ machine. The providers supported here are Vulkan and Direct3D 12.
 - **2D** draws textured triangles in submission order, using point sampling
   and premultiplied blending. Supply straight-alpha RGBA8 textures and an
   orthographic camera. This path allocates no depth target.
-- **3D** draws opaque textured triangles. A transient D32Float target clears
+- **3D** draws depth-tested textured triangles. A transient D32Float target clears
   to zero and uses greater-or-equal depth testing. Supply a reversed-Z
   perspective camera. The v1 pack stores XYZ UV vertices. The shader derives
   flat face normals in camera-relative world space and uses fixed directional
@@ -72,6 +72,15 @@ An instance ID identifies the source object for diagnostics. Mesh IDs select
 resident geometry. Adjacent runs of one mesh share an indexed instanced draw.
 The renderer copies one matrix palette per run from a single frame upload.
 
+Set `instance.material = {.95f, .6f, .25f, .5f}` to multiply the sampled
+RGBA by a warm tint at half opacity. These four straight factors default to
+one. Values outside [0,1] and non-finite values fail before graph recording.
+Each instance packs the factors into the implicit fourth row of its affine
+matrix. Changing the material alone keeps the same draw and 64-byte stride.
+2D premultiplies the result for blending. 3D uses an 8×8 ordered coverage
+mask on the final alpha. Discarded pixels leave depth untouched. This
+approximates cutout fades and shows a stipple at fractional opacity.
+
 By default the renderer clears the color target, including for an empty
 instance span. Set `Renderer::Target::preserve` to `true` to draw over a
 background such as an editor grid. Supply initialized color through a prior
@@ -86,6 +95,38 @@ For capture, copy an offscreen target to a readback buffer, transition it to
 `HostRead` and wait for completion. The [reference test](../../Packages/NGIN.Renderer/tests/Offscreen.cpp)
 uses a graph-local texture and reads every pixel.
 
+### Multiple views and frame inspection
+
+Use `AddViews` for several cameras sharing resident geometry. Each
+`Renderer::View` has its own target, view-projection matrix, instance span
+and optional diagnostic name. The pipeline snapshots the complete family
+before adding passes. Give any host-managed temporal history its own key
+per camera. No previous-frame state is held by the pipeline.
+
+```cpp
+const std::array views{
+    Renderer::View{{left, width, height}, cameraA, instances, "Left"},
+    Renderer::View{{right, width, height}, cameraB, instances, "Right"}};
+const Renderer::Workload work = Require(pipeline->AddViews(graph, views));
+```
+
+`work` reports views, instances, indexed draws and palette upload bytes
+before graph culling. Supply `Target::format` for imported targets when
+their descriptor is known. The pipeline checks graph-local format and
+extent through `Graph::Describe`. The compiled `Plan::TextureLifetimes`
+lists live transient descriptions, reusable physical slots and inclusive
+first and last scheduled pass indices. Passes can run concurrently on
+different queues. Use slot assignment to identify actual reuse. Use
+`Plan::PassTimings` with the submitted queue points and drained device
+timestamps for measured GPU intervals.
+
+To supply custom 3D lighting, pass `Create3DWithFragment` an offline
+`ShaderCompiler::Shader` for the active API. The factory checks its
+resource bindings against the 3D pipeline. Match the
+[vertex outputs](../../Packages/NGIN.Renderer.3D/shaders/ThreeD.hlsli)
+and sample the albedo at t2 with the s3 sampler. The custom fragment
+shader owns the material and coverage calculation.
+
 ### Lifetime and failures
 
 - Keep the device alive until all pipelines, graphs and plans are released.
@@ -96,7 +137,7 @@ uses a graph-local texture and reads every pixel.
   pack storage after creation. Submit the upload recorder on the graphics
   queue before executing the first graph. Queue ordering handles the upload,
   with no CPU wait. Discard the recorder if creation fails.
-- Call `AddPasses` once per pipeline per frame graph. It snapshots the
+- Call `AddPasses` or `AddViews` once per pipeline per frame graph. It snapshots the
   instance data and retains GPU handles through recording. A missing resident
   mesh or non-finite transform returns an error. Discard a failed graph.
   Each plan describes one frame. Submitted command lists pin the resources
@@ -122,3 +163,5 @@ every channel against analytic references with a tolerance of one code value.
 The 2D check covers orientation, instancing, transparency and painter order.
 The 3D check covers projected tree coverage, shading and occlusion of a later
 draw. Both release the source mapping and pipeline before graph recording.
+Two-view checks also cover per-instance tint, half opacity, zero opacity,
+draw accounting and rejection of invalid second views.

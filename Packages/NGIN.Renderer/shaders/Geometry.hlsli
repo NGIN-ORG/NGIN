@@ -14,7 +14,13 @@ StructuredBuffer<Transform> transforms : register(t1);
 
 float4 RelativePosition(Vertex v, uint instance)
 {
-    return mul(transforms[instance + 1].value, float4(v.x, v.y, v.z, 1));
+    // Affine XYZ occupies three rows. The fourth row carries the material.
+    return float4(mul(transforms[instance + 1].value, float4(v.x, v.y, v.z, 1)).xyz, 1);
+}
+
+float4 InstanceMaterial(uint instance)
+{
+    return transforms[instance + 1].value[3];
 }
 
 float4 Project(float4 relative)

@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -162,6 +163,80 @@ namespace
         return preserve ? Backdrop : Pixel{156, 201, 224, 255};
     }
 
+    void MaterialViews(G::Device& device, const char* path, bool depth)
+    {
+        IO::FileView file;
+        Check(file.Open(IO::Path(path)).has_value(), "Cannot map reference pack");
+        const auto pack = Assets::PackView::Open(file.Data());
+        Check(pack.has_value(), "Invalid cooked test pack");
+        auto uploads = Require(device.Record());
+        auto pipeline = Require((depth ? Renderer::Create3D : Renderer::Create2D)(
+            device, uploads, G::Format::RGBA8, *pack, std::array{Quad}));
+        Require(device.Submit(Require(uploads.Close())));
+        RG::Graph graph;
+        const auto first = Require(graph.CreateTexture({Size, Size, G::Format::RGBA8, "First"}));
+        const auto second = Require(graph.CreateTexture({Size, Size, G::Format::RGBA8, "Second"}));
+        const auto wrong = Require(graph.CreateTexture({Size, Size, G::Format::BGRA8, "Wrong format"}));
+        const auto camera = Math::Orthographic(-2.f, 2.f, -2.f, 2.f, .1f, 16.f, Math::Handedness::Right,
+                                               Math::ClipDepthRange::OneToZero);
+        std::array items{Place(1, Quad, -1, -.5f, -1), Place(2, Quad, 1, -.5f, -1)};
+        auto invisible = items;
+        for (auto& item : invisible) item.material.opacity = 0;
+        const std::array views{Renderer::View{{first, Size, Size}, camera, items, "Main"},
+                               Renderer::View{{second, Size, Size}, camera, invisible, "Detail"}};
+        Check(!pipeline->AddViews(graph, {}), "Accepted empty view family");
+        Check(!pipeline->AddPasses(graph, {wrong, Size, Size}, camera, items), "Accepted wrong format");
+        Check(!pipeline->AddPasses(graph, {first, Size / 2, Size}, camera, items), "Accepted wrong extent");
+        invisible[0].material.blue = std::numeric_limits<float>::quiet_NaN();
+        Check(!pipeline->AddViews(graph, views), "Accepted non-finite material in second view");
+        invisible[0].material.blue = 1;
+        items[0].material.red = 1.01f;
+        Check(!pipeline->AddViews(graph, views), "Accepted out-of-range tint");
+        items[0].material = {1, 0, 0, .5f};
+        items[1].material = {0, 1, 0, 1};
+        const auto work = Require(pipeline->AddViews(graph, views));
+        Check(work.views == 2 && work.instances == 4 && work.draws == 2 && work.uploadBytes == 384,
+              "Per-instance materials broke adjacent batching");
+        items[0].material = items[1].material = {};
+        pipeline.reset();
+        std::array<G::Buffer, 2> buffers{};
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            const auto buffer = Require(device.CreateBuffer({sizeof(Image), G::Memory::Readback, "Material pixels"}));
+            buffers[i] = buffer;
+            Require(graph.Import(buffer, Access::CopyDest));
+            const auto target = views[i].target.color;
+            graph.Add({"Copy", G::Queue::Graphics, {{target, Access::CopySource}, {buffer, Access::CopyDest}},
+                [=](G::CommandRecorder& cmd, const RG::Resources& resources)
+                {
+                    return cmd.CopyTexture(resources[target], buffer, Size * 4, false);
+                }});
+            graph.Add({"Read", G::Queue::Graphics, {{buffer, Access::HostRead}},
+                [](G::CommandRecorder&, const RG::Resources&) -> G::Result<void> { return {}; }, true});
+        }
+        const auto plan = Require(graph.Compile());
+        Check(plan.Passes().front().name.starts_with("Main / "), "Missing view name");
+        Require(device.Wait(Require(plan.Execute(device)).back()));
+        Image main{}, detail{};
+        Require(device.Read(buffers[0], 0, std::as_writable_bytes(std::span(main))));
+        Require(device.Read(buffers[1], 0, std::as_writable_bytes(std::span(detail))));
+        for (auto buffer : buffers) Require(device.Destroy(buffer));
+        const auto background = depth ? Pixel{156, 201, 224, 255} : Pixel{14, 23, 38, 255};
+        unsigned covered{};
+        for (UInt32 y = 48; y < 80; ++y)
+            for (UInt32 x = 16; x < 48; ++x)
+            {
+                Match(detail, x, y, background);
+                const auto& green = main[y * Size + x + 64];
+                Check(!green[0] && green[1] > 100 && !green[2], "Wrong tint for second instance");
+                if (!depth)
+                    Match(main, x, y, (x < 32) == (y < 64) ? Pixel{131, 12, 19, 255} : Pixel{135, 12, 19, 255});
+                else if (main[y * Size + x][1] == 0) ++covered;
+                else Match(main, x, y, background);
+            }
+        if (depth) Check(covered == 512, "Expected 50 percent depth coverage");
+    }
+
     void Test(G::Device& device, const char* path, bool depth, bool preserve)
     {
         auto buffer = Require(device.CreateBuffer({sizeof(Image), G::Memory::Readback, "Reference readback"}));
@@ -201,6 +276,8 @@ try
     if (api == "D3D12") device = Require(G::D3D12::CreateDevice(desc));
 #endif
     Check(bool(device), "Unsupported renderer API");
+    MaterialViews(*device, argv[2], false);
+    MaterialViews(*device, argv[2], true);
     for (bool preserve : {false, true})
     {
         Test(*device, argv[2], false, preserve);
