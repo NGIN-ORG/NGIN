@@ -1,0 +1,70 @@
+# Author a scene
+
+[NGIN.Scene](../../Packages/NGIN.Scene/) owns an editable document. It has
+no ECS, graphics or window dependency. Select `NGIN.Scene` version `0.1`
+in a project's Uses section. The native CMake target is `NGIN::Scene`.
+
+## Version 1
+
+The [quad](../../Examples/Engine.Scene/content/quad.scene.json) and
+[grove](../../Examples/Engine.Scene/content/grove.scene.json) reference
+the same [cooked pack](ngin-assets.md). This example moves a tree half
+a metre towards the viewer by changing the translation of its parent.
+
+```json
+{
+  "version": 1,
+  "objects": [
+    { "id": 1, "local": [1,0,0,0, 0,1,0,0, 0,0,1,0.5] },
+    { "id": 2, "parent": 1, "mesh": 102 }
+  ]
+}
+```
+
+The version and objects array are required. Keys are stable and case
+sensitive. The hierarchy can be in any order. Each object has these fields.
+
+| Field | Contract when present | Default when omitted |
+| --- | --- | --- |
+| `id` | Unique positive 64-bit unsigned integer scoped to the document | Required |
+| `parent` | An existing object ID in the same scene | Root |
+| `mesh` | Persistent mesh asset ID | Transform only |
+| `local` | Twelve finite numbers in row-major 3×4 order | Identity |
+
+Follow [engine coordinates](engine-coordinates.md). World transforms compose
+as parent × local. Shear, reflection and singular transforms are representable.
+Tools that invert a matrix must check for singularity. Keep IDs as integers
+throughout an edit, including values larger than a JavaScript safe integer.
+The C++ model uses zero for absent references. Omit these keys on disk.
+
+## Load, validate and save
+
+Include `<NGIN/Scene/Document.hpp>`. `NGIN::Scene::Parse(bytes)` returns
+an owning document or a diagnostic. JSON must pass Base's strict UTF-8,
+duplicate key and resource checks. The reader rejects unknown versions,
+cycles, dangling parents and the reserved `requires` key at scene or object
+scope. A change that needs new runtime behavior must use a supported
+version. Other new keys are optional authoring data. The reader retains
+their original JSON with the containing object through copies and reordering.
+
+Run `Scene::Validate(document, &pack)` to check every mesh against a
+validated `Assets::PackView` before creating render resources. A headless
+consumer can omit the pack and validate the hierarchy alone. Asset revisions
+live in the pack. File paths and transient entity or GPU handles have no
+role in the document.
+
+`Scene::Serialize(document)` checks the edited hierarchy and produces
+UTF-8 bytes with round-trip double precision. It preserves object order
+and writes explicit local matrices. It performs no file I/O. Only publish
+a successful result, using an atomic file replacement for saved work.
+
+## Run the checks
+
+```sh
+cmake -S Packages/NGIN.Scene -B build/scene -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/scene
+ctest --test-dir build/scene --output-on-failure --no-tests=error
+```
+
+On Windows use an x64 Visual Studio developer shell and add
+`-DCMAKE_CXX_COMPILER=clang-cl` when configuring.

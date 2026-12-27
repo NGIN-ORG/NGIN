@@ -1,0 +1,108 @@
+#include <NGIN/Scene/Document.hpp>
+#include <NGIN/IO/FileView.hpp>
+
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace
+{
+    using namespace NGIN;
+
+    void Check(bool success, const char* message)
+    {
+        if (!success) throw std::runtime_error(message);
+    }
+
+    auto Read(std::string_view text) -> Scene::Document
+    {
+        auto result = Scene::Parse(text);
+        if (!result) throw std::runtime_error(result.error().CStr());
+        return std::move(*result);
+    }
+
+    void Fixture(const char* path, const Assets::PackView& pack, UInt64 mesh)
+    {
+        IO::FileView file;
+        Check(file.Open(IO::Path(path)).has_value(), "Cannot map scene fixture");
+        auto scene = Read({reinterpret_cast<const char*>(file.Data().data()), file.Data().size()});
+        Check(Scene::Validate(scene, &pack).has_value(), "Fixture did not bind to pack");
+        auto& object = scene.objects[scene.objects.Size() - 1];
+        Check(object.mesh.value == mesh, "Wrong mesh in scene");
+        for (auto invalid : {201, 404})
+        {
+            object.mesh.value = invalid;
+            Check(!Scene::Validate(scene, &pack), "Accepted wrong-kind or absent mesh");
+        }
+    }
+
+    void RoundTrip()
+    {
+        auto scene = Read(R"({
+            "version":1,"objects":[
+                {"id":18446744073709551615,"parent":3,"mesh":101,"future":{"label":"a\"b","flags":[1,true,null]}},
+                {"id":3}
+            ],"editor\u0020view": {"grid":0.25}
+        })");
+        Check(scene.objects[0].id == UINT64_MAX && scene.objects[1].local(2, 2) == 1, "ID or default transform");
+        std::swap(scene.objects[0], scene.objects[1]);
+        auto& local = scene.objects[1].local;
+        local(0, 0) = -2;
+        local(1, 2) = std::nextafter(0.125, 1.);
+        local(2, 3) = 10000000000.125;
+        auto bytes = Scene::Serialize(scene);
+        Check(bytes.has_value(), "Save failed");
+        const std::string_view text{bytes->Data(), bytes->Size()};
+        Check(text.contains(R"("editor\u0020view": {"grid":0.25})") &&
+              text.contains(R"("future":{"label":"a\"b","flags":[1,true,null]})") &&
+              text.find("future") > text.find("18446744073709551615"), "Lost or moved authoring data");
+        const auto loaded = Read(text);
+        const auto& object = loaded.objects[1];
+        Check(object.id == UINT64_MAX && object.parent == 3 && object.mesh.value == 101, "Changed references");
+        for (UIntSize i = 0; i < 12; ++i) Check(object.local.Data()[i] == local.Data()[i], "Changed local transform");
+        local(1, 2) = std::numeric_limits<double>::quiet_NaN();
+        Check(!Scene::Serialize(scene), "Saved invalid transform");
+    }
+
+    void Reject()
+    {
+        for (auto input : {
+            R"({)", R"([])", R"({"objects":[]})", R"({"version":2,"objects":[]})",
+            R"({"version":1,"requires":["unknown"],"objects":[]})", R"({"version":1,"objects":1})",
+            R"({"version":1,"objects":[{"id":0}]})", R"({"version":1,"objects":[{}]})",
+            R"({"version":1,"objects":[{"id":1,"id":2}]})", R"({"version":1,"objects":[{"id":1},{"id":1}]})",
+            R"({"version":1,"objects":[{"id":1,"parent":2}]})", R"({"version":1,"objects":[{"id":1,"parent":1}]})",
+            R"({"version":1,"objects":[{"id":1,"mesh":-2}]})", R"({"version":1,"objects":[{"id":2,"local":[1]}]})",
+            R"({"version":1,"objects":[{"id":1,"local":[1,0,0,0,0,1,0,0,0,0,1,"x"]}]})"})
+        {
+            const auto result = Scene::Parse(input);
+            Check(!result && result.error().Size(), input);
+        }
+        Scene::Document chain;
+        for (UInt64 i = 50000; i; --i) chain.objects.PushBack(Scene::Object{.id = i, .parent = i - 1});
+        Check(Scene::Validate(chain).has_value(), "Deep hierarchy rejected");
+        chain.objects[49999].parent = 50000;
+        Check(!Scene::Validate(chain), "Deep cycle accepted");
+    }
+}
+
+int main(int argc, char** argv)
+try
+{
+    Check(argc == 4, "Expected pack and two scenes");
+    IO::FileView file;
+    Check(file.Open(IO::Path(argv[1])).has_value(), "Cannot map cooked pack");
+    auto pack = Assets::PackView::Open(file.Data());
+    Check(pack.has_value(), "Invalid cooked pack");
+    Fixture(argv[2], *pack, 101);
+    Fixture(argv[3], *pack, 102);
+    RoundTrip();
+    Reject();
+    return 0;
+}
+catch (const std::exception& e)
+{
+    std::cerr << e.what() << '\n';
+    return 1;
+}

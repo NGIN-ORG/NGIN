@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "Amber checker",
+  "objects": [
+    { "id": 1, "mesh": 101 }
+  ]
+}

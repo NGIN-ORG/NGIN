@@ -196,8 +196,11 @@ CLI consumer staged and reopened the same 812 bytes as a clean cook.
 GCC 15.2 under WSL and clang-cl on Windows produced identical pack bytes.
 A texture edit reused two of four chunks and changed the dependent mesh
 revision. Stage files currently require a fixed project-relative output
-location. Authored scene object IDs and transforms, the larger art reference
-and source-independent staging still need work.
+location. [NGIN.Scene](../guides/ngin-scene.md) now reads and writes
+versioned hierarchies with stable object and mesh IDs and double-precision
+affine transforms. Its checks cover a 50,000-object hierarchy, unknown
+authoring data, invalid references and both cooked fixtures. The larger
+art reference and output-independent staging remain open.
 
 For 01 follow the existing [native checks](../../Examples/Hello.Graphics/README.md#run-the-native-test-suite)
 and [Harbor verification](../../Examples/Graphics.Harbor/README.md#capture-and-test).

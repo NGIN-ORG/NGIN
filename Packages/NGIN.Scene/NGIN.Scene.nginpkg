@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Scene" Version="0.1.0">
+  <Metadata>
+    <Description>Authored object hierarchies and stable mesh references.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Library Name="Scene" Default="true">
+    <Uses>
+      <Package Name="NGIN.Assets" Version="0.1" Public="true" />
+      <Package Name="NGIN.Base" Version="0.1">
+        <Library Name="Serialization" />
+      </Package>
+    </Uses>
+  </Library>
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Scene" Name="NGIN::Scene" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>
