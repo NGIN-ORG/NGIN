@@ -114,7 +114,9 @@ namespace NGIN::Graphics
         [[nodiscard]] auto RestrictTo(std::span<const ResourceAccess>) -> Result<void>;
         [[nodiscard]] auto CopyBuffer(Buffer src, std::uint64_t srcOffset, Buffer dst,
                                       std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void>;
-        [[nodiscard]] auto CopyTexture(Texture, Buffer, std::uint32_t rowPitch, bool toTexture) -> Result<void>;
+        /// A copy uses the selected 2D view. Row pitch aligns to 256 bytes, buffer offset to 512.
+        [[nodiscard]] auto CopyTexture(Texture, Buffer, std::uint32_t rowPitch, bool toTexture,
+                                       std::optional<Rect> region = {}, std::uint64_t bufferOffset = 0) -> Result<void>;
         [[nodiscard]] auto Bind(Pipeline, std::span<const Binding>) -> Result<void>;
         [[nodiscard]] auto Dispatch(std::uint32_t x, std::uint32_t y = 1, std::uint32_t z = 1) -> Result<void>;
         /// Pass an empty color handle and a D32Float depth texture for a depth-only pass.
@@ -149,6 +151,9 @@ namespace NGIN::Graphics
         [[nodiscard]] auto CreateSwapchain(const SwapchainDesc&) -> Result<std::unique_ptr<Swapchain>>;
         [[nodiscard]] auto CreateBuffer(const BufferDesc&) -> Result<Buffer>;
         [[nodiscard]] auto CreateTexture(const TextureDesc&) -> Result<Texture>;
+        /// Disjoint single-mip 2D views in mip + layer * mips order. Destroy each handle independently.
+        [[nodiscard]] auto CreateTextureSet(const TextureDesc& base, std::uint32_t mips, std::uint32_t layers = 1)
+            -> Result<std::vector<Texture>>;
         [[nodiscard]] auto CreatePipeline(const PipelineDesc&) -> Result<Pipeline>;
         [[nodiscard]] auto Destroy(ResourceHandle) -> Result<void>;
         [[nodiscard]] auto Write(Buffer, std::uint64_t offset, std::span<const std::byte>) -> Result<void>;

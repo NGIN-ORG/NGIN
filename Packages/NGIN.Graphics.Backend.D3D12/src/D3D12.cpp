@@ -145,6 +145,7 @@ namespace NGIN::Graphics::D3D12::Detail
                                 "." + std::to_string(HIWORD(version.LowPart)) + "." + std::to_string(LOWORD(version.LowPart));
             m_info.maxDrawCount = UINT_MAX;
             m_info.maxTextureWidth = m_info.maxTextureHeight = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
+            m_info.maxTextureLayers = D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION;
             D3D12_FEATURE_DATA_D3D12_OPTIONS7 mesh{};
             if (SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS7, &mesh, sizeof(mesh))))
             {
@@ -251,20 +252,68 @@ namespace NGIN::Graphics::D3D12::Detail
             return m_memory.Allocate(*m_device.Get(), buffer, heap, desc.label);
         }
 
-        auto CreateTexture(const TextureDesc& desc) -> Result<NativePtr> override
+        static auto TextureLayout(const TextureDesc& desc, UINT16 mips) -> D3D12_RESOURCE_DESC1
         {
             D3D12_RESOURCE_DESC1 texture{};
             texture.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
             texture.Width = desc.width;
             texture.Height = desc.height;
-            texture.DepthOrArraySize = texture.MipLevels = 1;
+            texture.DepthOrArraySize = 1;
+            texture.MipLevels = mips;
             // The same depth allocation is viewed as D32_FLOAT for writing
             // and R32_FLOAT when sampled by a later pass.
             const bool depth = desc.format == Format::D32Float;
             texture.Format = depth ? DXGI_FORMAT_R32_TYPELESS : NativeFormat(desc.format);
             texture.SampleDesc.Count = 1;
             texture.Flags = depth ? D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL : D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-            return m_memory.Allocate(*m_device.Get(), texture, D3D12_HEAP_TYPE_DEFAULT, desc.label);
+            return texture;
+        }
+
+        auto CreateTexture(const TextureDesc& desc) -> Result<NativePtr> override
+        {
+            return m_memory.Allocate(*m_device.Get(), TextureLayout(desc, 1), D3D12_HEAP_TYPE_DEFAULT, desc.label);
+        }
+
+        auto CreateTextureSet(const TextureDesc& desc, std::uint32_t mips, std::uint32_t layers)
+            -> Result<std::vector<NativePtr>> override
+        {
+            // A D3D12 array SRV would require Texture2DArray in the shader. Place independent 2D
+            // mip chains in a common heap so every layer keeps the ordinary Texture2D interface.
+            const auto layout = TextureLayout(desc, static_cast<UINT16>(mips));
+            const auto size = m_device->GetResourceAllocationInfo2(0, 1, &layout, nullptr);
+            if (!size.SizeInBytes || size.SizeInBytes > UINT64_MAX / layers || size.SizeInBytes == UINT64_MAX)
+                return Failure(E_INVALIDARG, "Invalid texture set allocation requirements");
+            D3D12_HEAP_DESC heapDesc{};
+            heapDesc.SizeInBytes = size.SizeInBytes * layers;
+            heapDesc.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
+            heapDesc.Properties.CreationNodeMask = heapDesc.Properties.VisibleNodeMask = 1;
+            heapDesc.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES;
+            ComPtr<ID3D12Heap> heap;
+            auto hr = m_device->CreateHeap(&heapDesc, IID_PPV_ARGS(&heap));
+            if (FAILED(hr)) return Failure(hr, "Create texture set heap " + desc.label);
+            SetLabel(heap.Get(), desc.label);
+            std::vector<NativePtr> views;
+            views.reserve(std::size_t(mips) * layers);
+            for (UINT layer = 0; layer < layers; ++layer)
+            {
+                ComPtr<ID3D12Resource> image;
+                hr = m_device->CreatePlacedResource2(heap.Get(), size.SizeInBytes * layer, &layout,
+                    D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, 0, nullptr, IID_PPV_ARGS(&image));
+                if (FAILED(hr)) return Failure(hr, "Place texture set layer " + desc.label);
+                SetLabel(image.Get(), desc.label + " layer " + std::to_string(layer));
+                for (UINT mip = 0; mip < mips; ++mip)
+                {
+                    auto view = std::make_unique<Resource>();
+                    view->textureHeap = heap;
+                    view->object = image;
+                    view->mip = mip;
+                    view->desc = layout;
+                    view->desc.Width = std::max(1u, desc.width >> mip);
+                    view->desc.Height = std::max(1u, desc.height >> mip);
+                    views.push_back(std::move(view));
+                }
+            }
+            return views;
         }
 
         auto CreatePipeline(const PipelineDesc& desc) -> Result<NativePtr> override

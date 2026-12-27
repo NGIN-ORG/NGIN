@@ -66,9 +66,8 @@ namespace NGIN::Graphics
         virtual auto Barrier(NativeResource&, Access before, Access after) -> Result<void> = 0;
         virtual auto CopyBuffer(NativeResource& src, std::uint64_t srcOffset, NativeResource& dst,
                                 std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void> = 0;
-        // Full image, offset zero, explicit byte pitch (multiple of 256).
         virtual auto CopyTexture(NativeResource& texture, NativeResource& buffer,
-                                 std::uint32_t rowPitch, bool toTexture) -> Result<void> = 0;
+                                 std::uint32_t rowPitch, bool toTexture, Rect region, std::uint64_t offset) -> Result<void> = 0;
         virtual auto Bind(NativeResource& pipeline, std::span<const NativeBinding>) -> Result<void> = 0;
         virtual auto Dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) -> Result<void> = 0;
         virtual auto BeginRendering(NativeResource* target, const Rendering&, NativeResource* depth) -> Result<void> = 0;
@@ -105,6 +104,10 @@ namespace NGIN::Graphics
         }
         virtual auto CreateBuffer(const BufferDesc&) -> Result<NativePtr> = 0;
         virtual auto CreateTexture(const TextureDesc&) -> Result<NativePtr> = 0;
+        virtual auto CreateTextureSet(const TextureDesc&, std::uint32_t, std::uint32_t) -> Result<std::vector<NativePtr>>
+        {
+            return std::unexpected(Error{ErrorCode::Unsupported, "Texture sets unavailable"});
+        }
         virtual auto CreatePipeline(const PipelineDesc&) -> Result<NativePtr> = 0;
         virtual auto Write(NativeResource&, std::uint64_t offset, std::span<const std::byte>) -> Result<void> = 0;
         virtual auto Read(NativeResource&, std::uint64_t offset, std::span<std::byte>) -> Result<void> = 0;

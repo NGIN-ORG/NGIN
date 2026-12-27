@@ -39,7 +39,8 @@ namespace
         auto Barrier(NativeResource&, Access, Access) -> Result<void> override { return {}; }
         auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t)
             -> Result<void> override { return {}; }
-        auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool) -> Result<void> override { return {}; }
+        auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool, Rect, std::uint64_t)
+            -> Result<void> override { return {}; }
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override { return {}; }
         auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override { return {}; }
         auto BeginRendering(NativeResource*, const Rendering&, NativeResource*) -> Result<void> override { return {}; }
@@ -85,6 +86,13 @@ namespace
         }
         auto CreateBuffer(const BufferDesc&) -> Result<NativePtr> override { return std::make_unique<Object>(live); }
         auto CreateTexture(const TextureDesc&) -> Result<NativePtr> override { return std::make_unique<Object>(live); }
+        auto CreateTextureSet(const TextureDesc&, std::uint32_t mips, std::uint32_t layers)
+            -> Result<std::vector<NativePtr>> override
+        {
+            std::vector<NativePtr> views;
+            for (std::uint32_t i = 0; i < mips * layers; ++i) views.push_back(std::make_unique<Object>(live));
+            return views;
+        }
         auto CreatePipeline(const PipelineDesc&) -> Result<NativePtr> override { return std::make_unique<Object>(live); }
         auto Write(NativeResource&, std::uint64_t, std::span<const std::byte>) -> Result<void> override { return {}; }
         auto Read(NativeResource&, std::uint64_t, std::span<std::byte>) -> Result<void> override { return {}; }
@@ -101,6 +109,44 @@ namespace
         auto Completed(std::uint32_t q) -> Result<std::uint64_t> override { return completed[q]; }
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
+
+    void MipCopies()
+    {
+        auto backend = std::make_unique<Provider>();
+        backend->info.maxTextureLayers = 2;
+        auto& provider = *backend;
+        Device device(std::move(backend));
+        CHECK(!device.CreateTextureSet({9, 7}, 0, 1));
+        CHECK(!device.CreateTextureSet({9, 7}, 5, 1));
+        CHECK(!device.CreateTextureSet({9, 7}, 1, 0));
+        CHECK(!device.CreateTextureSet({9, 7}, 1, 3));
+        auto views = Take(device.CreateTextureSet({9, 7}, 4, 2));
+        CHECK(views.size() == 8);
+        auto upload = Take(device.CreateBuffer({1024, Memory::Upload}));
+        auto transfer = Take(device.Record(Queue::Transfer));
+        Take(transfer.Barrier(views[5], Access::Undefined, Access::CopyDest));
+        CHECK(!transfer.CopyTexture(views[5], upload, 256, true, Rect{3, 2, 2, 1}));
+        CHECK(!transfer.CopyTexture(views[5], upload, 256, true, Rect{0, 0, 0, 1}));
+        CHECK(!transfer.CopyTexture(views[5], upload, 128, true));
+        CHECK(!transfer.CopyTexture(views[5], upload, 256, true, {}, 256));
+        CHECK(!transfer.CopyTexture(views[5], upload, 256, true, {}, 512));
+        Take(transfer.CopyTexture(views[5], upload, 256, true, Rect{3, 1, 1, 2}, 512));
+        auto copy = Take(device.Submit(Take(transfer.Close())));
+        auto render = Take(device.Record());
+        Take(render.Barrier(views[4], Access::Undefined, Access::ColorAttachment));
+        auto draw = Take(device.Submit(Take(render.Close())));
+        CHECK(provider.waits.empty());
+        auto same = Take(device.Record());
+        Take(same.Barrier(views[5], Access::CopyDest, Access::FragmentRead));
+        CHECK(!device.Submit(Take(same.Close())));
+        for (auto view : views) Take(device.Destroy(view));
+        Take(device.Destroy(upload));
+        CHECK(provider.live == 3);
+        Take(device.Wait(draw));
+        CHECK(provider.live == 2);
+        Take(device.Wait(copy));
+        CHECK(provider.live == 0);
+    }
 
     void ComputeSampling()
     {
@@ -404,6 +450,7 @@ namespace
 
 int main()
 {
+    MipCopies();
     ComputeSampling();
     MeshDispatch();
     Timing();

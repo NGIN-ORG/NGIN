@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <deque>
 #include <limits>
@@ -356,17 +357,22 @@ namespace NGIN::Graphics
         return Buffer{m_context->Insert(std::move(r))};
     }
 
-    auto Device::CreateTexture(const TextureDesc& desc) -> Result<Texture>
+    static auto CheckTexture(const TextureDesc& desc, const DeviceInfo& limits) -> Result<void>
     {
         if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA16Float)
             return Invalid("Invalid texture descriptor");
-        const auto& limits = Info();
         if (limits.maxTextureWidth && desc.width > limits.maxTextureWidth)
             return std::unexpected(Error{ErrorCode::Unsupported, "Texture width exceeds maxTextureWidth " +
                                                                std::to_string(limits.maxTextureWidth)});
         if (limits.maxTextureHeight && desc.height > limits.maxTextureHeight)
             return std::unexpected(Error{ErrorCode::Unsupported, "Texture height exceeds maxTextureHeight " +
                                                                std::to_string(limits.maxTextureHeight)});
+        return {};
+    }
+
+    auto Device::CreateTexture(const TextureDesc& desc) -> Result<Texture>
+    {
+        if (auto result = CheckTexture(desc, Info()); !result) return std::unexpected(result.error());
         auto native = m_context->Invoke([&] { return m_context->backend->CreateTexture(desc); });
         if (!native) return std::unexpected(native.error());
         auto r = std::make_shared<Resource>();
@@ -374,6 +380,34 @@ namespace NGIN::Graphics
         r->native = std::move(*native);
         r->texture = desc;
         return Texture{m_context->Insert(std::move(r))};
+    }
+
+    auto Device::CreateTextureSet(const TextureDesc& base, std::uint32_t mips, std::uint32_t layers)
+        -> Result<std::vector<Texture>>
+    {
+        if (auto result = CheckTexture(base, Info()); !result) return std::unexpected(result.error());
+        if (!layers || !mips || mips > static_cast<std::uint32_t>(std::bit_width(std::max(base.width, base.height))))
+            return Invalid("Invalid texture mip or layer count");
+        if (layers > Info().maxTextureLayers)
+            return Invalid("Layer count exceeds maxTextureLayers", ErrorCode::Unsupported);
+        auto views = m_context->Invoke([&] { return m_context->backend->CreateTextureSet(base, mips, layers); });
+        if (!views) return std::unexpected(views.error());
+        if (views->size() != std::uint64_t(mips) * layers || std::ranges::any_of(*views, [](const auto& view) { return !view; }))
+            return Invalid("Provider returned incomplete texture set", ErrorCode::BackendFailure);
+        std::vector<Texture> handles;
+        handles.reserve(views->size());
+        for (auto& view : *views)
+        {
+            const auto mip = handles.size() % mips;
+            auto resource = std::make_shared<Resource>();
+            resource->kind = Kind::Texture;
+            resource->texture = base;
+            resource->texture.width = std::max(1u, base.width >> mip);
+            resource->texture.height = std::max(1u, base.height >> mip);
+            resource->native = std::move(view);
+            handles.push_back(Texture{m_context->Insert(std::move(resource))});
+        }
+        return handles;
     }
 
     auto Device::CreatePipeline(const PipelineDesc& desc) -> Result<Pipeline>
@@ -686,7 +720,8 @@ namespace NGIN::Graphics
         });
     }
 
-    auto CommandRecorder::CopyTexture(Texture texture, Buffer buffer, std::uint32_t pitch, bool toTexture) -> Result<void>
+    auto CommandRecorder::CopyTexture(Texture texture, Buffer buffer, std::uint32_t pitch, bool toTexture,
+                                      std::optional<Rect> region, std::uint64_t offset) -> Result<void>
     {
         if (!m_recording || m_recording->target) return State("Copy requires recording outside rendering");
         auto t = m_recording->Get(texture, Kind::Texture, toTexture ? Access::CopyDest : Access::CopySource);
@@ -694,12 +729,16 @@ namespace NGIN::Graphics
         auto b = m_recording->Get(buffer, Kind::Buffer, toTexture ? Access::CopySource : Access::CopyDest);
         if (!b) return std::unexpected(b.error());
         const auto& desc = (*t)->texture;
-        const auto width = std::uint64_t(desc.width) * (desc.format == Format::R8 ? 1 :
-                                                       desc.format == Format::RGBA16Float ? 8 : 4);
-        if (pitch % 256 || pitch < width || std::uint64_t(pitch) * desc.height > (*b)->buffer.size)
-            return Invalid("Texture copy requires a 256-byte aligned pitch and enough rows");
+        const auto area = region.value_or(Rect{0, 0, desc.width, desc.height});
+        if (!Fits(desc.width, area.x, area.width) || !Fits(desc.height, area.y, area.height))
+            return Invalid("Texture copy region exceeds the view");
+        const auto width = std::uint64_t(area.width) * (desc.format == Format::R8 ? 1 :
+                                                        desc.format == Format::RGBA16Float ? 8 : 4);
+        if (pitch % 256 || pitch < width || offset % 512 ||
+            !Fits((*b)->buffer.size, offset, std::uint64_t(pitch) * area.height))
+            return Invalid("Texture copy requires a 256-byte pitch, 512-byte offset and enough padded rows");
         return m_recording->context->Invoke([&] {
-            return m_recording->payload.encoder->CopyTexture(*(*t)->native, *(*b)->native, pitch, toTexture);
+            return m_recording->payload.encoder->CopyTexture(*(*t)->native, *(*b)->native, pitch, toTexture, area, offset);
         });
     }
 

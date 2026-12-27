@@ -132,6 +132,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                     setScopes(barrier);
                     barrier.image = texture->handle;
                     barrier.subresourceRange = ImageRange(texture->format);
+                    barrier.subresourceRange.baseMipLevel = texture->mip;
+                    barrier.subresourceRange.baseArrayLayer = texture->layer;
                     barrier.oldLayout = src.layout;
                     barrier.newLayout = dst.layout;
                     dependency.imageMemoryBarrierCount = 1;
@@ -159,15 +161,18 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return {};
             }
 
-            auto CopyTexture(NativeResource& image, NativeResource& data, uint32_t pitch, bool toTexture) -> Result<void> override
+            auto CopyTexture(NativeResource& image, NativeResource& data, uint32_t pitch, bool toTexture,
+                             Rect area, uint64_t offset) -> Result<void> override
             {
                 const auto& texture = static_cast<Texture&>(image);
                 const auto buffer = static_cast<Buffer&>(data).handle;
                 VkBufferImageCopy copy{};
                 const auto bytesPerPixel = texture.format == Format::R8 ? 1u : texture.format == Format::RGBA16Float ? 8u : 4u;
                 copy.bufferRowLength = pitch / bytesPerPixel;
-                copy.imageSubresource = {ImageRange(texture.format).aspectMask, 0, 0, 1};
-                copy.imageExtent = {texture.extent.width, texture.extent.height, 1};
+                copy.bufferOffset = offset;
+                copy.imageSubresource = {ImageRange(texture.format).aspectMask, texture.mip, texture.layer, 1};
+                copy.imageOffset = {int32_t(area.x), int32_t(area.y), 0};
+                copy.imageExtent = {area.width, area.height, 1};
                 if (toTexture)
                     vkCmdCopyBufferToImage(Handle(), buffer, texture.handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
                 else

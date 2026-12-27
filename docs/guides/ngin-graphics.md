@@ -99,6 +99,32 @@ dispatch dimensions. A separate indirect command restarts the group IDs.
 The [meshlet check](../../Examples/Hello.Graphics/src/Meshlets.cpp) uses one
 counted grid over the compacted list. [Vulkan counted mesh commands](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdDrawMeshTasksIndirectCountEXT.html).
 
+## Share texture storage
+
+`device.CreateTextureSet(base, mips, layers)` creates a collection of 2D
+views. Index it by `mip + layer * mips`. A mip halves each dimension,
+rounding down and clamping at one. Use `DeviceInfo::maxTextureLayers` and
+the base extent to check the requested shape. Each handle exposes one
+layer and level, including for D32 targets. Destroy each independently.
+Outstanding recordings and submissions pin the storage they reference.
+
+Vulkan and OpenGL share array storage across views. D3D12 places a 2D
+mip chain per layer in a single heap to keep the shader binding as
+`Texture2D`. Vulkan barriers use a single layer and mip. [Vulkan image
+ranges](https://docs.vulkan.org/refpages/latest/refpages/source/VkImageSubresourceRange.html)
+and [D3D12 subresources](https://learn.microsoft.com/en-us/windows/win32/direct3d12/subresources).
+
+Import each handle into a graph with its own access and ready point.
+Disjoint views can progress independently. Access tracking within a view
+covers the whole view, including when a copy affects only part of it.
+For example, `cmd.CopyTexture(view, upload, 256, true, Rect{4, 3, 5, 4}, 512)`
+uploads a 5 × 4 region from byte offset 512 with 256 bytes per row.
+The offset must be a multiple of 512, the pitch a multiple of 256 and the
+buffer large enough for every padded row. Mark a partial graph write as
+preserving previous contents where needed. Depth views support attachments
+and sampling. [Hello.Graphics](../../Examples/Hello.Graphics/src/Depth.cpp)
+checks sibling views, padded rows and unchanged pixels around a patch.
+
 ## Record and retire work
 
 1. Create buffers, images and pipelines before recording. Device-local
@@ -182,7 +208,7 @@ Use `Plan::Execute` for sequential recording. For parallel recording, call
 for each scheduled pass. Join workers and pass the lists to `Submit` in
 plan order. The frame allocation object can be dropped after recording.
 The device must outlive it. Reimport changed external states for the next
-frame. The graph currently tracks whole resources and conservatively orders
+frame. The graph currently tracks whole handles and conservatively orders
 readers across queues.
 
 ## Measure GPU passes
@@ -253,12 +279,12 @@ for packet ownership and upload retries.
 
 ## Qualification boundary
 
-The current surface has single-sample, single-level 2D images, up to one
+The current surface has single-sample 2D views over individual mips and layers, up to one
 color attachment and optional D32 depth. HDR color is supported offscreen.
 Swapchains are 8-bit. Vulkan uses a single queue family and requires
 swapchain maintenance extensions for presentation. D3D12 uses three direct
 queues. Identical-texture reuse does not cover aliasing distinct native
-objects in overlapping heap ranges. The graph has no subresource scheduler,
+objects in overlapping heap ranges. The graph has no overlapping view scheduler,
 residency manager or automatic recovery policy.
 
 The harbor streams complete images at different resolutions under a budget

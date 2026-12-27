@@ -53,24 +53,27 @@ namespace NGIN::Graphics::OpenGL
             }
 
             auto CopyTexture(NativeResource& texture, NativeResource& buffer, std::uint32_t pitch,
-                             bool upload) -> Result<void> override
+                             bool upload, Rect area, std::uint64_t offset) -> Result<void> override
             {
                 auto& image = static_cast<TextureResource&>(texture);
-                const auto bytes = std::uint64_t(pitch) * image.desc.height;
+                const auto bytes = std::uint64_t(pitch) * area.height;
                 if (bytes > INT_MAX)
                     return std::unexpected(Error{ErrorCode::Unsupported, "GL pixel transfer exceeds 2 GiB"});
-                ops.EmplaceBack([&image, id = BufferId(buffer), pitch, upload](const State&) {
+                ops.EmplaceBack([&image, id = BufferId(buffer), pitch, upload, area, offset](const State&) {
                     const auto& desc = image.desc;
                     const auto pixel = Pixels(desc.format);
                     const auto target = upload ? GL_PIXEL_UNPACK_BUFFER : GL_PIXEL_PACK_BUFFER;
                     const auto length = upload ? GL_UNPACK_ROW_LENGTH : GL_PACK_ROW_LENGTH;
                     glBindBuffer(target, id);
                     glPixelStorei(length, GLint(pitch / pixel.bytes));
+                    auto* address = reinterpret_cast<void*>(std::uintptr_t(offset));
                     if (upload)
-                        glTextureSubImage2D(image.id, 0, 0, 0, GLsizei(desc.width), GLsizei(desc.height),
-                                            pixel.channels, pixel.type, nullptr);
+                        glTextureSubImage2D(image.id, 0, GLint(area.x), GLint(area.y), GLsizei(area.width), GLsizei(area.height),
+                                            pixel.channels, pixel.type, address);
                     else
-                        glGetTextureImage(image.id, 0, pixel.channels, pixel.type, GLsizei(pitch * desc.height), nullptr);
+                        glGetTextureSubImage(image.id, 0, GLint(area.x), GLint(area.y), 0, GLsizei(area.width),
+                                             GLsizei(area.height), 1, pixel.channels, pixel.type,
+                                             GLsizei(pitch * area.height), address);
                     glPixelStorei(length, 0);
                     glBindBuffer(target, 0);
                 });

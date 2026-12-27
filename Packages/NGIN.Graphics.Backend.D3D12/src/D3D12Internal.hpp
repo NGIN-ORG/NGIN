@@ -67,8 +67,10 @@ namespace NGIN::Graphics::D3D12::Detail
     {
         // Release the native object before returning the placement to its heap.
         std::shared_ptr<HeapLease> lease;
+        ComPtr<ID3D12Heap> textureHeap;
         ComPtr<ID3D12Resource> object;
         D3D12_RESOURCE_DESC1 desc{};
+        UINT mip{};
 
         [[nodiscard]] auto IsBuffer() const -> bool { return desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER; }
     };
@@ -137,7 +139,7 @@ namespace NGIN::Graphics::D3D12::Detail
         auto ReadTiming() -> Result<NativeTimestamps> override;
         auto Barrier(NativeResource&, Access before, Access after) -> Result<void> override;
         auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t) -> Result<void> override;
-        auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool) -> Result<void> override;
+        auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool, Rect, std::uint64_t) -> Result<void> override;
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override;
         auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override;
         auto BeginRendering(NativeResource*, const Rendering&, NativeResource*) -> Result<void> override;

@@ -152,7 +152,7 @@ namespace NGIN::Graphics::D3D12::Detail
         else
         {
             const D3D12_TEXTURE_BARRIER barrier{src.sync, dst.sync, src.access, dst.access, src.layout, dst.layout,
-                resource.object.Get(), {0, 1, 0, 1, 0, 1},
+                resource.object.Get(), {resource.mip, 1, 0, 1, 0, 1},
                 before == Access::Undefined ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE};
             group.Type = D3D12_BARRIER_TYPE_TEXTURE;
             group.pTextureBarriers = &barrier;
@@ -169,20 +169,24 @@ namespace NGIN::Graphics::D3D12::Detail
     }
 
     auto CommandEncoder::CopyTexture(NativeResource& texture, NativeResource& buffer,
-                                     std::uint32_t rowPitch, bool toTexture) -> Result<void>
+                                     std::uint32_t rowPitch, bool toTexture, Rect area, std::uint64_t offset) -> Result<void>
     {
         auto& image = static_cast<Resource&>(texture);
         D3D12_TEXTURE_COPY_LOCATION subresource{};
         subresource.pResource = image.object.Get();
         subresource.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        subresource.SubresourceIndex = image.mip;
         D3D12_TEXTURE_COPY_LOCATION footprint{};
         footprint.pResource = Buffer(buffer);
         footprint.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-        const auto desc = image.object->GetDesc();
-        m_device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint.PlacedFootprint, nullptr, nullptr, nullptr);
-        footprint.PlacedFootprint.Footprint.RowPitch = rowPitch;
-        m_commands->CopyTextureRegion(toTexture ? &subresource : &footprint, 0, 0, 0,
-                                      toTexture ? &footprint : &subresource, nullptr);
+        footprint.PlacedFootprint = {offset, {image.desc.Format, area.width, area.height, 1, rowPitch}};
+        if (toTexture)
+            m_commands->CopyTextureRegion(&subresource, area.x, area.y, 0, &footprint, nullptr);
+        else
+        {
+            const D3D12_BOX box{area.x, area.y, 0, area.x + area.width, area.y + area.height, 1};
+            m_commands->CopyTextureRegion(&footprint, 0, 0, 0, &subresource, &box);
+        }
         return {};
     }
 
@@ -263,6 +267,7 @@ namespace NGIN::Graphics::D3D12::Detail
                     view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
                     view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
                     view.Texture2D.MipLevels = 1;
+                    view.Texture2D.MostDetailedMip = image.mip;
                     m_device->CreateShaderResourceView(image.object.Get(), &view, m_textures.cpu);
                     m_textures.Advance();
                 }
@@ -313,7 +318,11 @@ namespace NGIN::Graphics::D3D12::Detail
         if (native)
         {
             rtv = m_storage->rtv->GetCPUDescriptorHandleForHeapStart();
-            m_device->CreateRenderTargetView(target.object.Get(), nullptr, rtv);
+            D3D12_RENDER_TARGET_VIEW_DESC view{};
+            view.Format = target.desc.Format;
+            view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            view.Texture2D.MipSlice = target.mip;
+            m_device->CreateRenderTargetView(target.object.Get(), &view, rtv);
         }
         D3D12_CPU_DESCRIPTOR_HANDLE dsv{};
         if (depth)
@@ -330,6 +339,7 @@ namespace NGIN::Graphics::D3D12::Detail
             D3D12_DEPTH_STENCIL_VIEW_DESC view{};
             view.Format = DXGI_FORMAT_D32_FLOAT;
             view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+            view.Texture2D.MipSlice = static_cast<Resource&>(*depth).mip;
             m_device->CreateDepthStencilView(static_cast<Resource&>(*depth).object.Get(), &view, dsv);
         }
         m_commands->OMSetRenderTargets(native ? 1u : 0u, native ? &rtv : nullptr, FALSE, depth ? &dsv : nullptr);

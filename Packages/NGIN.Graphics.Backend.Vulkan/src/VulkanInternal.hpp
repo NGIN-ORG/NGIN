@@ -174,6 +174,8 @@ namespace NGIN::Graphics::Vulkan::Detail
         std::shared_ptr<Context> context;
         Allocation allocation;
         std::shared_ptr<struct SwapchainData> swapchain;
+        std::shared_ptr<Texture> storage;
+        uint32_t mip{}, layer{};
         VkImage handle{};
         VkImageView view{};
         VkExtent2D extent{};
@@ -184,7 +186,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             if (swapchain)
                 return;
             vkDestroyImageView(context->device, view, nullptr);
-            vkDestroyImage(context->device, handle, nullptr);
+            if (!storage) vkDestroyImage(context->device, handle, nullptr);
         }
     };
 
@@ -271,6 +273,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         auto CreateSwapchain(const SwapchainDesc&) -> Result<std::unique_ptr<NativeSwapchain>> override;
         auto CreateBuffer(const BufferDesc&) -> Result<NativePtr> override;
         auto CreateTexture(const TextureDesc&) -> Result<NativePtr> override;
+        auto CreateTextureSet(const TextureDesc&, uint32_t, uint32_t) -> Result<std::vector<NativePtr>> override;
         auto CreatePipeline(const PipelineDesc&) -> Result<NativePtr> override;
         auto Write(NativeResource&, uint64_t, std::span<const std::byte>) -> Result<void> override;
         auto Read(NativeResource&, uint64_t, std::span<std::byte>) -> Result<void> override;

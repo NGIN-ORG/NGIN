@@ -97,6 +97,7 @@ namespace NGIN::Graphics
         bool meshShaders = false, taskShaders = false;
         GroupLimits meshLimits{}, taskLimits{};
         std::uint32_t maxMeshVertices{}, maxMeshPrimitives{}, maxTaskPayloadBytes{};
+        std::uint32_t maxTextureLayers{};
     };
 
     struct MemoryBudget

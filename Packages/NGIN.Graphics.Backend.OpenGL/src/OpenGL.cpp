@@ -3,6 +3,7 @@
 #include "Context.hpp"
 #include "Internal.hpp"
 
+#include <algorithm>
 #include <climits>
 #include <cstdio>
 #include <thread>
@@ -149,6 +150,9 @@ namespace NGIN::Graphics::OpenGL
                 GLint maxSize{};
                 glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
                 m_info.maxTextureWidth = m_info.maxTextureHeight = unsigned(maxSize);
+                GLint maxLayers{};
+                glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &maxLayers);
+                m_info.maxTextureLayers = unsigned(maxLayers);
                 m_info.maxSampledTextures = unsigned(m_maxUnits);
                 m_state.drawCount = ResolveDrawCount();
                 if (!m_state.drawCount)
@@ -210,6 +214,31 @@ namespace NGIN::Graphics::OpenGL
                 glTextureStorage2D(image->id, 1, Pixels(desc.format).storage, GLsizei(desc.width), GLsizei(desc.height));
                 if (auto ok = Check("texture creation"); !ok) return std::unexpected(ok.error());
                 return image;
+            }
+
+            auto CreateTextureSet(const TextureDesc& desc, std::uint32_t mips, std::uint32_t layers)
+                -> Result<std::vector<NativePtr>> override
+            {
+                if (auto ready = Current(); !ready) return std::unexpected(ready.error());
+                TextureResource storage;
+                const auto format = Pixels(desc.format).storage;
+                glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &storage.id);
+                glTextureStorage3D(storage.id, GLsizei(mips), format, GLsizei(desc.width), GLsizei(desc.height), GLsizei(layers));
+                if (auto ok = Check("texture set storage"); !ok) return std::unexpected(ok.error());
+                std::vector<NativePtr> views;
+                views.reserve(std::size_t(mips) * layers);
+                for (GLuint layer = 0; layer < layers; ++layer)
+                    for (GLuint mip = 0; mip < mips; ++mip)
+                    {
+                        auto view = std::make_unique<TextureResource>();
+                        view->desc = {std::max(1u, desc.width >> mip), std::max(1u, desc.height >> mip), desc.format, desc.label};
+                        glGenTextures(1, &view->id);
+                        glTextureView(view->id, GL_TEXTURE_2D, storage.id, format, mip, 1, layer, 1);
+                        if (auto ok = Check("texture set view"); !ok) return std::unexpected(ok.error());
+                        views.push_back(std::move(view));
+                    }
+                // OpenGL keeps immutable storage alive until its last view is deleted.
+                return views;
             }
 
             auto CreatePipeline(const PipelineDesc& desc) -> Result<NativePtr> override

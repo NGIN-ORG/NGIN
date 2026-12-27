@@ -160,6 +160,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 context.info.deviceId = properties.deviceID;
                 const auto& limits = properties.limits;
                 context.info.maxTextureWidth = std::min(limits.maxImageDimension2D, limits.maxFramebufferWidth);
+                context.info.maxTextureLayers = limits.maxImageArrayLayers;
                 context.info.maxTextureHeight = std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight);
                 context.info.graphicsTimestampValidBits = queues[i].timestampValidBits;
                 if (queues[i].timestampValidBits)
@@ -389,14 +390,21 @@ namespace NGIN::Graphics::Vulkan::Detail
 
     auto VulkanBackend::CreateTexture(const TextureDesc& desc) -> Result<NativePtr>
     {
+        auto views = CreateTextureSet(desc, 1, 1);
+        if (!views) return std::unexpected(views.error());
+        return std::move(views->front());
+    }
+
+    auto VulkanBackend::CreateTextureSet(const TextureDesc& desc, uint32_t mips, uint32_t layers)
+        -> Result<std::vector<NativePtr>>
+    {
         auto texture = std::make_unique<Texture>(m_context);
-        texture->extent = {desc.width, desc.height};
-        texture->format = desc.format;
         auto create = Structure<VkImageCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO);
         create.imageType = VK_IMAGE_TYPE_2D;
         create.format = NativeFormat(desc.format);
         create.extent = {desc.width, desc.height, 1};
-        create.mipLevels = create.arrayLayers = 1;
+        create.mipLevels = mips;
+        create.arrayLayers = layers;
         create.samples = VK_SAMPLE_COUNT_1_BIT;
         create.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
         if (desc.format == Format::D32Float)
@@ -407,7 +415,8 @@ namespace NGIN::Graphics::Vulkan::Detail
         if (const auto status = vkGetPhysicalDeviceImageFormatProperties(m_context->physical, create.format, create.imageType,
                             create.tiling, create.usage, create.flags, &support); status != VK_SUCCESS)
             return Failure("vkGetPhysicalDeviceImageFormatProperties", status);
-        if (desc.width > support.maxExtent.width || desc.height > support.maxExtent.height)
+        if (desc.width > support.maxExtent.width || desc.height > support.maxExtent.height ||
+            mips > support.maxMipLevels || layers > support.maxArrayLayers)
             return std::unexpected(Error{ErrorCode::Unsupported, "Texture dimensions exceed Vulkan format limits"});
         if (const auto status = CreateHandle(texture->handle, vkCreateImage, m_context->device, &create, nullptr); status != VK_SUCCESS)
             return Failure("vkCreateImage", status);
@@ -419,10 +428,31 @@ namespace NGIN::Graphics::Vulkan::Detail
         view.viewType = VK_IMAGE_VIEW_TYPE_2D;
         view.format = create.format;
         view.subresourceRange = ImageRange(desc.format);
-        if (const auto status = CreateHandle(texture->view, vkCreateImageView, m_context->device, &view, nullptr); status != VK_SUCCESS)
-            return Failure("vkCreateImageView", status);
         m_context->Name(VK_OBJECT_TYPE_IMAGE, texture->handle, desc.label);
-        return texture;
+        // A single-level image owns its view directly. Views of a larger image pin the allocation together.
+        std::shared_ptr<Texture> storage;
+        if (mips > 1 || layers > 1) storage = std::move(texture);
+        std::vector<NativePtr> views;
+        views.reserve(std::size_t(mips) * layers);
+        for (uint32_t layer = 0; layer < layers; ++layer)
+            for (uint32_t mip = 0; mip < mips; ++mip)
+            {
+                if (storage)
+                {
+                    texture = std::make_unique<Texture>(m_context);
+                    texture->storage = storage;
+                    texture->handle = storage->handle;
+                }
+                texture->extent = {std::max(1u, desc.width >> mip), std::max(1u, desc.height >> mip)};
+                texture->format = desc.format;
+                view.subresourceRange.baseMipLevel = texture->mip = mip;
+                view.subresourceRange.baseArrayLayer = texture->layer = layer;
+                if (const auto status = CreateHandle(texture->view, vkCreateImageView, m_context->device, &view, nullptr);
+                    status != VK_SUCCESS)
+                    return Failure("vkCreateImageView", status);
+                views.push_back(std::move(texture));
+            }
+        return views;
     }
 
     auto VulkanBackend::Write(NativeResource& object, uint64_t offset, std::span<const std::byte> bytes) -> Result<void>
