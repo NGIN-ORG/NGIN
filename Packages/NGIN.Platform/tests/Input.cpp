@@ -72,6 +72,23 @@ namespace
         return frame.Presses().empty() && !frame.PressesOverflowed();
     }
     static_assert(OrderedKeys());
+
+    constexpr auto Characters() -> bool
+    {
+        InputFrame input;
+        input.Type(U'ö');
+        input.Type(0xd800);
+        input.Type(0x110000);
+        input.Type(U'界');
+        if (input.TextInput().size() != 2 || input.TextInput()[1] != U'界') return false;
+        input.BeginFrame();
+        if (!input.TextInput().empty()) return false;
+        for (int i = 0; i < 33; ++i) input.Type(U'a');
+        if (!input.PressesOverflowed()) return false;
+        input.LoseFocus();
+        return input.TextInput().empty() && !input.PressesOverflowed();
+    }
+    static_assert(Characters());
 }
 
 int main()

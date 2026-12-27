@@ -97,6 +97,7 @@ try
 {
     using namespace std::chrono_literals;
     using NGIN::Platform::Key;
+    NGIN::Platform::Window::UseMonitorScale();
     NGIN::Platform::Window window(320, 240, "NGIN.Platform");
     try
     {
@@ -232,6 +233,29 @@ try
     Check(window.Poll().quit && window.Poll().quit, "Close request was lost");
     window.CancelClose();
     Check(!window.Poll().quit, "Close request was not canceled");
+    {
+        NGIN::Platform::Window floating(300, 240, "NGIN.Platform | Inspector");
+        floating.Place({-100000, -100000, 360, 260});
+        floating.SetCursorShape(NGIN::Platform::Cursor::ResizeHorizontal);
+        for (int i = 0; i < 100; ++i)
+        {
+            std::this_thread::sleep_for(10ms);
+            if (floating.Poll().width == 360) break;
+        }
+        const auto bounds = floating.Bounds();
+        Check(bounds.width && bounds.height && bounds.x > -100000 && bounds.y > -100000 && bounds.scale >= 1,
+              "Offscreen window could not be recovered");
+#ifdef _WIN32
+        const auto second = reinterpret_cast<HWND>(floating.Native().window);
+        SendMessageW(second, WM_CHAR, 0xd83c, 0);
+        SendMessageW(second, WM_CHAR, 0xdf32, 0);
+        SendMessageW(second, WM_CLOSE, 0, 0);
+        const auto event = floating.Poll();
+        Check(event.quit && event.TextInput().size() == 1 && event.TextInput().front() == 0x1f332,
+              "Detached text or close lost");
+#endif
+    }
+    Check(!window.Poll().quit, "Closing a detached window quit another window");
 #ifdef _WIN32
     NGIN::Platform::Window large(3840, 2160, "NGIN.Platform | Large client area");
     const auto extent = large.Poll();

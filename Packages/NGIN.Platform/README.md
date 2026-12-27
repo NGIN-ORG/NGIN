@@ -45,6 +45,13 @@ On Win32, the requested client area can exceed the virtual desktop for
 high-resolution rendering tests. Use the extent from `Poll()` when
 creating presentation resources.
 
+Call `Window::UseMonitorScale()` before opening windows on the host thread
+for per-monitor DPI on Windows. `Bounds()` returns the client origin in
+desktop pixels, drawable extent and UI scale. `Place()` restores a client
+rectangle, constraining it to an available work area on Windows or the
+X screen on Linux. X11 position requests are advisory to the window manager.
+The host can change pointer feedback with `SetCursorShape()`.
+
 `Native()` borrows the platform handles. On Win32, `window` contains an HWND.
 On Linux, `display` is the XCB connection and `window` is its XID. A close
 request sets `quit` until destruction or an explicit `Window::CancelClose()`
@@ -63,6 +70,9 @@ recreate the swapchain when the drawable extent changes.
 - `Presses()` borrows the first 32 down transitions in order, including
   repeated taps. Check `PressesOverflowed()` before accepting a numeric edit.
   Backspace, minus, period and comma are logical keys. This API has no IME.
+- `TextInput()` returns up to 32 Unicode scalars from Win32 character
+  messages or the basic X11 keyboard map. `Type()` supplies test input.
+  Overflow shares the `PressesOverflowed()` flag.
 - `mouseX` and `mouseY` are client pixels from the top left. `deltaX` and
   `deltaY` accumulate motion since the last poll. Use `dragX` and `dragY`
   for primary-button drags, even when the button was released before polling.

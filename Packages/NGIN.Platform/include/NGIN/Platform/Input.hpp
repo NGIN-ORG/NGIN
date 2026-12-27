@@ -38,6 +38,18 @@ namespace NGIN::Platform
         [[nodiscard]] constexpr auto Presses() const noexcept -> std::span<const Key> { return {m_keys, m_count}; }
         [[nodiscard]] constexpr auto PressesOverflowed() const noexcept -> bool { return m_overflow; }
 
+        [[nodiscard]] constexpr auto TextInput() const noexcept -> std::span<const char32_t>
+        {
+            return {m_text, m_characters};
+        }
+
+        constexpr void Type(char32_t value) noexcept
+        {
+            if (value < 32 || value == 127 || value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) return;
+            if (m_characters == std::size(m_text)) m_overflow = true;
+            else m_text[m_characters++] = value;
+        }
+
         constexpr void Set(Key key, bool down) noexcept
         {
             const auto i = Index(key);
@@ -71,6 +83,7 @@ namespace NGIN::Platform
 
         constexpr void BeginFrame() noexcept
         {
+            m_characters = 0;
             m_count = 0;
             m_overflow = false;
             m_pressed.reset();
@@ -80,6 +93,7 @@ namespace NGIN::Platform
 
         constexpr void LoseFocus() noexcept
         {
+            m_characters = 0;
             focused = false;
             m_tracking = false;
             m_released |= m_held;
@@ -98,6 +112,8 @@ namespace NGIN::Platform
 
         std::bitset<static_cast<UIntSize>(Key::Count)> m_held{}, m_pressed{}, m_released{};
         Key m_keys[32]{};
+        char32_t m_text[32]{};
+        UInt8 m_characters{};
         UInt8 m_count{};
         bool m_overflow{};
         bool m_tracking = false;

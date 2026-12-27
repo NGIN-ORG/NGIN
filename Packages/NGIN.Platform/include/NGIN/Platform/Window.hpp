@@ -6,6 +6,17 @@
 namespace NGIN::Platform
 {
     enum class WindowSystem { Win32, Xcb };
+    enum class Cursor { Arrow, ResizeHorizontal, ResizeVertical, Move, Text, Hand };
+
+    // Client rectangle in desktop pixels. Displays left of the primary can
+    // have a negative origin. Scale converts logical units to client pixels.
+    struct WindowBounds
+    {
+        Int32 x{}, y{};
+        UInt32 width{}, height{};
+        F32 scale{1};
+        bool maximized{};
+    };
 
     // Borrowed from Window. XCB uses connection + XID, Win32 uses null + HWND.
     struct NativeWindow
@@ -30,6 +41,11 @@ namespace NGIN::Platform
         // Acknowledge a close request if the host needs to prompt before exit.
         void CancelClose() noexcept;
         void SetTitle(const char* title);
+        [[nodiscard]] auto Bounds() const -> WindowBounds;
+        void Place(WindowBounds placement);
+        void SetCursorShape(Cursor cursor);
+        /// Call on the window thread before creating any windows.
+        static void UseMonitorScale();
 
     private:
         struct Impl;

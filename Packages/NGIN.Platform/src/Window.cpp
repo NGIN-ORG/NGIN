@@ -1,5 +1,6 @@
 #include <NGIN/Platform/Window.hpp>
 
+#include <algorithm>
 #include <stdexcept>
 
 #ifdef _WIN32
@@ -8,7 +9,6 @@
 #    endif
 #    include <windows.h>
 #    include <windowsx.h>
-#    include <algorithm>
 #    include <string>
 #else
 #    include <X11/keysym.h>
@@ -84,11 +84,14 @@ namespace NGIN::Platform
     struct Window::Impl
     {
         InputFrame input;
+        Cursor shape{};
 
         void Blur()
         {
             input.LoseFocus();
-#ifndef _WIN32
+#ifdef _WIN32
+            surrogate = 0;
+#else
             for (auto& key : held)
                 key = Key::Unbound;
 #endif
@@ -96,6 +99,8 @@ namespace NGIN::Platform
 
 #ifdef _WIN32
         HWND window{};
+        HCURSOR cursor{};
+        char32_t surrogate{};
         POINT initialSize{};
 
         ~Impl()
@@ -117,6 +122,26 @@ namespace NGIN::Platform
             auto& state = self->input;
             switch (message)
             {
+            case WM_SETCURSOR:
+                if (LOWORD(lParam) == HTCLIENT && self->cursor)
+                {
+                    SetCursor(self->cursor);
+                    return TRUE;
+                }
+                break;
+            case WM_CHAR:
+            {
+                const auto code = static_cast<char32_t>(wParam);
+                if (code >= 0xd800 && code <= 0xdbff) self->surrogate = code;
+                else
+                {
+                    if (code >= 0xdc00 && code <= 0xdfff && self->surrogate)
+                        state.Type(0x10000 + (self->surrogate - 0xd800) * 1024 + code - 0xdc00);
+                    else state.Type(code);
+                    self->surrogate = 0;
+                }
+                return 0;
+            }
             case WM_GETMINMAXINFO:
             {
                 // The default tracking limit is based on the virtual desktop.
@@ -242,6 +267,10 @@ namespace NGIN::Platform
 #else
         xcb_connection_t* connection = nullptr;
         xcb_window_t window = XCB_NONE;
+        xcb_window_t root{};
+        xcb_cursor_t cursors[6]{};
+        xcb_keysym_t characters[256][2]{};
+        Int32 desktopX{}, desktopY{};
         xcb_atom_t protocols{}, deleteWindow{}, netName{}, utf8{};
         UInt32 width{}, height{};
         bool mapped = false;
@@ -278,7 +307,12 @@ namespace NGIN::Platform
             const auto reply = Reply(xcb_get_keyboard_mapping_reply(connection, request, nullptr));
             const auto* symbols = xcb_get_keyboard_mapping_keysyms(reply.get());
             for (UIntSize i = 0; i < count; ++i)
+            {
                 layout[first + i] = Translate(symbols[i * reply->keysyms_per_keycode]);
+                const auto* key = symbols + i * reply->keysyms_per_keycode;
+                characters[first + i][0] = key[0];
+                characters[first + i][1] = reply->keysyms_per_keycode > 1 && key[1] ? key[1] : key[0];
+            }
         }
 
         void SetTitle(const char* title)
@@ -306,6 +340,7 @@ namespace NGIN::Platform
             width = initialWidth;
             height = initialHeight;
             const auto* screen = screens.data;
+            root = screen->root;
             window = xcb_generate_id(connection);
             const UInt32 events = XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_FOCUS_CHANGE |
                 XCB_EVENT_MASK_KEY_PRESS | XCB_EVENT_MASK_KEY_RELEASE | XCB_EVENT_MASK_BUTTON_PRESS |
@@ -335,6 +370,14 @@ namespace NGIN::Platform
             {
                 if (active == Key::Unbound)
                 {
+                    if (!(event.state & XCB_MOD_MASK_CONTROL))
+                    {
+                        auto value = characters[event.detail][(event.state & XCB_MOD_MASK_SHIFT) != 0];
+                        if ((event.state & XCB_MOD_MASK_LOCK) && ((value >= 'a' && value <= 'z') ||
+                            (value >= 'A' && value <= 'Z'))) value ^= 32;
+                        if (value <= 255) input.Type(value);
+                        if ((value >> 24) == 1) input.Type(value & 0x00ffffff);
+                    }
                     active = layout[event.detail];
                     input.Set(active, true);
                 }
@@ -351,6 +394,7 @@ namespace NGIN::Platform
 
         void Pump()
         {
+            bool repositioned = false;
             std::unique_ptr<xcb_generic_event_t, decltype(&std::free)> next{xcb_poll_for_event(connection), &std::free};
             while (next)
             {
@@ -370,7 +414,7 @@ namespace NGIN::Platform
                     break;
                 }
                 case XCB_DESTROY_NOTIFY: window = 0; input.quit = true; break;
-                case XCB_MAP_NOTIFY: mapped = true; break;
+                case XCB_MAP_NOTIFY: mapped = true; repositioned = true; break;
                 case XCB_UNMAP_NOTIFY:
                     mapped = false;
                     [[fallthrough]];
@@ -381,6 +425,7 @@ namespace NGIN::Platform
                 case XCB_CONFIGURE_NOTIFY:
                 {
                     const auto& size = *reinterpret_cast<const xcb_configure_notify_event_t*>(raw);
+                    repositioned = true;
                     width = size.width;
                     height = size.height;
                     break;
@@ -428,6 +473,13 @@ namespace NGIN::Platform
             }
             if (xcb_connection_has_error(connection))
                 throw std::runtime_error("Lost connection to the X11 display");
+            if (mapped && repositioned && window)
+            {
+                const auto query = xcb_translate_coordinates(connection, window, root, 0, 0);
+                auto result = Reply(xcb_translate_coordinates_reply(connection, query, nullptr));
+                desktopX = result->dst_x;
+                desktopY = result->dst_y;
+            }
             input.width = mapped ? width : 0;
             input.height = mapped ? height : 0;
         }
@@ -442,6 +494,97 @@ namespace NGIN::Platform
     }
 
     Window::~Window() = default;
+
+    void Window::UseMonitorScale()
+    {
+#ifdef _WIN32
+        if (!SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2))
+            throw std::runtime_error("Cannot enable per-monitor DPI on window thread");
+#endif
+    }
+
+    auto Window::Bounds() const -> WindowBounds
+    {
+        const auto& surface = *m_impl;
+        WindowBounds bounds{0, 0, surface.input.width, surface.input.height};
+#ifdef _WIN32
+        POINT origin{};
+        if (surface.window && ClientToScreen(surface.window, &origin))
+        {
+            bounds.x = origin.x;
+            bounds.y = origin.y;
+            bounds.scale = std::max(1.f, F32(GetDpiForWindow(surface.window)) / 96.f);
+            bounds.maximized = IsZoomed(surface.window) != 0;
+        }
+#else
+        bounds.x = surface.desktopX;
+        bounds.y = surface.desktopY;
+#endif
+        return bounds;
+    }
+
+    void Window::Place(WindowBounds bounds)
+    {
+        if (!bounds.width || !bounds.height || bounds.width > UINT16_MAX || bounds.height > UINT16_MAX)
+            throw std::invalid_argument("Invalid client extent");
+        auto& surface = *m_impl;
+#ifdef _WIN32
+        if (IsIconic(surface.window) || IsZoomed(surface.window)) ShowWindow(surface.window, SW_RESTORE);
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        const auto monitor = MonitorFromPoint({bounds.x, bounds.y}, MONITOR_DEFAULTTONEAREST);
+        if (!GetMonitorInfoW(monitor, &info)) throw std::runtime_error("Missing desktop work area");
+        const auto area = info.rcWork;
+        RECT frame{0, 0, LONG(bounds.width), LONG(bounds.height)};
+        if (!AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE, 0, GetDpiForWindow(surface.window)))
+            throw std::runtime_error("Cannot calculate window bounds");
+        const auto w = std::min(frame.right - frame.left, area.right - area.left);
+        const auto h = std::min(frame.bottom - frame.top, area.bottom - area.top);
+        const auto x = std::clamp<Int64>(Int64(bounds.x) + frame.left, area.left, area.right - w);
+        const auto y = std::clamp<Int64>(Int64(bounds.y) + frame.top, area.top, area.bottom - h);
+        if (!SetWindowPos(surface.window, nullptr, int(x), int(y), w, h, SWP_NOZORDER | SWP_NOACTIVATE))
+            throw std::runtime_error("Cannot place window");
+        if (bounds.maximized) ShowWindow(surface.window, SW_MAXIMIZE);
+#else
+        const auto geometry = Impl::Reply(xcb_get_geometry_reply(surface.connection,
+            xcb_get_geometry(surface.connection, surface.root), nullptr));
+        const auto w = std::min<UInt32>(bounds.width, geometry->width);
+        const auto h = std::min<UInt32>(bounds.height, geometry->height);
+        UInt32 values[] = {std::clamp<UInt32>(UInt32(std::max(0, bounds.x)), 0u, geometry->width - w),
+                           std::clamp<UInt32>(UInt32(std::max(0, bounds.y)), 0u, geometry->height - h), w, h};
+        xcb_configure_window(surface.connection, surface.window, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y |
+                             XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, values);
+        if (xcb_flush(surface.connection) <= 0) throw std::runtime_error("Cannot place X11 window");
+#endif
+    }
+
+    void Window::SetCursorShape(Cursor cursor)
+    {
+        if (cursor == m_impl->shape || cursor > Cursor::Hand) return;
+        m_impl->shape = cursor;
+#ifdef _WIN32
+        constexpr UInt16 shapes[] = {32512, 32644, 32645, 32646, 32513, 32649};
+        m_impl->cursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(shapes[UIntSize(cursor)]));
+        POINT pointer{};
+        if (GetCursorPos(&pointer) && WindowFromPoint(pointer) == m_impl->window)
+            SetCursor(m_impl->cursor);
+#else
+        auto* connection = m_impl->connection;
+        auto& shape = m_impl->cursors[UIntSize(cursor)];
+        if (!shape)
+        {
+            constexpr UInt16 shapes[] = {68, 108, 116, 52, 152, 60};
+            const auto code = shapes[UIntSize(cursor)];
+            const auto font = xcb_generate_id(connection);
+            xcb_open_font(connection, font, 6, "cursor");
+            shape = xcb_generate_id(connection);
+            xcb_create_glyph_cursor(connection, shape, font, font, code, UInt16(code + 1), 0, 0, 0, 65535, 65535, 65535);
+            xcb_close_font(connection, font);
+        }
+        xcb_change_window_attributes(connection, m_impl->window, XCB_CW_CURSOR, &shape);
+        xcb_flush(connection);
+#endif
+    }
 
     auto Window::Native() const noexcept -> NativeWindow
     {
