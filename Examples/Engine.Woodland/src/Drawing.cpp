@@ -123,8 +123,9 @@ namespace Moss
         const auto& camera = screen.camera;
         const auto& h = game.Hero();
         const auto tick = game.Time();
+        const int flags = int(screen.editing) + int(screen.unshadowed) * 2 + int(screen.flatNormals) * 4;
         View view{{float(camera.x), float(camera.y), float(camera.width), float(camera.height)},
-                  {float(target.width), float(target.height), float(tick) / Ticks, float(screen.editing)}};
+                  {float(target.width), float(target.height), float(tick) / Ticks, float(flags)}};
         m_items.Clear();
         const auto add = [&](Point p, int pose, int direction, UInt64 id) {
             if (p.x < camera.x - 32 || p.x > camera.x + camera.width + 32) return;
@@ -156,6 +157,8 @@ namespace Moss
             view.lights[0] = {float(h.foot.x), float(h.foot.y - 13), 1.f / 54, .69f};
         }
 
+        if (screen.unlit)
+            for (auto& light : view.lights) light = {};
         m_hud.Draw(game, m_level, screen);
         const auto& marks = m_hud.Marks();
         if (marks.Size() > MarkCount) throw std::runtime_error("Too many ink marks");

@@ -33,14 +33,16 @@ namespace Moss
         // Submitted command lists and the graph must retain the page through readback.
         using Probe = std::array<UInt32, 64 * 64>;
         auto Render(G::Device& device, std::unique_ptr<R::Pipeline>& page, std::span<const R::Instance> items,
-                    Probe* pixels = nullptr) -> double
+                    Probe* pixels = nullptr, R::Workload* work = nullptr) -> double
         {
             const unsigned size = pixels ? 64 : 1024;
             RG::Graph graph;
             const auto color = Require(graph.CreateTexture({size, size, G::Format::RGBA8, "Sprite workload"}));
             const auto ortho = Math::Orthographic(0.f, float(size), -float(size), 0.f, .1f, 10.f,
                                                   Math::Handedness::Right, Math::ClipDepthRange::OneToZero);
-            Require(page->AddPasses(graph, {color, size, size}, ortho, items));
+            const R::View view{{color, size, size}, ortho, items};
+            const auto stats = Require(page->AddViews(graph, {&view, 1}));
+            if (work) *work = stats;
             const auto finish = [](G::CommandRecorder&, const RG::Resources&) -> G::Result<void> { return {}; };
             G::Buffer buffer{};
             if (pixels)
@@ -116,8 +118,46 @@ namespace Moss
         screen.camera.Follow(1, 0, false);
         Check(!same(start, shifted) && same(shifted, capture()), "Pixel snapping failed at a camera edge");
         screen.camera.Follow(0, 0, false);
-        drawing.Load(pack);
-        Check(same(start, capture()), "Atlas replacement changed the frame");
+        const auto atlas = pack.Texture({7400});
+        Check(bool(atlas), "Missing sprite sheet");
+        const auto begin = std::chrono::steady_clock::now();
+        constexpr unsigned swaps = 8;
+        for (unsigned i = 0; i < swaps; ++i)
+        {
+            drawing.Load(pack);
+            Check(same(start, capture()), "Atlas replacement changed the frame");
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - begin;
+        const auto millis = std::chrono::duration<double, std::milli>(elapsed).count();
+        std::cout << swaps << " page replacements, " << swaps * atlas->rgba8.size()
+                  << " atlas payload bytes, reload + draw + readback " << millis / swaps << " ms/frame\n";
+
+        screen.unshadowed = true;
+        const auto unshadowed = capture();
+        screen.unshadowed = false;
+        screen.flatNormals = true;
+        const auto flat = capture();
+        screen.flatNormals = false;
+        screen.unlit = true;
+        const auto unlit = capture();
+        screen.unlit = false;
+        unsigned lamps{}, occlusion{}, normals{};
+        for (UIntSize i = 0; i < start.pixels.Size(); ++i)
+        {
+            const auto value = start.pixels[i];
+            lamps += value != unlit.pixels[i];
+            occlusion += value != unshadowed.pixels[i];
+            normals += value != flat.pixels[i];
+            for (unsigned shift : {0, 8, 16})
+            {
+                const auto channel = [shift](UInt32 pixel) { return (pixel >> shift) & 255; };
+                Check(channel(unlit.pixels[i]) <= channel(value) && channel(value) <= channel(unshadowed.pixels[i]),
+                      "Removing illumination or shadows changed a channel in the wrong direction");
+            }
+        }
+        Check(lamps > 1000 && occlusion > 100 && normals > 10, "Expected visible normal lighting and mask shadows");
+        std::cout << "Pixels affected by lamps " << lamps << ", occlusion " << occlusion
+                  << ", normal map " << normals << '\n';
         auto edited = level;
         edited.Set(Chunk, 6, '#');
         edited.Set(Chunk - 1, 6, '#');
@@ -148,7 +188,7 @@ namespace Moss
         for (const unsigned batch : {count / 2, 256u})
         {
             double sort{}, draw{}, clipped{};
-            unsigned draws{};
+            R::Workload work;
             for (unsigned frame = 0; frame <= samples; ++frame)
             {
                 items.Clear();
@@ -162,9 +202,7 @@ namespace Moss
                 const auto before = Clock::now();
                 std::ranges::sort(items, {}, &R::Instance::id);
                 const auto sorted = Clock::now();
-                draws = 1;
-                for (unsigned i = 1; i < count; ++i) draws += items[i-1].mesh != items[i].mesh;
-                const auto measure = [&] { return Render(device, page, {items.data(), items.Size()}); };
+                const auto measure = [&] { return Render(device, page, {items.data(), items.Size()}, nullptr, &work); };
                 const auto visible = measure();
                 for (auto& item : items) item.transform.Data()[3] = -64;
                 const auto hidden = measure();
@@ -175,8 +213,9 @@ namespace Moss
                     clipped += hidden;
                 }
             }
-            std::cout << count << " moving sprites, " << samples << " measured frames, " << draws
-                      << " draws, " << (count + draws) * sizeof(Math::Matrix4F) << " transform upload bytes, sort "
+            Check(work.instances == count && work.draws == (count + batch - 1) / batch, "Unexpected sprite batches");
+            std::cout << count << " moving sprites, " << samples << " measured frames, " << work.draws
+                      << " draws, " << work.uploadBytes << " transform upload bytes, sort "
                       << sort / samples << " ms, GPU sprites " << draw / samples << " ms, clipped "
                       << clipped / samples << " ms, raster + blend delta " << (draw - clipped) / samples << " ms\n";
         }

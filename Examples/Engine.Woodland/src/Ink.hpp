@@ -10,6 +10,7 @@ namespace Moss
         Point brush{};
         char tile{'#'};
         bool editing{}, paused{}, muted{}, pad{}, hidden{};
+        bool unshadowed{}, flatNormals{}, unlit{}; // Controlled comparisons in --verify.
         std::string_view message;
     };
 

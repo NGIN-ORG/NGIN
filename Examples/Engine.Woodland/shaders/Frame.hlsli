@@ -2,6 +2,6 @@ struct Screen
 {
     float4 position : SV_Position;
     nointerpolation float4 camera : TEXCOORD0; // world origin and virtual extent
-    nointerpolation float4 output : TEXCOORD1; // drawable size, seconds, editor
+    nointerpolation float4 output : TEXCOORD1; // drawable size, seconds, flags (grid, no shadows, flat)
     nointerpolation float4 lights[4] : TEXCOORD2;
 };

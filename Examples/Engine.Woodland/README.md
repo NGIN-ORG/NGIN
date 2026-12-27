@@ -137,14 +137,26 @@ sprite frames. One warmup precedes 40 measured frames per workload.
 
 | API / run size | Draws | Transform bytes | CPU sort, ms | GPU sprite pass, ms | Clipped, ms | Difference, ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vulkan / 50,000 | 2 | 6,400,128 | 7.161 | 0.090 | 0.078 | 0.012 |
-| Vulkan / 256 | 391 | 6,425,024 | 7.108 | 0.063 | 0.058 | 0.005 |
-| D3D12 / 50,000 | 2 | 6,400,128 | 7.203 | 0.081 | 0.056 | 0.026 |
-| D3D12 / 256 | 391 | 6,425,024 | 7.463 | 0.085 | 0.057 | 0.027 |
+| Vulkan / 50,000 | 2 | 6,400,128 | 7.626 | 0.095 | 0.079 | 0.016 |
+| Vulkan / 256 | 391 | 6,425,024 | 6.045 | 0.068 | 0.059 | 0.009 |
+| D3D12 / 50,000 | 2 | 6,400,128 | 5.662 | 0.089 | 0.057 | 0.032 |
+| D3D12 / 256 | 391 | 6,425,024 | 6.519 | 0.071 | 0.063 | 0.008 |
 
 These are sample means from Windows x64, clang-cl Release and an RTX 4080.
 The clipped control shifts all sprites offscreen. The difference estimates
 rasterization, sampling and blending together. Timing noise matters at this
 scale. The pass interval excludes transform copies, CPU command recording,
-graph setup and presentation. Upload bytes count one 64-byte camera per
-draw plus 64 bytes per instance.
+graph setup and presentation. The renderer reports draws and upload bytes
+for one 64-byte camera per draw plus 64 bytes per instance.
+
+On the same machine `--verify` replaced the atlas eight times, transferring
+430,080 unpadded texel bytes. Rebuilding the sprite pipeline, uploading the
+page and meshes, drawing, waiting and comparing a 512×288 readback averaged
+2.24 ms on Vulkan and 2.58 ms on D3D12 with validation off. Each reload
+produced the exact starting frame. This tests explicit replacement and
+retirement of a single page. There is no streaming cache or eviction policy.
+
+Both backends changed 18,704 opening pixels with the lamps enabled. Disabling
+only occlusion changed 5,772 pixels. Replacing terrain normals with a flat
+normal changed 1,583. The test checks that disabling the lamps never
+brightens a channel and disabling shadows never darkens one.
