@@ -1,0 +1,52 @@
+cmake_minimum_required(VERSION 3.25)
+project(Engine.Mixed LANGUAGES CXX)
+enable_testing()
+option(NGIN_MIXED_WINDOW "Exercise the desktop window" OFF)
+option(NGIN_MIXED_VALIDATION "Enable API validation" OFF)
+option(NGIN_MIXED_SOFTWARE "Allow a software Vulkan adapter" OFF)
+set(packages "${CMAKE_CURRENT_SOURCE_DIR}/../../Packages")
+foreach(package Assets Platform ShaderCompiler Graphics.Backend.Vulkan Renderer.2D Renderer.3D)
+    add_subdirectory("${packages}/NGIN.${package}" "${package}")
+endforeach()
+set(apis vulkan)
+add_executable(Engine.Mixed src/main.cpp src/Island.cpp src/Frame.cpp)
+target_compile_features(Engine.Mixed PRIVATE cxx_std_23)
+target_link_libraries(Engine.Mixed PRIVATE NGIN::Platform NGIN::Base::IO NGIN::Graphics::Vulkan
+    NGIN::Renderer::TwoD NGIN::Renderer::ThreeD)
+if(WIN32)
+    add_subdirectory("${packages}/NGIN.Graphics.Backend.D3D12" d3d12)
+    target_link_libraries(Engine.Mixed PRIVATE NGIN::Graphics::D3D12)
+    list(APPEND apis d3d12)
+endif()
+ngin_compile_shaders(Engine.Mixed shaders/Screen.vs.hlsl shaders/Normals.ps.hlsl shaders/Sky.ps.hlsl
+    shaders/Outline.ps.hlsl shaders/Split.ps.hlsl)
+set(pack "${CMAKE_CURRENT_BINARY_DIR}/content.ngap")
+set(assets)
+foreach(asset IN ITEMS content/block content/white ../Engine.Scene/content/tree ../Engine.Scene/content/palette
+                       ../Engine.Woodland/content/fox ../Engine.Woodland/content/sprite-0
+                       ../Engine.Woodland/content/sprite-1 ../Engine.Woodland/content/sprite-8
+                       ../Engine.Woodland/content/sprite-9)
+    list(APPEND assets "${CMAKE_CURRENT_SOURCE_DIR}/${asset}.asset.json")
+endforeach()
+add_custom_command(OUTPUT "${pack}" COMMAND ngin_asset_cooker --output "${pack}" ${assets}
+    DEPENDS ngin_asset_cooker ${assets} VERBATIM)
+add_custom_target(MixedAssets DEPENDS "${pack}")
+add_dependencies(Engine.Mixed MixedAssets)
+set(flags)
+if(NGIN_MIXED_VALIDATION)
+    list(APPEND flags --validation)
+endif()
+if(NGIN_MIXED_SOFTWARE)
+    list(APPEND flags --allow-software)
+endif()
+foreach(api IN LISTS apis)
+    add_test(NAME Mixed.${api} COMMAND Engine.Mixed --${api} --verify --inspect ${flags})
+    set_tests_properties(Mixed.${api} PROPERTIES TIMEOUT 90
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
+    if(NGIN_MIXED_WINDOW)
+        add_test(NAME Mixed.${api}.Window COMMAND Engine.Mixed --${api} --frames 12 ${flags})
+        set_tests_properties(Mixed.${api}.Window PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+            PASS_REGULAR_EXPRESSION "12 frames"
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
+    endif()
+endforeach()

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Engine.Mixed" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="IO" />
+    </Package>
+    <Package Name="NGIN.Assets" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1" />
+    <Package Name="NGIN.Renderer.2D" Version="0.1" />
+    <Package Name="NGIN.Renderer.3D" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+  </When>
+  <Build Conventions="false">
+    <Source Include="Engine.Mixed/src/**/*.cpp" />
+    <Header Include="Engine.Mixed/src/**/*.hpp" />
+  </Build>
+  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
+    <File Include="Engine.Scene/content/tree.asset.json" />
+    <File Include="Engine.Scene/content/palette.asset.json" />
+    <File Include="Engine.Woodland/content/fox.asset.json" />
+    <File Include="Engine.Woodland/content/sprite-0.asset.json" />
+    <File Include="Engine.Woodland/content/sprite-1.asset.json" />
+    <File Include="Engine.Woodland/content/sprite-8.asset.json" />
+    <File Include="Engine.Woodland/content/sprite-9.asset.json" />
+    <File Include="Engine.Mixed/content/*.asset.json" />
+  </Generate>
+  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
+    <File Include="Engine.Mixed/shaders/*.hlsl" />
+    <File Include="Engine.Mixed/shaders/*.hlsli" />
+  </Generate>
+  <Stage>
+    <File From="../build/players/Engine.Mixed/actions/generated/content.ngap" To="content.ngap" />
+  </Stage>
+  <Test Name="mixed" Timeout="90">
+    <Argument>--verify</Argument>
+    <Argument>--allow-software</Argument>
+  </Test>
+</Executable>
