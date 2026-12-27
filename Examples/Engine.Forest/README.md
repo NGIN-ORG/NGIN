@@ -1,0 +1,90 @@
+# Briar
+
+Collect five amber crystals along a woodland trail. Turn off gravity-driven
+projectiles or fireflies while you play, then switch to an editable block
+world and try the same trail again. Both worlds use the same input, simulation
+plugins, camera, shaders and GPU visibility pass.
+
+![Briar's opening frame on Vulkan, with a glowing crystal above a forest path](docs/briar.jpg)
+
+## Play
+
+Run from the repository root with the [NGIN CLI](../../docs/getting-started/installation.md)
+on PATH. Use a C++23 toolchain, the Vulkan SDK and a DXC with SPIR-V support.
+Linux needs XCB and X11 keysym headers and an X11 or XWayland display.
+Windows also needs a recent Windows SDK and DXIL validation support. See
+[Hello.Graphics](../Hello.Graphics/README.md) for provider requirements.
+
+```sh
+ngin validate --project Examples/Engine.Forest/Engine.Forest.nginproj
+ngin build --project Examples/Engine.Forest/Engine.Forest.nginproj --configuration Release --output build/manual/Engine.Forest
+ngin run --project Examples/Engine.Forest/Engine.Forest.nginproj --configuration Release --output build/manual/Engine.Forest
+```
+
+Append `--` and application flags to the run command. Windows defaults to
+D3D12 and accepts `--vulkan`. Linux uses Vulkan. For a software Vulkan adapter
+such as llvmpipe use `-- --allow-software --width 800 --height 450 --shadow-size 1024`.
+Try `--voxel`, `--dusk` or `--no-hud` for alternative starting views.
+
+| Control | Action |
+| --- | --- |
+| WASD, Shift, Space | Move, run, jump |
+| Left drag or arrows, wheel | Look around and zoom |
+| F, then Q or E | Toggle flight, descend or climb |
+| Enter or right click | Throw a ball. Watch for sparks when it hits the ground. |
+| 1 and 2 | Toggle the physics and particle plugins independently. Stopping a plugin clears its objects. |
+| V | Switch worlds and restart the trail |
+| B and X | In voxel mode, aim at a block within nine metres and place or remove one. Delete also removes. |
+| Z and Y | Undo and redo voxel edits. The last 512 edits stay in memory across world switches until exit. |
+| N, C and G | Change the light, toggle shadows and toggle wind |
+| Tab and H | Show controls and hide or restore the HUD |
+| P, R and Escape | Pause simulation, restart the trail and exit |
+
+Walk near each crystal in sequence. A gold arrow at the edge points back
+toward an offscreen crystal. Restarting keeps voxel edits. Flight and movement
+follow terrain height. Trees, rocks, vertical walls and overhangs have no
+solid collision geometry in this demo.
+
+## What runs
+
+- [NGIN.Platform](../../Packages/NGIN.Platform/README.md) samples native
+  keyboard and pointer events. [Game](src/Game.cpp) also consumes synthetic
+  input for the headless traversal test.
+- [NGIN.Engine](../../Packages/NGIN.Engine/README.md) advances the optional
+  physics and particle plugins at 120 Hz. The application owns the variable
+  rate camera and gameplay. Plugins are statically registered. A game can
+  supply its own plugin and terrain callback without linking a renderer.
+- [Grove](src/Grove.cpp) generates the terrain, trees, ground cover, rocks
+  and block field. Voxel editing uses grid ray traversal and exposes only
+  faces next to air. Each successful edit rebuilds the whole mesh and waits
+  for prior frames. Large or continually changing worlds need chunk updates.
+- [Mesh](src/Mesh.hpp) spatially sorts triangles and builds conservative
+  bounds for groups of up to 64 triangles. [Compute](shaders/Cull.cs.hlsl)
+  rejects groups outside the camera frustum and compacts indexed indirect
+  draws. The [renderer](src/Renderer.cpp) renders sun depth independently,
+  reuses it when the scene and light are unchanged, then draws HDR color,
+  projected particles, depth-based contact shading, tone mapping and the HUD.
+  The draw path uses ordinary vertex shaders. Native mesh shaders, Hi-Z,
+  streaming, a general editor and physical GPU qualification are still in
+  the [engine plan in the documentation index](../../docs/README.md#work-on-ngin-itself).
+
+## Verify
+
+The native test harness builds the same player and the CPU fixtures. Remove
+the software flag to require hardware. Add `-DNGIN_FOREST_WINDOW=ON` and
+`-DNGIN_PLATFORM_WINDOW_TESTS=ON` for desktop checks. Validation requires the
+corresponding native validation layers.
+
+```sh
+cmake -S Examples/Engine.Forest -B build/forest -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_FOREST_SOFTWARE=ON -DNGIN_FOREST_VALIDATION=ON -DNGIN_ENGINE_BUILD_TESTS=ON -DNGIN_PLATFORM_BUILD_TESTS=ON
+cmake --build build/forest
+ctest --test-dir build/forest --output-on-failure --no-tests=error
+./build/forest/Engine.Forest --allow-software --width 800 --height 450 --shadow-size 1024
+```
+
+For offscreen use, `--capture view.ppm` writes an RGB frame and `--verify`
+compares GPU-culling results with full geometry, checks changes in shadows,
+motion and world selection, then places and undoes a block. Comparisons count
+pixels with a summed absolute RGB difference above 20 and tolerate up to
+0.1% differing pixels for culling and undo. Use `--frames 15` for a bounded
+window run. Normal playback does not read back the visibility counter or pixels.

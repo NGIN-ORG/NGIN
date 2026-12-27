@@ -1,0 +1,447 @@
+#include "Renderer.hpp"
+#include "Mesh.hpp"
+
+#include <NGIN/RenderGraph/RenderGraph.hpp>
+#include <NGIN/ShaderCompiler/Graphics.hpp>
+#include <iostream>
+#include <optional>
+
+namespace Forest
+{
+    namespace RG = NGIN::RenderGraph;
+    namespace SC = NGIN::ShaderCompiler;
+    using namespace NGIN::Graphics;
+
+    namespace
+    {
+        struct Row
+        {
+            Vec3 xyz;
+            float w;
+        };
+        struct View
+        {
+            Row eyeTime, forwardTan, rightAspect, upGroups, sunShadow, lightRight, lightUp;
+            float width, height, sunlight, wind;
+        };
+        static_assert(sizeof(View) == 128 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
+        constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
+
+        auto MakeView(const Frame &frame, float width, float height, unsigned groups) -> View
+        {
+            const Vec3 top{0, 1, 0};
+            const auto right = Unit(Cross(frame.forward, top));
+            const auto sun = Unit(Vec3{-.55f, .32f + .44f * frame.sunlight, -.75f});
+            const auto lightRight = Unit(Cross(top, sun));
+            return {{frame.eye, frame.seconds},
+                    {frame.forward, frame.fov},
+                    {right, width / height},
+                    {Cross(right, frame.forward), float(groups)},
+                    {sun, frame.shadows ? 1.f : 0.f},
+                    {lightRight, 1.f / 34},
+                    {Cross(sun, lightRight), 1.f / 34},
+                    width,
+                    height,
+                    frame.sunlight,
+                    frame.wind};
+        }
+
+        // Destroying handles after recording is safe. Every submitted list
+        // independently pins its resources through native queue completion.
+        struct Storage
+        {
+            Device &device;
+            NGIN::Containers::Vector<ResourceHandle> handles;
+
+            template <class T> auto Keep(Result<T> result) -> T
+            {
+                const auto handle = Require(std::move(result));
+                handles.PushBack(handle);
+                return handle;
+            }
+
+            void Clear()
+            {
+                for (auto handle : handles)
+                    static_cast<void>(device.Destroy(handle));
+                handles.Clear();
+            }
+            ~Storage() { Clear(); }
+        };
+
+        struct Slot
+        {
+            Buffer upload, view, arguments, count, sprites, hud;
+            std::optional<QueuePoint> done;
+            Access countState = Access::Undefined;
+        };
+
+        constexpr Binding Linear{.filter = Filter::Linear};
+        constexpr std::array geometry{BindingLayout{0, BindingType::ReadBuffer, sizeof(View)},
+                                      BindingLayout{1, BindingType::ReadBuffer, sizeof(Vertex)}};
+        constexpr BindingLayout shadowRead{2, BindingType::SampledTexture};
+    }
+
+    struct Renderer::Impl
+    {
+        Device &device;
+        Storage owned, targets, scene;
+        Buffer mesh, indices, bounds;
+        std::array<Slot, 3> slots;
+        QueuePoint uploadComplete;
+        std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
+        std::uint32_t width{}, height{}, pitch{};
+        bool rendered = false;
+        // The directional light covers a fixed world-space region, independent of the camera.
+        struct ShadowKey
+        {
+            float sunlight, wind, phase;
+            bool enabled;
+            auto operator==(const ShadowKey &) const -> bool = default;
+        };
+        std::optional<ShadowKey> previousShadow;
+        Format format{};
+        Pipeline cull, shadow, lit, sky, sprite, display, hud;
+        Texture shadowMap, radiance, depth, capture;
+        Buffer pixels;
+
+        auto Create(PipelineDesc desc) -> Pipeline
+        {
+            Require(SC::ValidatePipeline(desc, device.Info().api));
+            return owned.Keep(device.CreatePipeline(desc));
+        }
+
+        auto Shader(std::string_view name) const -> std::span<const std::byte>
+        {
+            const auto shaderFormat = device.Info().api == Api::Vulkan ? SC::Format::SpirV : SC::Format::Dxil;
+            return SC::FindShader(name, shaderFormat);
+        }
+
+        auto Upload(CommandRecorder &cmd, std::span<const std::byte> bytes, Access access, const char *name) -> Buffer
+        {
+            const auto staging = Require(device.CreateBuffer({bytes.size(), Memory::Upload, name}));
+            const auto gpu = scene.Keep(device.CreateBuffer({bytes.size(), Memory::Device, name}));
+            Require(device.Write(staging, 0, bytes));
+            Require(cmd.Barrier(gpu, Access::Undefined, Access::CopyDest));
+            Require(cmd.CopyBuffer(staging, 0, gpu, 0, bytes.size()));
+            Require(cmd.Barrier(gpu, Access::CopyDest, access));
+            Require(device.Destroy(staging));
+            return gpu;
+        }
+
+        void Load(const Mesh &data)
+        {
+            if (!data.groups.Size() || data.groups.Size() > device.Info().maxDrawCount)
+                throw std::runtime_error("Mesh exceeds the device's indirect draw capacity");
+            previousShadow.reset();
+            scene.Clear();
+            groupCount = unsigned(data.groups.Size());
+            solidCount = unsigned(data.vertices.Size());
+            std::cout << solidCount / 3 << " triangles, " << groupCount << " clusters\n";
+            auto cmd = Require(device.Record(Queue::Graphics, "World upload"));
+            mesh = Upload(cmd, std::as_bytes(std::span(data.vertices)), Access::VertexRead, "Scene geometry");
+            indices = Upload(cmd, std::as_bytes(std::span(data.indices)), Access::IndexRead, "Scene indices");
+            bounds = Upload(cmd, std::as_bytes(std::span(data.groups)), Access::ComputeRead, "Cluster bounds");
+            uploadComplete = Require(device.Submit(Require(cmd.Close())));
+            for (auto &frame : slots)
+            {
+                frame.arguments = scene.Keep(device.CreateBuffer(
+                    {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Compacted draws"}));
+                frame.count = scene.Keep(device.CreateBuffer({4, Memory::Device, "Visible draw count"}));
+                frame.countState = Access::Undefined;
+            }
+        }
+
+        Impl(Device &gpu, unsigned size)
+            : device(gpu), owned{gpu, {}}, targets{gpu, {}}, scene{gpu, {}}, shadowSize(size)
+        {
+            for (auto &frame : slots)
+            {
+                frame.upload = owned.Keep(
+                    device.CreateBuffer({sizeof(View) + 4 + SpriteBytes + HudBytes, Memory::Upload, "Frame staging"}));
+                frame.view = owned.Keep(device.CreateBuffer({sizeof(View), Memory::Device, "View"}));
+                frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, Memory::Device, "Impostors"}));
+                frame.hud = owned.Keep(device.CreateBuffer({HudBytes, Memory::Device, "HUD instances"}));
+            }
+            const std::array cullLayout{geometry[0], BindingLayout{1, BindingType::ReadBuffer, sizeof(Group)},
+                                        BindingLayout{2, BindingType::WriteBuffer, 4},
+                                        BindingLayout{3, BindingType::WriteBuffer, 4}};
+            cull = Create({.compute = Shader("Cull.cs"), .bindings = cullLayout, .label = "Forest culling"});
+            shadow = Create({.vertex = Shader("Shadow.vs"),
+                             .bindings = geometry,
+                             .colorFormat = Format::NoColor,
+                             .label = "Sun depth",
+                             .depth = DepthMode::LessEqual});
+            const std::array materials{geometry[0], geometry[1], shadowRead};
+            lit = Create({.vertex = Shader("Forest.vs"),
+                          .fragment = Shader("Forest.ps"),
+                          .bindings = materials,
+                          .colorFormat = Format::RGBA16Float,
+                          .label = "Canopy",
+                          .depth = DepthMode::GreaterEqual});
+            sky = Create({.vertex = Shader("Sky.vs"),
+                          .fragment = Shader("Sky.ps"),
+                          .bindings = std::span(geometry).first(1),
+                          .colorFormat = Format::RGBA16Float,
+                          .label = "Atmosphere",
+                          .depth = DepthMode::GreaterEqual});
+            sprite = Create({.vertex = Shader("Sprite.vs"),
+                             .fragment = Shader("Sprite.ps"),
+                             .bindings = geometry,
+                             .colorFormat = Format::RGBA16Float,
+                             .premultipliedAlpha = true,
+                             .label = "Fireflies and projectiles",
+                             .depth = DepthMode::GreaterEqual});
+        }
+
+        void Resize(std::uint32_t w, std::uint32_t h, Format output, bool offscreen)
+        {
+            if (width == w && height == h && output == format && offscreen == bool(capture.device)) return;
+            targets.Clear();
+            if (!width || format != output)
+            {
+                hud = Create({.vertex = Shader("Hud.vs"),
+                              .fragment = Shader("Hud.ps"),
+                              .bindings = geometry,
+                              .colorFormat = output,
+                              .premultipliedAlpha = true,
+                              .label = "Field guide"});
+                const std::array layout{BindingLayout{0, BindingType::SampledTexture},
+                                        BindingLayout{1, BindingType::SampledTexture},
+                                        BindingLayout{2, BindingType::Sampler}};
+                display = Create({.vertex = Shader("Display.vs"),
+                                  .fragment = Shader("Display.ps"),
+                                  .bindings = layout,
+                                  .colorFormat = output,
+                                  .label = "Forest display"});
+            }
+            format = output;
+            width = w;
+            height = h;
+            pitch = (w * 4 + 255) & ~255u;
+            rendered = false;
+            const auto texture = [&](std::uint32_t x, std::uint32_t y, Format type, const char *label) {
+                return targets.Keep(device.CreateTexture({x, y, type, label}));
+            };
+            shadowMap = texture(shadowSize, shadowSize, Format::D32Float, "Sun shadow map");
+            radiance = texture(w, h, Format::RGBA16Float, "HDR lighting");
+            depth = texture(w, h, Format::D32Float, "Forest depth");
+            capture = {};
+            if (offscreen)
+            {
+                capture = texture(w, h, output, "Captured forest");
+                pixels = targets.Keep(
+                    device.CreateBuffer({std::uint64_t(pitch) * h + 4, Memory::Readback, "Capture pixels and count"}));
+            }
+        }
+
+        void Render(const Frame &frame, Texture output, Access initial)
+        {
+            auto &slot = slots[frameNumber % slots.size()];
+            if (slot.done) Require(device.Wait(*slot.done));
+            Require(device.Collect());
+            if (frame.sprites.size() > SpriteCapacity || frame.hud.size() > HudCapacity)
+                throw std::runtime_error("Frame instance capacity exceeded");
+            const auto packet = MakeView(frame, float(width), float(height), groupCount);
+            Require(device.Write(slot.upload, 0, std::as_bytes(std::span(&packet, 1))));
+            const unsigned zero = 0;
+            Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&zero, 1))));
+            constexpr auto spritesAt = sizeof(View) + 4, hudAt = spritesAt + SpriteBytes;
+            if (!frame.sprites.empty()) Require(device.Write(slot.upload, spritesAt, std::as_bytes(frame.sprites)));
+            if (!frame.hud.empty()) Require(device.Write(slot.upload, hudAt, std::as_bytes(frame.hud)));
+
+            RG::Graph graph;
+            Require(graph.Import(slot.upload, Access::CopySource));
+            Require(graph.Import(slot.view, slot.done ? Access::VertexRead : Access::Undefined));
+            Require(graph.Import(slot.count, slot.countState));
+            Require(graph.Import(slot.arguments,
+                                 slot.countState != Access::Undefined ? Access::IndirectRead : Access::Undefined,
+                                 slot.done));
+            Require(graph.Import(mesh, Access::VertexRead));
+            Require(graph.Import(indices, Access::IndexRead));
+            Require(graph.Import(bounds, Access::ComputeRead, uploadComplete));
+            Require(graph.Import(output, initial));
+            for (auto tex : {radiance, depth, shadowMap})
+                Require(graph.Import(tex, rendered ? Access::FragmentRead : Access::Undefined));
+            Require(graph.Import(slot.sprites, slot.done ? Access::VertexRead : Access::Undefined));
+            Require(graph.Import(slot.hud, slot.done ? Access::VertexRead : Access::Undefined));
+
+            graph.Add({"Upload camera",
+                       Queue::Graphics,
+                       {{slot.upload, Access::CopySource},
+                        {slot.view, Access::CopyDest},
+                        {slot.count, Access::CopyDest},
+                        {slot.sprites, Access::CopyDest},
+                        {slot.hud, Access::CopyDest}},
+                       [&](CommandRecorder &cmd, const RG::Resources &) {
+                           Require(cmd.CopyBuffer(slot.upload, 0, slot.view, 0, sizeof(View)));
+                           if (!frame.sprites.empty())
+                               Require(
+                                   cmd.CopyBuffer(slot.upload, spritesAt, slot.sprites, 0, frame.sprites.size_bytes()));
+                           if (!frame.hud.empty())
+                               Require(cmd.CopyBuffer(slot.upload, hudAt, slot.hud, 0, frame.hud.size_bytes()));
+                           return cmd.CopyBuffer(slot.upload, sizeof(View), slot.count, 0, 4);
+                       }});
+            graph.Add({"Cull triangle clusters",
+                       Queue::Compute,
+                       {{slot.view, Access::ComputeRead},
+                        {bounds, Access::ComputeRead},
+                        {slot.arguments, Access::ComputeWrite},
+                        {slot.count, Access::ComputeWrite, true}},
+                       [&](CommandRecorder &cmd, const RG::Resources &) {
+                           const std::array bindings{Binding{slot.view}, Binding{bounds}, Binding{slot.arguments},
+                                                     Binding{slot.count}};
+                           Require(cmd.Bind(cull, bindings));
+                           return cmd.Dispatch((groupCount + 63) / 64);
+                       }});
+
+            const std::array vertexBindings{Binding{slot.view}, Binding{mesh}};
+            const ShadowKey key{frame.sunlight, frame.wind, frame.shadows && frame.wind ? frame.seconds : 0.f,
+                                frame.shadows};
+            if (!rendered || previousShadow != key)
+                graph.Add({"Sun shadow map",
+                           Queue::Graphics,
+                           {{slot.view, Access::VertexRead},
+                            {mesh, Access::VertexRead},
+                            {indices, Access::IndexRead},
+                            {shadowMap, Access::DepthWrite}},
+                           [&](CommandRecorder &cmd, const RG::Resources &) {
+                               Require(cmd.BeginRendering({}, {}, shadowMap));
+                               if (frame.shadows)
+                               {
+                                   Require(cmd.Bind(shadow, vertexBindings));
+                                   Require(cmd.SetIndexBuffer(indices));
+                                   Require(cmd.DrawIndexed({solidCount, 1, 0, 0, 0}));
+                               }
+                               return cmd.EndRendering();
+                           }});
+
+            const DrawIndexedArguments full{3, 1, solidCount, 0, 0};
+            graph.Add({"Grove",
+                       Queue::Graphics,
+                       {{slot.view, Access::VertexRead},
+                        {mesh, Access::VertexRead},
+                        {indices, Access::IndexRead},
+                        {shadowMap, Access::FragmentRead},
+                        {slot.sprites, Access::VertexRead},
+                        {radiance, Access::ColorAttachment},
+                        {depth, Access::DepthWrite},
+                        {slot.arguments, Access::IndirectRead},
+                        {slot.count, Access::IndirectRead}},
+                       [&](CommandRecorder &cmd, const RG::Resources &) {
+                           const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMap}};
+                           Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
+                           Require(cmd.SetIndexBuffer(indices));
+                           Require(cmd.Bind(lit, shaded));
+                           if (frame.culling)
+                               Require(cmd.DrawIndexedIndirectCount(slot.arguments, slot.count, groupCount));
+                           else
+                               Require(cmd.DrawIndexed({solidCount, 1, 0, 0, 0}));
+                           Require(cmd.Bind(sky, std::span(vertexBindings).first(1)));
+                           Require(cmd.DrawIndexed(full));
+                           if (!frame.sprites.empty())
+                           {
+                               const std::array bindings{Binding{slot.view}, Binding{slot.sprites}};
+                               Require(cmd.Bind(sprite, bindings));
+                               Require(cmd.DrawIndexed({6, unsigned(frame.sprites.size()), solidCount + 3, 0, 0}));
+                           }
+                           return cmd.EndRendering();
+                       }});
+            graph.Add({"Display transform",
+                       Queue::Graphics,
+                       {{indices, Access::IndexRead},
+                        {radiance, Access::FragmentRead},
+                        {depth, Access::FragmentRead},
+                        {output, Access::ColorAttachment},
+                        {slot.hud, Access::VertexRead},
+                        {slot.view, Access::VertexRead}},
+                       [&](CommandRecorder &cmd, const RG::Resources &) {
+                           const std::array bindings{Binding{radiance}, Binding{depth}, Linear};
+                           Require(cmd.BeginRendering(output));
+                           Require(cmd.SetIndexBuffer(indices));
+                           Require(cmd.Bind(display, bindings));
+                           Require(cmd.DrawIndexed(full));
+                           if (!frame.hud.empty())
+                           {
+                               const std::array overlay{Binding{slot.view}, Binding{slot.hud}};
+                               Require(cmd.Bind(hud, overlay));
+                               Require(cmd.DrawIndexed({6, unsigned(frame.hud.size()), solidCount + 3, 0, 0}));
+                           }
+                           return cmd.EndRendering();
+                       }});
+
+            const auto finish = [](CommandRecorder &, const RG::Resources &) -> Result<void> { return {}; };
+            if (capture.device)
+            {
+                Require(graph.Import(pixels, rendered ? Access::HostRead : Access::CopyDest));
+                graph.Add({"Capture",
+                           Queue::Graphics,
+                           {{output, Access::CopySource}, {slot.count, Access::CopySource}, {pixels, Access::CopyDest}},
+                           [&](CommandRecorder &cmd, const RG::Resources &) {
+                               Require(cmd.CopyTexture(output, pixels, pitch, false));
+                               return cmd.CopyBuffer(slot.count, 0, pixels, std::uint64_t(pitch) * height, 4);
+                           }});
+                graph.Add({"Make capture visible", Queue::Graphics, {{pixels, Access::HostRead}}, finish, true});
+            }
+            else
+                graph.Add({"Present", Queue::Graphics, {{output, Access::Present}}, finish, true});
+
+            const auto plan = Require(graph.Compile());
+            const auto points = Require(plan.Execute(device));
+            slot.done = points.back();
+            slot.countState = capture.device ? Access::CopySource : Access::IndirectRead;
+            previousShadow = key;
+            rendered = true;
+            ++frameNumber;
+        }
+    };
+
+    Renderer::Renderer(Device &device, std::uint32_t size) : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size))
+    {
+    }
+    Renderer::~Renderer() = default;
+
+    void Renderer::Load(const Mesh &mesh)
+    {
+        Drain();
+        m_impl->Load(mesh);
+    }
+
+    void Renderer::Drain()
+    {
+        for (auto &slot : m_impl->slots)
+            if (slot.done) Require(m_impl->device.Wait(*slot.done));
+        Require(m_impl->device.Collect());
+    }
+
+    void Renderer::Present(const Frame &frame, const AcquiredImage &image)
+    {
+        m_impl->Resize(image.desc.width, image.desc.height, image.desc.format, false);
+        m_impl->Render(frame, image.texture, image.initial);
+    }
+
+    auto Renderer::Capture(const Frame &frame, std::uint32_t width, std::uint32_t height) -> Image
+    {
+        auto &r = *m_impl;
+        r.Resize(width, height, Format::RGBA8, true);
+        r.Render(frame, r.capture, r.rendered ? Access::CopySource : Access::Undefined);
+        Drain();
+        Image result{width, height, 0, {}};
+        const auto bytes = std::size_t(width) * height * 4;
+        result.rgba.Reserve(bytes);
+        for (std::size_t i = 0; i < bytes; ++i)
+            result.rgba.PushBack(0);
+        if (width * 4 == r.pitch)
+            Require(r.device.Read(r.pixels, 0, std::as_writable_bytes(std::span(result.rgba))));
+        else
+            for (std::uint32_t y = 0; y < height; ++y)
+                Require(r.device.Read(
+                    r.pixels, std::uint64_t(y) * r.pitch,
+                    std::as_writable_bytes(std::span(result.rgba).subspan(std::size_t(y) * width * 4, width * 4))));
+        Require(r.device.Read(r.pixels, std::uint64_t(height) * r.pitch,
+                              std::as_writable_bytes(std::span(&result.visibleGroups, 1))));
+        if (result.visibleGroups > r.groupCount) throw std::runtime_error("GPU visibility counter out of range");
+        return result;
+    }
+}

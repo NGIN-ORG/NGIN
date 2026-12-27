@@ -1,0 +1,59 @@
+#pragma once
+
+#include <cmath>
+
+namespace Forest
+{
+    // XYZ values and RGB tints share the renderer's three-float wire format.
+    struct Vec3
+    {
+        float x, y, z;
+    };
+
+    constexpr auto operator+(Vec3 a, Vec3 b) -> Vec3 { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+    constexpr auto operator-(Vec3 a, Vec3 b) -> Vec3 { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+    constexpr auto operator*(Vec3 a, float b) -> Vec3 { return {a.x * b, a.y * b, a.z * b}; }
+
+    constexpr auto Cross(Vec3 a, Vec3 b) -> Vec3
+    {
+        return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+    }
+
+    inline auto Unit(Vec3 a) -> Vec3
+    {
+        const float length = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+        return length > 0.f ? a * (1.f / length) : Vec3{};
+    }
+
+    using TriangleSink = void (*)(void* context, Vec3 a, Vec3 b, Vec3 c, Vec3 srgb, unsigned material);
+
+    auto Trail(float z) -> float;
+
+    class Grove
+    {
+    public:
+        Grove();
+        void BuildGrove(bool voxel, TriangleSink sink, void* context) const;
+        [[nodiscard]] auto Ground(float x, float z, bool voxel = false) const -> float;
+
+        // Edit the first occupied block on a ray, or place on its entering face.
+        auto EditVoxel(Vec3 eye, Vec3 direction, bool place) -> bool;
+        auto Undo() -> bool;
+        auto Redo() -> bool;
+        void ResetVoxels();
+
+    private:
+        static constexpr int Width = 96, Height = 48, History = 512;
+        struct Change
+        {
+            int index;
+            unsigned char before, after;
+        };
+        unsigned char m_blocks[Width * Height * Width];
+        Change m_edits[History]{};
+        int m_cursor = 0, m_count = 0;
+
+        static auto Index(int x, int y, int z) -> int;
+        auto Block(int x, int y, int z) const -> unsigned char;
+    };
+}

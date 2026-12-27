@@ -44,6 +44,10 @@ ngin schema --format json
 See the [libraries index](libraries/README.md) for `NGIN.Base`, `NGIN.Core`,
 `NGIN.Log`, `NGIN.Reflection`, `NGIN.ECS`, and `NGIN.UI`.
 
+Play [Briar](../Examples/Engine.Forest/README.md) to try the forest and voxel worlds,
+[NGIN.Platform](../Packages/NGIN.Platform/README.md) input and
+[NGIN.Engine](../Packages/NGIN.Engine/README.md) simulation plugins.
+
 For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md), the
 [graphics checks](../Examples/Hello.Graphics/README.md) and the
 [Porto Lume demo](../Examples/Graphics.Harbor/README.md).
@@ -63,6 +67,7 @@ Active repository implementation plans live under [`docs/plans`](plans/). Git
 history preserves superseded designs. Release and migration material is kept
 when it defines a supported or in-progress repository transition.
 
+- [Engine, runtime, editor and forest demo plan](plans/ngin-engine-forest.md)
 - [Native graphics architecture proposal](plans/ngin-graphics-proposal.md)
 - [NGIN.Base stabilization and completion plan](plans/ngin-base-stabilization.md)
 - [Async coroutine API and propagation redesign (draft)](plans/async-coroutine-redesign.md)

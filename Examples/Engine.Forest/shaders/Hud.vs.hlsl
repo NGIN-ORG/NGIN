@@ -1,0 +1,22 @@
+#include "Camera.hlsli"
+struct Glyph { float4 rect; uint bits; uint tail; uint rgb; float opacity; };
+StructuredBuffer<Camera> view : register(t0);
+StructuredBuffer<Glyph> glyphs : register(t1);
+struct Output
+{
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+    nointerpolation uint2 masks : TEXCOORD1;
+    nointerpolation float4 color : TEXCOORD2;
+};
+Output main(uint id : SV_VertexID, uint instance : SV_InstanceID)
+{
+    Glyph g = glyphs[instance];
+    Output o;
+    o.uv = float2(id & 1, id >> 1);
+    float2 pixel = g.rect.xy + g.rect.zw * o.uv;
+    o.position = float4(pixel / view[0].viewport.xy * float2(2,-2) + float2(-1,1),0,1);
+    o.masks = uint2(g.bits,g.tail);
+    o.color = float4(float3(g.rgb >> 16,(g.rgb >> 8) & 255,g.rgb & 255)/255,1)*g.opacity;
+    return o;
+}

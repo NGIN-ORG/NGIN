@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Engine" Version="0.1.0">
+  <Metadata>
+    <Description>Fixed-step simulation with opt-in physics and particle plugins.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Base" Version="0.1" Public="true">
+      <Library Name="Foundation" />
+    </Package>
+  </Uses>
+  <Library Name="Engine" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Engine" Name="NGIN::Engine" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

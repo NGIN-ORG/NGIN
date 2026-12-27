@@ -1,0 +1,33 @@
+#pragma once
+
+#include "Grove.hpp"
+#include <span>
+
+namespace Forest
+{
+    // Borrowed snapshot. The consumer must finish copying before the next extraction.
+    struct Sprite
+    {
+        Vec3 position;
+        float radius;
+        Vec3 color;
+        float kind;
+    };
+
+    struct Glyph
+    {
+        float x, y, width, height;
+        unsigned bits, tail, rgb;
+        float opacity;
+    };
+
+    struct Frame
+    {
+        Vec3 eye, forward;
+        float seconds, sunlight, wind, fov;
+        bool shadows;
+        std::span<const Sprite> sprites;
+        std::span<const Glyph> hud;
+        bool culling = true;
+    };
+}

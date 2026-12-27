@@ -1,0 +1,278 @@
+#include "Game.hpp"
+#include "Mesh.hpp"
+#include "Renderer.hpp"
+
+#include <NGIN/Platform/Window.hpp>
+#include <NGIN/Graphics/Backend/Vulkan.hpp>
+#ifdef _WIN32
+#include <NGIN/Graphics/Backend/D3D12.hpp>
+#endif
+
+#include <charconv>
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <thread>
+
+namespace Forest
+{
+    namespace
+    {
+        struct Options
+        {
+            unsigned width = 1280, height = 720, shadow = 2048, frames = 0;
+            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{};
+            const char *capture = nullptr;
+#ifdef _WIN32
+            G::Api api = G::Api::D3D12;
+#else
+            G::Api api = G::Api::Vulkan;
+#endif
+        };
+
+        auto Parse(int argc, char **argv) -> Options
+        {
+            Options o;
+            for (int i = 1; i < argc; ++i)
+            {
+                const std::string_view flag(argv[i]);
+                const auto next = [&] {
+                    if (++i >= argc) throw std::runtime_error("Missing option value");
+                    return argv[i];
+                };
+                const auto number = [&](unsigned low, unsigned high) {
+                    const std::string_view text(next());
+                    const auto end = text.data() + text.size();
+                    unsigned n = 0;
+                    const auto result = std::from_chars(text.data(), end, n);
+                    if (result.ec != std::errc{} || result.ptr != end || n < low || n > high)
+                        throw std::runtime_error("Invalid value for " + std::string(flag));
+                    return n;
+                };
+                if (flag == "--width")
+                    o.width = number(320, 8192);
+                else if (flag == "--height")
+                    o.height = number(240, 8192);
+                else if (flag == "--shadow-size")
+                    o.shadow = number(256, 4096);
+                else if (flag == "--frames")
+                    o.frames = number(1, 1000000);
+                else if (flag == "--capture")
+                    o.capture = next();
+                else if (flag == "--allow-software")
+                    o.software = true;
+                else if (flag == "--validation")
+                    o.validation = true;
+                else if (flag == "--verify")
+                    o.verify = true;
+                else if (flag == "--voxel")
+                    o.voxel = true;
+                else if (flag == "--no-hud")
+                    o.clean = true;
+                else if (flag == "--dusk")
+                    o.dusk = true;
+                else if (flag == "--vulkan")
+                    o.api = G::Api::Vulkan;
+                else if (flag == "--d3d12")
+                    o.api = G::Api::D3D12;
+                else if (flag == "--help")
+                {
+                    std::cout << "Briar | Engine.Forest [--vulkan | --d3d12] [--validation] [--allow-software]\n"
+                                 "  [--voxel] [--dusk] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
+                                 "  [--frames N | --capture image.ppm | --verify]\n"
+                                 "WASD move, left drag look, Tab field guide, Escape exit.\n";
+                    std::exit(0);
+                }
+                else
+                    throw std::runtime_error("Unknown flag " + std::string(flag));
+            }
+            if (o.verify + bool(o.capture) + bool(o.frames) > 1) throw std::runtime_error("Choose one output mode");
+            return o;
+        }
+
+        void Write(const Image &image, const char *path)
+        {
+            std::ofstream out(path, std::ios::binary);
+            if (!out) throw std::runtime_error("Cannot open capture file");
+            out << "P6\n" << image.width << ' ' << image.height << "\n255\n";
+            for (size_t i = 0; i < image.rgba.Size(); i += 4)
+                out.write(reinterpret_cast<const char *>(&image.rgba[i]), 3);
+            out.close();
+            if (!out) throw std::runtime_error("Capture write failed");
+            std::cout << path << " with " << image.visibleGroups << " visible clusters\n";
+        }
+
+        auto Changed(const Image &a, const Image &b) -> unsigned
+        {
+            unsigned changed = 0;
+            for (size_t i = 0; i < a.rgba.Size(); i += 4)
+            {
+                int difference = 0;
+                for (auto channel : {0, 1, 2})
+                    difference += std::abs(int(a.rgba[i + channel]) - b.rgba[i + channel]);
+                if (difference > 20) ++changed;
+            }
+            return changed;
+        }
+
+        void Verify(Renderer &renderer, Game &game, const Options &o)
+        {
+            const auto render = [&] { return renderer.Capture(game.Extract(o.width, o.height), o.width, o.height); };
+            const auto press = [&](P::Key key) {
+                P::InputFrame input;
+                input.Set(key, true);
+                if (game.Update(input, 0)) renderer.Load(Mesh(game.World(), game.Voxel()));
+            };
+            const auto initial = render();
+            auto full = game.Extract(o.width, o.height);
+            full.culling = false;
+            const auto cullError = Changed(initial, renderer.Capture(full, o.width, o.height));
+            press(P::Key::C);
+            const auto shadow = Changed(initial, render());
+            press(P::Key::C);
+            press(P::Key::Enter);
+            for (int i = 0; i < 10; ++i)
+                game.Update({}, .05f);
+            const auto motion = Changed(initial, render());
+            press(P::Key::V);
+            const auto other = render();
+            const auto world = Changed(initial, other);
+            auto otherFull = game.Extract(o.width, o.height);
+            otherFull.culling = false;
+            const auto otherError = Changed(other, renderer.Capture(otherFull, o.width, o.height));
+            if (!game.Voxel()) press(P::Key::V);
+            P::InputFrame look;
+            look.dragY = 138;
+            game.Update(look, 0);
+            const auto before = render();
+            press(P::Key::B);
+            const auto edited = Changed(before, render());
+            press(P::Key::Z);
+            const auto restored = Changed(before, render());
+            std::cout << "Voxel edit changed " << edited << " pixels, undo difference " << restored << '\n';
+            std::cout << "Visible clusters " << initial.visibleGroups << " and " << other.visibleGroups
+                      << ", changed pixels from shadows " << shadow << ", motion " << motion << ", world " << world
+                      << '\n';
+            std::cout << "Pixels differing from full geometry " << cullError << " and " << otherError << '\n';
+            const auto count = o.width * o.height;
+            // Atomic compaction may reorder coplanar faces at shared edges.
+            if (!edited || restored > count / 1000)
+                throw std::runtime_error("Voxel edit or undo did not reach the GPU");
+            if (cullError > count / 1000 || otherError > count / 1000)
+                throw std::runtime_error("Culled frame differs from full geometry");
+            if (!initial.visibleGroups || !other.visibleGroups || shadow < count / 100 || motion < count / 1000 ||
+                world < count / 3)
+                throw std::runtime_error("Forest rendering verification failed");
+        }
+
+        void Show(Renderer &renderer, Game &game, G::Device &device, const Options &o)
+        {
+            using Clock = std::chrono::steady_clock;
+            P::Window window(o.width, o.height, "Briar | NGIN Engine");
+            const auto native = window.Native();
+            G::NativeWindow handle{native.system == P::WindowSystem::Win32 ? G::WindowSystem::Win32
+                                                                           : G::WindowSystem::Xcb,
+                                   native.display, native.window};
+            std::unique_ptr<G::Swapchain> chain;
+            unsigned width = 0, height = 0, retries = 0, frames = 0, interval = 0;
+            auto last = Clock::now(), report = last;
+            while (!o.frames || frames < o.frames)
+            {
+                const auto input = window.Poll();
+                if (input.quit || input.Pressed(P::Key::Escape)) break;
+                const auto now = Clock::now();
+                const auto dt = std::chrono::duration<float>(now - last).count();
+                last = now;
+                if (!input.width || !input.height)
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                    continue;
+                }
+                if (!chain || input.width != width || input.height != height)
+                {
+                    renderer.Drain();
+                    chain.reset();
+                    width = input.width;
+                    height = input.height;
+                    chain = Require(device.CreateSwapchain({handle, width, height}));
+                }
+                if (game.Update(input, dt)) renderer.Load(Mesh(game.World(), game.Voxel()));
+                const auto changed = [&](const G::Error &error) {
+                    if (error.code != G::ErrorCode::SurfaceChanged) return false;
+                    if (++retries > 12) throw std::runtime_error("Swapchain failed to stabilize");
+                    renderer.Drain();
+                    chain.reset();
+                    return true;
+                };
+                auto acquired = chain->Acquire();
+                if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || changed(acquired.error())))
+                    continue;
+                const auto image = Require(std::move(acquired));
+                renderer.Present(game.Extract(image.desc.width, image.desc.height), image);
+                auto presented = chain->Present();
+                if (!presented && changed(presented.error())) continue;
+                Require(presented);
+                retries = 0;
+                ++frames;
+                ++interval;
+                const auto elapsed = std::chrono::duration<float>(now - report).count();
+                if (elapsed >= 1)
+                {
+                    const auto title = std::string("Briar  |  NGIN Engine  |  ") + (game.Voxel() ? "Voxel" : "Forest") +
+                                       "  |  " + std::to_string(std::lround(interval / elapsed)) +
+                                       " fps  |  Tab for controls";
+                    window.SetTitle(title.c_str());
+                    interval = 0;
+                    report = now;
+                }
+            }
+            renderer.Drain();
+            std::cout << frames << " frames presented\n";
+        }
+    }
+
+    auto Run(int argc, char **argv) -> int
+    {
+        const auto o = Parse(argc, argv);
+        G::DeviceDesc desc{
+            .validation = o.validation, .allowSoftware = o.software, .presentation = !o.verify && !o.capture};
+        std::unique_ptr<G::Device> device;
+        if (o.api == G::Api::Vulkan) device = Require(G::Vulkan::CreateDevice(desc));
+#ifdef _WIN32
+        else
+            device = Require(G::D3D12::CreateDevice(desc));
+#else
+        else
+            throw std::runtime_error("D3D12 needs Windows");
+#endif
+        std::cout << "Briar | " << device->Info().adapter << (device->Info().software ? " (software)" : "") << '\n';
+        Game game(o.voxel);
+        P::InputFrame settings;
+        settings.Set(P::Key::H, o.clean);
+        settings.Set(P::Key::N, o.dusk);
+        game.Update(settings, 0);
+        Renderer renderer(*device, o.shadow);
+        renderer.Load(Mesh(game.World(), game.Voxel()));
+        if (o.verify)
+            Verify(renderer, game, o);
+        else if (o.capture)
+            Write(renderer.Capture(game.Extract(o.width, o.height), o.width, o.height), o.capture);
+        else
+            Show(renderer, game, *device, o);
+        return 0;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    try
+    {
+        return Forest::Run(argc, argv);
+    }
+    catch (const std::exception &e)
+    {
+        std::cerr << "Engine.Forest: " << e.what() << '\n';
+        return 1;
+    }
+}
