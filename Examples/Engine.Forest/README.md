@@ -149,6 +149,35 @@ toward an offscreen crystal. Restarting keeps voxel edits. Flight and movement
 follow terrain height. Trees, rocks, vertical walls and overhangs have no
 solid collision geometry in this demo.
 
+## Edit the bell crossing
+
+The [route scene](content/briar.scene.json) places a moss gate, its two
+lanterns, a footbridge and lamp, the brook and an amber shrine. The player
+loads `briar.scene.json` beside its executable by default. Pass
+`--scene Examples/Engine.Forest/content/briar.scene.json` to play edits from
+source directly. The voxel world stays separate.
+
+For the [native editor](../../Tools/NGIN.Editor/README.md), build an optional
+preview pack. From the repository root, after configuring the Windows builds
+shown in the guides, run
+
+```powershell
+cmake --build build/briar-win --target ForestRoutePack
+.\build\editor-win\NGIN.Editor.exe --scene Examples/Engine.Forest/content/briar.scene.json --pack build/briar-win/briar.ngap
+.\build\briar-win\Engine.Forest.exe --scene Examples/Engine.Forest/content/briar.scene.json
+```
+
+The preview tool emits v1 source meshes under the build directory, then
+uses the existing asset cooker. It shares the player's landmark geometry,
+with an RGB555 palette for the editor. Its 32 m terrain cutout omits grass
+and wildflowers. The player generates full detail, animation and lighting
+from the same mesh IDs and ECS world poses. Editing transforms requires no
+recook. Keep the terrain reference at the origin. Its shape and the river
+channel are procedural. The bridge deck supplies a walkable surface for
+the camera, particles and projectiles. Lanterns follow parent transforms
+and this scene supports three lantern lights. All meshes and colors are
+original to this repository.
+
 ## What runs
 
 - [NGIN.Platform](../../Packages/NGIN.Platform/README.md) samples native

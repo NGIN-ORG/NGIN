@@ -46,7 +46,14 @@ namespace
         intervals.Clear();
         intervals.PushBack(10);
         Check(Summarize(intervals).fps == 100, "Single-frame statistics");
-        Game game;
+        const Route route("briar.scene.json");
+        const auto lamp = route.Lights()[0];
+        Check(std::abs(lamp.position.y - 1.98f) < .001f && std::abs(lamp.position.x - 1.58f) < .002f,
+              "Lantern detached from the gate's parent transform");
+        Check(std::abs(route.Floor(-2.16f, -7, -1) - .48f) < .001f, "Bridge origin did not support the player");
+        Check(route.Floor(0.f, -7, -1) == -1, "Deck extends beyond the handrail");
+        Game game(false, &route);
+        Check(game.Extract(640, 360).lamps[2].intensity > 0, "Missing lantern lights");
         Traverse(game);
         Tap(game, K::Digit2);
         Check(game.Extract(640, 360).sprites.size() == 1, "Particles stayed active");
@@ -58,6 +65,7 @@ namespace
         game.Update({}, .1f);
         Check(game.Ticks() == 0, "Paused world advanced");
         Check(Tap(game, K::V) && game.Voxel(), "Cannot switch world");
+        Check(!game.Extract(640, 360).lamps[0].intensity, "Lanterns leaked into block world");
         Traverse(game);
         P::InputFrame look;
         look.Set(K::MouseLeft, true);
@@ -67,7 +75,8 @@ namespace
         Check(Tap(game, K::V) && !game.Voxel(), "Cannot return to grove");
         Check(!Tap(game, K::X), "Edited forest as blocks");
 
-        const Mesh mesh(game.World(), false);
+        const Mesh mesh(game.World(), false, &route);
+        Check(mesh.vertices.Size() < 300000 * 3, "Reference route exceeds triangle budget");
         unsigned first = 0, roots = 0, tips = 0;
         for (const auto &group : mesh.groups)
         {

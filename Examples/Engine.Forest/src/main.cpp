@@ -17,6 +17,7 @@
 #include <charconv>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <thread>
@@ -29,7 +30,7 @@ namespace Forest
         {
             unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0, trailStep = 0;
             bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{}, trace{};
-            const char *capture = nullptr, *record = nullptr;
+            const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
 #ifdef _WIN32
@@ -77,6 +78,8 @@ namespace Forest
                     o.capture = next();
                 else if (flag == "--trail-step")
                     o.trailStep = number(1, 100000);
+                else if (flag == "--scene")
+                    o.scene = next();
                 else if (flag == "--allow-software")
                     o.software = true;
                 else if (flag == "--validation")
@@ -100,7 +103,7 @@ namespace Forest
                 else if (flag == "--help")
                 {
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
-                                 "  [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
+                                 "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
@@ -191,7 +194,7 @@ namespace Forest
             const auto press = [&](P::Key key) {
                 P::InputFrame input;
                 input.Set(key, true);
-                if (game.Update(input, 0)) renderer.Load(Mesh(game.World(), game.Voxel()));
+                if (game.Update(input, 0)) renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
             };
             const auto initial = render();
             if (!game.Voxel())
@@ -286,7 +289,7 @@ namespace Forest
                     height = input.height;
                     chain = Require(device.CreateSwapchain({handle, width, height, !o.benchmark}));
                 }
-                if (!o.benchmark && game.Update(input, dt)) renderer.Load(Mesh(game.World(), game.Voxel()));
+                if (!o.benchmark && game.Update(input, dt)) renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
                 const auto changed = [&](const G::Error &error) {
                     if (error.code != G::ErrorCode::SurfaceChanged) return false;
                     if (o.benchmark && frames) throw std::runtime_error("Surface changed during benchmark");
@@ -369,7 +372,9 @@ namespace Forest
         const auto &info = device->Info();
         std::cout << "Briar | " << ApiName(info.api) << " | " << info.adapter << " | " << info.driver << '\n';
         if (info.software) std::cerr << "Warning: software rendering on the CPU. Expect low frame rates.\n";
-        Game game(o.voxel);
+        const auto staged = std::filesystem::path(argv[0]).parent_path() / "briar.scene.json";
+        const Route route(o.scene ? o.scene : staged.string().c_str());
+        Game game(o.voxel, &route);
         P::InputFrame settings;
         settings.Set(P::Key::H, o.clean);
         settings.Set(P::Key::N, o.dusk);
@@ -378,7 +383,7 @@ namespace Forest
         for (unsigned i = 0; i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
         Renderer renderer(*device, o.shadow);
-        renderer.Load(Mesh(game.World(), game.Voxel()));
+        renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
         if (o.verify)
             Verify(renderer, game, o);
         else if (o.capture)

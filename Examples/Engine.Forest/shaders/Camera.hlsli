@@ -10,6 +10,7 @@ struct Camera
     float4 lightUp;
     float4 viewport;
     float4 amber;
+    float4 lamps[3];
 };
 
 float4 Project(Camera cam, float3 world)

@@ -27,6 +27,8 @@ Surface main(uint id : SV_VertexID)
     o.lightRight = cam.lightRight.xyz * cam.lightRight.w;
     o.lightUp = cam.lightUp.xyz * cam.lightUp.w;
     o.amber = cam.amber;
+    o.lamps = cam.lamps;
+    o.seconds = cam.eyeTime.w;
     // Project on the widest plane of each leaf in its rest pose so the
     // markings follow the branch without stretching along steep needles.
     float3 n = abs(v.normal);

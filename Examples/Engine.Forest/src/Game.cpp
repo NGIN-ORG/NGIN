@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "Route.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,11 +33,17 @@ namespace Forest
             {32, 16, 8, 4, 2}};
     }
 
-    Game::Game(bool voxel) : m_voxel(voxel)
+    auto Game::Floor(float x, float z) const -> float
+    {
+        const auto ground = m_world.Ground(x, z, m_voxel);
+        return m_route && !m_voxel ? m_route->Floor(x, z, ground) : ground;
+    }
+
+    Game::Game(bool voxel, const Route* route) : m_route(route), m_voxel(voxel)
     {
         const auto terrain = [](float x, float z, void *context) {
             const auto &game = *static_cast<Game *>(context);
-            return game.m_world.Ground(x, z, game.m_voxel);
+            return game.Floor(x, z);
         };
         m_physics.SetTerrain(terrain, this);
         m_particles.SetTerrain(terrain, this);
@@ -51,7 +58,7 @@ namespace Forest
 
     void Game::Restart()
     {
-        m_eye = {Trail(10), m_world.Ground(Trail(10), 10, m_voxel) + 1.65f, 10};
+        m_eye = {Trail(10), Floor(Trail(10), 10) + 1.65f, 10};
         m_yaw = std::atan2(Trail(2) - m_eye.x, 8.f);
         m_pitch = m_voxel ? -.24f : -.035f;
         m_zoom = .59f;
@@ -135,7 +142,7 @@ namespace Forest
         m_eye = m_eye + Unit(direction) * (speed * dt);
         m_eye.x = std::clamp(m_eye.x, -28.f, 28.f);
         m_eye.z = std::clamp(m_eye.z, -28.f, 28.f);
-        const auto floor = m_world.Ground(m_eye.x, m_eye.z, m_voxel) + 1.65f;
+        const auto floor = Floor(m_eye.x, m_eye.z) + 1.65f;
         if (!m_fly)
         {
             if (pressed(K::Space) && m_eye.y <= floor + .04f) m_vertical = 5.3f;
@@ -153,7 +160,7 @@ namespace Forest
         if (m_collected < std::size(Markers))
         {
             const float z = Markers[m_collected], dx = m_eye.x - Trail(z), dz = m_eye.z - z;
-            if (dx * dx + dz * dz < 1.6f && m_eye.y < m_world.Ground(Trail(z), z, m_voxel) + 3.f)
+            if (dx * dx + dz * dz < 1.6f && m_eye.y < Floor(Trail(z), z) + 3.f)
             {
                 ++m_collected;
                 m_flash = 1.4f;
@@ -246,7 +253,7 @@ namespace Forest
         if (m_collected < std::size(Markers))
         {
             const float z = Markers[m_collected], x = Trail(z);
-            const auto y = m_world.Ground(x, z, m_voxel) + 1.1f + .12f * std::sin(m_time * 2);
+            const auto y = Floor(x, z) + 1.1f + .12f * std::sin(m_time * 2);
             amber = {{x, y, z}, 2.f + .18f * std::sin(m_time * 3)};
             m_sprites.PushBack({amber.position, .48f, {2.8f, 1.08f, .1f}, 2});
         }
@@ -264,6 +271,8 @@ namespace Forest
                 m_shadows,
                 amber,
                 {m_sprites.begin(), m_sprites.Size()},
-                {m_glyphs.begin(), m_glyphs.Size()}};
+                {m_glyphs.begin(), m_glyphs.Size()},
+                true,
+                m_route && !m_voxel ? m_route->Lights() : std::array<AmberLight, 3>{}};
     }
 }

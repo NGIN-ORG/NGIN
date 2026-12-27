@@ -9,23 +9,26 @@ namespace Forest
 {
     namespace E = NGIN::Engine;
     namespace P = NGIN::Platform;
+    class Route;
 
     class Game
     {
       public:
-        explicit Game(bool voxel = false);
+        explicit Game(bool voxel = false, const Route* route = nullptr);
         // A true result invalidates the static mesh. The host chooses when to upload it.
         auto Update(const P::InputFrame &input, float dt) -> bool;
         // Replay the trail using game actions. A completed run restarts on the next step.
         auto TrailInput() const -> P::InputFrame;
         auto Extract(unsigned width, unsigned height) -> Frame;
         auto World() const -> const Grove & { return m_world; }
+        auto Landmarks() const -> const Route* { return m_route; }
         auto Voxel() const -> bool { return m_voxel; }
         auto Collected() const -> unsigned { return m_collected; }
         auto Ticks() const -> NGIN::UInt64 { return m_runtime.TickCount(); }
 
       private:
         Grove m_world;
+        const Route* m_route;
         E::Physics m_physics;
         E::Particles m_particles;
         E::Runtime m_runtime;
@@ -39,6 +42,7 @@ namespace Forest
         NGIN::Containers::Vector<Glyph> m_glyphs;
 
         auto Forward() const -> Vec3;
+        auto Floor(float x, float z) const -> float;
         void Restart();
         void Overlay(unsigned width, unsigned height);
     };

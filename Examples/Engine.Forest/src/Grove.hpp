@@ -29,6 +29,7 @@ namespace Forest
     using TriangleSink = void (*)(void* context, Vec3 a, Vec3 b, Vec3 c, Vec3 srgb, unsigned material, Vec3 growth);
 
     auto Trail(float z) -> float;
+    auto River(float x) -> float;
 
     class Grove
     {

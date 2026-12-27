@@ -12,4 +12,6 @@ struct Surface
     nointerpolation float3 lightUp : TEXCOORD8;
     nointerpolation float4 amber : TEXCOORD9;
     float2 canopy : TEXCOORD10;
+    nointerpolation float4 lamps[3] : TEXCOORD11;
+    nointerpolation float seconds : TEXCOORD14;
 };

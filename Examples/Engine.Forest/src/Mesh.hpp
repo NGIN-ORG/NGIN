@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Grove.hpp"
+#include "Route.hpp"
 #include <NGIN/Containers/Vector.hpp>
 #include <algorithm>
 #include <cstdint>
@@ -39,7 +39,7 @@ namespace Forest
         NGIN::Containers::Vector<unsigned> indices;
         NGIN::Containers::Vector<Group> groups;
 
-        explicit Mesh(const Grove &grove, bool voxel)
+        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr)
         {
             struct Triangle
             {
@@ -47,9 +47,8 @@ namespace Forest
                 unsigned material, tint, growth, key;
             };
             NGIN::Containers::Vector<Triangle> triangles;
-            triangles.Reserve(voxel ? 150000 : 260000);
-            grove.BuildGrove(
-                voxel,
+            triangles.Reserve(voxel ? 150000 : 300000);
+            const auto collect =
                 [](void *data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned material, Vec3 growth) {
                     const auto center = (a + b + c) * (1.f / 3.f);
                     const auto cell = [](float x) {
@@ -60,8 +59,9 @@ namespace Forest
                     const unsigned weights = channel(growth.x) | channel(growth.y) << 8 | channel(growth.z) << 16;
                     const auto key = cell(center.x) | (cell(center.y) << 1) | (cell(center.z) << 2);
                     static_cast<NGIN::Containers::Vector<Triangle> *>(data)->PushBack({a, b, c, material, tint, weights, key});
-                },
-                &triangles);
+                };
+            if (route && !voxel) route->Build(grove, collect, &triangles);
+            else grove.BuildGrove(voxel, collect, &triangles);
             std::sort(triangles.begin(), triangles.end(), [](const auto &a, const auto &b) { return a.key < b.key; });
             vertices.Reserve(triangles.Size() * 3);
             indices.Reserve(triangles.Size() * 3 + 9);

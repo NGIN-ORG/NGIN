@@ -37,7 +37,7 @@ float Grain(float2 uv)
 
 float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, float distance)
 {
-    if (distance > 20 || (material != 0 && material != 1 && material != 2 && material != 4 && material != 6))
+    if (distance > 25 || material == 3 || material == 5 || material == 7 || material == 11 || material == 12)
         return base;
     float2 uv = material == 2 ? canopy * 8 : (p.xz + p.y * float2(.61,-.87)) * 5;
     if (material == 1)
@@ -45,18 +45,20 @@ float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, flo
         bool birch = base.g > .48;
         uv = float2(p.x + p.z * .83, p.y + p.x * .09) * (birch ? float2(6,31) : float2(19,2));
     }
+    if (material == 9) uv = float2(p.x - p.z * .16, p.z + p.x * .16 + p.y) * float2(2.5, 28);
+    if (material == 15) uv = float2(p.x + p.z * .76, p.y - p.x * .13) * float2(8, 12);
     float large = Grain(uv);
     float fine = Grain(uv * 6.7);
     float close = saturate(1 - distance * .065);
     float grain = large + (fine - .5) * close;
     float3 c = base * (.68 + .64 * grain);
-    if (material == 4 && base.b > base.r * .4)
+    if ((material == 4 || material == 15) && base.b > base.r * .4)
     {
         // A damp green edge on sky-facing ledges, with broken lichen below.
-        float moss = smoothstep(.91, 1.11, .75 * n.y + grain);
+        float moss = smoothstep(.91, 1.11, .75 * n.y + grain + (material == 15 ? .17 : 0));
         c = lerp(c, float3(.21,.32,.045) * (.44 + grain), moss);
     }
-    if (material == 1)
+    if (material == 1 || material == 9)
         c *= .59 + .57 * smoothstep(.16, .43, grain);
     if (material == 2)
         c *= .84 + .39 * smoothstep(.31, .68, grain);
@@ -72,7 +74,7 @@ float4 main(Surface i) : SV_Target0
     float3 v = d / max(distance, .001);
     float3 sun = i.sunShadow.xyz;
     float3 n = dot(i.normal, v) < 0 ? -i.normal : i.normal;
-    bool leaf = i.material == 2 || i.material == 3 || i.material == 5;
+    bool leaf = i.material == 2 || i.material == 3 || i.material == 5 || i.material == 13 || i.material == 14;
     float diffuse = dot(n, sun);
     float facing = leaf ? .48 + .52 * abs(diffuse) : saturate(diffuse);
     uint w, h;
@@ -87,6 +89,25 @@ float4 main(Surface i) : SV_Target0
     float3 albedo = Albedo(i.tint, i.world, i.canopy, n, i.material, distance);
     float3 c = albedo * (ambient + sunlight * visible * facing);
     if (leaf) c += albedo * sunlight * (.15 + glow * 1.25) * visible;
+    [unroll] for (int lamp = 0; lamp < 3; ++lamp)
+    {
+        float3 offset = i.lamps[lamp].xyz - i.world;
+        float square = dot(offset, offset);
+        float weight = saturate(1 - square * .19);
+        float cosine = saturate(dot(n, offset) * rsqrt(.001 + square));
+        c += albedo * float3(1,.37,.075) * (i.lamps[lamp].w * weight * weight * cosine / (.13 + square));
+    }
+    if (i.material == 11) c = i.tint * float3(7,5,3);
+    if (i.material == 12)
+    {
+        float2 uv = i.world.xz * float2(3.1, 15) + float2(-1.3, .46) * i.seconds;
+        float ripple = Grain(uv) + Grain(uv.yx * 1.87 + i.seconds * .8) * .44;
+        float3 waterNormal = normalize(float3((Grain(uv * .7) - .5) * .26, 1, (ripple - .72) * .51));
+        float fresnel = .035 + .965 * pow(1 - saturate(dot(waterNormal,v)), 5);
+        float glint = pow(saturate(dot(reflect(-v, waterNormal), sun)), 125);
+        c = lerp(float3(.012,.13,.115) * (.44 + visible), sky * 1.5, fresnel);
+        c += sunlight * visible * glint * 4 + float3(.17,.48,.41) * smoothstep(1.09,1.31,ripple);
+    }
     // Keep the pickup readable in deep shade, particularly at dusk. The
     // soft falloff is zero at 2.5 m, and the emitter goes out on collection.
     float3 amber = i.amber.xyz - i.world;

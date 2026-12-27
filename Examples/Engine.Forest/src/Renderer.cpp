@@ -24,8 +24,9 @@ namespace Forest
             Row eyeTime, forwardTan, rightAspect, upGroups, sunShadow, lightRight, lightUp;
             float width, height, sunlight, wind;
             AmberLight amber;
+            std::array<AmberLight, 3> lamps;
         };
-        static_assert(sizeof(View) == 144 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        static_assert(sizeof(View) == 192 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
 
@@ -46,7 +47,8 @@ namespace Forest
                     height,
                     frame.sunlight,
                     frame.wind,
-                    frame.amber};
+                    frame.amber,
+                    frame.lamps};
         }
 
         // Destroying handles after recording is safe. Every submitted list

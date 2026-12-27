@@ -10,6 +10,11 @@ namespace Forest
         return 1.65f * std::sin(.27f * z) + 1.7f * std::sin(.14f * z + .55f);
     }
 
+    auto River(float x) -> float
+    {
+        return -7.f + .62f * std::sin((x + 2.2f) * .34f) + .08f * std::sin((x + 2.2f) * 1.4f);
+    }
+
     namespace
     {
         constexpr Vec3 Up{0, 1, 0};
@@ -51,8 +56,11 @@ namespace Forest
             const float edge = std::clamp((Distance(x, z) - .8f) * .18f, 0.f, 1.f);
             const float hill = .62f * std::sin(.41f * x - .23f * z) + .57f * std::cos(.55f * z + .2f * x);
             const float ridge = .23f * std::max(0.f, std::max(std::abs(x), std::abs(z)) - 17.f);
-            return .34f * std::cos(.28f * z) - .028f * z + .05f * std::sin(x * 1.2f + z * .68f)
+            const auto soil = .34f * std::cos(.28f * z) - .028f * z + .05f * std::sin(x * 1.2f + z * .68f)
                 + edge * (.9f + hill + .16f * std::sin(1.7f * x + .59f * z) + .14f * std::cos(z * 1.8f)) + ridge;
+            const auto bed = std::clamp((2.85f - std::abs(z - River(x))) * .77f, 0.f, 1.f);
+            const auto channel = bed * bed * (3 - 2 * bed) * std::clamp((16.f - std::abs(x)) * .4f, 0.f, 1.f);
+            return soil + (-1.12f + hill * .24f - soil) * channel;
         }
 
         // Barycentric sample of the same 50 cm triangles that the renderer receives.
@@ -363,8 +371,11 @@ namespace Forest
                         const float h = random.Next(6.f, 14.f);
                         const float r = h * random.Next(.017f, .036f);
                         Random shape{Hash(random.seed++)};
-                        if (random.Next() < .72f) Spruce(shape, p, h, r, detail);
-                        else Broadleaf(shape, p, h, r, detail, random.Next() < .13f);
+                        const bool conifer = random.Next() < .72f;
+                        const bool golden = !conifer && random.Next() < .13f;
+                        if (p.y < -.32f && std::abs(z - River(x)) < 2.f) continue;
+                        if (conifer) Spruce(shape, p, h, r, detail);
+                        else Broadleaf(shape, p, h, r, detail, golden);
                     }
                 // Place landmark trees outside the trail corridor. The central maple
                 // frames a gap in the spruce canopy as the player rounds the bend.

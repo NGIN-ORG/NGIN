@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Briar | The bell crossing",
+  "objects": [
+    { "id": 10, "name": "The moss gate", "mesh": 3901, "local": [0.943,0,0.333,2.52, 0,1,0,0.1, -0.333,0,0.943,2.8] },
+    { "id": 11, "name": "West lantern", "mesh": 3903, "parent": 10, "local": [1,0,0,-1.23, 0,1,0,1.88, 0,0,1,0.66] },
+    { "id": 12, "name": "East lantern", "mesh": 3903, "parent": 10, "local": [1,0,0,1.23, 0,1,0,1.88, 0,0,1,0.66] },
+    { "id": 20, "name": "Bellwater footbridge", "mesh": 3902, "local": [0.988,0,0.155,-2.16, 0,1,0,0.09, -0.155,0,0.988,-7] },
+    { "id": 21, "name": "Bridge lantern", "mesh": 3903, "parent": 20, "local": [0.84,0,0,-1.07, 0,0.84,0,1.62, 0,0,0.84,-2.52] },
+    { "id": 30, "name": "Amber shrine", "mesh": 3904, "local": [1,0,0,-0.05, 0,1,0,1.35, 0,0,1,-20.4] },
+    { "id": 40, "name": "Bellwater brook", "mesh": 3905 },
+    { "id": 90, "name": "Woodland terrain reference", "mesh": 3900 }
+  ]
+}
