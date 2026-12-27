@@ -12,6 +12,16 @@ Start with [the first six changes](#first-six-changes). The
 what evidence closes each stage. Names, scene sizes, hardware budgets and
 quality thresholds below are proposals. No performance result is implied.
 
+## M4 development checkpoint
+
+The [implementation and test record](measurements/m4-review.md) links to the
+playable products, renderer measurements, G6 decisions and outstanding
+qualification work. The original targets below remain the acceptance criteria.
+The [native editor](../../Tools/NGIN.Editor/README.md) edits the Bell Crossing
+camera path and landscape. The [mixed sample](../../Examples/Engine.Mixed/README.md)
+uses assets from the [2D game](../../Examples/Engine.Woodland/README.md)
+and the independent scene players.
+
 ## First playable prototype
 
 [Briar](../../Examples/Engine.Forest/README.md) exercises two representations of
@@ -21,8 +31,9 @@ runs optional physics and particle plugins. The demo has procedural geometry,
 GPU frustum culling, a fixed render pipeline and in-memory block editing.
 The [WSL player](../../Examples/Engine.Forest/README.md#check-the-renderer-in-wsl)
 also exercises a Linux OpenGL provider with the same HLSL sources.
-Cross-platform hardware qualification, using cooked assets in Briar, Core and ECS
-integration, a standalone 2D game and a general editor remain open.
+The editor uses cooked landmark previews. The forest player builds its own
+procedural geometry from ECS-extracted landmark poses. Full physical Linux
+and multi-vendor hardware qualification remains open.
 
 ### Briar development baseline
 
@@ -95,8 +106,8 @@ Keep the art-directed route and the synthetic worst case as separate tests.
 | --- | --- |
 | [Core](../../Packages/NGIN.Core/README.md) supplies application lifecycle, services, configuration and task lanes. [ECS Simulation](../../Dependencies/NGIN/NGIN.ECS/docs/Simulation.md) owns fixed and variable updates. | Coordinate input, simulation, asset publication, extraction, rendering and teardown. Give each world its own clocks and state. |
 | [Hello.Graphics](../../Examples/Hello.Graphics/README.md) checks visible IDs, counted indexed indirect draws, texture arrays, transient reuse and presentation. [Harbor](../../Examples/Graphics.Harbor/README.md) combines cell culling, shadows, HDR and whole-image streaming. | Keep these independent regression fixtures. Move reusable behavior into tested libraries when the engine needs it. Establish physical GPU baselines before making throughput claims. |
-| [Graphics](../guides/ngin-graphics.md) currently has single-level 2D images, one color target, optional depth and whole-resource graph tracking. [ShaderCompiler](../../Packages/NGIN.ShaderCompiler/README.md) cooks vertex, fragment and compute stages. | Add subresources, compute image access, multiple targets, instrumentation, scalable binding, mesh stages and their validation in dependency order. Broader hardware qualification remains open. |
-| [UI surfaces](../guides/ngin-ui-surfaces.md), the [graphics adapter](../../Packages/NGIN.UI.Renderer.Graphics/README.md) and [CLI editor protocol](../reference/editor-protocol.md) provide existing integration points. | Build a native scene editor, viewport integration and document model. The CLI already owns project discovery and build semantics. Scene editing needs its own commands and persistence. |
+| [Graphics](../guides/ngin-graphics.md) exposes per-mip and layer handles, compute sampling, GPU timestamps and counted indirect draws. [ShaderCompiler](../../Packages/NGIN.ShaderCompiler/README.md) also cooks mesh and task stages. | Broaden format and sampler support, storage images, multiple targets, graph buffer ranges and validation across more hardware. |
+| [UI surfaces](../guides/ngin-ui-surfaces.md), the [graphics adapter](../../Packages/NGIN.UI.Renderer.Graphics/README.md) and [CLI editor protocol](../reference/editor-protocol.md) power the native editor. | The CLI owns project discovery and build semantics. Keep the editor's undoable document commands independent of display, authoring UI and ECS lifetimes. |
 
 ## Architecture and ownership
 

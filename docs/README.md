@@ -54,9 +54,15 @@ and [author a scene](guides/ngin-scene.md) with a textured quad and tree.
 [headless replay](../Examples/Engine.Replay/README.md) compares two worlds
 on every tick. Use the [2D and 3D players](../Examples/Engine.Scene/README.md)
 to try the [renderer packages](guides/ngin-renderer.md) independently.
-Open the [native scene editor](../Tools/NGIN.Editor/README.md) to select
-objects, edit transforms and play the result. See the [editing commands](guides/ngin-editor-commands.md)
-and [editor workspace guide](guides/ngin-editor-workspace.md) for integration.
+Play [Mosslight](../Examples/Engine.Woodland/README.md) to paint and test a
+2D platforming level. [Mosslight Island](../Examples/Engine.Mixed/README.md)
+shows both pipelines together in two views of the same scene.
+
+Open the [native scene editor](../Tools/NGIN.Editor/README.md) to arrange
+panels, place objects, adjust materials, paint a landscape and preview a
+camera route. See the [editing commands](guides/ngin-editor-commands.md),
+[editor workspace](guides/ngin-editor-workspace.md), [design research](guides/ngin-editor-design.md)
+and [M4 test record](plans/measurements/m4-review.md).
 
 For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md), the
 [graphics checks](../Examples/Hello.Graphics/README.md) and the

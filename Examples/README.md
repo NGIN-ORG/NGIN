@@ -21,6 +21,10 @@ current path through the project system or an NGIN library.
 | 12 | [Hello.Graphics](Hello.Graphics) | Native Vulkan and D3D12 GPU culling, indirect draws and readback |
 | 13 | [Graphics.Harbor](Graphics.Harbor) | A 3D camera tour with sun shadows, water reflections and streamed materials |
 | 14 | [Engine.Forest](Engine.Forest) | A playable forest, editable voxels, native input and switchable simulation plugins |
+| 15 | [Engine.Replay](Engine.Replay) | Fixed-step headless simulation and replay comparison |
+| 16 | [Engine.Scene](Engine.Scene) | Independent 2D and 3D players for editable scenes |
+| 17 | [Engine.Woodland](Engine.Woodland) | Mosslight, an editable woodland platformer with a headless route |
+| 18 | [Engine.Mixed](Engine.Mixed) | Shared assets and mixed rendering with two cameras, outlines and GPU inspection |
 
 Start UI development with [NGIN.UI.Settings](NGIN.UI.Settings). It mounts the same
 component tree in a desktop window and an engine-owned frame.
