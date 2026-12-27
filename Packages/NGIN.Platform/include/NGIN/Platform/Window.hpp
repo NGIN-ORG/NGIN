@@ -27,6 +27,8 @@ namespace NGIN::Platform
 
         [[nodiscard]] auto Native() const noexcept -> NativeWindow;
         [[nodiscard]] auto Poll() -> InputFrame;
+        // Acknowledge a close request if the host needs to prompt before exit.
+        void CancelClose() noexcept;
         void SetTitle(const char* title);
 
     private:

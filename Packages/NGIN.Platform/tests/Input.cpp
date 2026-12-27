@@ -47,6 +47,31 @@ namespace
                !Binding{}.Down(frame) && !frame.Down(static_cast<Key>(255)) && snapshot.Down(Key::W);
     }
     static_assert(Replay());
+
+    constexpr auto OrderedKeys() -> bool
+    {
+        InputFrame frame;
+        for (auto key : {Key::Minus, Key::Digit1, Key::Period, Key::Digit1, Key::Backspace})
+        {
+            frame.Set(key, true);
+            frame.Set(key, true);
+            frame.Set(key, false);
+        }
+        const auto taps = frame.Presses();
+        if (taps.size() != 5 || taps[0] != Key::Minus || taps[2] != Key::Period ||
+            taps[3] != Key::Digit1 || !frame.Released(Key::Backspace)) return false;
+        frame.BeginFrame();
+        if (!frame.Presses().empty()) return false;
+        for (int i = 0; i < 40; ++i)
+        {
+            frame.Set(Key::Digit0, true);
+            frame.Set(Key::Digit0, false);
+        }
+        if (!frame.PressesOverflowed() || !frame.Pressed(Key::Digit0)) return false;
+        frame.LoseFocus();
+        return frame.Presses().empty() && !frame.PressesOverflowed();
+    }
+    static_assert(OrderedKeys());
 }
 
 int main()

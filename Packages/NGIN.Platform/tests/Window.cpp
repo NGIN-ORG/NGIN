@@ -127,6 +127,9 @@ try
     press(VK_SPACE);
     press('H');
     press('T');
+    press(VK_OEM_MINUS);
+    press(VK_OEM_PERIOD);
+    press(VK_BACK);
     SendMessageW(handle, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 20));
     SendMessageW(handle, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(20, 10));
     SendMessageW(handle, WM_LBUTTONUP, 0, MAKELPARAM(20, 10));
@@ -142,6 +145,9 @@ try
     events.Press(XK_space);
     events.Press(XK_h, false);
     events.Press(XK_t);
+    events.Press(XK_minus);
+    events.Press(XK_period);
+    events.Press(XK_BackSpace);
     xcb_button_press_event_t button{};
     button.event = events.window;
     button.response_type = XCB_BUTTON_PRESS;
@@ -166,6 +172,8 @@ try
     state = window.Poll();
     Check(state.focused && state.Pressed(Key::Space) && state.Released(Key::Space) &&
           state.Pressed(Key::H) && state.Pressed(Key::T), "Key transitions missing");
+    Check(state.Pressed(Key::Minus) && state.Pressed(Key::Period) && state.Pressed(Key::Backspace),
+          "Numeric editing keys missing");
     Check(state.dragX == 10 && state.dragY == -10 && state.wheel == 1 &&
           state.Pressed(Key::MouseLeft) && state.Released(Key::MouseLeft), "Incorrect drag or zoom");
     state = window.Poll();
@@ -222,6 +230,8 @@ try
     events.Send(close);
 #endif
     Check(window.Poll().quit && window.Poll().quit, "Close request was lost");
+    window.CancelClose();
+    Check(!window.Poll().quit, "Close request was not canceled");
 #ifdef _WIN32
     NGIN::Platform::Window large(3840, 2160, "NGIN.Platform | Large client area");
     const auto extent = large.Poll();

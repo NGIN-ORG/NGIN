@@ -1,6 +1,8 @@
 #pragma once
 
 #include <NGIN/Primitives.hpp>
+#include <bitset>
+#include <span>
 
 namespace NGIN::Platform
 {
@@ -13,9 +15,9 @@ namespace NGIN::Platform
         Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
         Escape, Tab, Space, Shift, Enter, Delete, Left, Right, Up, Down,
         MouseLeft, MouseRight, MouseMiddle,
-        Control, Alt, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12
+        Control, Alt, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+        Backspace, Minus, Period, Comma, Count
     };
-    static_assert(static_cast<UInt8>(Key::F12) < 64);
 
     // Copy an input frame into a replay or synthesize one without a native window.
     // Press and release can both be true for a tap between consecutive polls.
@@ -28,23 +30,26 @@ namespace NGIN::Platform
         F32 deltaX = 0, deltaY = 0, wheel = 0; // Positive wheel moves up.
         F32 dragX = 0, dragY = 0; // Motion while the primary button was held.
 
-        [[nodiscard]] constexpr auto Down(Key key) const noexcept -> bool { return (m_held & Bit(key)) != 0; }
-        [[nodiscard]] constexpr auto Pressed(Key key) const noexcept -> bool { return (m_pressed & Bit(key)) != 0; }
-        [[nodiscard]] constexpr auto Released(Key key) const noexcept -> bool { return (m_released & Bit(key)) != 0; }
+        [[nodiscard]] constexpr auto Down(Key key) const noexcept -> bool { return m_held[Index(key)]; }
+        [[nodiscard]] constexpr auto Pressed(Key key) const noexcept -> bool { return m_pressed[Index(key)]; }
+        [[nodiscard]] constexpr auto Released(Key key) const noexcept -> bool { return m_released[Index(key)]; }
+
+        // Ordered down transitions, including multiple taps of the same key.
+        [[nodiscard]] constexpr auto Presses() const noexcept -> std::span<const Key> { return {m_keys, m_count}; }
+        [[nodiscard]] constexpr auto PressesOverflowed() const noexcept -> bool { return m_overflow; }
 
         constexpr void Set(Key key, bool down) noexcept
         {
-            const auto bit = Bit(key);
+            const auto i = Index(key);
+            if (!i || m_held[i] == down) return;
+            m_held[i] = down;
             if (down)
             {
-                m_pressed |= bit & ~m_held;
-                m_held |= bit;
+                m_pressed[i] = true;
+                if (m_count < std::size(m_keys)) m_keys[m_count++] = key;
+                else m_overflow = true;
             }
-            else
-            {
-                m_released |= bit & m_held;
-                m_held &= ~bit;
-            }
+            else m_released[i] = true;
         }
 
         constexpr void MoveTo(F32 x, F32 y) noexcept
@@ -66,7 +71,10 @@ namespace NGIN::Platform
 
         constexpr void BeginFrame() noexcept
         {
-            m_pressed = m_released = 0;
+            m_count = 0;
+            m_overflow = false;
+            m_pressed.reset();
+            m_released.reset();
             deltaX = deltaY = dragX = dragY = wheel = 0;
         }
 
@@ -75,18 +83,23 @@ namespace NGIN::Platform
             focused = false;
             m_tracking = false;
             m_released |= m_held;
-            m_held = m_pressed = 0;
+            m_count = 0;
+            m_overflow = false;
+            m_held.reset();
+            m_pressed.reset();
             deltaX = deltaY = dragX = dragY = wheel = 0;
         }
 
     private:
-        [[nodiscard]] static constexpr auto Bit(Key key) noexcept -> UInt64
+        [[nodiscard]] static constexpr auto Index(Key key) noexcept -> UIntSize
         {
-            const auto index = static_cast<UInt8>(key);
-            return index && index < 64 ? UInt64{1} << index : 0;
+            return key < Key::Count ? static_cast<UIntSize>(key) : 0;
         }
 
-        UInt64 m_held = 0, m_pressed = 0, m_released = 0;
+        std::bitset<static_cast<UIntSize>(Key::Count)> m_held{}, m_pressed{}, m_released{};
+        Key m_keys[32]{};
+        UInt8 m_count{};
+        bool m_overflow{};
         bool m_tracking = false;
     };
 

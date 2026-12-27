@@ -29,6 +29,8 @@ namespace NGIN::Platform
             if (symbol >= '0' && symbol <= '9')
                 return static_cast<Key>(static_cast<UInt32>(Key::Digit0) + symbol - '0');
 #ifdef _WIN32
+            if (symbol >= VK_NUMPAD0 && symbol <= VK_NUMPAD9)
+                return static_cast<Key>(static_cast<UInt32>(Key::Digit0) + symbol - VK_NUMPAD0);
             if (symbol >= VK_F1 && symbol <= VK_F12)
                 return static_cast<Key>(static_cast<UInt32>(Key::F1) + symbol - VK_F1);
             switch (symbol)
@@ -41,6 +43,10 @@ namespace NGIN::Platform
             case VK_MENU: return Key::Alt;
             case VK_RETURN: return Key::Enter;
             case VK_DELETE: return Key::Delete;
+            case VK_BACK: return Key::Backspace;
+            case VK_OEM_MINUS: case VK_SUBTRACT: return Key::Minus;
+            case VK_OEM_PERIOD: case VK_DECIMAL: return Key::Period;
+            case VK_OEM_COMMA: return Key::Comma;
             case VK_LEFT: return Key::Left;
             case VK_RIGHT: return Key::Right;
             case VK_UP: return Key::Up;
@@ -61,6 +67,10 @@ namespace NGIN::Platform
             case XK_Alt_L: case XK_Alt_R: return Key::Alt;
             case XK_Return: case XK_KP_Enter: return Key::Enter;
             case XK_Delete: return Key::Delete;
+            case XK_BackSpace: return Key::Backspace;
+            case XK_minus: case XK_KP_Subtract: return Key::Minus;
+            case XK_period: case XK_KP_Decimal: return Key::Period;
+            case XK_comma: return Key::Comma;
             case XK_Left: return Key::Left;
             case XK_Right: return Key::Right;
             case XK_Up: return Key::Up;
@@ -359,7 +369,7 @@ namespace NGIN::Platform
                         input.quit = true;
                     break;
                 }
-                case XCB_DESTROY_NOTIFY: input.quit = true; break;
+                case XCB_DESTROY_NOTIFY: window = 0; input.quit = true; break;
                 case XCB_MAP_NOTIFY: mapped = true; break;
                 case XCB_UNMAP_NOTIFY:
                     mapped = false;
@@ -448,6 +458,11 @@ namespace NGIN::Platform
         const auto result = m_impl->input;
         m_impl->input.BeginFrame();
         return result;
+    }
+
+    void Window::CancelClose() noexcept
+    {
+        if (m_impl->window) m_impl->input.quit = false;
     }
 
     void Window::SetTitle(const char* title)

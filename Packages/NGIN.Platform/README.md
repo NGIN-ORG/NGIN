@@ -47,7 +47,8 @@ creating presentation resources.
 
 `Native()` borrows the platform handles. On Win32, `window` contains an HWND.
 On Linux, `display` is the XCB connection and `window` is its XID. A close
-request sets `quit` until destruction. Release the swapchain before destroying
+request sets `quit` until destruction or an explicit `Window::CancelClose()`
+on a live window, for example to confirm unsaved edits. Release the swapchain before destroying
 the window. Skip presentation when the client width or height is zero, and
 recreate the swapchain when the drawable extent changes.
 
@@ -59,6 +60,9 @@ recreate the swapchain when the drawable extent changes.
 - `Down` is the end-of-poll state. `Pressed` and `Released` record transitions,
   so a quick tap can produce both in one frame. Keyboard auto-repeat leaves
   the key held. Losing focus cancels pending presses and releases held controls.
+- `Presses()` borrows the first 32 down transitions in order, including
+  repeated taps. Check `PressesOverflowed()` before accepting a numeric edit.
+  Backspace, minus, period and comma are logical keys. This API has no IME.
 - `mouseX` and `mouseY` are client pixels from the top left. `deltaX` and
   `deltaY` accumulate motion since the last poll. Use `dragX` and `dragY`
   for primary-button drags, even when the button was released before polling.
