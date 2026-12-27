@@ -1,0 +1,3 @@
+*.asset.json text eol=lf
+*.map text eol=lf
+*.run text eol=lf
