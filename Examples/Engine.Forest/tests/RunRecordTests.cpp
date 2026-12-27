@@ -72,17 +72,25 @@ namespace
 
         const auto missing = field("capabilities").TryObject().value();
         Check(field("wilderness").IsNull(), "Voxel record included inactive terrain");
-        Check(field("temporalBytes").TryUInt64() == 0, "Spatial AA advertised temporal buffers");
+        Check(field("temporalBytes").TryUInt64() == 0 && field("scRgb").TryBool() == false,
+              "Incorrect default display settings");
         run.voxel = false;
         run.expedition = true;
         run.resident.peakActive = 121;
         run.resident.totalBytes = 5000000000ULL;
         run.temporalBytes = 32 * run.width * run.height;
+        run.probeBytes = 90000;
+        run.probeBakeNs = 50000000;
+        run.scRgb = true;
         const Forest::PassCost cost[]{{"Grove", 1, 2, 8000, 5000}};
         run.costs = cost;
         const auto expedition = parse();
         Check(expedition.Root().TryObject()->Find("temporalBytes")->TryUInt64() == 29491200,
               "Incorrect history and motion allocation");
+        Check(expedition.Root().TryObject()->Find("probeBytes")->TryUInt64() == 90000 &&
+              expedition.Root().TryObject()->Find("probeBakeNs")->TryUInt64() == 50000000 &&
+              expedition.Root().TryObject()->Find("scRgb")->TryBool() == true,
+              "Incorrect light probe data");
         const auto gpu = expedition.Root().TryObject()->Find("gpuTimings")->TryArray().value()[0].TryObject().value();
         Check(gpu.Find("pass")->TryString() == "Grove" && gpu.Find("samples")->TryUInt64() == 2 &&
               gpu.Find("meanUs")->TryDouble() == 4 && gpu.Find("peakUs")->TryDouble() == 5,

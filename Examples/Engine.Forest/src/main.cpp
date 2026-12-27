@@ -33,7 +33,8 @@ namespace Forest
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
-            bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{}, taa{};
+            bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{}, taa{}, probes{}, noProbes{}, hdr{};
+            auto Bake(bool blocks) const -> bool { return probes || !(blocks || noProbes); }
             const char *sequence = nullptr;
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
@@ -94,6 +95,12 @@ namespace Forest
                     o.hiz = true;
                 else if (flag == "--taa")
                     o.taa = true;
+                else if (flag == "--probes")
+                    o.probes = true;
+                else if (flag == "--no-probes")
+                    o.noProbes = true;
+                else if (flag == "--hdr")
+                    o.hdr = true;
                 else if (flag == "--indexed")
                     o.indexed = true;
                 else if (flag == "--scene")
@@ -123,6 +130,8 @@ namespace Forest
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
                                  "  [--mesh | --indexed] select the canopy geometry path. [--hiz] enable current-frame occlusion.\n"
                                  "  [--taa] enable temporal antialiasing with wind and camera motion.\n"
+                                 "  [--probes | --no-probes] bake diffuse bounce. Defaults on in forest, off in voxels.\n"
+                                 "  [--hdr] request a linear scRGB swapchain or check float readback with --verify.\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
@@ -140,6 +149,8 @@ namespace Forest
             if (o.gpuTimings && !o.record) throw std::runtime_error("--gpu-timings requires --record");
             if (o.trailStep && !o.capture) throw std::runtime_error("--trail-step requires --capture");
             if (o.mesh && o.indexed) throw std::runtime_error("Choose one geometry path");
+            if (o.probes && o.noProbes) throw std::runtime_error("Choose one indirect lighting path");
+            if (o.hdr && (o.capture || o.sequence)) throw std::runtime_error("PPM export is SDR only");
             if (o.expedition && (o.voxel || !(o.capture || o.benchmark)))
                 throw std::runtime_error("--expedition requires forest capture or benchmark");
             if (o.expedition) o.clean = true;
@@ -241,11 +252,22 @@ namespace Forest
             const auto press = [&](P::Key key) {
                 P::InputFrame input;
                 input.Set(key, true);
-                if (game.Update(input, 0)) renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
+                if (game.Update(input, 0))
+                    renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()), o.Bake(game.Voxel()));
             };
             const auto initial = render();
+            if (o.Bake(game.Voxel()))
+            {
+                auto unlit = game.Extract(o.width, o.height);
+                unlit.indirect = false;
+                const auto changed = Changed(initial, reference(unlit));
+                std::cout << "Indirect lighting changed " << changed << " pixels\n";
+                if (changed < o.width * o.height / 100)
+                    throw std::runtime_error("Light probes did not affect the rendered terrain");
+            }
             if (o.taa)
             {
+                if (o.Bake(game.Voxel())) render();
                 auto frame = game.Extract(o.width, o.height);
                 const auto second = renderer.Capture(frame, o.width, o.height);
                 const auto jitter = Changed(initial, second);
@@ -359,6 +381,7 @@ namespace Forest
                                                                            : G::WindowSystem::Xcb,
                                    native.display, native.window};
             std::unique_ptr<G::Swapchain> chain;
+            bool scRgb = o.hdr;
             unsigned width = 0, height = 0, retries = 0, frames = 0, interval = 0;
             auto last = Clock::now(), report = last;
             constexpr unsigned warmup = 30;
@@ -407,10 +430,17 @@ namespace Forest
                     chain.reset();
                     width = input.width;
                     height = input.height;
-                    chain = Require(device.CreateSwapchain({handle, width, height, !o.benchmark}));
+                    auto result = device.CreateSwapchain({handle, width, height, !o.benchmark, scRgb});
+                    if (!result && scRgb && result.error().code == G::ErrorCode::Unsupported)
+                    {
+                        std::cout << "HDR unavailable (" << result.error().message << "), using SDR\n";
+                        scRgb = false;
+                        result = device.CreateSwapchain({handle, width, height, !o.benchmark});
+                    }
+                    chain = Require(std::move(result));
                 }
                 if (!o.benchmark && !o.cameraRoute && game.Update(input, dt))
-                    renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
+                    renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()), o.Bake(game.Voxel()));
                 const auto changed = [&](const G::Error &error) {
                     if (error.code != G::ErrorCode::SurfaceChanged) return false;
                     if (o.benchmark && frames) throw std::runtime_error("Surface changed during benchmark");
@@ -423,6 +453,9 @@ namespace Forest
                 if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || changed(acquired.error())))
                     continue;
                 const auto image = Require(std::move(acquired));
+                if (scRgb && image.desc.format != G::Format::RGBA16Float)
+                    throw std::runtime_error("HDR swapchain did not provide linear scRGB");
+                if (scRgb && !frames) std::cout << "HDR active, linear scRGB\n";
                 const auto afterAcquire = o.trace ? nanoseconds() : 0;
                 if (o.benchmark && (image.desc.width != o.width || image.desc.height != o.height))
                     throw std::runtime_error("Benchmark requires the requested drawable extent, got " +
@@ -494,7 +527,8 @@ namespace Forest
                                               o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace,
                                               o.expedition, renderer.Resident(), renderer.MeshPath(),
                                               {gpu.data(), gpu.Size()}, renderer.PyramidBytes(), o.cameraRoute,
-                                              renderer.TemporalBytes()});
+                                              renderer.TemporalBytes(), renderer.ProbeBytes(), renderer.ProbeBakeNs(),
+                                              scRgb});
                 std::cout << (o.expedition ? "Expedition" : o.cameraRoute ? "Camera" : "Trail") << " benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
@@ -517,7 +551,8 @@ namespace Forest
         const auto &info = device->Info();
         std::cout << "Briar | " << ApiName(info.api) << " | " << info.adapter << " | " << info.driver << '\n';
         if (info.software) std::cerr << "Warning: software rendering on the CPU. Expect low frame rates.\n";
-        const auto staged = std::filesystem::path(argv[0]).parent_path() / "briar.scene.json";
+        const auto binary = std::filesystem::path(argv[0]).parent_path();
+        const auto staged = (binary.filename() == "bin" ? binary.parent_path() : binary) / "briar.scene.json";
         const Route route(o.scene ? o.scene : staged.string().c_str());
         Game game(o.voxel, &route);
         P::InputFrame settings;
@@ -528,9 +563,12 @@ namespace Forest
         for (unsigned i = 0; !o.expedition && !o.cameraRoute && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
         Renderer renderer(*device, o.shadow, o.mesh, o.hiz, o.taa);
-        renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
+        renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()), o.Bake(game.Voxel()));
         if (o.verify)
+        {
+            if (o.hdr) renderer.VerifyHdr(game.Extract(o.width, o.height), o.width, o.height);
             Verify(renderer, game, o);
+        }
         else if (o.capture)
         {
             if (o.taa)
@@ -562,6 +600,9 @@ namespace Forest
             Show(renderer, game, *device, o);
         if (o.hiz) std::cout << "Hi-Z ring | " << renderer.PyramidBytes() << " bytes\n";
         if (o.taa) std::cout << "Temporal history and motion | " << renderer.TemporalBytes() << " bytes\n";
+        if (renderer.ProbeBytes())
+            std::cout << "Route light probes | " << renderer.ProbeBytes() << " bytes | last bake "
+                      << renderer.ProbeBakeNs() / 1e6 << " ms\n";
         const auto cells = renderer.Resident();
         if (cells.active)
         {

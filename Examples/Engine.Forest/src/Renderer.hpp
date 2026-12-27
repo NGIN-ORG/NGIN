@@ -31,14 +31,17 @@ namespace Forest
       public:
         Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false, bool taa = false);
         ~Renderer();
-        void Load(const Mesh &);
+        void Load(const Mesh &, bool probes = false);
         void Present(const Frame &, const G::AcquiredImage &);
         auto Capture(const Frame &, unsigned width, unsigned height) -> Image;
         auto Resident() const -> Residency;
         auto MeshPath() const -> bool;
         auto PyramidBytes() const -> std::uint64_t;
         auto TemporalBytes() const -> std::uint64_t;
+        auto ProbeBytes() const -> std::uint64_t;
+        auto ProbeBakeNs() const -> std::uint64_t;
         void ResetHistory();
+        void VerifyHdr(const Frame &, unsigned width, unsigned height);
         void Drain();
 
       private:

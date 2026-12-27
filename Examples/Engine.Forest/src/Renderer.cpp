@@ -1,10 +1,12 @@
 #include "Renderer.hpp"
 #include "Mesh.hpp"
+#include "Probes.hpp"
 #include "Stream.hpp"
 
 #include <NGIN/RenderGraph/RenderGraph.hpp>
 #include <NGIN/Renderer/Visibility.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
+#include <NGIN/Time/MonotonicClock.hpp>
 #include <iostream>
 #include <optional>
 
@@ -134,7 +136,9 @@ namespace Forest
     {
         Device &device;
         Storage owned, targets, scene;
-        Buffer mesh, indices, blockers;
+        Buffer mesh, indices, blockers, probes;
+        bool useProbes{};
+        std::uint64_t probeBakeNs{};
         NGIN::Memory::Scoped<Stream> stream;
         std::array<Slot, 3> slots;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
@@ -191,7 +195,7 @@ namespace Forest
             return gpu;
         }
 
-        void Load(const Mesh &data)
+        void Load(const Mesh &data, bool bake)
         {
             const auto total = data.groups.Size() + (data.wilderness ? Stream::FarPages : 0u);
             if (!data.groups.Size() || total > device.Info().maxDrawCount)
@@ -221,6 +225,20 @@ namespace Forest
             else if (requestMesh) std::cout << "Mesh pipeline unavailable, using indexed draws\n";
             std::cout << solidCount / 3 << " core triangles, " << data.groups.Size() << " core clusters\n";
             auto cmd = Require(device.Record(Queue::Graphics, "World upload"));
+            useProbes = bake;
+            probeBakeNs = 0;
+            if (useProbes)
+            {
+                const auto started = NGIN::Time::MonotonicClock::Now().ToNanoseconds();
+                const auto field = BakeProbes(std::span(data.vertices));
+                probeBakeNs = NGIN::Time::MonotonicClock::Now().ToNanoseconds() - started;
+                probes = Upload(cmd, std::as_bytes(std::span(field)), Access::VertexRead, "Route irradiance");
+            }
+            else
+            {
+                const Probe empty{{}, 1};
+                probes = Upload(cmd, std::as_bytes(std::span(&empty,1)), Access::VertexRead, "Open sky");
+            }
             if (hiz)
             {
                 // Only solid, immobile surfaces in the current core. Never
@@ -342,7 +360,8 @@ namespace Forest
                                      .label = i ? "Local sun depth" : "Distant sun depth",
                                      .depth = DepthMode::LessEqual});
             const std::array materials{geometry[0], geometry[1], shadowRead,
-                                       BindingLayout{3, BindingType::SampledTexture}};
+                                       BindingLayout{3, BindingType::SampledTexture},
+                                       BindingLayout{5, BindingType::ReadBuffer, sizeof(Probe)}};
             lit = Create({.vertex = Shader("Forest.vs"),
                           .fragment = Shader("Forest.ps"),
                           .bindings = materials,
@@ -356,7 +375,7 @@ namespace Forest
                 meshCull = Create({.compute = Shader(hiz ? "DepthMeshCull.cs" : "MeshCull.cs"),
                                    .bindings = cullBindings, .label = "Meshlet expansion"});
                 const std::array layout{materials[0], materials[1], materials[2], materials[3],
-                                        BindingLayout{4, BindingType::ReadBuffer, 4}};
+                                        BindingLayout{4, BindingType::ReadBuffer, 4}, materials[4]};
                 meshLit = Create({.fragment = Shader("Forest.ps"),
                                   .bindings = layout,
                                   .colorFormat = Format::RGBA16Float,
@@ -426,7 +445,8 @@ namespace Forest
             targets.Clear();
             if (!width || format != output)
             {
-                hud = Create({.vertex = Shader("Hud.vs"),
+                const bool scRgb = output == Format::RGBA16Float;
+                hud = Create({.vertex = Shader(scRgb ? "HudHdr.vs" : "Hud.vs"),
                               .fragment = Shader("Hud.ps"),
                               .bindings = geometry,
                               .colorFormat = output,
@@ -436,8 +456,10 @@ namespace Forest
                                         BindingLayout{1, BindingType::SampledTexture},
                                         BindingLayout{2, BindingType::Sampler},
                                         BindingLayout{3, BindingType::SampledTexture}};
+                const auto transform = scRgb ? (taa ? "DisplayTemporalHdr.ps" : "DisplayHdr.ps")
+                                              : (taa ? "DisplayTemporal.ps" : "Display.ps");
                 display = Create({.vertex = Shader("Display.vs"),
-                                  .fragment = Shader(taa ? "DisplayTemporal.ps" : "Display.ps"),
+                                  .fragment = Shader(transform),
                                   .bindings = layout,
                                   .colorFormat = output,
                                   .label = "Forest display"});
@@ -445,7 +467,7 @@ namespace Forest
             format = output;
             width = w;
             height = h;
-            pitch = (w * 4 + 255) & ~255u;
+            pitch = (w * (output == Format::RGBA16Float ? 8 : 4) + 255) & ~255u;
             rendered = false;
             previousView.reset();
             if (hiz)
@@ -496,6 +518,7 @@ namespace Forest
                 jitter = (jitter + 1) % JitterX.size();
             }
             else jitter = 0;
+            packet.temporal[3] = useProbes && frame.indirect ? 1.f : 0.f;
             const std::array cameras{packet, previousView.value_or(packet)};
             Require(device.Write(slot.upload, 0, std::as_bytes(std::span(cameras))));
             const Counters reset{};
@@ -521,6 +544,7 @@ namespace Forest
                 Require(graph.Import(handle, slot.countState != Access::Undefined ? Access::IndirectRead : Access::Undefined,
                                      slot.done));
             Require(graph.Import(mesh, Access::VertexRead));
+            Require(graph.Import(probes, Access::VertexRead));
             Require(graph.Import(indices, Access::IndexRead));
             Require(graph.Import(slot.bounds, Access::ComputeRead, slot.boundsReady));
             Require(graph.Import(output, initial));
@@ -678,6 +702,7 @@ namespace Forest
                        Queue::Graphics,
                        {{slot.view, Access::VertexRead},
                         {mesh, Access::VertexRead},
+                        {probes, Access::VertexRead},
                         {indices, Access::IndexRead},
                         {shadowMaps[0], Access::FragmentRead},
                         {shadowMaps[1], Access::FragmentRead},
@@ -688,12 +713,13 @@ namespace Forest
                         {slot.count, Access::IndirectRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
                            const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMaps[0]},
-                                                   Binding{shadowMaps[1]}};
+                                                   Binding{shadowMaps[1]}, Binding{probes}};
                            Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
                            Require(cmd.SetIndexBuffer(indices));
                            if (meshPath && frame.culling)
                            {
-                               const std::array packets{shaded[0], shaded[1], shaded[2], shaded[3], Binding{slot.arguments}};
+                               const std::array packets{shaded[0], shaded[1], shaded[2], shaded[3],
+                                                        Binding{slot.arguments}, shaded[4]};
                                Require(cmd.Bind(meshLit, packets));
                                // X also serves as the count. Both native APIs cap it
                                // at one command, so an empty visible list dispatches none.
@@ -832,10 +858,17 @@ namespace Forest
         return m_impl->stream ? m_impl->stream->Stats() : Residency{};
     }
 
-    void Renderer::Load(const Mesh &mesh)
+    auto Renderer::ProbeBytes() const -> std::uint64_t
+    {
+        return m_impl->useProbes ? sizeof(Probe) * Probe::Count : 0;
+    }
+
+    auto Renderer::ProbeBakeNs() const -> std::uint64_t { return m_impl->probeBakeNs; }
+
+    void Renderer::Load(const Mesh &mesh, bool probes)
     {
         Drain();
-        m_impl->Load(mesh);
+        m_impl->Load(mesh, probes);
     }
 
     void Renderer::Drain()
@@ -849,6 +882,34 @@ namespace Forest
     {
         m_impl->Resize(image.desc.width, image.desc.height, image.desc.format, false);
         m_impl->Render(frame, image.texture, image.initial);
+    }
+
+    void Renderer::VerifyHdr(const Frame& frame, unsigned width, unsigned height)
+    {
+        auto& r = *m_impl;
+        r.Resize(width, height, Format::RGBA16Float, true);
+        r.Render(frame, r.capture, r.rendered ? Access::CopySource : Access::Undefined);
+        Drain();
+        NGIN::Containers::Vector<std::uint16_t> scanline;
+        scanline.Reserve(width * 4);
+        for (unsigned i = 0; i < width * 4; ++i) scanline.PushBack(0);
+        unsigned bright = 0;
+        for (unsigned y = 0; y < height; ++y)
+        {
+            Require(r.device.Read(r.pixels, std::uint64_t(y) * r.pitch,
+                                  std::as_writable_bytes(std::span(scanline))));
+            // Positive IEEE binary16 representations are monotonic.
+            // Check every RGB channel for negative, NaN and > 8.0 values.
+            for (unsigned i = 0; i < width * 4; i += 4)
+            {
+                const auto high = std::max({scanline[i], scanline[i+1], scanline[i+2]});
+                if (high > 0x4800 || scanline[i+3] != 0x3c00)
+                    throw std::runtime_error("Invalid linear scRGB channel or alpha");
+                if (high > 0x4100) ++bright;
+            }
+        }
+        if (!bright) throw std::runtime_error("No HDR highlights above 200 nits");
+        std::cout << "Offscreen scRGB | " << bright << " pixels above diffuse white\n";
     }
 
     auto Renderer::Capture(const Frame &frame, std::uint32_t width, std::uint32_t height) -> Image

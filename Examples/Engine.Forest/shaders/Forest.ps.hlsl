@@ -130,10 +130,10 @@ float4 main(Surface i) : SV_Target0
     if (i.sunShadow.w > 0)
     {
         float edge = max(abs(i.localLight.x), abs(i.localLight.y));
-        if (edge > .76) visible = Visibility(shadowMap, i.light, bias*88, w);
+        if (edge > .76) visible = Visibility(shadowMap, i.light.xyz, bias*88, w);
         if (edge < .974)
         {
-            float nearVis = Visibility(contactMap, float3(i.localLight, i.light.z), bias*18, w);
+            float nearVis = Visibility(contactMap, float3(i.localLight.xy, i.light.z), bias*18, w);
             visible = lerp(nearVis, visible, smoothstep(.76, .974, edge));
         }
     }
@@ -143,7 +143,7 @@ float4 main(Surface i) : SV_Target0
     if (leaf) ambient = lerp(ambient, sky, .46);
     float glow = pow(saturate(dot(-v,sun)), 6);
     float3 sunlight = lerp(float3(2.04,.52,.15), float3(3.35,2.17,.92), day);
-    float3 albedo = Albedo(i.tint, i.world, i.canopy, n, i.material, distance, footprint);
+    float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy, n, i.material, distance, footprint);
     float rough = i.material == 10 ? .33 : leaf ? .59 : i.material == 9 ? .57 : i.material == 6 ? .73 : .84;
     float metal = i.material == 10 ? .83 : 0;
     float3 direct = Direct(n, v, sun, albedo, rough, metal);
@@ -154,7 +154,11 @@ float4 main(Surface i) : SV_Target0
         direct = direct * .79 + albedo * through * float3(1,.92,.57);
     }
     float rim = pow(1 - saturate(dot(n,v)), 5);
-    float3 bounced = albedo * lerp(ambient, sky, metal*.72) + sky * rim * (1-rough) * .16;
+    float3 rebound = float3(i.light.w,i.localLight.zw);
+    float3 localSky = sky * lerp(.29,1,i.tint.w);
+    ambient *= lerp(.41,1,i.tint.w);
+    ambient += rebound * (sky * .6 + sunlight * (.18 * i.tint.w));
+    float3 bounced = albedo * lerp(ambient, localSky, metal*.72) + localSky * rim * (1-rough) * .16;
     float3 c = bounced + direct * sunlight * visible;
     [unroll] for (int lamp = 0; lamp < 3; ++lamp)
     {
@@ -164,7 +168,7 @@ float4 main(Surface i) : SV_Target0
         float cosine = saturate(dot(n, offset) * rsqrt(.001 + square));
         c += albedo * float3(1,.37,.075) * (i.lamps[lamp].w * weight * weight * cosine / (.13 + square));
     }
-    if (i.material == 11) c = i.tint * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.seconds*3));
+    if (i.material == 11) c = i.tint.rgb * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.seconds*3));
     if (i.material == 12)
     {
         float2 uv = i.world.xz * float2(3.1, 15) + float2(-1.3, .46) * i.seconds;
@@ -192,7 +196,7 @@ float4 main(Surface i) : SV_Target0
         const int steps = 12;
         [unroll] for (int k = 0; k < steps; ++k)
         {
-            float3 samplePoint = i.light + delta * ((k + jitter) * distance / steps);
+            float3 samplePoint = i.light.xyz + delta * ((k + jitter) * distance / steps);
             int2 at = int2((samplePoint.xy * float2(.5,-.5)+.5)*w);
             scatter += shadowMap.Load(int3(clamp(at,0,int(w)-1),0)) >= samplePoint.z ? 1.0 / steps : 0;
         }

@@ -32,6 +32,52 @@ Add `--still-air` to stop vegetation movement. This allows the renderer to
 reuse sun depth inside each stabilized region. Press G to restore wind. Try `--voxel`,
 `--dusk` or `--no-hud` for alternative starting views.
 
+### Light probes
+
+The forest bakes sky visibility and diffuse bounce on scene load. Try
+`--camera-route` and compare against `--camera-route --no-probes` at the
+same light setting. At the gate the path under the canopy picks up green
+from the foliage and warm reflections from nearby bark. Voxel editing
+defaults to the faster sky approximation. Use `--probes` to include the
+bake on every voxel rebuild.
+
+The [baker](src/Probes.cpp) accumulates linearized tints and fractional
+area coverage in one-metre cells. Leaves block less than bark. Each of
+5,625 probes integrates 48 rays, recording upward sky visibility and a
+distance-weighted diffuse reflection estimate. The [vertex lookup](shaders/Probes.hlsli)
+interpolates eight neighbors at rest-pose coordinates. The grid spans
+48 × 16 × 48 m at two-metre spacing. Its edges fade into hemispherical sky
+lighting for the wilderness. Direct sun, lamp lighting and shadows remain
+separate. Thin walls can leak light. Wind and moving objects do not
+rebuild this field. For the broader technique, see NVIDIA's
+[research on irradiance fields](https://research.nvidia.com/publication/2019-05_dynamic-diffuse-global-illumination-ray-traced-irradiance-fields).
+
+The [matched measurements](docs/probe-benchmarks.json) used one 600-frame
+1440p indexed trail run per configuration and one separate timestamp run
+on the Windows RTX 4080 setup below. The switch was opt-in when recorded.
+Use `--no-probes` to reproduce runs with `probeBytes` equal to zero.
+With probes enabled the field occupied 90,000 bytes. The CPU bake took
+57.3 ms on Vulkan and 57.2 ms on D3D12 before warmup. Host delivery was
+498.0 and 504.3 presents/s on Vulkan without and with probes, and 471.5
+and 477.1 on D3D12. Timing varied across runs. Earlier geometry, temporal
+and occlusion measurements below all predate the probe field.
+
+### HDR display experiment
+
+`--hdr` requests a Windows linear scRGB swapchain. The player reports
+when the display or provider rejects the request and retries SDR in
+that case. No display settings are changed. Benchmark records distinguish
+the requested command from the active `scRgb` output. Linear HUD white
+is fixed at 200 nits and highlights roll toward 640 nits. These are demo
+settings, independent of the desktop SDR slider and display peak.
+See [Microsoft's scRGB encoding guidance](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range).
+
+`--hdr --verify` exercises the FP16 display shader and reads back the
+actual frame without a display. It checks channel bounds, alpha and
+highlights beyond 200 nits. PPM exports always use SDR and reject `--hdr`.
+Windows validation on the test desktop exercised SDR fallback. Checking
+color and brightness on a physical HDR display remains open.
+
 ### Check the renderer in WSL
 
 With WSLg and `/dev/dxg`, start the player normally. Briar first checks
@@ -438,8 +484,8 @@ controls vegetation motion in the player. G toggles it on and off.
 - [Material shading](shaders/Forest.ps.hlsl) uses filtered detail normals,
   a GGX sun reflection with correlated Smith visibility, and a diffuse
   lobe weighted by the remaining light. See [Filament's shading equations](https://google.github.io/filament/Filament.md.html).
-  Foliage receives an artistic transmission term. Indirect light uses a
-  hemispherical sky approximation. The lanterns and active amber crystal
+  Foliage receives an artistic transmission term. Indirect light uses
+  sky and local probe lighting. The lanterns and active amber crystal
   are local emitters without individual shadows. A quarter-resolution
   separable filter spreads highlights. The [display pass](shaders/Display.ps.hlsl)
   applies depth-based contact shading, sun shaft filtering, spatial edge

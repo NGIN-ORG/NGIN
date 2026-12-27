@@ -56,6 +56,9 @@ namespace Forest
         std::uint64_t pyramidBytes{};
         bool cameraRoute{};
         std::uint64_t temporalBytes{};
+        std::uint64_t probeBytes{};
+        std::uint64_t probeBakeNs{};
+        bool scRgb{};
     };
 
     // Build after timing finishes. Preserve argument boundaries even for paths containing spaces.
@@ -168,6 +171,9 @@ namespace Forest
             {"geometry", checked(json.String(run.mesh ? "mesh" : "indexed"))},
             {"pyramidBytes", checked(json.UInt(run.pyramidBytes))},
             {"temporalBytes", checked(json.UInt(run.temporalBytes))},
+            {"probeBytes", checked(json.UInt(run.probeBytes))},
+            {"probeBakeNs", checked(json.UInt(run.probeBakeNs))},
+            {"scRgb", checked(json.Bool(run.scRgb))},
             {"wind", checked(json.Bool(run.wind))},
             {"dusk", checked(json.Bool(run.dusk))},
             {"hud", checked(json.Bool(run.hud))},

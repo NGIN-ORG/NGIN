@@ -38,5 +38,6 @@ namespace Forest
         std::span<const Glyph> hud;
         bool culling = true;
         std::array<AmberLight, 3> lamps{};
+        bool indirect = true;
     };
 }

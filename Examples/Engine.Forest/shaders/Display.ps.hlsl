@@ -78,7 +78,16 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
     c *= 0.95 - 0.075 * dot(corner, corner);
     // White-preserving shoulder plus a soft toe and sRGB display encoding.
     c = max(c - 0.008, 0);
+#ifdef SC_RGB
+    float3 highlights = max(c - 1, 0);
+#endif
     c = (c * (1.72 * c + 0.13)) / (c * (1.57 * c + 0.75) + 0.16);
     c = lerp(Luma(c).xxx, c, 1.045);
+#ifdef SC_RGB
+    // Linear Rec.709, 80 nits per unit. Reserve 200 nits for the SDR
+    // range and roll brighter channels toward a 640-nit maximum.
+    return float4(2.5 * saturate(c) + 5.5 * highlights / (4 + highlights), 1);
+#else
     return float4(pow(saturate(c), 1 / 2.2), 1);
+#endif
 }

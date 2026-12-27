@@ -1,5 +1,6 @@
 #include "Inputs.hlsli"
 #include "Surface.hlsli"
+#include "Probes.hlsli"
 Surface ShadeVertex(uint id)
 {
     Camera cam = view[0];
@@ -7,15 +8,17 @@ Surface ShadeVertex(uint id)
     Surface o;
     o.world = Wind(v, cam);
     o.position = Project(cam, o.world);
-    o.light = ProjectLight(cam, o.world, false).xyz;
-    o.localLight = LightUV(cam, o.world, true);
+    // Use spare interpolator channels. Keep the 16-location varying limit.
+    float4 probe = Indirect(v.position, cam.temporal.w);
+    o.light = float4(ProjectLight(cam, o.world, false).xyz, probe.x);
+    o.localLight = float4(LightUV(cam, o.world, true), probe.yz);
     o.normal = v.normal;
     float3 color = float3(v.tint & 255, (v.tint >> 8) & 255, (v.tint >> 16) & 255) / 255.0;
-    o.tint = color * color;
+    o.tint = float4(color * color, probe.w);
     if (v.material == 3)
-        o.tint *= lerp(float3(.08,.14,.16), float3(1.38,1.19,.94), (v.tint >> 24) / 255.0);
+        o.tint.rgb *= lerp(float3(.08,.14,.16), float3(1.38,1.19,.94), (v.tint >> 24) / 255.0);
     if (v.material == 2)
-        o.tint *= lerp(float3(.12,.22,.29), float3(1.35,1.25,1.02), (v.tint >> 24) / 255.0);
+        o.tint.rgb *= lerp(float3(.12,.22,.29), float3(1.35,1.25,1.02), (v.tint >> 24) / 255.0);
     o.sunShadow = cam.sunShadow;
     o.eyeDay = float4(cam.eyeTime.xyz, cam.viewport.z);
     o.material = v.material;

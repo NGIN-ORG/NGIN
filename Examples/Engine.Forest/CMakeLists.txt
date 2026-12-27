@@ -8,7 +8,7 @@ set(packages "${CMAKE_CURRENT_LIST_DIR}/../../Packages")
 foreach(package Graphics RenderGraph ShaderCompiler Graphics.Backend.Vulkan Engine Platform World Renderer.Visibility)
     add_subdirectory("${packages}/NGIN.${package}" "${package}")
 endforeach()
-add_library(ForestRoute STATIC src/Grove.cpp src/Route.cpp src/Stream.cpp)
+add_library(ForestRoute STATIC src/Grove.cpp src/Route.cpp src/Stream.cpp src/Probes.cpp)
 target_link_libraries(ForestRoute PUBLIC NGIN::World NGIN::Base::IO NGIN::Base::Execution)
 configure_file(content/briar.scene.json briar.scene.json COPYONLY)
 add_executable(ForestRouteAssets EXCLUDE_FROM_ALL tools/RouteAssets.cpp)
@@ -54,6 +54,7 @@ ngin_compile_shaders(Engine.Forest ${shader_options}
     shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Display.ps.hlsl
     shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl
     shaders/Motion.vs.hlsl shaders/Motion.ms.hlsl shaders/Motion.ps.hlsl shaders/Temporal.ps.hlsl shaders/DisplayTemporal.ps.hlsl
+    shaders/DisplayHdr.ps.hlsl shaders/DisplayTemporalHdr.ps.hlsl shaders/HudHdr.vs.hlsl
     shaders/Sprite.vs.hlsl shaders/Sprite.ps.hlsl shaders/Hud.vs.hlsl shaders/Hud.ps.hlsl)
 if(WIN32)
     add_subdirectory("${packages}/NGIN.Graphics.Backend.D3D12" d3d12)
@@ -73,7 +74,13 @@ foreach(api IN LISTS apis)
     add_test(NAME Forest.${api}.HiZ COMMAND Engine.Forest --${api} ${flags} --width 513 --height 289 --hiz --verify)
     add_test(NAME Forest.${api}.MeshHiZ COMMAND Engine.Forest --${api} ${flags} --mesh --hiz --verify)
     add_test(NAME Forest.${api}.Temporal COMMAND Engine.Forest --${api} ${flags} --taa --verify)
-    add_test(NAME Forest.${api}.MeshTemporal COMMAND Engine.Forest --${api} ${flags} --mesh --hiz --taa --verify)
+    add_test(NAME Forest.${api}.Probes COMMAND Engine.Forest --${api} ${flags} --probes --mesh --verify)
+    add_test(NAME Forest.${api}.Hdr COMMAND Engine.Forest --${api} ${flags} --hdr --no-probes --verify)
+    set_tests_properties(Forest.${api}.Hdr PROPERTIES TIMEOUT 150
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
+    set_tests_properties(Forest.${api}.Probes PROPERTIES TIMEOUT 150
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
+    add_test(NAME Forest.${api}.MeshTemporal COMMAND Engine.Forest --${api} ${flags} --mesh --hiz --taa --hdr --verify)
     set_tests_properties(Forest.${api}.Temporal Forest.${api}.MeshTemporal PROPERTIES TIMEOUT 150
         FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     add_test(NAME Forest.${api}.Camera COMMAND Engine.Forest --${api} ${flags} --camera-route
@@ -93,6 +100,11 @@ foreach(api IN LISTS apis)
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
         add_test(NAME Forest.${api}.Window COMMAND Engine.Forest --${api} ${flags} --frames 12)
         set_tests_properties(Forest.${api}.Window PROPERTIES TIMEOUT 90 FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
+        add_test(NAME Forest.${api}.PresentedScene COMMAND Engine.Forest --${api} ${flags} --frames 12 --hdr
+            --scene "${CMAKE_CURRENT_SOURCE_DIR}/content/briar.scene.json" --camera-route)
+        set_tests_properties(Forest.${api}.PresentedScene PROPERTIES TIMEOUT 90
+            PASS_REGULAR_EXPRESSION "HDR active|HDR unavailable"
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
         add_test(NAME Forest.${api}.Expedition COMMAND Engine.Forest --${api} ${flags} --expedition --benchmark 4)
         set_tests_properties(Forest.${api}.Expedition PROPERTIES TIMEOUT 90
             PASS_REGULAR_EXPRESSION "0 inner cell misses"
@@ -103,6 +115,9 @@ add_executable(ForestGroveTests tests/GroveTests.cpp src/Grove.cpp)
 target_link_libraries(ForestGroveTests PRIVATE NGIN::Scene)
 target_compile_features(ForestGroveTests PRIVATE cxx_std_23)
 add_test(NAME Forest.Grove COMMAND ForestGroveTests)
+add_executable(ForestProbeTests tests/ProbeTests.cpp)
+target_link_libraries(ForestProbeTests PRIVATE ForestRoute)
+add_test(NAME Forest.Probes COMMAND ForestProbeTests)
 add_executable(ForestGameTests tests/GameTests.cpp src/Game.cpp)
 target_link_libraries(ForestGameTests PRIVATE ForestRoute NGIN::Engine NGIN::Platform::Input)
 add_test(NAME Forest.Game COMMAND ForestGameTests)
@@ -123,6 +138,10 @@ set_tests_properties(Forest.TrailStepNeedsCapture PROPERTIES WILL_FAIL TRUE)
 add_test(NAME Forest.ExpeditionNeedsForest COMMAND Engine.Forest --voxel --expedition --benchmark 1)
 set_tests_properties(Forest.ExpeditionNeedsForest PROPERTIES WILL_FAIL TRUE)
 add_test(NAME Forest.OneGeometryPath COMMAND Engine.Forest --indexed --mesh --verify)
+add_test(NAME Forest.OneLightingPath COMMAND Engine.Forest --probes --no-probes --verify)
+set_tests_properties(Forest.OneLightingPath PROPERTIES WILL_FAIL TRUE)
+add_test(NAME Forest.CaptureSdr COMMAND Engine.Forest --hdr --capture invalid.ppm)
+set_tests_properties(Forest.CaptureSdr PROPERTIES WILL_FAIL TRUE)
 set_tests_properties(Forest.OneGeometryPath PROPERTIES WILL_FAIL TRUE)
 add_test(NAME Forest.OneCameraSource COMMAND Engine.Forest --expedition --camera-route --benchmark 4)
 set_tests_properties(Forest.OneCameraSource PROPERTIES WILL_FAIL TRUE)
