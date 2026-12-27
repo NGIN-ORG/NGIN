@@ -206,6 +206,50 @@ APIs, so this remains an explicit experiment. The measured version used
 an early exit in the four-sample test. The final shader gathers all four
 samples to avoid an uninitialized temporary in Mesa's GLSL translation.
 
+#### Temporal antialiasing
+
+`--taa` requests native-resolution temporal filtering. Try moving through
+the bridge on the authored camera route. To compare a particular view,
+remove `--taa` from the last command and use another output name.
+
+```sh
+./build/forest/Engine.Forest --camera-route --taa
+./build/forest/Engine.Forest --mesh --hiz --taa --verify --validation
+./build/forest/Engine.Forest --camera-route --trail-step 345 --taa --capture bridge.ppm
+```
+
+The [motion pass](shaders/Motion.hlsli) repeats the actual visible geometry,
+including wind and player bending, with both camera packets. An eight-phase
+subpixel jitter moves the sample position. [Reprojection](shaders/Temporal.ps.hlsl)
+rejects invalid coordinates and inconsistent prior depth. It clips history
+to the new 3 × 3 neighborhood and reduces reuse for high contrast and large
+motion. See Brian Karis's [temporal supersampling presentation](https://www.advances.realtimerendering.com/s2014/index.html).
+The HUD draws after the resolve. The sky has no history. Emissive particles
+and water glints lack their own motion and can leave short trails.
+
+Single-frame captures pre-roll up to eight preceding camera ticks or
+accumulate a fixed gameplay snapshot. Resize, scene replacement, camera
+cuts and time discontinuities reset history. The tests compare the same
+subpixel phase after a full cycle and check a camera cut and explicit reset
+against cold frames. In a 960 × 540 mesh and Hi-Z verification, Vulkan and
+D3D12 each had zero differing pixels on both reset comparisons.
+
+Two paired RGBA16F allocations store radiance, motion and linear depths.
+`temporalBytes` reports 112.5 MiB at 1440p or 253.125 MiB at 4K.
+The [matched sample](docs/temporal-benchmarks.json) used the same RTX 4080
+indexed trail settings as above. Each row gives two uninstrumented 600-frame
+runs, then mean costs from a separate timestamped TAA run.
+
+| API | Size | Spatial presents/s | TAA presents/s | TAA p95 ms | Motion µs | Resolve µs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Vulkan | 2560 × 1440 | 493.5 | 400.8 | 3.324 | 256.5 | 126.9 |
+| D3D12 | 2560 × 1440 | 458.6 | 398.1 | 3.544 | 291.3 | 127.4 |
+| Vulkan | 3840 × 2160 | 283.5 | 226.2 | 5.310 | 430.1 | 296.9 |
+| D3D12 | 3840 × 2160 | 278.9 | 230.5 | 5.379 | 431.8 | 297.9 |
+
+Spatial filtering remains the default given the added pass, bandwidth
+and memory cost. These measurements cover a single hardware configuration.
+
 ### Explore the wider forest
 
 Leave the marked trail on foot or fly with F. The 1,024 m square map has
@@ -399,8 +443,8 @@ controls vegetation motion in the player. G toggles it on and off.
   are local emitters without individual shadows. A quarter-resolution
   separable filter spreads highlights. The [display pass](shaders/Display.ps.hlsl)
   applies depth-based contact shading, sun shaft filtering, spatial edge
-  smoothing, bloom and tone mapping before the HUD. There is no history
-  buffer or temporal reconstruction.
+  smoothing, bloom and tone mapping before the HUD. The `--taa` variant
+  sharpens local detail and reduces spatial smoothing after reprojection.
   Streamed textures and physical GPU qualification are still in
   the [engine plan in the documentation index](../../docs/README.md#work-on-ngin-itself).
 

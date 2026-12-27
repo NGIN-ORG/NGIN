@@ -13,6 +13,7 @@ struct Camera
     float4 lamps[3];
     float4 shadowCenters;
     float4 brush;
+    float4 temporal;
 };
 
 float4 Project(Camera cam, float3 world)
@@ -21,7 +22,7 @@ float4 Project(Camera cam, float3 world)
     float z = dot(cam.forwardTan.xyz, d);
     float2 xy = float2(dot(cam.rightAspect.xyz, d) / cam.rightAspect.w, dot(cam.upGroups.xyz, d));
     // Reversed depth from 10 cm to the fog horizon. Match LinearDepth.
-    return float4(xy / cam.forwardTan.w, .1 * (72 - z) / 71.9, z);
+    return float4(xy / cam.forwardTan.w + cam.temporal.xy * z, .1 * (72 - z) / 71.9, z);
 }
 
 float2 LightUV(Camera cam, float3 world, bool detail)

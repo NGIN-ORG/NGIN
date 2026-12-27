@@ -15,8 +15,9 @@ bool Hidden(Camera cam, float3 delta, float3 halfExtent)
     // Project the whole camera-aligned bounding prism using both Z extrema.
     // Skipping partly offscreen bounds avoids any reliance on edge clamping.
     float2 scale = .5 / (cam.forwardTan.w * float2(cam.rightAspect.w,1));
-    float2 lower = .5 + min((center-radius)/nearZ,(center-radius)/farZ) * scale;
-    float2 upper = .5 + max((center+radius)/nearZ,(center+radius)/farZ) * scale;
+    float2 origin = .5 + cam.temporal.xy * float2(.5,-.5);
+    float2 lower = origin + min((center-radius)/nearZ,(center-radius)/farZ) * scale;
+    float2 upper = origin + max((center+radius)/nearZ,(center+radius)/farZ) * scale;
     if (any(lower < 0) || any(upper > 1)) return false;
     float nearest = .1 * (72 - nearZ) / (71.9 * nearZ);
     uint2 size = uint2(cam.viewport.xy);

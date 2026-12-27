@@ -53,6 +53,7 @@ ngin_compile_shaders(Engine.Forest ${shader_options}
     shaders/Occluders.vs.hlsl shaders/DepthCull.cs.hlsl shaders/DepthMeshCull.cs.hlsl
     shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Display.ps.hlsl
     shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl
+    shaders/Motion.vs.hlsl shaders/Motion.ms.hlsl shaders/Motion.ps.hlsl shaders/Temporal.ps.hlsl shaders/DisplayTemporal.ps.hlsl
     shaders/Sprite.vs.hlsl shaders/Sprite.ps.hlsl shaders/Hud.vs.hlsl shaders/Hud.ps.hlsl)
 if(WIN32)
     add_subdirectory("${packages}/NGIN.Graphics.Backend.D3D12" d3d12)
@@ -71,6 +72,10 @@ foreach(api IN LISTS apis)
     add_test(NAME Forest.${api}.Mesh COMMAND Engine.Forest --${api} ${flags} --mesh --verify)
     add_test(NAME Forest.${api}.HiZ COMMAND Engine.Forest --${api} ${flags} --width 513 --height 289 --hiz --verify)
     add_test(NAME Forest.${api}.MeshHiZ COMMAND Engine.Forest --${api} ${flags} --mesh --hiz --verify)
+    add_test(NAME Forest.${api}.Temporal COMMAND Engine.Forest --${api} ${flags} --taa --verify)
+    add_test(NAME Forest.${api}.MeshTemporal COMMAND Engine.Forest --${api} ${flags} --mesh --hiz --taa --verify)
+    set_tests_properties(Forest.${api}.Temporal Forest.${api}.MeshTemporal PROPERTIES TIMEOUT 150
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     add_test(NAME Forest.${api}.Camera COMMAND Engine.Forest --${api} ${flags} --camera-route
         --trail-step 345 --capture "${CMAKE_CURRENT_BINARY_DIR}/bridge-${api}.ppm")
     set_tests_properties(Forest.${api}.Camera PROPERTIES TIMEOUT 90

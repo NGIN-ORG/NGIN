@@ -55,6 +55,7 @@ namespace Forest
         std::span<const PassCost> costs{};
         std::uint64_t pyramidBytes{};
         bool cameraRoute{};
+        std::uint64_t temporalBytes{};
     };
 
     // Build after timing finishes. Preserve argument boundaries even for paths containing spaces.
@@ -166,6 +167,7 @@ namespace Forest
             {"world", checked(json.String(run.voxel ? "voxel" : "forest"))},
             {"geometry", checked(json.String(run.mesh ? "mesh" : "indexed"))},
             {"pyramidBytes", checked(json.UInt(run.pyramidBytes))},
+            {"temporalBytes", checked(json.UInt(run.temporalBytes))},
             {"wind", checked(json.Bool(run.wind))},
             {"dusk", checked(json.Bool(run.dusk))},
             {"hud", checked(json.Bool(run.hud))},

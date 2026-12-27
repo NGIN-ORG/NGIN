@@ -29,7 +29,7 @@ namespace Forest
     class Renderer
     {
       public:
-        Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false);
+        Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false, bool taa = false);
         ~Renderer();
         void Load(const Mesh &);
         void Present(const Frame &, const G::AcquiredImage &);
@@ -37,6 +37,8 @@ namespace Forest
         auto Resident() const -> Residency;
         auto MeshPath() const -> bool;
         auto PyramidBytes() const -> std::uint64_t;
+        auto TemporalBytes() const -> std::uint64_t;
+        void ResetHistory();
         void Drain();
 
       private:

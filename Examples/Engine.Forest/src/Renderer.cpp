@@ -29,11 +29,28 @@ namespace Forest
             std::array<AmberLight, 3> lamps;
             std::array<float, 4> shadowCenters;
             Row brush;
+            std::array<float, 4> temporal{};
         };
-        static_assert(sizeof(View) == 224 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        static_assert(sizeof(View) == 240 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        constexpr unsigned CameraBytes = 2 * sizeof(View);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
         constexpr unsigned CellBytes = Stream::FarPages * sizeof(Group);
+
+        auto Continuous(const View& a, const View& b) -> bool
+        {
+            const auto dot = [](Vec3 u, Vec3 v) { return u.x*v.x + u.y*v.y + u.z*v.z; };
+            const auto delta = b.eyeTime.xyz - a.eyeTime.xyz;
+            const float dt = b.eyeTime.w - a.eyeTime.w;
+            return dt >= 0 && dt < .125f && dot(delta,delta) < 4 &&
+                   dot(a.forwardTan.xyz,b.forwardTan.xyz) > .92f && std::abs(a.forwardTan.w - b.forwardTan.w) < .06f &&
+                   a.sunShadow.w == b.sunShadow.w && a.sunlight == b.sunlight && a.wind == b.wind;
+        }
+
+        // Eight centred Halton(2,3) samples. Stored in twice-pixel units
+        // for the translation from a raster offset to NDC.
+        constexpr std::array<float,8> JitterX{.109375f,-.390625f,.609375f,-.640625f,.359375f,-.140625f,.859375f,-.765625f};
+        constexpr std::array<float,8> JitterY{-1.f/3,1.f/3,-7.f/9,-1.f/9,5.f/9,-5.f/9,1.f/9,7.f/9};
 
         auto MakeView(const Frame &frame, float width, float height, unsigned groups, unsigned shadowSize) -> View
         {
@@ -122,7 +139,9 @@ namespace Forest
         std::array<Slot, 3> slots;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
         unsigned maxVisible{};
-        bool requestMesh{}, meshPath{}, hiz{};
+        bool requestMesh{}, meshPath{}, hiz{}, taa{};
+        std::optional<View> previousView;
+        unsigned jitter{};
         unsigned blockerCount{};
         std::uint32_t width{}, height{}, pitch{};
         bool rendered = false;
@@ -139,6 +158,8 @@ namespace Forest
         std::optional<ShadowKey> previousShadow;
         Format format{};
         Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{}, prepass{};
+        Pipeline velocity, meshVelocity, temporal;
+        std::array<Texture, 2> motion, history;
         Texture horizontal, bloom;
         std::array<Pipeline, 2> shadows;
         std::array<Texture, 2> shadowMaps;
@@ -176,6 +197,7 @@ namespace Forest
             if (!data.groups.Size() || total > device.Info().maxDrawCount)
                 throw std::runtime_error("Mesh exceeds the device's indirect draw capacity");
             previousShadow.reset();
+            previousView.reset();
             scene.Clear();
             groupCount = unsigned(total);
             solidCount = unsigned(data.vertices.Size());
@@ -282,16 +304,16 @@ namespace Forest
             }
         }
 
-        Impl(Device &gpu, unsigned size, bool useMesh, bool useHiZ)
+        Impl(Device &gpu, unsigned size, bool useMesh, bool useHiZ, bool useTaa)
             : device(gpu), owned{gpu, {}}, targets{gpu, {}}, scene{gpu, {}}, shadowSize(size),
-              requestMesh(useMesh), hiz(useHiZ)
+              requestMesh(useMesh), hiz(useHiZ), taa(useTaa)
         {
             for (auto &frame : slots)
             {
                 frame.upload = owned.Keep(
-                    device.CreateBuffer({sizeof(View) + sizeof(Counters) + SpriteBytes + HudBytes + CellBytes,
+                    device.CreateBuffer({CameraBytes + sizeof(Counters) + SpriteBytes + HudBytes + CellBytes,
                                          Memory::Upload, "Frame staging"}));
-                frame.view = owned.Keep(device.CreateBuffer({sizeof(View), Memory::Device, "View"}));
+                frame.view = owned.Keep(device.CreateBuffer({CameraBytes, Memory::Device, "View"}));
                 frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, Memory::Device, "Impostors"}));
                 frame.hud = owned.Keep(device.CreateBuffer({HudBytes, Memory::Device, "HUD instances"}));
             }
@@ -342,6 +364,35 @@ namespace Forest
                                   .depth = DepthMode::GreaterEqual,
                                   .mesh = Shader("Forest.ms")});
             }
+            if (taa)
+            {
+                velocity = Create({.vertex = Shader("Motion.vs"),
+                                   .fragment = Shader("Motion.ps"),
+                                   .bindings = geometry,
+                                   .colorFormat = Format::RGBA16Float,
+                                   .label = "Wind and camera motion",
+                                   .depth = DepthMode::GreaterEqual});
+                if (meshLit.device)
+                {
+                    const std::array layout{geometry[0], geometry[1], BindingLayout{4, BindingType::ReadBuffer, 4}};
+                    meshVelocity = Create({.fragment = Shader("Motion.ps"),
+                                           .bindings = layout,
+                                           .colorFormat = Format::RGBA16Float,
+                                           .label = "Meshlet motion",
+                                           .depth = DepthMode::GreaterEqual,
+                                           .mesh = Shader("Motion.ms")});
+                }
+                const std::array layout{BindingLayout{0, BindingType::SampledTexture},
+                                        BindingLayout{1, BindingType::SampledTexture},
+                                        BindingLayout{2, BindingType::SampledTexture},
+                                        BindingLayout{3, BindingType::SampledTexture},
+                                        BindingLayout{4, BindingType::Sampler}};
+                temporal = Create({.vertex = Shader("Display.vs"),
+                                   .fragment = Shader("Temporal.ps"),
+                                   .bindings = layout,
+                                   .colorFormat = Format::RGBA16Float,
+                                   .label = "Temporal resolve"});
+            }
             sky = Create({.vertex = Shader("Sky.vs"),
                           .fragment = Shader("Sky.ps"),
                           .bindings = std::span(geometry).first(1),
@@ -386,7 +437,7 @@ namespace Forest
                                         BindingLayout{2, BindingType::Sampler},
                                         BindingLayout{3, BindingType::SampledTexture}};
                 display = Create({.vertex = Shader("Display.vs"),
-                                  .fragment = Shader("Display.ps"),
+                                  .fragment = Shader(taa ? "DisplayTemporal.ps" : "Display.ps"),
                                   .bindings = layout,
                                   .colorFormat = output,
                                   .label = "Forest display"});
@@ -396,6 +447,7 @@ namespace Forest
             height = h;
             pitch = (w * 4 + 255) & ~255u;
             rendered = false;
+            previousView.reset();
             if (hiz)
                 for (auto& slot : slots)
                 {
@@ -411,6 +463,11 @@ namespace Forest
                 return std::array{layers.at(0), layers.at(1)};
             };
             shadowMaps = pair(shadowSize, shadowSize, Format::D32Float, "Sun cascades");
+            if (taa)
+            {
+                motion = pair(w, h, Format::RGBA16Float, "Motion and linear depths");
+                history = pair(w, h, Format::RGBA16Float, "Lighting history");
+            }
             radiance = texture(w, h, Format::RGBA16Float, "HDR lighting");
             const auto glowLayers = pair((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom intermediates");
             horizontal = glowLayers[0];
@@ -432,11 +489,18 @@ namespace Forest
             Require(device.Collect());
             if (frame.sprites.size() > SpriteCapacity || frame.hud.size() > HudCapacity)
                 throw std::runtime_error("Frame instance capacity exceeded");
-            const auto packet = MakeView(frame, float(width), float(height), groupCount, shadowSize);
-            Require(device.Write(slot.upload, 0, std::as_bytes(std::span(&packet, 1))));
+            auto packet = MakeView(frame, float(width), float(height), groupCount, shadowSize);
+            if (taa && previousView && Continuous(*previousView,packet))
+            {
+                packet.temporal = {JitterX[jitter] / width, JitterY[jitter] / height, 1, 0};
+                jitter = (jitter + 1) % JitterX.size();
+            }
+            else jitter = 0;
+            const std::array cameras{packet, previousView.value_or(packet)};
+            Require(device.Write(slot.upload, 0, std::as_bytes(std::span(cameras))));
             const Counters reset{};
-            Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&reset, 1))));
-            constexpr auto spritesAt = sizeof(View) + sizeof(reset), hudAt = spritesAt + SpriteBytes;
+            Require(device.Write(slot.upload, CameraBytes, std::as_bytes(std::span(&reset, 1))));
+            constexpr auto spritesAt = CameraBytes + sizeof(reset), hudAt = spritesAt + SpriteBytes;
             constexpr auto cellsAt = hudAt + HudBytes;
             if (stream)
             {
@@ -476,7 +540,7 @@ namespace Forest
                         {slot.sprites, Access::CopyDest},
                         {slot.hud, Access::CopyDest}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
-                           Require(cmd.CopyBuffer(slot.upload, 0, slot.view, 0, sizeof(View)));
+                           Require(cmd.CopyBuffer(slot.upload, 0, slot.view, 0, CameraBytes));
                            if (stream)
                                Require(cmd.CopyBuffer(slot.upload, cellsAt, slot.bounds,
                                                       (groupCount - Stream::FarPages) * sizeof(Group), CellBytes));
@@ -486,8 +550,8 @@ namespace Forest
                            if (!frame.hud.empty())
                                Require(cmd.CopyBuffer(slot.upload, hudAt, slot.hud, 0, frame.hud.size_bytes()));
                            for (auto count : slot.casterCounts)
-                               Require(cmd.CopyBuffer(slot.upload, sizeof(View), count, 0, 4));
-                           return cmd.CopyBuffer(slot.upload, sizeof(View), slot.count, 0, sizeof(reset));
+                               Require(cmd.CopyBuffer(slot.upload, CameraBytes, count, 0, 4));
+                           return cmd.CopyBuffer(slot.upload, CameraBytes, slot.count, 0, sizeof(reset));
                        }});
             const std::array vertexBindings{Binding{slot.view}, Binding{mesh}};
             if (hiz)
@@ -569,6 +633,47 @@ namespace Forest
                            }});
 
             const DrawIndexedArguments full{3, 1, solidCount, 0, 0};
+            // Both producer and consumer are ordered on the graphics queue.
+            // Alternate by presentation, independently of the upload slot ring.
+            const auto next = frameNumber % 2, prior = 1 - next;
+            if (taa)
+            {
+                for (auto tex : {motion[0], motion[1], history[0], history[1]})
+                    Require(graph.Import(tex, rendered ? Access::FragmentRead : Access::Undefined));
+                if (!rendered)
+                    graph.Add({"Clear history",
+                               Queue::Graphics,
+                               {{motion[prior], Access::ColorAttachment}, {history[prior], Access::ColorAttachment}},
+                               [&](CommandRecorder& cmd, const RG::Resources&) {
+                                   Require(cmd.BeginRendering(motion[prior]));
+                                   Require(cmd.EndRendering());
+                                   Require(cmd.BeginRendering(history[prior]));
+                                   return cmd.EndRendering();
+                               }});
+                graph.Add({"Motion vectors",
+                           Queue::Graphics,
+                           {{slot.view, Access::VertexRead}, {mesh, Access::VertexRead}, {indices, Access::IndexRead},
+                            {slot.arguments, drawRead}, {slot.count, Access::IndirectRead},
+                            {motion[next], Access::ColorAttachment}, {depth, Access::DepthWrite}},
+                           [&](CommandRecorder& cmd, const RG::Resources&) {
+                               Require(cmd.BeginRendering(motion[next], {.clearDepth = 0}, depth));
+                               Require(cmd.SetIndexBuffer(indices));
+                               if (meshPath && frame.culling)
+                               {
+                                   const std::array packets{vertexBindings[0], vertexBindings[1], Binding{slot.arguments}};
+                                   Require(cmd.Bind(meshVelocity, packets));
+                                   Require(cmd.DispatchMeshIndirectCount(slot.count, slot.count, 1));
+                               }
+                               else
+                               {
+                                   Require(cmd.Bind(velocity, vertexBindings));
+                                   if (frame.culling)
+                                       Require(cmd.DrawIndexedIndirectCount(slot.arguments, slot.count, groupCount));
+                                   else drawAll(cmd);
+                               }
+                               return cmd.EndRendering();
+                           }});
+            }
             graph.Add({"Grove",
                        Queue::Graphics,
                        {{slot.view, Access::VertexRead},
@@ -611,6 +716,22 @@ namespace Forest
                            }
                            return cmd.EndRendering();
                        }});
+            if (taa)
+                graph.Add({"Temporal resolve",
+                           Queue::Graphics,
+                           {{indices, Access::IndexRead}, {radiance, Access::FragmentRead},
+                            {history[prior], Access::FragmentRead}, {motion[next], Access::FragmentRead},
+                            {motion[prior], Access::FragmentRead}, {history[next], Access::ColorAttachment}},
+                           [&](CommandRecorder& cmd, const RG::Resources&) {
+                               const std::array bindings{Binding{radiance}, Binding{history[prior]}, Binding{motion[next]},
+                                                         Binding{motion[prior]}, Linear};
+                               Require(cmd.BeginRendering(history[next]));
+                               Require(cmd.SetIndexBuffer(indices));
+                               Require(cmd.Bind(temporal, bindings));
+                               Require(cmd.DrawIndexed(full));
+                               return cmd.EndRendering();
+                           }});
+            const auto resolved = taa ? history[next] : radiance;
             const auto filter = [&](const char* name, Pipeline pipeline, Texture source, Texture destination) {
                 graph.Add({name,
                            Queue::Graphics,
@@ -625,19 +746,19 @@ namespace Forest
                                return cmd.EndRendering();
                            }});
             };
-            filter("Bloom prefilter", glow, radiance, horizontal);
+            filter("Bloom prefilter", glow, resolved, horizontal);
             filter("Bloom vertical", blur, horizontal, bloom);
             graph.Add({"Display transform",
                        Queue::Graphics,
                        {{indices, Access::IndexRead},
-                        {radiance, Access::FragmentRead},
+                        {resolved, Access::FragmentRead},
                         {bloom, Access::FragmentRead},
                         {depth, Access::FragmentRead},
                         {output, Access::ColorAttachment},
                         {slot.hud, Access::VertexRead},
                         {slot.view, Access::VertexRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
-                           const std::array bindings{Binding{radiance}, Binding{depth}, Linear, Binding{bloom}};
+                           const std::array bindings{Binding{resolved}, Binding{depth}, Linear, Binding{bloom}};
                            Require(cmd.BeginRendering(output));
                            Require(cmd.SetIndexBuffer(indices));
                            Require(cmd.Bind(display, bindings));
@@ -677,18 +798,26 @@ namespace Forest
             slot.built = hiz;
             slot.countState = capture.device ? Access::CopySource : Access::IndirectRead;
             previousShadow = key;
+            previousView = packet;
             rendered = true;
             ++frameNumber;
         }
     };
 
-    Renderer::Renderer(Device &device, std::uint32_t size, bool requestMesh, bool hiz)
-        : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size, requestMesh, hiz))
+    Renderer::Renderer(Device &device, std::uint32_t size, bool requestMesh, bool hiz, bool taa)
+        : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size, requestMesh, hiz, taa))
     {
     }
     Renderer::~Renderer() = default;
 
     auto Renderer::MeshPath() const -> bool { return m_impl->meshPath; }
+
+    void Renderer::ResetHistory() { m_impl->previousView.reset(); }
+
+    auto Renderer::TemporalBytes() const -> std::uint64_t
+    {
+        return m_impl->taa ? 32ull * m_impl->width * m_impl->height : 0;
+    }
 
     auto Renderer::PyramidBytes() const -> std::uint64_t
     {

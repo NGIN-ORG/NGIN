@@ -60,8 +60,8 @@ void main(uint id : SV_DispatchThreadID)
     }
     float3 d = box.center - cam.eyeTime.xyz;
     float3 n = cam.forwardTan.xyz;
-    float3 v = n * cam.forwardTan.w;
-    float3 h = v * cam.rightAspect.w;
+    float3 v = n * cam.forwardTan.w * (1 + abs(cam.temporal.y));
+    float3 h = n * cam.forwardTan.w * cam.rightAspect.w * (1 + abs(cam.temporal.x));
     if (Outside(n, d, box.halfExtent, 0.1) ||
         Outside(-n, d, box.halfExtent, -72) ||
         Outside(h + cam.rightAspect.xyz, d, box.halfExtent, 0) ||

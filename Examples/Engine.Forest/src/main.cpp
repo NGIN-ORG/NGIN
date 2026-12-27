@@ -33,7 +33,7 @@ namespace Forest
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
-            bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{};
+            bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{}, taa{};
             const char *sequence = nullptr;
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
@@ -92,6 +92,8 @@ namespace Forest
                     o.mesh = true;
                 else if (flag == "--hiz")
                     o.hiz = true;
+                else if (flag == "--taa")
+                    o.taa = true;
                 else if (flag == "--indexed")
                     o.indexed = true;
                 else if (flag == "--scene")
@@ -120,6 +122,7 @@ namespace Forest
                 {
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
                                  "  [--mesh | --indexed] select the canopy geometry path. [--hiz] enable current-frame occlusion.\n"
+                                 "  [--taa] enable temporal antialiasing with wind and camera motion.\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
@@ -230,34 +233,58 @@ namespace Forest
 
         void Verify(Renderer &renderer, Game &game, const Options &o)
         {
-            const auto render = [&] { return renderer.Capture(game.Extract(o.width, o.height), o.width, o.height); };
+            const auto reference = [&](const Frame& frame) {
+                renderer.ResetHistory();
+                return renderer.Capture(frame, o.width, o.height);
+            };
+            const auto render = [&] { return reference(game.Extract(o.width, o.height)); };
             const auto press = [&](P::Key key) {
                 P::InputFrame input;
                 input.Set(key, true);
                 if (game.Update(input, 0)) renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
             };
             const auto initial = render();
+            if (o.taa)
+            {
+                auto frame = game.Extract(o.width, o.height);
+                const auto second = renderer.Capture(frame, o.width, o.height);
+                const auto jitter = Changed(initial, second);
+                // Repeat the exact sample after a full jitter cycle. If a
+                // depth mismatch rejects every history tap, these match.
+                for (unsigned i = 0; i < 7; ++i) renderer.Capture(frame, o.width, o.height);
+                const auto accumulated = Changed(second, renderer.Capture(frame, o.width, o.height));
+                frame.eye.x += 3;
+                const auto cut = renderer.Capture(frame, o.width, o.height);
+                const auto cutError = Changed(cut, reference(frame));
+                const auto resetError = Changed(initial, render());
+                std::cout << "Temporal jitter changed " << jitter << " pixels, accumulation " << accumulated
+                          << ", cut error " << cutError
+                          << ", reset error " << resetError << '\n';
+                const auto threshold = o.width * o.height / 1000;
+                if (jitter < threshold || accumulated < threshold || cutError > threshold || resetError > threshold)
+                    throw std::runtime_error("Temporal history or camera-cut handling failed");
+            }
             if (!game.Voxel())
             {
                 // Change only wind. Throwing a projectile or changing HUD
                 // elements must not mask a broken foliage animation.
                 auto gust = game.Extract(o.width, o.height);
                 gust.wind = 1 - gust.wind;
-                const auto wind = Changed(initial, renderer.Capture(gust, o.width, o.height));
+                const auto wind = Changed(initial, reference(gust));
                 if (wind < o.width * o.height / 1000)
                     throw std::runtime_error("Wind did not move the grove");
                 gust.wind = 2;
                 gust.seconds = 8.37f;
                 gust.forward = Unit({.84f, -.32f, -.68f});
-                const auto turned = renderer.Capture(gust, o.width, o.height);
+                const auto turned = reference(gust);
                 gust.culling = false;
-                const auto difference = Changed(turned, renderer.Capture(gust, o.width, o.height));
+                const auto difference = Changed(turned, reference(gust));
                 if (difference > o.width * o.height / 1000)
                     throw std::runtime_error("Caster or camera culling lost moving foliage after a cut");
             }
             auto full = game.Extract(o.width, o.height);
             full.culling = false;
-            const auto cullError = Changed(initial, renderer.Capture(full, o.width, o.height));
+            const auto cullError = Changed(initial, reference(full));
             press(P::Key::C);
             const auto shadow = Changed(initial, render());
             press(P::Key::C);
@@ -270,7 +297,7 @@ namespace Forest
             const auto world = Changed(initial, other);
             auto otherFull = game.Extract(o.width, o.height);
             otherFull.culling = false;
-            const auto otherError = Changed(other, renderer.Capture(otherFull, o.width, o.height));
+            const auto otherError = Changed(other, reference(otherFull));
             if (!game.Voxel()) press(P::Key::V);
             P::InputFrame look;
             look.dragY = 138;
@@ -466,7 +493,8 @@ namespace Forest
                                               width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
                                               o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace,
                                               o.expedition, renderer.Resident(), renderer.MeshPath(),
-                                              {gpu.data(), gpu.Size()}, renderer.PyramidBytes(), o.cameraRoute});
+                                              {gpu.data(), gpu.Size()}, renderer.PyramidBytes(), o.cameraRoute,
+                                              renderer.TemporalBytes()});
                 std::cout << (o.expedition ? "Expedition" : o.cameraRoute ? "Camera" : "Trail") << " benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
@@ -499,14 +527,25 @@ namespace Forest
         game.Update(settings, 0);
         for (unsigned i = 0; !o.expedition && !o.cameraRoute && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
-        Renderer renderer(*device, o.shadow, o.mesh, o.hiz);
+        Renderer renderer(*device, o.shadow, o.mesh, o.hiz, o.taa);
         renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
         if (o.verify)
             Verify(renderer, game, o);
         else if (o.capture)
+        {
+            if (o.taa)
+                for (unsigned back = 8; back > 0; --back)
+                {
+                    if ((o.cameraRoute || o.expedition) && back > o.trailStep) continue;
+                    const auto frame = o.cameraRoute ? game.Camera(o.width, o.height, o.trailStep - back)
+                                       : o.expedition ? Expedition(game, o.width, o.height, o.trailStep - back)
+                                                      : game.Extract(o.width, o.height);
+                    renderer.Capture(frame, o.width, o.height);
+                }
             Write(renderer.Capture(o.expedition ? Expedition(game, o.width, o.height, o.trailStep)
                                                 : o.cameraRoute ? game.Camera(o.width, o.height, o.trailStep)
                                                 : game.Extract(o.width, o.height), o.width, o.height), o.capture);
+        }
         else if (o.sequence)
         {
             std::filesystem::create_directories(o.sequence);
@@ -522,6 +561,7 @@ namespace Forest
         else
             Show(renderer, game, *device, o);
         if (o.hiz) std::cout << "Hi-Z ring | " << renderer.PyramidBytes() << " bytes\n";
+        if (o.taa) std::cout << "Temporal history and motion | " << renderer.TemporalBytes() << " bytes\n";
         const auto cells = renderer.Resident();
         if (cells.active)
         {

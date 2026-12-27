@@ -1,4 +1,8 @@
+#ifdef WRITE_MOTION
+#include "Motion.hlsli"
+#else
 #include "Canopy.hlsli"
+#endif
 
 // Each record covers at most 32 hard-edged triangles. The indexed path
 // uses the very same corner stream, including per-corner bending weights.

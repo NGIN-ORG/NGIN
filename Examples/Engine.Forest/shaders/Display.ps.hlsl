@@ -40,7 +40,16 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
     float low = min(luma, min(min(l.x, l.y), min(l.z, l.w)));
     float high = max(luma, max(max(l.x, l.y), max(l.z, l.w)));
     float3 aa = (Luma(b) < low * low || Luma(b) > high * high) ? a : b;
+#ifdef TEMPORAL
+    // History already smooths most pixels. Recover local detail lost to
+    // reprojection without letting bright lanterns halo dark branches.
+    float3 detail = center.rgb - .25 * (nw.rgb + ne.rgb + sw.rgb + se.rgb);
+    float3 limit = .23 * center.rgb;
+    float3 c = lerp(center.rgb, aa, .22 * smoothstep(.045,.18, high-low));
+    c += clamp(.34 * detail, -limit, limit);
+#else
     float3 c = lerp(center.rgb, aa, .95 * smoothstep(.018, .125, high - low));
+#endif
 
     // Reconstruct linear distances from the reversed depth projection. Limit
     // contact darkening to nearby geometry, excluding the sky and silhouettes.

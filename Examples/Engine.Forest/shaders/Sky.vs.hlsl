@@ -14,6 +14,7 @@ Sky main(uint id : SV_VertexID)
     Camera cam = view[0];
     Sky o;
     o.position = float4(xy, 0, 1);
+    xy -= cam.temporal.xy;
     o.ray = cam.forwardTan.xyz + cam.forwardTan.w * (cam.upGroups.xyz * xy.y + cam.rightAspect.xyz * xy.x * cam.rightAspect.w);
     o.sunTime = float4(cam.sunShadow.xyz, cam.viewport.z);
     return o;
