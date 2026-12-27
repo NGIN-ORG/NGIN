@@ -119,8 +119,9 @@ Compare-Object $authored $played -SyncWindow 0
 
 An empty comparison means the rows matched. Each CSV row contains a
 mesh instance's stable scene ID, mesh ID and revision, texture ID and
-revision, and the twelve row-major components of its initial 3×4 world
-transform. Rows follow scene ID order. Keep the IDs and revisions as
+revision, the twelve row-major components of its initial 3×4 world
+transform, then the red, green, blue and opacity multipliers.
+Rows follow scene ID order. Keep the IDs and revisions as
 decimal integers or strings to preserve all 64 bits. Transform-only
 parents contribute to their descendants' world matrices. For 2D, use
 `quad.scene.json`, the `Engine.2D` pack and player, and add `--2d` to

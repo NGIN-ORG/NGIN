@@ -70,7 +70,7 @@ namespace Player
     void Inspect(const Assets::PackView& pack, const Scene::Document& scene)
     {
         const auto snapshot = World::World(scene).Extract();
-        std::cout << "id,mesh,meshRevision,texture,textureRevision,m00,m01,m02,m03,m10,m11,m12,m13,m20,m21,m22,m23\n"
+        std::cout << "id,mesh,meshRevision,texture,textureRevision,m00,m01,m02,m03,m10,m11,m12,m13,m20,m21,m22,m23,red,green,blue,opacity\n"
                   << std::setprecision(17);
         for (const auto& item : snapshot.objects)
         {
@@ -80,6 +80,7 @@ namespace Player
             std::cout << item.id << ',' << item.mesh.value << ',' << mesh->revision << ','
                       << mesh->texture.value << ',' << texture->revision;
             for (UIntSize i = 0; i < 12; ++i) std::cout << ',' << item.current.Data()[i];
+            for (const auto channel : item.tint.channels) std::cout << ',' << channel;
             std::cout << '\n';
         }
     }

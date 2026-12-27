@@ -61,7 +61,7 @@ function(scene_player dimension pipeline scene)
     add_test(NAME ${name}.InspectEdited COMMAND ${name} --inspect-scene
         --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/translated.scene.json")
     set_tests_properties(${name}.InspectEdited PROPERTIES WORKING_DIRECTORY "${directory}"
-        PASS_REGULAR_EXPRESSION "9007199254740993,101,[0-9]+,201,[0-9]+,1,0,0,5,0,1,0,-2,0,0,1,3")
+        PASS_REGULAR_EXPRESSION "9007199254740993,101,[0-9]+,201,[0-9]+,1,0,0,5,0,1,0,-2,0,0,1,3,0[.]5,1,0,0[.]25")
     add_test(NAME ${name}.MissingScene COMMAND ${name} --inspect-scene --scene missing.scene.json)
     set_tests_properties(${name}.MissingScene PROPERTIES WORKING_DIRECTORY "${directory}" WILL_FAIL TRUE)
     set(flags)

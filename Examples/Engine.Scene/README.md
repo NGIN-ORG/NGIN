@@ -38,8 +38,8 @@ Vulkan is the default. Append `-- --d3d12` on Windows to change providers.
 Use `-- --vulkan --allow-software` for a software Vulkan adapter. Windowed
 Linux runs need XCB and a display. For a bounded run append `-- --frames 60`.
 
-Append `-- --inspect-scene` to print the initial world transforms and
-cooked asset revisions as CSV without creating a graphics device. To open
+Append `-- --inspect-scene` to print the initial world transforms, linear
+RGBA multipliers and cooked asset revisions as CSV without creating a graphics device. To open
 a saved copy instead of the staged scene, append `-- --scene <absolute-path>`.
 Both options work together and keep the player's staged `content.ngap`.
 See [editor workspace selection](../../docs/guides/ngin-editor-workspace.md)
