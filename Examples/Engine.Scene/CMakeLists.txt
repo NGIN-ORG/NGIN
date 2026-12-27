@@ -44,7 +44,13 @@ function(scene_player dimension pipeline scene)
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${pack}" "${directory}/content.ngap"
         DEPENDS ScenePack VERBATIM)
     add_dependencies(${name} ${name}.Content)
-    add_test(NAME ${name}.Inspect COMMAND ${name} --inspect-scene)
+    # Keep the fixed pose assertion independent of edits to the live samples.
+    add_test(NAME ${name}.Inspect COMMAND ${name} --inspect-scene
+        --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/poses.scene.json")
+    add_test(NAME ${name}.InspectDefault COMMAND "${CMAKE_COMMAND}"
+        "-DPLAYER=$<TARGET_FILE:${name}>" "-DSCENE=${CMAKE_CURRENT_SOURCE_DIR}/content/${scene}.scene.json"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/InspectDefault.cmake")
+    set_tests_properties(${name}.InspectDefault PROPERTIES WORKING_DIRECTORY "${directory}")
     if(dimension STREQUAL "2D")
         set(expected "1,101,[0-9]+,201,[0-9]+,1,0,0,0,0,1,0,0,0,0,1,0")
     else()

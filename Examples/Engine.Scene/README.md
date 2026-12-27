@@ -89,6 +89,10 @@ for 3D only. Add `-DCMAKE_CXX_COMPILER=clang-cl` on Windows. Use
 `-DNGIN_SCENE_SOFTWARE=ON` for llvmpipe and omit `-DNGIN_SCENE_WINDOW=ON`
 on a machine without a desktop.
 
+The inspection tests check [known poses](tests/poses.scene.json) with exact
+transform assertions. They also compare each player's default scene report
+with its editable source, so moving a tree does not invalidate the fixture.
+
 ```sh
 cmake -S Examples/Engine.Scene -B build/player-2d -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_SCENE_3D=OFF -DNGIN_SCENE_WINDOW=ON -DNGIN_SCENE_VALIDATION=ON
 cmake --build build/player-2d
