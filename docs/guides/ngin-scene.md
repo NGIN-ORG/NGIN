@@ -38,6 +38,34 @@ Tools that invert a matrix must check for singularity. Keep IDs as integers
 throughout an edit, including values larger than a JavaScript safe integer.
 The C++ model uses zero for absent references. Omit these keys on disk.
 
+## Optional landscape edits and camera
+
+The root `landscape` member stores procedural overrides independently of object
+IDs. Omit it for an unchanged surface, wind multiplier 1 and no camera track.
+Consumers choose which of these settings to apply. The generic player can
+still load the objects without a terrain generator.
+
+```json
+{
+  "wind": 0.75,
+  "strokes": [{"x":3, "z":2, "radius":4, "raise":0.2, "cover":1.2, "exclude":false}],
+  "camera": [{"tick":0, "x":1, "y":1.6, "z":10, "yaw":0, "pitch":0, "fov":1.05}]
+}
+```
+
+Each member is optional. Every record must contain exactly the shown fields.
+Wind and cover range from 0 to 2. `Landscape::Sample(x,z)` applies world-space
+disks in order. The smooth falloff uses squared distance. Height accumulates
+within ±8 m, non-neutral cover blends toward the target and a hard exclusion
+disk suppresses procedural scatter. Authored objects are independent. Radius
+ranges from 0.05 to 4096 metres. Both lists are limited to 4096 entries.
+
+`CameraAt(tick)` clamps to the track and interpolates positions and angles,
+taking the shorter yaw arc. Keys increase strictly at 60 ticks per second
+through at most 5,184,000 ticks. Y is up. Positive yaw turns from −Z toward
++X. Pitch is limited to ±1.52 radians, vertical FOV to 0.1–3 radians. All
+positions and yaw are finite with magnitude at most one million.
+
 ## Load, validate and save
 
 Include `<NGIN/Scene/Document.hpp>`. `NGIN::Scene::Parse(bytes)` returns

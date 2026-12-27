@@ -1,6 +1,7 @@
 #pragma once
 
 #include <NGIN/Assets/Pack.hpp>
+#include <NGIN/Scene/Landscape.hpp>
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Math/AffineMatrix.hpp>
 #include <NGIN/Text/String.hpp>
@@ -47,6 +48,7 @@ namespace NGIN::Scene
     {
         Containers::Vector<Object> objects;
         AuthoringData authoring;
+        Landscape landscape;
 
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
     };

@@ -3,6 +3,7 @@
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/IO/Path.hpp>
 #include <NGIN/Scene/Document.hpp>
+#include <memory>
 #include <span>
 
 namespace NGIN::Editor
@@ -32,6 +33,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Reparent(UInt64 parent) -> Result;
         [[nodiscard]] auto Rename(std::string_view name) -> Result;
         [[nodiscard]] auto SetMesh(Assets::AssetId mesh, const Assets::PackView& pack) -> Result;
+        [[nodiscard]] auto SetLandscape(Scene::Landscape landscape) -> Result;
 
         [[nodiscard]] auto BeginEdit() -> Result;
         [[nodiscard]] auto Preview(const Math::AffineMatrix3D& local) -> Result;
@@ -67,6 +69,7 @@ namespace NGIN::Editor
             Containers::Vector<Pose> poses;
             Containers::Vector<Slot> removed, inserted;
             UInt64 selectionBefore{}, selectionAfter{};
+            std::unique_ptr<Scene::Landscape> landscape;
         };
 
         struct Node
@@ -83,7 +86,7 @@ namespace NGIN::Editor
         auto Insert(std::string_view name, UInt64 parent, Assets::AssetId mesh, const Math::AffineMatrix3D& local) -> Result;
         auto ReplaceObject(Scene::Object object) -> Result;
         auto ChangeStructure(Change change) -> Result;
-        auto Replay(const Change& change, bool forward) -> Result;
+        auto Replay(Change& change, bool forward) -> Result;
         void Record(Change change);
 
         Scene::Document m_document;

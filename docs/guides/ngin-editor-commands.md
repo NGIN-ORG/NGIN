@@ -82,6 +82,7 @@ Transform previews leave that revision unchanged.
 | Command | Effect |
 | --- | --- |
 | `Create(name, parent)` | Add and select a transform-only node. Zero means the scene root. |
+| `SetLandscape(landscape)` | Validate a full [landscape](ngin-scene.md#optional-landscape-edits-and-camera) edit and record one undo step. A drag can include several disks. |
 | `CreateMesh(pack, mesh, name, parent, local)` | Place and select an instance with an initial local pose and a validated mesh ID. |
 | `Duplicate()` | Copy the selected subtree with fresh IDs, remap parent links and select the copied root. |
 | `Delete()` | Remove the selected subtree and select its former parent. Undo restores every object in document order. |

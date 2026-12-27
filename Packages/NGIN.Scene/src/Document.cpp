@@ -21,6 +21,7 @@ namespace NGIN::Scene
 
     auto Validate(const Document& document, const Assets::PackView* pack) -> Utilities::Expected<void, String>
     {
+        if (!document.landscape.Valid()) return Error("Invalid landscape stroke, wind or camera track");
         enum class Visit : UInt8 { New, Active, Done };
         struct Node
         {
@@ -64,6 +65,67 @@ namespace NGIN::Scene
             path.Clear();
         }
         return {};
+    }
+
+    namespace
+    {
+        auto ReadLandscape(JSON::ValueView value, Landscape& out) -> bool
+        {
+            const auto group = value.TryObject();
+            if (!group) return false;
+            const auto number = [](JSON::ValueView value, F32& field) {
+                const auto n = value.TryDouble();
+                if (!n || !std::isfinite(*n) || std::abs(*n) > 1e6) return false;
+                field = F32(*n);
+                return true;
+            };
+            const auto field = [&](const JSON::ObjectView& row, std::string_view key, F32& result) {
+                const auto v = row.Find(key);
+                return v && number(*v, result);
+            };
+            for (const auto member : *group)
+            {
+                if (member.Key() == "wind")
+                {
+                    if (!number(member.Value(), out.wind)) return false;
+                    continue;
+                }
+                const auto array = member.Value().TryArray();
+                if (!array || array->Size() > 4096) return false;
+                if (member.Key() == "strokes")
+                {
+                    for (auto v : *array)
+                    {
+                        const auto row = v.TryObject();
+                        Stroke s;
+                        if (!row || row->Size() != 6 || !field(*row, "x", s.x) || !field(*row, "z", s.z) ||
+                            !field(*row, "radius", s.radius) || !field(*row, "raise", s.raise) ||
+                            !field(*row, "cover", s.cover)) return false;
+                        const auto exclude = row->Find("exclude");
+                        if (!exclude || !exclude->TryBool()) return false;
+                        s.exclude = *exclude->TryBool();
+                        out.strokes.PushBack(s);
+                    }
+                }
+                else if (member.Key() == "camera")
+                {
+                    for (auto v : *array)
+                    {
+                        const auto row = v.TryObject();
+                        CameraKey k;
+                        if (!row || row->Size() != 7 || !field(*row, "x", k.x) || !field(*row, "y", k.y) ||
+                            !field(*row, "z", k.z) || !field(*row, "yaw", k.yaw) ||
+                            !field(*row, "pitch", k.pitch) || !field(*row, "fov", k.fov)) return false;
+                        const auto tick = row->Find("tick");
+                        if (!tick || !tick->TryUInt64()) return false;
+                        k.tick = *tick->TryUInt64();
+                        out.camera.PushBack(k);
+                    }
+                }
+                else return false;
+            }
+            return out.Valid();
+        }
     }
 
     struct DocumentCodec
@@ -118,7 +180,11 @@ namespace NGIN::Scene
         for (const auto member : *root)
         {
             if (member.Key() == "requires") return Error("Scene v1 does not support required extensions");
-            if (member.Key() != "version" && member.Key() != "objects")
+            if (member.Key() == "landscape")
+            {
+                if (!ReadLandscape(member.Value(), result.landscape)) return Error("Invalid landscape data");
+            }
+            else if (member.Key() != "version" && member.Key() != "objects")
                 DocumentCodec::Preserve(result.authoring, bytes, member);
         }
         const auto array = *objects->TryArray();
@@ -226,6 +292,41 @@ namespace NGIN::Scene
             output += '}';
         }
         output += "\n  ]";
+        const auto& land = document.landscape;
+        if (land.wind != 1 || land.strokes.Size() || land.camera.Size())
+        {
+            output += ",\n  \"landscape\": {\"wind\": ";
+            number(land.wind);
+            output += ", \"strokes\": [";
+            first = true;
+            for (const auto& s : land.strokes)
+            {
+                if (!first) output += ',';
+                first = false;
+                output += "\n    {\"x\":"; number(s.x);
+                output += ",\"z\":"; number(s.z);
+                output += ",\"radius\":"; number(s.radius);
+                output += ",\"raise\":"; number(s.raise);
+                output += ",\"cover\":"; number(s.cover);
+                output += s.exclude ? ",\"exclude\":true}" : ",\"exclude\":false}";
+            }
+            output += "], \"camera\": [";
+            first = true;
+            for (const auto& k : land.camera)
+            {
+                if (!first) output += ',';
+                first = false;
+                output += "\n    {\"tick\":"; number(k.tick);
+                output += ",\"x\":"; number(k.x);
+                output += ",\"y\":"; number(k.y);
+                output += ",\"z\":"; number(k.z);
+                output += ",\"yaw\":"; number(k.yaw);
+                output += ",\"pitch\":"; number(k.pitch);
+                output += ",\"fov\":"; number(k.fov);
+                output += '}';
+            }
+            output += "]}";
+        }
         output += DocumentCodec::Extra(document.authoring);
         output += "\n}\n";
         // Apply the same parse limits to an expanded edit before publishing it.

@@ -62,6 +62,43 @@ namespace
         }
     };
 
+    void Landscape(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session session;
+        const auto path = scratch.Write("terrain.json", Source);
+        Require(session.Open(path, pack));
+        Require(session.Select(3));
+        const auto world = *session.WorldTransform(UINT64_MAX);
+        Scene::Landscape land;
+        for (int i = -10; i <= 10; ++i)
+            land.strokes.PushBack({i * 3.f, 1, 2, .5f, 1.8f, i == 0});
+        land.wind = .25f;
+        land.camera.PushBack({0, 0, 2, 0, 3.f});
+        land.camera.PushBack({120, 10, 4, 8, -3.f});
+        Require(session.SetLandscape(land));
+        Require(session.SetLandscape(land));
+        Require(session.Undo());
+        Check(!session.Dirty() && !session.CanUndo() && !session.Document().landscape.strokes.Size(),
+              "Cross-cell stroke did not undo as one step");
+        Require(session.Redo());
+        Require(session.Rename("Landmark"));
+        Require(session.Save());
+        Require(session.Open(path, pack));
+        const auto& saved = session.Document().landscape;
+        Check(saved.wind == .25f && saved.Sample(0, 1).exclude && saved.Sample(-30, 1).raise == .5f &&
+              saved.Sample(30, 1).cover == 1.8f && saved.Sample(50, 1).cover == 1, "Saved scatter");
+        Check(*session.WorldTransform(UINT64_MAX) == world && session.Find(3)->Name() == "Landmark", "Manual edit");
+        Check(saved.CameraAt(-1).tick == 0 && saved.CameraAt(60).x == 5 && saved.CameraAt(60).yaw > 3.1f &&
+              saved.CameraAt(121).tick == 120, "Camera interpolation");
+        land.camera[1].tick = 0;
+        Check(!session.SetLandscape(land) && !session.Dirty(), "Ambiguous camera keys");
+        land.camera.Clear();
+        land.strokes[0].radius = 0;
+        Check(!session.SetLandscape(land) && !session.Dirty(), "Invalid radius");
+        Check(!Scene::Parse(R"({"version":1,"objects":[],"landscape":{"wind":3}})") &&
+              !Scene::Parse(R"({"version":1,"objects":[],"landscape":{"camera":[{}]}})"), "Malformed landscape");
+    }
+
     void Transactions(Scratch& scratch, const Assets::PackView& pack)
     {
         Editor::Session session;
@@ -331,6 +368,7 @@ try
     Structure(scratch, *pack);
     ReparentAndGroup(scratch, *pack);
     Tint(scratch, *pack);
+    Landscape(scratch, *pack);
     return 0;
 }
 catch (const std::exception& error)
