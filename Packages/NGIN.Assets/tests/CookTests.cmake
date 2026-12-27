@@ -1,6 +1,6 @@
 file(MAKE_DIRECTORY "${WORK}")
 file(REMOVE "${WORK}/clean.ngap" "${WORK}/incremental.ngap" "${WORK}/edited.ngap")
-set(fixtures "${CMAKE_CURRENT_LIST_DIR}/fixtures")
+set(fixtures "${CMAKE_CURRENT_LIST_DIR}/../../../Examples/Engine.Scene/content")
 set(quad "${fixtures}/quad.asset.json")
 set(checker "${fixtures}/checker.asset.json")
 set(tree "${fixtures}/tree.asset.json")

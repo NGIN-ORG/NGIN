@@ -22,14 +22,14 @@ The tests leave `build/assets/tests/scratch/clean.ngap` and an edited
 run these commands.
 
 ```powershell
-$inputs = (Get-ChildItem Packages/NGIN.Assets/tests/fixtures -Filter '*.asset.json').FullName
+$inputs = (Get-ChildItem Examples/Engine.Scene/content -Filter '*.asset.json').FullName
 .\build\assets\ngin-asset-cooker.exe --output build/assets/demo.ngap @inputs
 ```
 
 On Linux the equivalent command accepts a shell glob.
 
 ```sh
-./build/assets/ngin-asset-cooker --output build/assets/demo.ngap Packages/NGIN.Assets/tests/fixtures/*.asset.json
+./build/assets/ngin-asset-cooker --output build/assets/demo.ngap Examples/Engine.Scene/content/*.asset.json
 ```
 
 Run it twice. The second invocation should report four reused assets.
@@ -84,10 +84,10 @@ reference approval for the forest is still open.
 
 | ID | Source | Data | Dependency |
 | --- | --- | --- | --- |
-| 101 | [Quad](../../Packages/NGIN.Assets/tests/fixtures/quad.asset.json) | One metre square, four vertices and two triangles | 201 |
-| 102 | [Tree](../../Packages/NGIN.Assets/tests/fixtures/tree.asset.json) | 3.2 m conifer with box trunk and pyramid crown | 202 |
-| 201 | [Checker](../../Packages/NGIN.Assets/tests/fixtures/checker.asset.json) | 2 × 2 amber and cream checks | None |
-| 202 | [Palette](../../Packages/NGIN.Assets/tests/fixtures/palette.asset.json) | Two swatches for bark and leaves | None |
+| 101 | [Quad](../../Examples/Engine.Scene/content/quad.asset.json) | One metre square, four vertices and two triangles | 201 |
+| 102 | [Tree](../../Examples/Engine.Scene/content/tree.asset.json) | 3.2 m conifer with box trunk and pyramid crown | 202 |
+| 201 | [Checker](../../Examples/Engine.Scene/content/checker.asset.json) | 2 × 2 amber and cream checks | None |
+| 202 | [Palette](../../Examples/Engine.Scene/content/palette.asset.json) | Two swatches for bark and leaves | None |
 
 Each `.asset.json` declares `version` 1 and a unique positive unsigned
 64-bit `id`. Move the file with its ID intact. Assign a new ID when
