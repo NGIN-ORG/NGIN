@@ -53,7 +53,7 @@ namespace Island
     }
 
     Frame::Frame(G::Device& device, Format format, const Assets::PackView& pack)
-        : m_device(device), m_resources{device}
+        : m_device(device), m_pack(pack), m_resources{device}
     {
         const auto backend = SC::FormatFor(device.Info().api);
         const auto screen = [&](const char* ps, Format output, unsigned count) {
@@ -109,8 +109,45 @@ namespace Island
                    }});
     }
 
-    auto Frame::Build(RG::Graph& graph, G::Texture final, const Settings& settings) const -> R::Workload
+    void Frame::Meshlets(RG::Graph& graph, G::Texture target, const Scene& scene, const View& view,
+                         const Settings& settings)
     {
+        constexpr std::array meshes{Assets::AssetId{7501}, Assets::AssetId{102}};
+        if (!m_detail[0])
+        {
+            // The island contains only a cube and a tiny pine. Build these
+            // partitions once on demand. Large models should use a sidecar.
+            auto cmd = Require(m_device.Record());
+            for (std::size_t i = 0; i < meshes.size(); ++i)
+                m_detail[i] = Require(R::CreateMeshlet3D(m_device, cmd, Format::RGBA8, m_pack, meshes[i], i ? 32 : 256));
+            Require(m_device.Submit(Require(cmd.Close())));
+        }
+        R::MeshletSettings options{.errorPixels = settings.errorPixels, .showLevels = settings.showLevels,
+                                   .inspect = settings.inspect, .overdraw = settings.overdraw};
+        if (!settings.overdraw)
+        {
+            const auto depth = Require(graph.CreateTexture({Width,Height,Format::D32Float,"Inspector depth"}));
+            graph.Add({"Clear inspector depth", Queue::Graphics, {{depth,Access::DepthWrite}},
+                       [depth](G::CommandRecorder& cmd, const RG::Resources& resources) -> G::Result<void> {
+                           if (auto r = cmd.BeginRendering({}, {.clearDepth = 0}, resources[depth]); !r) return r;
+                           return cmd.EndRendering();
+                       }});
+            options.sharedDepth = depth;
+        }
+        for (std::size_t i = 0; i < meshes.size(); ++i)
+        {
+            Items items;
+            for (const auto& item : scene.terrain)
+                if (item.mesh == meshes[i]) items.PushBack(item);
+            const bool preserve = !settings.overdraw || i != 0;
+            m_checks[i] = Require(m_detail[i]->AddPasses(graph, {target,Width,Height,preserve}, view.camera,
+                                                         {items.data(),items.Size()}, options));
+        }
+    }
+
+    auto Frame::Build(RG::Graph& graph, G::Texture final, const Settings& settings) -> R::Workload
+    {
+        m_checks = {};
         const auto color = [&](const char* label) {
             return Require(graph.CreateTexture({Width, Height, Format::RGBA8, label}));
         };
@@ -118,7 +155,7 @@ namespace Island
         auto right = color("Inspector");
         Require(graph.Import(m_corners, Access::IndexRead));
         Fullscreen(graph, "Grove sky", m_sky, left);
-        Fullscreen(graph, "Inspector sky", m_sky, right);
+        if (!settings.overdraw) Fullscreen(graph, "Inspector sky", m_sky, right);
 
         const Scene scene(settings.time);
         const auto swing = .14f * std::sin(.63f * settings.time);
@@ -135,13 +172,18 @@ namespace Island
             work.draws += part.draws;
             work.uploadBytes += part.uploadBytes;
         };
-        if (settings.normals)
+        if (settings.meshlets)
+        {
+            record(*m_lit, std::span(views).first<1>());
+            Meshlets(graph, right, scene, b, settings);
+        }
+        else if (settings.normals)
         {
             record(*m_lit, std::span(views).first<1>());
             record(*m_normals, std::span(views).last<1>());
         }
         else record(*m_lit, views);
-        if (settings.outline)
+        if (settings.outline && !settings.overdraw)
         {
             const auto outlined = color("Outlined");
             Fullscreen(graph, "Outline", m_outline, outlined, {right});
@@ -166,7 +208,32 @@ namespace Island
         const auto points = Require(plan.Execute(m_device));
         Require(m_device.Wait(points.back()));
         if (time) Require(m_device.SetGpuTiming(false));
-        if (inspect) Inspect(plan, work, Require(plan.PassTimings(points, Require(m_device.DrainGpuTimings()))));
+        if (inspect)
+        {
+            for (std::size_t i = 0; i < m_checks.size(); ++i)
+            {
+                if (!m_checks[i]) continue;
+                const auto report = Require(m_checks[i]->Read());
+                std::array<unsigned, 16> histogram{};
+                unsigned visible{};
+                for (const auto& choice : report.choices)
+                {
+                    if (!choice.meshlet) ++work.instances;
+                    if (!choice.visible) continue;
+                    ++histogram.at(choice.level);
+                    ++visible;
+                }
+                ++work.views;
+                work.draws += report.draws;
+                work.uploadBytes += report.uploadBytes;
+                std::cout << (i ? "Tree" : "Block") << " meshlets " << visible << "/" << report.choices.Size()
+                          << " visible, " << report.draws << " indirect draws";
+                for (std::size_t n = 0; n < histogram.size(); ++n)
+                    if (histogram[n]) std::cout << "  LOD" << n << " " << histogram[n];
+                std::cout << '\n';
+            }
+            Inspect(plan, work, Require(plan.PassTimings(points, Require(m_device.DrainGpuTimings()))));
+        }
     }
 
     auto Frame::Capture(const Settings& settings) -> Image

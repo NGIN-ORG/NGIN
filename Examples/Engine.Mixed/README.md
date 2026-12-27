@@ -22,6 +22,13 @@ to inspect the next frame in the terminal. **Escape** exits. Use `--lit`,
 `--no-outline` or `--no-sprites` to choose the opening state. On Windows,
 `--d3d12` selects Direct3D.
 
+Press **M** for the GPU meshlet inspector, **D** to toggle overdraw and
+**L** to toggle level colors. Up and Down double or halve the pixel error
+budget. Press **N** to return to the normals comparison. The left view
+continues to use ordinary indexed drawing. In the inspector, **I** also
+prints visible patch counts, levels and indirect draw counts for the
+blocks and trees separately.
+
 From `build/players/Engine.Mixed/stage` use the commands below for offscreen
 tests and capture. On Windows add the `.exe` suffix.
 
@@ -29,10 +36,12 @@ tests and capture. On Windows add the `.exe` suffix.
 bin/Engine.Mixed --verify --inspect --validation
 bin/Engine.Mixed --capture island.ppm
 bin/Engine.Mixed --lit --no-outline --capture lit.ppm
+bin/Engine.Mixed --meshlets --inspect --capture levels.ppm
+bin/Engine.Mixed --overdraw --no-sprites --capture overdraw.ppm
 ```
 
 `--inspect` reports the submitted view count, instance and draw totals,
-palette upload bytes, scheduled dependencies, transient texture lifetimes
+per-frame upload bytes, scheduled dependencies, transient texture lifetimes
 and GPU pass intervals when timestamps are supported. The view and draw
 counts cover the cooked pipelines. The pass listing also includes the
 host's fullscreen passes. Payload sizes assume the four-byte RGBA8 and D32
@@ -66,6 +75,22 @@ or test scene depth. The comparison host waits for each submitted frame
 to simplify measurement and readback. The preview is a Vulkan capture
 encoded as PNG.
 
+## GPU meshlet inspector
+
+The optional [meshlet path](../../docs/guides/ngin-renderer.md#opt-in-to-gpu-meshlet-selection)
+builds the two tiny source meshes into patches on first use and shares
+one reversed-Z depth target across the two GPU pipelines. Level zero is
+green, level one orange and coarser levels purple. Use `--no-lod-color`
+to keep the original materials. At the opening 12-pixel threshold the
+Vulkan capture produced two indirect draws for 217 block patches and
+three draws for 30 tree patches.
+
+Overdraw renders the same visibility choices without depth rejection.
+Amber intensity accumulates with each covered surface. Disable sprites to
+inspect only geometry. The screenshot below came from D3D12.
+
+![Amber overlap of trunks, foliage, bridge and ground on the right](overdraw.png)
+
 ## Focused checks
 
 ```sh
@@ -78,4 +103,6 @@ Use `-DNGIN_MIXED_SOFTWARE=ON` or `--allow-software` for software Vulkan.
 `--verify` compares readbacks after switching lighting, bypassing outlines,
 removing sprites and advancing time. Only right-hand pixels may change when
 changing its lighting or outlines. Returning to the original snapshot must
-restore every pixel. Desktop tests present twelve frames per API.
+restore every pixel. Full-resolution GPU meshlet draws must match the
+regular lit pipeline pixel for pixel, including across the shared depth
+target. Desktop tests present twelve frames per API.

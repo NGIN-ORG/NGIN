@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Island.hpp"
+#include <NGIN/Renderer/Meshlet.hpp>
 #include <vector>
 
 namespace Island
@@ -11,6 +12,8 @@ namespace Island
     {
         bool normals{true}, outline{true}, sprites{true}, inspect{};
         float time{};
+        bool meshlets{}, overdraw{}, showLevels{true};
+        float errorPixels{12};
     };
 
     // Host-owned composition. Both shaders and both post-process states are
@@ -39,13 +42,17 @@ namespace Island
             }
         };
         G::Device& m_device;
+        Assets::PackView m_pack;
         Resources m_resources;
         G::Buffer m_corners;
         G::Pipeline m_sky, m_outline, m_split;
         std::unique_ptr<R::Pipeline> m_lit, m_normals, m_sprites;
+        std::array<std::unique_ptr<R::MeshletPipeline>, 2> m_detail;
+        std::array<std::shared_ptr<R::MeshletReadback>, 2> m_checks;
         void Fullscreen(RG::Graph&, std::string name, G::Pipeline, G::Texture target,
                         std::vector<G::Texture> inputs = {}) const;
-        auto Build(RG::Graph&, G::Texture final, const Settings&) const -> R::Workload;
+        void Meshlets(RG::Graph&, G::Texture, const Scene&, const View&, const Settings&);
+        auto Build(RG::Graph&, G::Texture final, const Settings&) -> R::Workload;
         void Execute(const RG::Graph&, R::Workload, bool inspect);
     };
 }

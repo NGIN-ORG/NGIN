@@ -47,6 +47,9 @@ namespace Island
             else if (flag == "--no-outline") o.settings.outline = false;
             else if (flag == "--no-sprites") o.settings.sprites = false;
             else if (flag == "--lit") o.settings.normals = false;
+            else if (flag == "--meshlets") o.settings.meshlets = true;
+            else if (flag == "--overdraw") o.settings.meshlets = o.settings.overdraw = true;
+            else if (flag == "--no-lod-color") o.settings.showLevels = false;
             else if (flag == "--frames")
             {
                 const std::string_view value = next();
@@ -85,13 +88,19 @@ namespace Island
         compare({.outline = false}, true, 1000);
         compare({.sprites = false}, false, 1500);
         compare({.time = 1.5f}, false, 10000);
+        compare({.meshlets = true}, true, 10000);
+        compare({.meshlets = true, .overdraw = true}, true, 10000);
+        const auto lit = frame.Capture({.normals = false, .outline = false, .sprites = false});
+        const auto indirect = frame.Capture({.outline = false, .sprites = false, .inspect = inspect,
+                                             .meshlets = true, .showLevels = false, .errorPixels = 0});
+        if (lit != indirect) throw std::runtime_error("Shared depth meshlet rendering changed full-detail pixels");
         if (frame.Capture({}) != initial) throw std::runtime_error("Prior views leaked into a later frame");
         std::cout << "Verified independent lighting, outlines, sprite overlays and repeated frames\n";
     }
 
     void Play(G::Device& device, const Assets::PackView& pack, const Options& o)
     {
-        P::Window window(Width * 2, Height, "Mosslight  |  N normals    O outline    S sprites    Space pause");
+        P::Window window(Width * 2, Height, "Mosslight  |  N normals   O outline   M meshlets   D overdraw   I inspect");
         const auto native = window.Native();
         const G::NativeWindow handle{native.system == P::WindowSystem::Win32 ? G::WindowSystem::Win32
                                                                             : G::WindowSystem::Xcb,
@@ -132,7 +141,24 @@ namespace Island
             }
             if (!frame) frame = std::make_unique<Frame>(device, image->desc.format, pack);
             if (input.Pressed(K::Space)) paused = !paused;
-            if (input.Pressed(K::N)) settings.normals = !settings.normals;
+            if (input.Pressed(K::N))
+            {
+                settings.normals = settings.meshlets || !settings.normals;
+                settings.meshlets = settings.overdraw = false;
+            }
+            if (input.Pressed(K::M))
+            {
+                settings.meshlets = settings.overdraw || !settings.meshlets;
+                settings.overdraw = false;
+            }
+            if (input.Pressed(K::D))
+            {
+                settings.meshlets = true;
+                settings.overdraw = !settings.overdraw;
+            }
+            if (input.Pressed(K::L)) settings.showLevels = !settings.showLevels;
+            if (input.Pressed(K::Up)) settings.errorPixels = std::min(settings.errorPixels * 2, 256.f);
+            if (input.Pressed(K::Down)) settings.errorPixels = std::max(settings.errorPixels * .5f, .125f);
             if (input.Pressed(K::O)) settings.outline = !settings.outline;
             if (input.Pressed(K::S)) settings.sprites = !settings.sprites;
             if (input.Pressed(K::I)) settings.inspect = true;
