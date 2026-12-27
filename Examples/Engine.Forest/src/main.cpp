@@ -1,4 +1,4 @@
-#include "Benchmark.hpp"
+#include "RunRecord.hpp"
 #include "Game.hpp"
 #include "Mesh.hpp"
 #include "Renderer.hpp"
@@ -6,6 +6,10 @@
 #include <NGIN/Platform/Window.hpp>
 #include <NGIN/Time/MonotonicClock.hpp>
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
+#ifdef NGIN_GRAPHICS_OPENGL
+#include <NGIN/Graphics/Backend/OpenGL.hpp>
+#include <unistd.h>
+#endif
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
 #endif
@@ -25,7 +29,9 @@ namespace Forest
         {
             unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0;
             bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{};
-            const char *capture = nullptr;
+            const char *capture = nullptr, *record = nullptr;
+            std::span<char *const> arguments;
+            bool explicitApi{};
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
 #else
@@ -36,6 +42,7 @@ namespace Forest
         auto Parse(int argc, char **argv) -> Options
         {
             Options o;
+            o.arguments = {argv, std::size_t(argc)};
             for (int i = 1; i < argc; ++i)
             {
                 const std::string_view flag(argv[i]);
@@ -62,6 +69,8 @@ namespace Forest
                     o.frames = number(1, 1000000);
                 else if (flag == "--benchmark")
                     o.benchmark = number(1, 1000000);
+                else if (flag == "--record")
+                    o.record = next();
                 else if (flag == "--capture")
                     o.capture = next();
                 else if (flag == "--allow-software")
@@ -78,15 +87,17 @@ namespace Forest
                     o.stillAir = true;
                 else if (flag == "--dusk")
                     o.dusk = true;
-                else if (flag == "--vulkan")
-                    o.api = G::Api::Vulkan;
-                else if (flag == "--d3d12")
-                    o.api = G::Api::D3D12;
+                else if (flag == "--vulkan" || flag == "--d3d12" || flag == "--opengl")
+                {
+                    if (o.explicitApi) throw std::runtime_error("Choose one graphics API");
+                    o.explicitApi = true;
+                    o.api = flag == "--vulkan" ? G::Api::Vulkan : flag == "--opengl" ? G::Api::OpenGL : G::Api::D3D12;
+                }
                 else if (flag == "--help")
                 {
-                    std::cout << "Briar | Engine.Forest [--vulkan | --d3d12] [--validation] [--allow-software]\n"
+                    std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
                                  "  [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
-                                 "  [--frames N | --benchmark N | --capture image.ppm | --verify]\n"
+                                 "  [--frames N | --benchmark N [--record run.json] | --capture image.ppm | --verify]\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
                 }
@@ -95,7 +106,52 @@ namespace Forest
             }
             if (o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
                 throw std::runtime_error("Choose one output mode");
+            if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
             return o;
+        }
+
+        auto ApiName(G::Api api) -> const char *
+        {
+            switch (api)
+            {
+            case G::Api::D3D12: return "D3D12";
+            case G::Api::Vulkan: return "Vulkan";
+            case G::Api::OpenGL: return "OpenGL";
+            }
+            throw std::runtime_error("Unknown graphics API");
+        }
+
+        auto CreateDevice(const Options &o, G::DeviceDesc desc) -> std::unique_ptr<G::Device>
+        {
+#ifdef NGIN_GRAPHICS_OPENGL
+            const bool wsl = access("/dev/dxg", F_OK) == 0;
+            if (o.api == G::Api::OpenGL || (!o.explicitApi && wsl))
+            {
+                // Pick Mesa's D3D12 driver before GLX loads Gallium. Respect
+                // explicit driver choices and leave the parent shell alone.
+                if (wsl && !std::getenv("LIBGL_ALWAYS_SOFTWARE") && !std::getenv("MESA_LOADER_DRIVER_OVERRIDE"))
+                    setenv("GALLIUM_DRIVER", "d3d12", 0);
+                if (o.explicitApi) return Require(G::OpenGL::CreateDevice(desc));
+
+                // Prefer native hardware, then translated hardware. Only allow
+                // a software Vulkan adapter after both hardware paths fail.
+                auto hardware = desc;
+                hardware.allowSoftware = false;
+                auto vk = G::Vulkan::CreateDevice(hardware);
+                if (vk) return std::move(*vk);
+                auto gl = G::OpenGL::CreateDevice(hardware);
+                if (gl) return std::move(*gl);
+                const auto failure = "WSL hardware unavailable. Vulkan: " + vk.error().message +
+                                     ". OpenGL: " + gl.error().message;
+                if (!desc.allowSoftware) throw std::runtime_error(failure);
+                std::cerr << failure << '\n';
+            }
+#endif
+            if (o.api == G::Api::Vulkan) return Require(G::Vulkan::CreateDevice(desc));
+#ifdef _WIN32
+            if (o.api == G::Api::D3D12) return Require(G::D3D12::CreateDevice(desc));
+#endif
+            throw std::runtime_error(std::string(ApiName(o.api)) + " is unavailable in this build");
         }
 
         void Write(const Image &image, const char *path)
@@ -255,7 +311,12 @@ namespace Forest
             {
                 if (intervals.Size() != o.benchmark) throw std::runtime_error("Benchmark interrupted");
                 const auto stats = Summarize(intervals);
-                std::cout << "Trail benchmark | " << (o.api == G::Api::Vulkan ? "Vulkan" : "D3D12")
+                const auto &info = device.Info();
+                if (o.record)
+                    WriteRunRecord(o.record, {ApiName(info.api), info.adapter, info.driver, info.software,
+                                              width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
+                                              o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments});
+                std::cout << "Trail benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
                           << " | light " << (o.dusk ? "dusk" : "day") << (o.clean ? " | no HUD" : " | HUD")
@@ -273,16 +334,10 @@ namespace Forest
         const auto o = Parse(argc, argv);
         G::DeviceDesc desc{
             .validation = o.validation, .allowSoftware = o.software, .presentation = !o.verify && !o.capture};
-        std::unique_ptr<G::Device> device;
-        if (o.api == G::Api::Vulkan) device = Require(G::Vulkan::CreateDevice(desc));
-#ifdef _WIN32
-        else
-            device = Require(G::D3D12::CreateDevice(desc));
-#else
-        else
-            throw std::runtime_error("D3D12 needs Windows");
-#endif
-        std::cout << "Briar | " << device->Info().adapter << (device->Info().software ? " (software)" : "") << '\n';
+        auto device = CreateDevice(o, desc);
+        const auto &info = device->Info();
+        std::cout << "Briar | " << ApiName(info.api) << " | " << info.adapter << " | " << info.driver << '\n';
+        if (info.software) std::cerr << "Warning: software rendering on the CPU. Expect low frame rates.\n";
         Game game(o.voxel);
         P::InputFrame settings;
         settings.Set(P::Key::H, o.clean);

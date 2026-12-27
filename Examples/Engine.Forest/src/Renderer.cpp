@@ -114,7 +114,7 @@ namespace Forest
 
         auto Shader(std::string_view name) const -> std::span<const std::byte>
         {
-            const auto shaderFormat = device.Info().api == Api::Vulkan ? SC::Format::SpirV : SC::Format::Dxil;
+            const auto shaderFormat = SC::FormatFor(device.Info().api);
             return SC::FindShader(name, shaderFormat);
         }
 

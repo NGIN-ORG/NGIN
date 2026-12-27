@@ -19,9 +19,27 @@ the same trail. [NGIN.Platform](../../Packages/NGIN.Platform/README.md) separate
 native windows from replayable input. [NGIN.Engine](../../Packages/NGIN.Engine/README.md)
 runs optional physics and particle plugins. The demo has procedural geometry,
 GPU frustum culling, a fixed render pipeline and in-memory block editing.
-These are partial results across milestones. The hardware baseline, cooked
-asset path, Core and ECS integration, standalone 2D game and general editor
-remain open.
+The [WSL player](../../Examples/Engine.Forest/README.md#check-the-renderer-in-wsl)
+also exercises a Linux OpenGL provider with the same HLSL sources.
+Cross-platform hardware qualification, the cooked asset path, Core and ECS
+integration, a standalone 2D game and a general editor remain open.
+
+### Briar development baseline
+
+The first WSLg check used an RTX 4080 through Mesa 25.2.8 D3D12, GCC 15.2
+Release, 1280×720, a 2048² sun map, daylight, wind and HUD enabled. With
+30 warmup frames and 120 measured intervals, hardware OpenGL delivered
+225.5 presents/s with a 6.12 ms p95. Software Vulkan on llvmpipe delivered
+9.8 presents/s with a 113.89 ms p95 on the same route. Three 600-interval
+hardware runs measured 223.7–227.7 presents/s. These are host observations
+on one development setup. Display refresh, GPU timestamps and the native
+Windows and Linux qualification gates are separate measurements.
+
+[Record a run](../../Examples/Engine.Forest/README.md#compare-frame-delivery)
+with `--benchmark 600 --record trail.json`. For correctness, use `--verify`.
+The accelerated opening view selected 1,909 of 2,811 clusters. Culled and
+full geometry agreed in both worlds at 1280×720 within the RGB tolerance.
+The voxel edit changed 102,807 pixels and undo restored the image.
 
 Before integrating ECS, assign fixed-step ownership to one scheduler and test
 the existing plugin ticks against the headless replay. Avoid advancing two

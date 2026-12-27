@@ -11,7 +11,10 @@ plugins, camera, shaders and GPU visibility pass.
 
 Run from the repository root with the [NGIN CLI](../../docs/getting-started/installation.md)
 on PATH. Use a C++23 toolchain, the Vulkan SDK and a DXC with SPIR-V support.
-Linux needs XCB and X11 keysym headers and an X11 or XWayland display.
+The Linux project also uses the `spirv-cross` host tool, OpenGL/GLX, Xlib
+and XCB development files, and an X11 or XWayland display for play.
+For Ubuntu with DXC and Vulkan already set up, install `spirv-cross`,
+`libgl-dev`, `libglx-dev`, `libx11-dev` and `libxcb1-dev`.
 Windows also needs a recent Windows SDK and DXIL validation support. See
 [Hello.Graphics](../Hello.Graphics/README.md) for provider requirements.
 
@@ -22,21 +25,35 @@ ngin run --project Examples/Engine.Forest/Engine.Forest.nginproj --configuration
 ```
 
 Append `--` and application flags to the run command. Windows defaults to
-D3D12 and accepts `--vulkan`. Linux uses Vulkan. For a software Vulkan adapter
-such as llvmpipe use `-- --allow-software --width 800 --height 450 --shadow-size 1024`.
+D3D12 and accepts `--vulkan`. Linux prefers Vulkan and accepts `--opengl`.
+To test software Vulkan such as llvmpipe when no hardware Vulkan adapter
+is available, use `-- --vulkan --allow-software --width 800 --height 450 --shadow-size 1024`.
 Add `--still-air` to stop vegetation movement. This allows the renderer to
 reuse sun depth while walking. Press G to restore wind. Try `--voxel`,
 `--dusk` or `--no-hud` for alternative starting views.
 
 ### Check the renderer in WSL
 
-Check the adapter printed at startup. If it says `llvmpipe (software)`,
-the CPU is rendering the scene. The Linux player requires a Vulkan 1.3
-adapter with the [provider features](../../Packages/NGIN.Graphics.Backend.Vulkan/README.md).
-Use `vulkaninfo --summary` to list visible Vulkan devices. Omit
-`--allow-software` to require hardware. WSL can expose an NVIDIA adapter
-to CUDA and use D3D12 for OpenGL while exposing only a CPU adapter to
-Vulkan. OpenGL driver selection variables have no effect on Briar.
+With WSLg and `/dev/dxg`, start the player normally. Briar first checks
+for hardware Vulkan. If that fails it tries [OpenGL 4.6](../../Packages/NGIN.Graphics.Backend.OpenGL/README.md)
+through Mesa D3D12. Startup prints the selected API, adapter and driver.
+For example, `OpenGL | D3D12 (NVIDIA GeForce RTX 4080)` means the Windows
+GPU is rendering. Software Vulkan is a last resort that requires
+`--allow-software` and prints a CPU warning. Explicit API flags bypass
+automatic fallback.
+
+```sh
+./build/forest/Engine.Forest
+./build/forest/Engine.Forest --opengl --validation --verify
+```
+
+Briar sets `GALLIUM_DRIVER=d3d12` inside the WSL process when no explicit
+driver or software override is present. To pick an adapter on a multi-GPU
+machine, try `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA ./build/forest/Engine.Forest --opengl`.
+GLX requires a working `DISPLAY` even for captures. On a headless host,
+use `--vulkan`. Run `vulkaninfo --summary` to check Vulkan devices separately.
+
+### Windows build
 
 On Windows, use an x64 Visual Studio developer shell with clang-cl, Ninja,
 a Vulkan SDK with SPIR-V DXC and Windows SDK DXC with DXIL validation.
@@ -60,13 +77,17 @@ the window, resizing it or pressing Escape interrupts the run. Use the same
 viewport, shadow size, starting world, wind, light and HUD on each machine.
 
 ```sh
-./build/forest/Engine.Forest --benchmark 600 --width 1280 --height 720 --shadow-size 2048
+./build/forest/Engine.Forest --benchmark 600 --width 1280 --height 720 --shadow-size 2048 --record trail.json
 ```
 
 The report includes average FPS, nearest-rank p50, p95, p99 and worst
 interval in milliseconds. These are host observations including any time
 blocked by presentation. GPU timestamps and input latency require separate
-measurements. Keep validation disabled for timing runs.
+measurements. Keep validation disabled for timing runs. Use `--record FILE`
+with `--benchmark` to write the completed run to JSON, including adapter,
+driver, compiler, arguments, settings, timing method and interval statistics.
+Supply an absolute path when running through the staged launcher. The
+configuration field is null when no build configuration label was provided.
 
 ## Controls
 
@@ -117,13 +138,16 @@ solid collision geometry in this demo.
 The native test harness builds the same player and the CPU fixtures. Remove
 the software flag to require hardware. Add `-DNGIN_FOREST_WINDOW=ON` and
 `-DNGIN_PLATFORM_WINDOW_TESTS=ON` for desktop checks. Validation requires the
-corresponding native validation layers.
+corresponding native validation layers. The CMake harness detects the GL
+dependencies. Pass `-DNGIN_FOREST_OPENGL=ON` to require them or `OFF` for
+a Vulkan-only Linux build. OpenGL tests require `NGIN_FOREST_WINDOW=ON`.
+Add `-DNGIN_GRAPHICS_OPENGL_BUILD_TESTS=ON` for provider checks.
 
 ```sh
 cmake -S Examples/Engine.Forest -B build/forest -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_FOREST_SOFTWARE=ON -DNGIN_FOREST_VALIDATION=ON -DNGIN_ENGINE_BUILD_TESTS=ON -DNGIN_PLATFORM_BUILD_TESTS=ON
 cmake --build build/forest
 ctest --test-dir build/forest --output-on-failure --no-tests=error
-./build/forest/Engine.Forest --allow-software --width 800 --height 450 --shadow-size 1024
+./build/forest/Engine.Forest
 ```
 
 For offscreen use, `--capture view.ppm` writes an RGB frame and `--verify`

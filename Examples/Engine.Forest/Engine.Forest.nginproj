@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Executable Name="Engine.Forest" Version="0.1.0">
   <Uses>
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+    </Package>
     <Package Name="NGIN.Platform" Version="0.1" />
     <Package Name="NGIN.Engine" Version="0.1" />
     <Package Name="NGIN.Graphics" Version="0.1" />
@@ -10,12 +13,18 @@
       <Library Name="Bundle" />
     </Package>
   </Uses>
+  <When OS="linux">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.OpenGL" Version="0.1" />
+    </Uses>
+  </When>
   <When OS="windows">
     <Uses>
       <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
     </Uses>
   </When>
   <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
+    <Option Name="OpenGL" Value="true" />
     <File Include="shaders/**/*.hlsl" />
     <File Include="shaders/**/*.hlsli" />
   </Generate>
