@@ -31,6 +31,10 @@ foreach(api IN LISTS apis)
     add_test(NAME Forest.${api} COMMAND Engine.Forest --${api} ${flags} --verify)
     set_tests_properties(Forest.${api} PROPERTIES TIMEOUT 120 FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     if(NGIN_FOREST_WINDOW)
+        add_test(NAME Forest.${api}.Benchmark COMMAND Engine.Forest --${api} ${flags} --still-air --benchmark 4)
+        set_tests_properties(Forest.${api}.Benchmark PROPERTIES TIMEOUT 90
+            PASS_REGULAR_EXPRESSION "4 samples .* fps .* p50 .* p95 .* p99 .* worst"
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
         add_test(NAME Forest.${api}.Window COMMAND Engine.Forest --${api} ${flags} --frames 12)
         set_tests_properties(Forest.${api}.Window PROPERTIES TIMEOUT 90 FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     endif()

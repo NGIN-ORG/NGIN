@@ -16,6 +16,8 @@ namespace Forest
         explicit Game(bool voxel = false);
         // A true result invalidates the static mesh. The host chooses when to upload it.
         auto Update(const P::InputFrame &input, float dt) -> bool;
+        // Replay the trail using game actions. A completed run restarts on the next step.
+        auto TrailInput() const -> P::InputFrame;
         auto Extract(unsigned width, unsigned height) -> Frame;
         auto World() const -> const Grove & { return m_world; }
         auto Voxel() const -> bool { return m_voxel; }

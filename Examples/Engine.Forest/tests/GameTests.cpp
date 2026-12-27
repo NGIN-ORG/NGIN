@@ -1,3 +1,4 @@
+#include "../src/Benchmark.hpp"
 #include "../src/Game.hpp"
 #include "../src/Mesh.hpp"
 
@@ -24,24 +25,22 @@ namespace
     {
         // Steer only via the same action and pointer input as the native host.
         for (int i = 0; i < 900 && game.Collected() < 5; ++i)
-        {
-            const auto frame = game.Extract(640, 360);
-            const auto target = frame.sprites.front().position;
-            const auto yaw = std::atan2(frame.forward.x, -frame.forward.z);
-            const auto bearing = std::atan2(target.x - frame.eye.x, frame.eye.z - target.z);
-            P::InputFrame walk;
-            walk.Set(K::W, true);
-            walk.Set(K::MouseLeft, true);
-            walk.dragX = (bearing - yaw) / .005f;
-            game.Update(walk, 1.f / 60);
-        }
+            game.Update(game.TrailInput(), 1.f / 60);
         Check(game.Collected() == 5, "Cannot complete the trail");
-        Tap(game, K::R);
+        game.Update(game.TrailInput(), 0);
         Check(game.Collected() == 0 && game.Ticks() == 0, "Restart did not reset the trail");
     }
 
     void Test()
     {
+        NGIN::Containers::Vector<double> intervals;
+        for (unsigned i = 100; i; --i) intervals.PushBack(i);
+        const auto stats = Summarize(intervals);
+        Check(stats.p50 == 50 && stats.p95 == 95 && stats.p99 == 99 && stats.worst == 100 &&
+              std::abs(stats.fps - 1000.0 / 50.5) < 1e-6, "Incorrect frame statistics");
+        intervals.Clear();
+        intervals.PushBack(10);
+        Check(Summarize(intervals).fps == 100, "Single-frame statistics");
         Game game;
         Traverse(game);
         Tap(game, K::Digit2);

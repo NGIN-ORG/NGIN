@@ -1,8 +1,10 @@
+#include "Benchmark.hpp"
 #include "Game.hpp"
 #include "Mesh.hpp"
 #include "Renderer.hpp"
 
 #include <NGIN/Platform/Window.hpp>
+#include <NGIN/Time/MonotonicClock.hpp>
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
@@ -21,8 +23,8 @@ namespace Forest
     {
         struct Options
         {
-            unsigned width = 1280, height = 720, shadow = 2048, frames = 0;
-            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{};
+            unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0;
+            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{};
             const char *capture = nullptr;
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
@@ -58,6 +60,8 @@ namespace Forest
                     o.shadow = number(256, 4096);
                 else if (flag == "--frames")
                     o.frames = number(1, 1000000);
+                else if (flag == "--benchmark")
+                    o.benchmark = number(1, 1000000);
                 else if (flag == "--capture")
                     o.capture = next();
                 else if (flag == "--allow-software")
@@ -70,6 +74,8 @@ namespace Forest
                     o.voxel = true;
                 else if (flag == "--no-hud")
                     o.clean = true;
+                else if (flag == "--still-air")
+                    o.stillAir = true;
                 else if (flag == "--dusk")
                     o.dusk = true;
                 else if (flag == "--vulkan")
@@ -79,15 +85,16 @@ namespace Forest
                 else if (flag == "--help")
                 {
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12] [--validation] [--allow-software]\n"
-                                 "  [--voxel] [--dusk] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
-                                 "  [--frames N | --capture image.ppm | --verify]\n"
+                                 "  [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
+                                 "  [--frames N | --benchmark N | --capture image.ppm | --verify]\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
                 }
                 else
                     throw std::runtime_error("Unknown flag " + std::string(flag));
             }
-            if (o.verify + bool(o.capture) + bool(o.frames) > 1) throw std::runtime_error("Choose one output mode");
+            if (o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
+                throw std::runtime_error("Choose one output mode");
             return o;
         }
 
@@ -177,13 +184,20 @@ namespace Forest
             std::unique_ptr<G::Swapchain> chain;
             unsigned width = 0, height = 0, retries = 0, frames = 0, interval = 0;
             auto last = Clock::now(), report = last;
-            while (!o.frames || frames < o.frames)
+            constexpr unsigned warmup = 30;
+            const auto limit = o.benchmark ? warmup + o.benchmark : o.frames;
+            NGIN::Containers::Vector<double> intervals;
+            intervals.Reserve(o.benchmark);
+            NGIN::UInt64 previous = 0;
+            while (!limit || frames < limit)
             {
                 const auto input = window.Poll();
                 if (input.quit || input.Pressed(P::Key::Escape)) break;
                 const auto now = Clock::now();
                 const auto dt = std::chrono::duration<float>(now - last).count();
                 last = now;
+                if (o.benchmark && frames && (width != input.width || height != input.height))
+                    throw std::runtime_error("Window extent changed during benchmark");
                 if (!input.width || !input.height)
                 {
                     std::this_thread::sleep_for(std::chrono::milliseconds(16));
@@ -195,11 +209,12 @@ namespace Forest
                     chain.reset();
                     width = input.width;
                     height = input.height;
-                    chain = Require(device.CreateSwapchain({handle, width, height}));
+                    chain = Require(device.CreateSwapchain({handle, width, height, !o.benchmark}));
                 }
-                if (game.Update(input, dt)) renderer.Load(Mesh(game.World(), game.Voxel()));
+                if (!o.benchmark && game.Update(input, dt)) renderer.Load(Mesh(game.World(), game.Voxel()));
                 const auto changed = [&](const G::Error &error) {
                     if (error.code != G::ErrorCode::SurfaceChanged) return false;
+                    if (o.benchmark && frames) throw std::runtime_error("Surface changed during benchmark");
                     if (++retries > 12) throw std::runtime_error("Swapchain failed to stabilize");
                     renderer.Drain();
                     chain.reset();
@@ -209,12 +224,20 @@ namespace Forest
                 if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || changed(acquired.error())))
                     continue;
                 const auto image = Require(std::move(acquired));
+                if (o.benchmark) game.Update(game.TrailInput(), 1.f / 60);
                 renderer.Present(game.Extract(image.desc.width, image.desc.height), image);
                 auto presented = chain->Present();
                 if (!presented && changed(presented.error())) continue;
                 Require(presented);
                 retries = 0;
                 ++frames;
+                if (o.benchmark)
+                {
+                    const auto stamp = NGIN::Time::MonotonicClock::Now().ToNanoseconds();
+                    if (frames > warmup) intervals.PushBack(double(stamp - previous) / 1e6);
+                    previous = stamp;
+                    continue;
+                }
                 ++interval;
                 const auto elapsed = std::chrono::duration<float>(now - report).count();
                 if (elapsed >= 1)
@@ -228,6 +251,19 @@ namespace Forest
                 }
             }
             renderer.Drain();
+            if (o.benchmark)
+            {
+                if (intervals.Size() != o.benchmark) throw std::runtime_error("Benchmark interrupted");
+                const auto stats = Summarize(intervals);
+                std::cout << "Trail benchmark | " << (o.api == G::Api::Vulkan ? "Vulkan" : "D3D12")
+                          << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
+                          << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
+                          << " | light " << (o.dusk ? "dusk" : "day") << (o.clean ? " | no HUD" : " | HUD")
+                          << (o.validation ? " | validation" : "") << " | shadow " << o.shadow
+                          << " | " << warmup << " warmup | " << o.benchmark
+                          << " samples | " << stats.fps << " fps | present intervals (ms) p50 " << stats.p50
+                          << " p95 " << stats.p95 << " p99 " << stats.p99 << " worst " << stats.worst << '\n';
+            }
             std::cout << frames << " frames presented\n";
         }
     }
@@ -251,6 +287,7 @@ namespace Forest
         P::InputFrame settings;
         settings.Set(P::Key::H, o.clean);
         settings.Set(P::Key::N, o.dusk);
+        settings.Set(P::Key::G, o.stillAir);
         game.Update(settings, 0);
         Renderer renderer(*device, o.shadow);
         renderer.Load(Mesh(game.World(), game.Voxel()));

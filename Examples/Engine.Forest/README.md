@@ -24,7 +24,51 @@ ngin run --project Examples/Engine.Forest/Engine.Forest.nginproj --configuration
 Append `--` and application flags to the run command. Windows defaults to
 D3D12 and accepts `--vulkan`. Linux uses Vulkan. For a software Vulkan adapter
 such as llvmpipe use `-- --allow-software --width 800 --height 450 --shadow-size 1024`.
-Try `--voxel`, `--dusk` or `--no-hud` for alternative starting views.
+Add `--still-air` to stop vegetation movement. This allows the renderer to
+reuse sun depth while walking. Press G to restore wind. Try `--voxel`,
+`--dusk` or `--no-hud` for alternative starting views.
+
+### Check the renderer in WSL
+
+Check the adapter printed at startup. If it says `llvmpipe (software)`,
+the CPU is rendering the scene. The Linux player requires a Vulkan 1.3
+adapter with the [provider features](../../Packages/NGIN.Graphics.Backend.Vulkan/README.md).
+Use `vulkaninfo --summary` to list visible Vulkan devices. Omit
+`--allow-software` to require hardware. WSL can expose an NVIDIA adapter
+to CUDA and use D3D12 for OpenGL while exposing only a CPU adapter to
+Vulkan. OpenGL driver selection variables have no effect on Briar.
+
+On Windows, use an x64 Visual Studio developer shell with clang-cl, Ninja,
+a Vulkan SDK with SPIR-V DXC and Windows SDK DXC with DXIL validation.
+Build on a machine authorized to run local developer executables. The shader
+compiler runs during the build.
+
+```powershell
+cmake -S Examples/Engine.Forest -B build/briar-win -G Ninja -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release
+cmake --build build/briar-win --target Engine.Forest
+.\build\briar-win\Engine.Forest.exe --d3d12
+```
+
+### Compare frame delivery
+
+Pass `--benchmark 600` to walk toward each crystal at a fixed simulation
+step of 1/60 s per presented frame. The route restarts after the last crystal.
+The player requests VSync off, ignores gameplay input and discards 30 warmup
+frames before collecting the requested number of intervals between successful
+present calls. The desktop compositor may still pace presentation. Closing
+the window, resizing it or pressing Escape interrupts the run. Use the same
+viewport, shadow size, starting world, wind, light and HUD on each machine.
+
+```sh
+./build/forest/Engine.Forest --benchmark 600 --width 1280 --height 720 --shadow-size 2048
+```
+
+The report includes average FPS, nearest-rank p50, p95, p99 and worst
+interval in milliseconds. These are host observations including any time
+blocked by presentation. GPU timestamps and input latency require separate
+measurements. Keep validation disabled for timing runs.
+
+## Controls
 
 | Control | Action |
 | --- | --- |

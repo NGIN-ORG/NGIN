@@ -67,6 +67,21 @@ namespace Forest
         return {std::sin(m_yaw) * std::cos(m_pitch), std::sin(m_pitch), -std::cos(m_yaw) * std::cos(m_pitch)};
     }
 
+    auto Game::TrailInput() const -> P::InputFrame
+    {
+        P::InputFrame input;
+        if (m_collected == std::size(Markers))
+            input.Set(P::Key::R, true);
+        else
+        {
+            const float z = Markers[m_collected];
+            const float bearing = std::atan2(Trail(z) - m_eye.x, m_eye.z - z);
+            input.Set(P::Key::W, true);
+            input.dragX = (bearing - m_yaw) / .005f;
+        }
+        return input;
+    }
+
     auto Game::Update(const P::InputFrame &input, float dt) -> bool
     {
         using K = P::Key;
