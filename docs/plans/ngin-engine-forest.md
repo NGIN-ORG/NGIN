@@ -217,6 +217,16 @@ pause, single stepping with a backlog, subtree deletion and preserving
 world transforms during reparenting. Extraction currently copies the full
 mesh set. Measure larger scenes before adding incremental extraction.
 
+**05 implementation.** The [two players](../../Examples/Engine.Scene/README.md)
+select independent [renderer packages](../guides/ngin-renderer.md) and
+stage identical packs. Both add a custom object origin pass. On Windows,
+Vulkan and D3D12 passed full offscreen pixel references, pose and overlay
+checks, native resize, suspension and restore with one present per frame.
+A 2D-only build passed without a 3D dependency. WSL Vulkan passed with
+software rendering. The first pipelines use point sampling and fixed
+lighting for opaque meshes. The players exercise full snapshots and
+per-frame uploads. No throughput target is claimed for this path.
+
 For 01 follow the existing [native checks](../../Examples/Hello.Graphics/README.md#run-the-native-test-suite)
 and [Harbor verification](../../Examples/Graphics.Harbor/README.md#capture-and-test).
 Run D3D12 and Vulkan on the same Windows GPU and Vulkan on native Linux.

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Executable Name="Engine.2D" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="IO" />
+    </Package>
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1" />
+    <Package Name="NGIN.Renderer.2D" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+  </When>
+  <Build>
+    <Define Name="SCENE_2D" />
+  </Build>
+  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
+    <File Include="content/*.asset.json" />
+  </Generate>
+  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
+    <File Include="shaders/*.hlsl" />
+  </Generate>
+  <Stage>
+    <File From="../../build/players/Engine.2D/actions/generated/content.ngap" To="content.ngap" />
+    <File From="content/quad.scene.json" To="scene.json" />
+  </Stage>
+  <Test Name="scene" Timeout="60">
+    <Argument>--verify-scene</Argument>
+    <Argument>--allow-software</Argument>
+  </Test>
+</Executable>

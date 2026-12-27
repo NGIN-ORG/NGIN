@@ -52,7 +52,8 @@ transforms and depth. [Cook an asset pack](guides/ngin-assets.md)
 and [author a scene](guides/ngin-scene.md) with a textured quad and tree.
 [NGIN.World](guides/ngin-world.md) runs a scene at 60 Hz. The
 [headless replay](../Examples/Engine.Replay/README.md) compares two worlds
-on every tick.
+on every tick. Use the [2D and 3D players](../Examples/Engine.Scene/README.md)
+to try the [renderer packages](guides/ngin-renderer.md) independently.
 
 For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md), the
 [graphics checks](../Examples/Hello.Graphics/README.md) and the
