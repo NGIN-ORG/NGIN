@@ -329,6 +329,36 @@ the camera, particles and projectiles. Lanterns follow parent transforms
 and this scene supports three lantern lights. All meshes and colors are
 original to this repository.
 
+### Play a camera track
+
+The scene's `landscape` member stores wind, terrain brush strokes and
+camera keys. Its ten authored keys run from the birch at the trailhead
+through the lantern gate and across the bridge, ending beneath the
+chimes after 10.5 seconds. Use `--camera-route` to play it without pickups,
+particles or HUD. Press R to restart. The camera holds on the final key.
+Specify `--scene` to use your saved changes.
+
+```sh
+./build/forest/Engine.Forest --camera-route
+./build/forest/Engine.Forest --camera-route --trail-step 345 --capture bridge.ppm
+./build/forest/Engine.Forest --camera-route --frames 211 --sequence bell-crossing --width 800 --height 450
+```
+
+Track time uses 60 ticks per second. Positions are metres. Positive yaw
+turns from −Z toward +X. Positive pitch looks up. Field of view is the
+full vertical angle in radians. A camera benchmark advances one tick
+per present. `--sequence` writes PPM files at three-tick intervals
+(20 fps) into a new or empty directory. A single capture samples
+`--trail-step` directly.
+
+Sculpting changes the shared terrain lattice and collision height.
+Exclusion strokes suppress procedural trees and ground cover while
+retaining authored landmarks. Lower cover thins the undergrowth.
+Higher cover fills out grass clusters. The streamer uses an immutable
+copy of the same strokes, filtering to each tile plus a halo for roots.
+The voxel field is independent. A saved wind multiplier in [0, 2]
+controls vegetation motion in the player. G toggles it on and off.
+
 ## What runs
 
 - [NGIN.Platform](../../Packages/NGIN.Platform/README.md) samples native

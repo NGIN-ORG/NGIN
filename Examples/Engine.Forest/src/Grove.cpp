@@ -51,7 +51,7 @@ namespace Forest
         auto Distance(float x, float z) -> float { return std::abs(x - Trail(z)); }
         auto HalfWidth(float z) -> float { return .98f + .19f * std::cos(z * .65f) + .09f * std::sin(z * 1.53f); }
 
-        auto HeightAt(float x, float z) -> float
+        auto InitialHeight(float x, float z) -> float
         {
             const float edge = std::clamp((Distance(x, z) - .8f) * .18f, 0.f, 1.f);
             const float hill = .62f * std::sin(.41f * x - .23f * z) + .57f * std::cos(.55f * z + .2f * x);
@@ -70,26 +70,42 @@ namespace Forest
         }
 
         // Barycentric sample of the same 50 cm triangles that the renderer receives.
-        auto SurfaceAt(float x, float z) -> float
+        auto SurfaceAt(float x, float z, const NGIN::Scene::Landscape& landscape) -> float
         {
+            const auto height = [&](float u, float v) { return InitialHeight(u, v) + landscape.Sample(u, v).raise; };
             const float u = std::floor(x * 2) * .5f, v = std::floor(z * 2) * .5f;
             const float s = (x - u) * 2, t = (z - v) * 2;
-            const float b = HeightAt(u + .5f, v), c = HeightAt(u, v + .5f);
+            const float b = height(u + .5f, v), c = height(u, v + .5f);
             if (s + t <= 1.f)
-                return (1.f - s - t) * HeightAt(u, v) + s * b + t * c;
-            return (s + t - 1.f) * HeightAt(u + .5f, v + .5f) + (1.f - t) * b + (1.f - s) * c;
+                return (1.f - s - t) * height(u, v) + s * b + t * c;
+            return (s + t - 1.f) * height(u + .5f, v + .5f) + (1.f - t) * b + (1.f - s) * c;
         }
-
-        auto Base(float x, float z) -> Vec3 { return {x, SurfaceAt(x, z), z}; }
 
         struct Model
         {
             TriangleSink emit;
             void* context;
+            const NGIN::Scene::Landscape& landscape;
+            bool masked{};
+
+            auto HeightAt(float x, float z) const -> float
+            {
+                return InitialHeight(x, z) + landscape.Sample(x, z).raise;
+            }
+
+            auto Base(float x, float z) const -> Vec3 { return {x, SurfaceAt(x, z, landscape), z}; }
+
+            // Mask a whole plant without consuming a different sequence of
+            // random numbers. Nearby untouched instances retain their shape.
+            auto Scatter(Vec3 root, unsigned seed) const -> Model
+            {
+                const auto brush = landscape.Sample(root.x, root.z);
+                return {emit, context, landscape, brush.exclude || Random{seed}.Next() >= brush.cover};
+            }
 
             void Tri(Vec3 a, Vec3 b, Vec3 c, Vec3 tint, Material surface, Vec3 growth = {1, 1, 1}) const
             {
-                emit(context, a, b, c, tint, surface, growth);
+                if (!masked) emit(context, a, b, c, tint, surface, growth);
             }
 
             void Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 tint, Material surface) const
@@ -380,6 +396,7 @@ namespace Forest
                         const bool conifer = random.Next() < .72f;
                         const bool golden = !conifer && random.Next() < .13f;
                         if (p.y < -.32f && std::abs(z - River(x)) < 2.f) continue;
+                        if (landscape.Sample(x, z).exclude) continue;
                         if (conifer) Spruce(shape, p, h, r, detail);
                         else Broadleaf(shape, p, h, r, detail, golden);
                     }
@@ -493,7 +510,8 @@ namespace Forest
                     {
                         const auto p = Base(x + rng.Next(-.23f, .23f), z + rng.Next(-.34f, .34f));
                         const auto top = p + Radial(rng.Next(0, Tau)) * .12f + Up * rng.Next(.19f, .47f);
-                        Stem(p, top, .007f, .004f, Color(0x75a340), 3, false, Grass);
+                        const auto plant = Scatter(p, rng.seed);
+                        plant.Stem(p, top, .007f, .004f, Color(0x75a340), 3, false, Grass);
                         const float size = rng.Next(.039f, .079f);
                         const auto slope = Radial(rng.Next(0, Tau)) * .7f;
                         for (int k = 0; k < 8; ++k)
@@ -502,8 +520,8 @@ namespace Forest
                             const auto side = Cross(d, Up) * (.24f * size);
                             const auto tip = top + (d + Up * (.23f + d.x * slope.x + d.z * slope.z)) * size;
                             const auto edge = Mix(top, tip, .74f);
-                            Quad(top, edge - side, tip, edge + side, Color(0xfff8d7), Flower);
-                            Tri(top + Up * (size * .32f), Mix(top, edge - side, .39f),
+                            plant.Quad(top, edge - side, tip, edge + side, Color(0xfff8d7), Flower);
+                            plant.Tri(top + Up * (size * .32f), Mix(top, edge - side, .39f),
                                 Mix(top, edge + side, .39f), Color(0xffb620), Flower);
                         }
                     }
@@ -536,6 +554,8 @@ namespace Forest
                     const float gap = t * t * 11.f;
                     const float x = Trail(z) + side * (HalfWidth(z) + gap + random.Next(-.24f, .33f));
                     const auto base = Base(x, z) - Up * .024f;
+                    const auto plant = Scatter(base, Hash(unsigned(i) + 71));
+                    const auto cover = landscape.Sample(x, z).cover;
                     const float patch = .5f + .22f * std::sin(x * 2.2f - z) + .21f * std::cos(z * 1.87f + x * 1.2f);
                     const float h = random.Next(.11f, .37f) * (.55f + patch) * std::min(.51f + gap, 1.f);
                     const auto tint = Mix(Color(0x407446), Color(0xbdca47), patch) * random.Next(.77f, 1.04f);
@@ -545,8 +565,11 @@ namespace Forest
                         const auto foot = base + d * .045f;
                         const auto wing = Cross(d, Up) * random.Next(.016f, .039f);
                         const auto tip = foot + (Up * random.Next(.6f, 1.25f) + d * random.Next(.12f, .76f)) * h;
-                        Tri(foot - wing, tip, foot + wing, tint, Grass, {0, 1, 0});
+                        plant.Tri(foot - wing, tip, foot + wing, tint, Grass, {0, 1, 0});
                     }
+                    if (cover > 1 && Random{Hash(unsigned(i))}.Next() < cover - 1)
+                        plant.Tri(base - Vec3{.03f,0,0}, base + Vec3{.05f,h,.07f}, base + Vec3{.03f,0,0},
+                                  tint, Grass, {0,1,0});
                 }
 
                 for (int i = 0; i < 650; ++i)
@@ -569,14 +592,18 @@ namespace Forest
                 {
                     const float z = random.Next(-23, 14);
                     const float x = Trail(z) + (random.Next() < .5f ? -1.f : 1.f) * random.Next(1.45f, 5.2f);
-                    Fern(random, Base(x, z));
+                    const auto p = Base(x, z);
+                    Scatter(p, random.seed).Fern(random, p);
                 }
                 for (int i = 0; i < 47; ++i)
                 {
                     const float z = random.Next(-22, 12);
                     const float x = Trail(z) + (random.Next() < .5f ? -1.f : 1.f) * random.Next(1.49f, 3.5f);
                     for (int k = 0; k < 6; ++k)
-                        Foxglove(random, Base(x + random.Next(-.38f, .38f), z + random.Next(-.56f, .56f)));
+                    {
+                        const auto p = Base(x + random.Next(-.38f, .38f), z + random.Next(-.56f, .56f));
+                        Scatter(p, random.seed).Foxglove(random, p);
+                    }
                 }
                 for (int i = 0; i < 24; ++i)
                 {
@@ -585,22 +612,30 @@ namespace Forest
                     for (int k = 0; k < 4; ++k)
                     {
                         const auto p = Base(x + random.Next(-.24f, .24f), z + random.Next(-.3f, .3f));
+                        const auto mushroom = Scatter(p, random.seed);
                         const float size = random.Next(.067f, .175f);
                         const auto top = p + Up * (size * 1.5f);
-                        Stem(p, top, size * .29f, size * .18f, Color(0xffe6c6), 5, false, Flower);
-                        Clump(random, top, {size, size * .83f, size}, Color(0xe84024), Flower, 6);
+                        mushroom.Stem(p, top, size * .29f, size * .18f, Color(0xffe6c6), 5, false, Flower);
+                        mushroom.Clump(random, top, {size, size * .83f, size}, Color(0xe84024), Flower, 6);
                     }
                 }
             }
         };
     }
 
-    auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context) -> Population
+    auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context,
+              const NGIN::Scene::Landscape& landscape) -> Population
     {
         if (!cell.Wild()) return {};
-        const Model model{sink, context};
         const auto seed = Hash(unsigned(cell.x) * 0x9e3779b9u + unsigned(cell.z) * 0x65d200cfu);
         const float x0 = float(cell.x * Cell::Side), z0 = float(cell.z * Cell::Side);
+        // Cull strokes to this tile, with a halo for roots crossing a seam.
+        NGIN::Scene::Landscape local;
+        for (const auto& stroke : landscape.strokes)
+            if (std::abs(stroke.x - x0 - 8) <= stroke.radius + 12 &&
+                std::abs(stroke.z - z0 - 8) <= stroke.radius + 12)
+                local.strokes.PushBack(stroke);
+        const Model model{sink, context, local};
 
         // Keep exactly the collision tessellation at both detail levels. A halo
         // is unnecessary because the height field uses global lattice points.
@@ -608,7 +643,7 @@ namespace Forest
         float heights[edges + 1][edges + 1];
         for (int j = 0; j <= edges; ++j)
             for (int i = 0; i <= edges; ++i)
-                heights[j][i] = HeightAt(x0 + .5f * i, z0 + .5f * j);
+                heights[j][i] = model.HeightAt(x0 + .5f * i, z0 + .5f * j);
         const auto position = [&](int i, int j) { return Vec3{x0 + .5f * i, heights[j][i], z0 + .5f * j}; };
         const auto sample = [&](float x, float z) {
             const auto u = (x - x0) * 2, v = (z - z0) * 2;
@@ -644,6 +679,7 @@ namespace Forest
             const auto x = x0 + 4 * (plot % 4) + layout.Next(.85f, 3.15f);
             const auto z = z0 + 4 * (plot / 4) + layout.Next(.85f, 3.15f);
             const auto p = sample(x, z);
+            if (local.Sample(x, z).exclude) continue;
             trunks[population.trees++] = p;
             const auto damp = moisture(p);
             const float h = layout.Next(5.1f, 12.5f) + damp * 3.5f;
@@ -665,8 +701,11 @@ namespace Forest
             const auto z = z0 + (patch / 40 + rng.Next(.07f, .93f)) * (Cell::Side / 36.f);
             auto base = sample(x, z);
             float radius2 = 9;
-            for (const auto tree : trunks)
+            const auto brush = local.Sample(x, z);
+            if (brush.exclude || Random{Hash(seed ^ patch)}.Next() >= brush.cover) continue;
+            for (unsigned index = 0; index < population.trees; ++index)
             {
+                const auto tree = trunks[index];
                 const auto d = base - tree;
                 radius2 = std::min(radius2, d.x * d.x + d.z * d.z);
             }
@@ -686,7 +725,8 @@ namespace Forest
             }
             const auto tint = Mix(Color(0x407347), Color(0xc5ca4b), sun) * rng.Next(.73f, 1.13f);
             const float size = rng.Next(.11f, .36f) * (.59f + damp) * (1 - slope);
-            for (int blade = 0; blade < 4; ++blade)
+            const auto blades = brush.cover > 1 && Random{Hash(~seed + patch)}.Next() < brush.cover - 1 ? 5 : 4;
+            for (int blade = 0; blade < blades; ++blade)
             {
                 const auto dir = Radial(rng.Next(0, Tau));
                 const auto foot = base + dir * .068f;
@@ -698,7 +738,7 @@ namespace Forest
         return population;
     }
 
-    Grove::Grove() { ResetVoxels(); }
+    Grove::Grove(const NGIN::Scene::Landscape& landscape) : m_landscape(landscape) { ResetVoxels(); }
 
     auto Grove::Index(int x, int y, int z) -> int
     {
@@ -718,7 +758,7 @@ namespace Forest
         constexpr unsigned Palette[]{0, 0x9a5e3b, 0x92be4d, 0xdca969, 0x835030, 0x357653, 0xf6a32d, 0xc36a3a};
 
         auto VoxelCell(float position) -> int { return int(std::floor(position / BlockSize)); }
-        auto Elevation(float x, float z) -> int { return SeaLevel + VoxelCell(HeightAt(x, z) + .5f * BlockSize); }
+        auto Elevation(float x, float z) -> int { return SeaLevel + VoxelCell(InitialHeight(x, z) + .5f * BlockSize); }
     }
 
     void Grove::ResetVoxels()
@@ -761,7 +801,7 @@ namespace Forest
 
     auto Grove::Ground(float x, float z, bool voxel) const -> float
     {
-        if (!voxel) return SurfaceAt(x, z);
+        if (!voxel) return SurfaceAt(x, z, m_landscape);
         const int cx = VoxelCell(x) + Width / 2, cz = VoxelCell(z) + Width / 2;
         for (int y = Height - 1; y >= 0; --y)
         {
@@ -774,7 +814,7 @@ namespace Forest
 
     void Grove::BuildGrove(bool voxel, TriangleSink sink, void* context) const
     {
-        Model model{sink, context};
+        Model model{sink, context, m_landscape};
         if (!voxel)
         {
             model.Terrain();

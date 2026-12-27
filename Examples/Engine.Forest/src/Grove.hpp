@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NGIN/Scene/Landscape.hpp>
 #include <cmath>
 
 namespace Forest
@@ -57,12 +58,14 @@ namespace Forest
     };
 
     // Independent of the mutable voxel field. Safe to evaluate off thread.
-    auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context) -> Population;
+    auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context,
+              const NGIN::Scene::Landscape& landscape = {}) -> Population;
 
     class Grove
     {
     public:
-        Grove();
+        explicit Grove(const NGIN::Scene::Landscape& landscape = {});
+        [[nodiscard]] auto Landscape() const -> const NGIN::Scene::Landscape& { return m_landscape; }
         void BuildGrove(bool voxel, TriangleSink sink, void* context) const;
         [[nodiscard]] auto Ground(float x, float z, bool voxel = false) const -> float;
 
@@ -74,6 +77,7 @@ namespace Forest
 
     private:
         static constexpr int Width = 96, Height = 48, History = 512;
+        NGIN::Scene::Landscape m_landscape;
         struct Change
         {
             int index;

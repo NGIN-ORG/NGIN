@@ -42,8 +42,10 @@ namespace Forest
         NGIN::Containers::Vector<unsigned> indices;
         NGIN::Containers::Vector<Group> groups;
         bool wilderness;
+        NGIN::Scene::Landscape landscape;
 
-        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr) : wilderness(!voxel)
+        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr)
+            : wilderness(!voxel), landscape(grove.Landscape())
         {
             struct Triangle
             {

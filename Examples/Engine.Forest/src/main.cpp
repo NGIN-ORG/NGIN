@@ -33,7 +33,8 @@ namespace Forest
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
-            bool mesh{}, indexed{}, gpuTimings{}, hiz{};
+            bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{};
+            const char *sequence = nullptr;
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
 #else
@@ -79,8 +80,12 @@ namespace Forest
                     o.gpuTimings = true;
                 else if (flag == "--capture")
                     o.capture = next();
+                else if (flag == "--sequence")
+                    o.sequence = next();
+                else if (flag == "--camera-route")
+                    o.cameraRoute = true;
                 else if (flag == "--trail-step")
-                    o.trailStep = number(1, 100000);
+                    o.trailStep = number(1, 5184000);
                 else if (flag == "--expedition")
                     o.expedition = true;
                 else if (flag == "--mesh")
@@ -118,6 +123,7 @@ namespace Forest
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
+                                 "  [--camera-route] follow the scene camera track. [--sequence DIR --frames N] export at 20 fps.\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
                 }
@@ -134,6 +140,13 @@ namespace Forest
             if (o.expedition && (o.voxel || !(o.capture || o.benchmark)))
                 throw std::runtime_error("--expedition requires forest capture or benchmark");
             if (o.expedition) o.clean = true;
+            if (o.cameraRoute && (o.voxel || o.expedition || o.verify))
+                throw std::runtime_error("--camera-route requires the forest and a single camera source");
+            if (!o.cameraRoute && o.trailStep > 100000)
+                throw std::runtime_error("Gameplay captures support up to 100000 steps");
+            if (o.sequence && (!o.cameraRoute || !o.frames))
+                throw std::runtime_error("--sequence requires --camera-route and --frames");
+            if (o.cameraRoute) o.clean = true;
             return o;
         }
 
@@ -186,8 +199,16 @@ namespace Forest
             std::ofstream out(path, std::ios::binary);
             if (!out) throw std::runtime_error("Cannot open capture file");
             out << "P6\n" << image.width << ' ' << image.height << "\n255\n";
-            for (size_t i = 0; i < image.rgba.Size(); i += 4)
-                out.write(reinterpret_cast<const char *>(&image.rgba[i]), 3);
+            NGIN::Containers::Vector<unsigned char> row;
+            row.Reserve(3 * image.width);
+            for (unsigned y = 0; y < image.height; ++y)
+            {
+                row.Clear();
+                for (unsigned x = 0; x < image.width; ++x)
+                    for (unsigned i = 0; i < 3; ++i)
+                        row.PushBack(image.rgba[(y * image.width + x) * 4 + i]);
+                out.write(reinterpret_cast<const char *>(row.data()), row.Size());
+            }
             out.close();
             if (!out) throw std::runtime_error("Capture write failed");
             std::cout << path << " with " << image.visibleGroups << " submitted packets, " << image.hiddenGroups
@@ -338,6 +359,7 @@ namespace Forest
             };
             const auto nanoseconds = [] { return NGIN::Time::MonotonicClock::Now().ToNanoseconds(); };
             NGIN::UInt64 previous = 0;
+            double cameraTick = 0;
             while (!limit || frames < limit)
             {
                 const auto input = window.Poll();
@@ -360,7 +382,8 @@ namespace Forest
                     height = input.height;
                     chain = Require(device.CreateSwapchain({handle, width, height, !o.benchmark}));
                 }
-                if (!o.benchmark && game.Update(input, dt)) renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
+                if (!o.benchmark && !o.cameraRoute && game.Update(input, dt))
+                    renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
                 const auto changed = [&](const G::Error &error) {
                     if (error.code != G::ErrorCode::SurfaceChanged) return false;
                     if (o.benchmark && frames) throw std::runtime_error("Surface changed during benchmark");
@@ -380,8 +403,15 @@ namespace Forest
                 if (o.gpuTimings && frames == warmup) Require(device.SetGpuTiming(true));
                 // Drain well before the device's 2,048-sample ring can wrap.
                 if (o.gpuTimings && frames > warmup && (frames - warmup) % 64 == 0) collect();
-                if (o.benchmark && !o.expedition) game.Update(game.TrailInput(), 1.f / 60);
+                if (o.benchmark && !o.expedition && !o.cameraRoute) game.Update(game.TrailInput(), 1.f / 60);
+                if (o.cameraRoute && frames)
+                {
+                    if (o.benchmark || o.frames) cameraTick = frames;
+                    else if (input.Pressed(P::Key::R)) cameraTick = 0;
+                    else cameraTick += std::min(dt, .1f) * 60;
+                }
                 renderer.Present(o.expedition ? Expedition(game, width, height, frames + 1)
+                                              : o.cameraRoute ? game.Camera(width, height, cameraTick)
                                               : game.Extract(image.desc.width, image.desc.height), image);
                 const auto beforePresent = o.trace ? nanoseconds() : 0;
                 auto presented = chain->Present();
@@ -436,8 +466,8 @@ namespace Forest
                                               width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
                                               o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace,
                                               o.expedition, renderer.Resident(), renderer.MeshPath(),
-                                              {gpu.data(), gpu.Size()}, renderer.PyramidBytes()});
-                std::cout << (o.expedition ? "Expedition" : "Trail") << " benchmark | " << ApiName(info.api)
+                                              {gpu.data(), gpu.Size()}, renderer.PyramidBytes(), o.cameraRoute});
+                std::cout << (o.expedition ? "Expedition" : o.cameraRoute ? "Camera" : "Trail") << " benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
                           << " | light " << (o.dusk ? "dusk" : "day") << (o.clean ? " | no HUD" : " | HUD")
@@ -454,7 +484,7 @@ namespace Forest
     {
         const auto o = Parse(argc, argv);
         G::DeviceDesc desc{
-            .validation = o.validation, .allowSoftware = o.software, .presentation = !o.verify && !o.capture};
+            .validation = o.validation, .allowSoftware = o.software, .presentation = !o.verify && !o.capture && !o.sequence};
         auto device = CreateDevice(o, desc);
         const auto &info = device->Info();
         std::cout << "Briar | " << ApiName(info.api) << " | " << info.adapter << " | " << info.driver << '\n';
@@ -467,7 +497,7 @@ namespace Forest
         settings.Set(P::Key::N, o.dusk);
         settings.Set(P::Key::G, o.stillAir);
         game.Update(settings, 0);
-        for (unsigned i = 0; !o.expedition && i < o.trailStep; ++i)
+        for (unsigned i = 0; !o.expedition && !o.cameraRoute && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
         Renderer renderer(*device, o.shadow, o.mesh, o.hiz);
         renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
@@ -475,7 +505,20 @@ namespace Forest
             Verify(renderer, game, o);
         else if (o.capture)
             Write(renderer.Capture(o.expedition ? Expedition(game, o.width, o.height, o.trailStep)
+                                                : o.cameraRoute ? game.Camera(o.width, o.height, o.trailStep)
                                                 : game.Extract(o.width, o.height), o.width, o.height), o.capture);
+        else if (o.sequence)
+        {
+            std::filesystem::create_directories(o.sequence);
+            if (!std::filesystem::is_empty(o.sequence)) throw std::runtime_error("Sequence directory is not empty");
+            for (unsigned i = 0; i < o.frames; ++i)
+            {
+                const auto name = std::to_string(i + 1000000).substr(1) + ".ppm";
+                const auto file = (std::filesystem::path(o.sequence) / name).string();
+                const auto frame = game.Camera(o.width, o.height, double(i) * 3);
+                Write(renderer.Capture(frame, o.width, o.height), file.c_str());
+            }
+        }
         else
             Show(renderer, game, *device, o);
         if (o.hiz) std::cout << "Hi-Z ring | " << renderer.PyramidBytes() << " bytes\n";

@@ -308,6 +308,7 @@ namespace Forest
         auto scene = NGIN::Scene::Parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
         if (!scene) throw std::runtime_error(scene.error().CStr());
         m_sites = NGIN::World::World(*scene).Extract();
+        m_landscape = std::move(scene->landscape);
         unsigned terrain = 0, lights = 0;
         for (const auto& site : m_sites.objects)
         {

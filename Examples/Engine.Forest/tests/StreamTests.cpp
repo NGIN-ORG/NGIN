@@ -102,6 +102,36 @@ namespace
               !trail.Update({0, 0, 10}, upload, nullptr), "Trail restart regenerated wilderness");
     }
 
+    void Strokes()
+    {
+        NGIN::Scene::Landscape land;
+        land.strokes.PushBack({32, 8, 24, 2, 0, true});
+        Grove game(land);
+        Terrain west, east, original;
+        const auto culled = Grow({2, 0}, true, Terrain::Visit, &east, land);
+        Grow({2, 0}, true, Terrain::Visit, &original);
+        Grow({1, 0}, true, Terrain::Visit, &west, land);
+        Check(!west.vertices && !culled.trees && !culled.clumps && east.triangles == 2048,
+              "Brush modified an authored cell or failed to exclude scatter");
+        bool seam = false;
+        for (unsigned i = 0; i < east.vertices; ++i)
+        {
+            const auto v = east.points[i];
+            Check(v.y == game.Ground(v.x, v.z), "Collision ignored a brush stroke");
+            if (v.x == 32 && v.z == 8)
+            {
+                Check(std::abs(v.y - original.points[i].y - 2) < .0001f, "Raise missed shared lattice point");
+                seam = true;
+            }
+        }
+        Check(seam, "Missing cell boundary after sculpting");
+        land.strokes.Clear();
+        land.strokes.PushBack({40, 8, 64, 0, 0, false});
+        Terrain sparse;
+        const auto low = Grow({2, 0}, true, Terrain::Visit, &sparse, land);
+        Check(low.trees == 13 && low.clumps < 30, "Cover modified the wrong population");
+    }
+
     void Survey()
     {
         using Clock = std::chrono::steady_clock;
@@ -140,6 +170,7 @@ int main(int argc, char** argv)
     try
     {
         Borders();
+        Strokes();
         Streaming();
         if (argc == 2 && std::string_view(argv[1]) == "--survey") Survey();
     }

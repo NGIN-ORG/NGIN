@@ -39,7 +39,8 @@ namespace Forest
         return m_route && !m_voxel ? m_route->Floor(x, z, ground) : ground;
     }
 
-    Game::Game(bool voxel, const Route* route) : m_route(route), m_voxel(voxel)
+    Game::Game(bool voxel, const Route* route)
+        : m_world(route ? route->Landscape() : NGIN::Scene::Landscape{}), m_route(route), m_voxel(voxel)
     {
         const auto terrain = [](float x, float z, void *context) {
             const auto &game = *static_cast<Game *>(context);
@@ -267,7 +268,7 @@ namespace Forest
                 Forward(),
                 m_time,
                 m_day ? 1.f : 0.f,
-                m_wind && !m_voxel ? 1.f : 0.f,
+                m_wind && !m_voxel ? m_world.Landscape().wind : 0.f,
                 m_zoom,
                 m_shadows,
                 amber,
@@ -275,5 +276,22 @@ namespace Forest
                 {m_glyphs.begin(), m_glyphs.Size()},
                 true,
                 m_route && !m_voxel ? m_route->Lights() : std::array<AmberLight, 3>{}};
+    }
+
+    auto Game::Camera(unsigned width, unsigned height, double tick) -> Frame
+    {
+        const auto& landscape = m_world.Landscape();
+        if (m_voxel || !landscape.camera.Size()) throw std::runtime_error("No forest camera route");
+        const auto key = landscape.CameraAt(tick);
+        auto frame = Extract(width, height);
+        frame.eye = {key.x, key.y, key.z};
+        frame.forward = {std::sin(key.yaw) * std::cos(key.pitch), std::sin(key.pitch),
+                         -std::cos(key.yaw) * std::cos(key.pitch)};
+        frame.fov = std::tan(key.fov * .5f);
+        frame.seconds = float(tick / 60);
+        frame.amber = {};
+        frame.sprites = {};
+        frame.hud = {};
+        return frame;
     }
 }

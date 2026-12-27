@@ -223,7 +223,7 @@ namespace Forest
                 // Preserve the nine helper indices for the fullscreen triangle and
                 // sprites. Leave matching padding in the vertex arena.
                 const auto offset = unsigned(data.indices.Size());
-                stream = NGIN::Memory::MakeScoped<Stream>(offset);
+                stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape);
                 NGIN::Containers::Vector<unsigned> expanded;
                 expanded.Reserve(offset + Stream::Vertices);
                 for (auto index : data.indices) expanded.PushBack(index);
@@ -253,7 +253,7 @@ namespace Forest
         {
             // Restart or an explicit camera cut can skip the guard band.
             // Treat it like scene load, never draw a partially filled horizon.
-            if (stream->Cut(eye)) stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9);
+            if (stream->Cut(eye)) stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape());
             struct Transfer
             {
                 Impl& renderer;

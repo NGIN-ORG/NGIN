@@ -54,6 +54,7 @@ namespace Forest
         bool mesh{};
         std::span<const PassCost> costs{};
         std::uint64_t pyramidBytes{};
+        bool cameraRoute{};
     };
 
     // Build after timing finishes. Preserve argument boundaries even for paths containing spaces.
@@ -144,7 +145,8 @@ namespace Forest
         };
         const JSON::ObjectMember fields[] = {
             {"version", checked(json.UInt(1))},
-            {"benchmark", checked(json.String(run.expedition ? "Engine.Forest.Expedition" : "Engine.Forest.Trail"))},
+            {"benchmark", checked(json.String(run.expedition ? "Engine.Forest.Expedition"
+                                          : run.cameraRoute ? "Engine.Forest.Camera" : "Engine.Forest.Trail"))},
             {"wilderness", checked(run.voxel ? json.Null() : json.Object(stream))},
             {"command", checked(json.Array(command))},
             {"platform", checked(json.String(platform))},

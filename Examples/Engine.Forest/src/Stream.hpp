@@ -24,7 +24,8 @@ namespace Forest
         // The callback copies the page into staging. All offsets are absolute
         // vertex ordinals in the renderer's arena, including its static prefix.
         using Upload = void (*)(void*, unsigned, std::span<const Vertex>);
-        explicit Stream(unsigned offset) : m_offset(offset)
+        explicit Stream(unsigned offset, const NGIN::Scene::Landscape& landscape = {})
+            : m_offset(offset), m_landscape(landscape)
         {
             m_stats.arenaBytes = Vertices * (sizeof(Vertex) + sizeof(unsigned));
         }
@@ -32,6 +33,7 @@ namespace Forest
         auto Cut(Vec3 eye) const -> bool;
         auto Batches() const -> std::span<const Group> { return m_batches; }
         auto Stats() const -> const Residency& { return m_stats; }
+        auto Landscape() const -> const NGIN::Scene::Landscape& { return m_landscape; }
 
       private:
         struct Resident
@@ -48,10 +50,11 @@ namespace Forest
             bool busy{};
             std::exception_ptr failure;
             std::atomic<bool> ready{};
-            void Build();
+            void Build(const NGIN::Scene::Landscape& landscape);
         };
 
         unsigned m_offset;
+        NGIN::Scene::Landscape m_landscape;
         bool m_startup{true};
         Cell m_focus{};
         Residency m_stats{};

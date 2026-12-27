@@ -32,7 +32,7 @@ namespace Forest
         }
     }
 
-    void Stream::Job::Build()
+    void Stream::Job::Build(const NGIN::Scene::Landscape& landscape)
     {
         const bool detailed = page >= FarPages;
         vertices.Clear();
@@ -58,7 +58,7 @@ namespace Forest
                 weights >>= 8;
             }
         };
-        result.population = Grow(result.cell, detailed, emit, &writer);
+        result.population = Grow(result.cell, detailed, emit, &writer, landscape);
         result.group = {(writer.low + writer.high) * .5f, Offset(page),
                         (writer.high - writer.low) * .5f + MotionMargin, unsigned(vertices.Size())};
     }
@@ -117,14 +117,14 @@ namespace Forest
             job.result.cell = cell;
             if (m_startup)
             {
-                job.Build();
+                job.Build(m_landscape);
                 publish(job);
                 return;
             }
             job.busy = true;
             ++m_stats.pending;
-            if (!m_workers.Execute(NGIN::Execution::WorkItem([&job]() noexcept {
-                try { job.Build(); }
+            if (!m_workers.Execute(NGIN::Execution::WorkItem([this, &job]() noexcept {
+                try { job.Build(m_landscape); }
                 catch (...) { job.failure = std::current_exception(); }
                 job.ready.store(true, std::memory_order_release);
             }))) throw std::runtime_error("Unable to schedule a forest cell");

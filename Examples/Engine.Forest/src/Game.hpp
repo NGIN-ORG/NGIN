@@ -20,6 +20,7 @@ namespace Forest
         // Replay the trail using game actions. A completed run restarts on the next step.
         auto TrailInput() const -> P::InputFrame;
         auto Extract(unsigned width, unsigned height) -> Frame;
+        auto Camera(unsigned width, unsigned height, double tick) -> Frame;
         auto World() const -> const Grove & { return m_world; }
         auto Landmarks() const -> const Route* { return m_route; }
         auto Voxel() const -> bool { return m_voxel; }
