@@ -159,6 +159,17 @@ namespace
         click(Action::SaveFirst);
         click(Action::Project, 0);
         Check(app.Document().Find(2)->local == Math::AffineMatrix3D{}, "Save before switching failed");
+        click(Action::Field, 0);
+        key(Key::Digit3);
+        input.quit = true;
+        send();
+        input.quit = false;
+        Check(app.Prompt() && app.Document().Find(2)->local(0, 3) == 3., "Close discarded pending numeric input");
+        click(Action::Cancel);
+        input.Set(Key::Control, true);
+        key(Key::Z);
+        input.Set(Key::Control, false);
+        Check(!app.Document().Dirty(), "Undo did not return to the saved revision");
     }
 }
 

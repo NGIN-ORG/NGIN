@@ -72,6 +72,9 @@ namespace
         Check(camera.Pick(Area, Position(camera, point), scene, pack) == 6, "Second indexed triangle");
         Check(!camera.Pick(Area, Vector2D{100, 364}, scene, pack), "Outside viewport");
         Check(!camera.Pick(Area, Vector2D{200, 80}, scene, pack), "Empty space");
+        scene.objects[1].current(2, 3) = -2;
+        Check(camera.Pick(Area, Center, scene, pack) == (ortho ? 6 : 3),
+              "Picking must honor 2D painter order and 3D depth testing");
         scene.objects[1].current(0, 0) = 0;
         Check(camera.Pick(Area, Center, scene, pack) == 3, "Degenerate triangles must not mask a hit");
 

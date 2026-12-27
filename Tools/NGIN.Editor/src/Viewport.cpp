@@ -181,8 +181,11 @@ namespace NGIN::Editor
                 const auto t = Hit(ray, point(i), point(i + 1), point(i + 2));
                 if (t && *t >= Near(*this) && *t <= nearest)
                 {
-                    nearest = *t;
+                    // The 2D pipeline has no depth attachment. The last submitted
+                    // triangle covering the cursor wins, even at a greater depth.
+                    if (!orthographic) nearest = *t;
                     selected = object.id;
+                    if (orthographic) break;
                 }
             }
         }

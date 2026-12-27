@@ -60,20 +60,18 @@ namespace NGIN::Editor
     {
         if (auto r = session.Open(Path(source.files.scene), pack); !r) throw std::runtime_error(r.error().CStr());
         rows = Hierarchy(session.Document());
+        // Transform commands never change membership or draw order.
+        for (const auto& object : session.Document().objects)
+            if (object.mesh.value) edit.objects.PushBack({object.id, object.mesh, {}, {}});
+        std::ranges::sort(edit.objects, {}, &World::Instance::id);
         Refresh();
         if (edit.objects.Size()) (void)session.Select(edit.objects[0].id);
     }
 
     void OpenScene::Refresh()
     {
-        edit.objects.Clear();
-        for (const auto& object : session.Document().objects)
-        {
-            if (!object.mesh.value) continue;
-            const auto pose = session.WorldTransform(object.id).value();
-            edit.objects.PushBack({object.id, object.mesh, pose, pose});
-        }
-        std::ranges::sort(edit.objects, {}, &World::Instance::id);
+        for (auto& instance : edit.objects)
+            instance.previous = instance.current = session.WorldTransform(instance.id).value();
     }
 
     Controller::Controller(Containers::Vector<Source> projects) : sources(std::move(projects))
@@ -214,7 +212,7 @@ namespace NGIN::Editor
         else
         {
             if (action == Action::Close && Playing()) Invoke(Action::Play);
-            if (action == Action::Close && doc.Editing()) Abort();
+            if (action == Action::Close && doc.Editing() && !Finish()) return;
             if (action == Action::Project && id == active) return;
             if ((action == Action::Close || action == Action::Project || action == Action::Reload) && doc.Dirty())
             {
@@ -361,10 +359,10 @@ namespace NGIN::Editor
         {
             if (key == Key::Enter || key == Key::Tab)
             {
-                const auto next = (m_field + 1) % (m_fields.matrix ? 12 : 9);
+                const auto next = m_field + 1;
                 if (Finish() && key == Key::Tab)
                 {
-                    StartDrag(Axis::None, next);
+                    StartDrag(Axis::None, next % (Properties().matrix ? 12 : 9));
                     m_held = false;
                 }
                 return;
@@ -421,7 +419,8 @@ namespace NGIN::Editor
                 }
                 return;
             }
-            if (!pressed(Key::MouseLeft) && !(down(Key::Control) && pressed(Key::S)))
+            const bool shortcut = down(Key::Control) && (pressed(Key::S) || pressed(Key::Z) || pressed(Key::Y));
+            if (!pressed(Key::MouseLeft) && !pressed(Key::F5) && !shortcut)
             {
                 Keyboard(input);
                 return;

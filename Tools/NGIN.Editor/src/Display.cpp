@@ -12,6 +12,7 @@
 #include <NGIN/UI/Renderer/Graphics.hpp>
 #include <NGIN/UI/Surface.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -70,7 +71,8 @@ namespace NGIN::Editor
 
             // All three submissions use the same graphics queue. The UI adapter
             // owns its uploads, so it records outside restricted graph callbacks.
-            void Draw(const Controller& app, const G::AcquiredImage& image, G::Buffer readback = {})
+            void Draw(const Controller& app, const G::AcquiredImage& image, G::Access finalAccess,
+                      G::Buffer readback = {})
             {
                 if (image.desc.format != m_format) throw std::runtime_error("Editor target format changed");
                 auto& slot = m_slots[m_frame++ % m_slots.size()];
@@ -117,13 +119,13 @@ namespace NGIN::Editor
                 const auto frame = Check(m_surface.Update({target.width, target.height}, app.scale));
                 auto end = Require(m_device.Record());
                 Check(m_ui->Record(end, image.texture, frame->View()));
-                if (readback.device)
+                if (finalAccess != G::Access::ColorAttachment)
+                    Require(end.Barrier(image.texture, G::Access::ColorAttachment, finalAccess));
+                if (finalAccess == G::Access::CopySource)
                 {
-                    Require(end.Barrier(image.texture, G::Access::ColorAttachment, G::Access::CopySource));
                     Require(end.CopyTexture(image.texture, readback, image.desc.width * 4, false));
                     Require(end.Barrier(readback, G::Access::CopyDest, G::Access::HostRead));
                 }
-                else Require(end.Barrier(image.texture, G::Access::ColorAttachment, G::Access::Present));
                 slot = Require(m_device.Submit(Require(end.Close())));
                 m_ui->OnSubmitted();
             }
@@ -149,13 +151,56 @@ namespace NGIN::Editor
             const G::TextureDesc desc{Width, Height, G::Format::RGBA8, "Editor check"};
             const auto target = Require(device.CreateTexture(desc));
             const auto buffer = Require(device.CreateBuffer({Width * Height * 4, G::Memory::Readback, "Editor pixels"}));
-            display.Draw(app, {target, desc, G::Access::Undefined}, buffer);
+            display.Draw(app, {target, desc, G::Access::Undefined}, G::Access::CopySource, buffer);
             display.Drain();
             Image pixels(Width * Height);
             Require(device.Read(buffer, 0, std::as_writable_bytes(std::span(pixels))));
             Require(device.Destroy(buffer));
             Require(device.Destroy(target));
             return pixels;
+        }
+
+        // Feed real inspector events and wait for each resulting image on the
+        // GPU. Exclude target creation, readback, OS input dispatch and present.
+        void CheckPreview(Controller& app, G::Device& device, Display& display)
+        {
+            using Platform::Key;
+            const auto prior = app.Snapshot();
+            Platform::InputFrame input;
+            input.focused = true;
+            for (const auto& c : app.controls)
+                if (c.action == Action::Field && !c.id)
+                    input.MoveTo(float(c.box.x + 12), float(c.box.y + 12));
+            input.Set(Key::MouseLeft, true);
+            app.Update(input, 0);
+            if (app.ActiveField() != 0) throw std::runtime_error("Cannot begin position edit");
+
+            const G::TextureDesc desc{Width, Height, G::Format::RGBA8, "Editor preview"};
+            std::array<double, 60> samples{};
+            for (int i = -5; i < int(samples.size()); ++i)
+            {
+                const auto target = Require(device.CreateTexture(desc));
+                input.BeginFrame();
+                input.MoveTo(input.mouseX + 1, input.mouseY);
+                const auto start = Clock::now();
+                app.Update(input, 0);
+                display.Draw(app, {target, desc, G::Access::Undefined}, G::Access::ColorAttachment);
+                display.Drain();
+                const auto elapsed = Clock::now() - start;
+                if (i >= 0) samples[i] = std::chrono::duration<double, std::milli>(elapsed).count();
+                Require(device.Destroy(target));
+            }
+            if (app.Snapshot() == prior || !app.Document().Dirty())
+                throw std::runtime_error("Position edit did not preview the new pose");
+            input.BeginFrame();
+            input.MoveTo(0, 0);
+            input.Set(Key::Escape, true);
+            app.Update(input, 0);
+            if (app.Document().Dirty() || app.Document().CanUndo() || app.Snapshot() != prior)
+                throw std::runtime_error("Canceled preview changed the document");
+            std::ranges::sort(samples);
+            std::cout << "Position preview to offscreen GPU completion, " << samples.size()
+                      << " samples, p95 " << samples[56] << " ms\n";
         }
 
         void Offscreen(Controller& app, G::Device& device, const Options& options)
@@ -173,6 +218,9 @@ namespace NGIN::Editor
                 if (!out) throw std::runtime_error("Cannot write editor capture");
             }
             if (!options.verify) return;
+            CheckPreview(app, device, display);
+            if (Capture(device, display, app) != before)
+                throw std::runtime_error("Cancel did not restore the authored view");
             app.Invoke(Action::Play);
             Platform::InputFrame input;
             input.focused = true;
@@ -216,6 +264,7 @@ namespace NGIN::Editor
             std::unique_ptr<Display> display;
             UInt32 width{}, height{}, frames{}, retries{};
             auto last = Clock::now();
+            auto lastPresent = last;
             std::string title;
             const auto retire = [&] {
                 if (display) display->Drain();
@@ -241,6 +290,15 @@ namespace NGIN::Editor
                     height = input.height;
                     app.Resize(width, height);
                 }
+                // Keep polling input while idle, including occasional repaints
+                // for uncover events. A drag and a running simulation stay live.
+                if (!options.frames && chain && !app.Playing() && !app.Document().Editing() &&
+                    !input.quit && !input.deltaX && !input.deltaY && !input.wheel && input.Presses().empty() &&
+                    now - lastPresent < std::chrono::milliseconds(250))
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(8));
+                    continue;
+                }
                 app.Update(input, width && height ? dt : 0.);
                 if (app.quit) break;
                 if (!width || !height)
@@ -257,11 +315,12 @@ namespace NGIN::Editor
                 if (!display) display = std::make_unique<Display>(device, image.desc.format);
                 if (image.desc.width != width || image.desc.height != height)
                     app.Resize(image.desc.width, image.desc.height);
-                display->Draw(app, image);
+                display->Draw(app, image, G::Access::Present);
                 auto present = chain->Present();
                 if (!present && changed(present.error())) continue;
                 Require(present);
                 retries = 0;
+                lastPresent = Clock::now();
                 ++frames;
             }
             retire();
