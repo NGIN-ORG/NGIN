@@ -11,7 +11,8 @@ to explore an interactive scene with animated lighting, shadows, water
 reflections and streamed materials. The
 [architecture proposal](../plans/ngin-graphics-proposal.md) describes the
 longer-term engine requirements. The implementation below covers a first
-set of native workloads. Hardware qualification is outstanding.
+set of native workloads. See the [Windows hardware baseline](../plans/measurements/briar-win-4080.md)
+for the tested configurations.
 
 ## Choose packages
 
@@ -197,9 +198,8 @@ objects in overlapping heap ranges. The graph has no subresource scheduler,
 residency manager or automatic recovery policy.
 
 The harbor streams complete images at different resolutions under a budget
-for published texels. Native subresource streaming, performance baselines,
-sustained memory pressure, physical GPU coverage and Windows runtime
-qualification remain part of the
+for published texels. Native subresource streaming, GPU pass timings,
+sustained memory pressure and wider hardware coverage remain part of the
 [adoption gates](../plans/ngin-graphics-proposal.md#what-must-pass-before-adoption).
 Software Vulkan runs cannot establish throughput or queue overlap on hardware.
 

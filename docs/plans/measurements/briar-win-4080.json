@@ -1,0 +1,298 @@
+{
+  "version": 1,
+  "date": "2026-12-27",
+  "machine": {
+    "id": "win-4080",
+    "os": "Windows 11 Pro 10.0.26300",
+    "cpu": "Core i7-13700KF",
+    "ramGiB": 32,
+    "storage": "File-backed virtual disk (physical host disk unrecorded)",
+    "power": "Balanced, GPU clocks unmanaged",
+    "gpu": "GeForce RTX 4080",
+    "memoryMiB": 16376,
+    "driver": "617.42",
+    "compiler": "clang-cl 22.1.8",
+    "configuration": "Release",
+    "cmake": "3.31.4",
+    "spirv": "Vulkan SDK 1.3.250.1 DXC 1.7.0.3896",
+    "dxil": "Windows SDK 10.0.26100.0 DXC 1.9.2602.17",
+    "vulkanLayer": "Khronos 1.4.372",
+    "vulkanLayerArchiveSha256": "c0ff4e9311af5d15d8d19152d2d4e5cdc1da6895a2f3684c7ca9cc352826e9d6",
+    "excludedOverlay": "VK_LAYER_OWE_EXTMEM"
+  },
+  "otherMachines": {
+    "linuxNative": "unavailable",
+    "constrained": "unselected",
+    "AMD": "untested",
+    "IntelGPU": "untested"
+  },
+  "benchmark": "Engine.Forest.Trail",
+  "timing": "Host intervals between successful presents, nearest-rank percentiles. VSync requested off. No GPU durations or display cadence.",
+  "settings": {
+    "world": "forest",
+    "wind": true,
+    "light": "day",
+    "hud": true,
+    "shadowSize": 2048,
+    "warmup": 30,
+    "simulationHz": 60,
+    "validation": false,
+    "software": false
+  },
+  "commits": {
+    "sweep": "6e625da31e1bcf10ccb78aff3d56defbcb126202",
+    "trace": "2bd42c8e1e00eaded3b6e94360f47d77c99213f5",
+    "baseSweep": "eaea5f773f7d38b08de00839f66fdc9161c3a4f7",
+    "baseTrace": "4d65748527e0a3e5a2bfc2c07aeea02c3cb276cb"
+  },
+  "commands": {
+    "sweep": "Engine.Forest.exe --{api} --width {width} --height {height} --shadow-size 2048 --benchmark 600 --record {file}",
+    "stillAir": "Append --still-air to sweep at 2560x1440",
+    "trace": "Engine.Forest.exe --{api} --width 2560 --height 1440 --shadow-size 2048 --benchmark 10000 --record {file} --trace",
+    "visibility": "Hello.Graphics.exe --{api} --validation",
+    "briar": "Engine.Forest.exe --{api} --validation --verify --width 1280 --height 720 --shadow-size 2048",
+    "harbor": "Graphics.Harbor.exe --{api} --validation --verify --width 512 --height 288 --shadow-size 768 --cache {dir}",
+    "capture": "{player}.exe --{api} --capture {file}.ppm"
+  },
+  "verification": {
+    "windowsCTest": {"briar": 14, "graphics": 21, "harbor": 6, "assets": 2, "additionalD3D12GpuValidation": 13},
+    "wslCTest": {"briar": 15, "graphics": 9, "assets": 2, "openGL": "Mesa D3D12 RTX 4080", "vulkan": "llvmpipe"},
+    "cli": {"passed": 65, "blocked": 1, "fixture": "MathTests.exe", "reason": "Defender ASR 01443614-CD74-433A-B99E-2ECDC07BFC25"},
+    "bothApis": {
+      "candidates": 100032,
+      "visible": 25008,
+      "passes": 6,
+      "materialTextures": 4096,
+      "briarVisibleClusters": [
+        1909,
+        934
+      ],
+      "briarCullingPixelDifference": [
+        0,
+        0
+      ],
+      "editedPixels": 102807,
+      "undoPixelDifference": 0,
+      "harborVisibleGroups": [
+        598,
+        698
+      ],
+      "harborReplacements": 24,
+      "harborEvictions": 8
+    }
+  },
+  "captures": {
+    "briar": {
+      "width": 1280,
+      "height": 720,
+      "visible": 1909,
+      "sha256": {
+        "d3d12": "5fabf7e7fe3b7d0a6f151bb924df8074c0499740968cae2596e0463ecdc4a740",
+        "vulkan": "a76f95140f986a45b11f3a946ebcf935940b7c9c831d12e4bb0d91a211f481a7"
+      },
+      "pixelsDifferent": 150,
+      "pixelsOver20RgbSum": 4,
+      "worstRgbSum": 31
+    },
+    "harbor": {
+      "width": 1280,
+      "height": 720,
+      "visible": 693,
+      "sha256": {
+        "d3d12": "5189b25a62d6a73162ea0f1d2f6cefb73ec35fd7ae00973f10a671deb413280a",
+        "vulkan": "633afeebd70af53c96cbc80c6c51c04091e6bbe773b33cbe38312cf8740872d1"
+      },
+      "pixelsDifferent": 14117,
+      "pixelsOver20RgbSum": 66,
+      "worstRgbSum": 212
+    }
+  },
+  "firstTraceInventory": {
+    "d3d12": {
+      "driver": "32.0.16.1742",
+      "vendorId": 4318,
+      "deviceId": 9988,
+      "graphicsQueue": 0,
+      "computeQueue": 1,
+      "transferQueue": 2,
+      "maxDrawCount": 4294967295,
+      "maxSampledTextures": 4096,
+      "maxTextureWidth": 16384,
+      "maxTextureHeight": 16384,
+      "nativeMeshShader": true,
+      "nativeTaskShader": true,
+      "graphicsTimestampPeriodNs": 1,
+      "graphicsTimestampValidBits": 64,
+      "localBudgetBytes": 16022241280,
+      "localUsageBytes": 158867456
+    },
+    "vulkan": {
+      "driver": "NVIDIA 617.42",
+      "vendorId": 4318,
+      "deviceId": 9988,
+      "graphicsQueue": 0,
+      "computeQueue": 1,
+      "transferQueue": 2,
+      "maxDrawCount": 4294967295,
+      "maxSampledTextures": 1048576,
+      "maxTextureWidth": 32768,
+      "maxTextureHeight": 32768,
+      "nativeMeshShader": true,
+      "nativeTaskShader": true,
+      "graphicsTimestampPeriodNs": 1,
+      "graphicsTimestampValidBits": 64,
+      "localBudgetBytes": 16022241280,
+      "localUsageBytes": 177152000
+    }
+  },
+  "series": [
+    {
+      "api": "d3d12",
+      "series": "sweep",
+      "width": 1280,
+      "height": 720,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 1158.3571, "p50Ms": 0.5611, "p95Ms": 2.8297, "p99Ms": 3.4685, "worstMs": 4.1064},
+        {"fps": 1192.1225, "p50Ms": 0.5575, "p95Ms": 2.7216, "p99Ms": 3.2046, "worstMs": 3.7568},
+        {"fps": 1055.0641, "p50Ms": 0.5521, "p95Ms": 3.3575, "p99Ms": 3.7818, "worstMs": 4.184}
+      ]
+    },
+    {
+      "api": "d3d12",
+      "series": "sweep",
+      "width": 1920,
+      "height": 1080,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 947.0332, "p50Ms": 0.7332, "p95Ms": 2.9361, "p99Ms": 3.4572, "worstMs": 3.7795},
+        {"fps": 934.9954, "p50Ms": 0.7141, "p95Ms": 3.0832, "p99Ms": 3.6001, "worstMs": 4.1152},
+        {"fps": 998.6748, "p50Ms": 0.7178, "p95Ms": 2.6942, "p99Ms": 3.199, "worstMs": 3.7846}
+      ]
+    },
+    {
+      "api": "d3d12",
+      "series": "sweep",
+      "width": 2560,
+      "height": 1440,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 793.9825, "p50Ms": 0.9801, "p95Ms": 2.8356, "p99Ms": 3.2909, "worstMs": 3.9209},
+        {"fps": 830.5398, "p50Ms": 0.9581, "p95Ms": 2.688, "p99Ms": 3.0244, "worstMs": 3.726},
+        {"fps": 788.4735, "p50Ms": 1.0032, "p95Ms": 2.8825, "p99Ms": 3.6695, "worstMs": 4.2816}
+      ]
+    },
+    {
+      "api": "d3d12",
+      "series": "sweep",
+      "width": 3840,
+      "height": 2160,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 530.6382, "p50Ms": 1.8129, "p95Ms": 2.6735, "p99Ms": 3.0027, "worstMs": 3.3106},
+        {"fps": 511.514, "p50Ms": 1.8787, "p95Ms": 2.7316, "p99Ms": 3.3498, "worstMs": 4.2124},
+        {"fps": 529.7428, "p50Ms": 1.8058, "p95Ms": 2.5952, "p99Ms": 2.9354, "worstMs": 5.6284}
+      ]
+    },
+    {
+      "api": "d3d12",
+      "series": "stillAir",
+      "width": 2560,
+      "height": 1440,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 844.3462, "p50Ms": 0.8261, "p95Ms": 3.2465, "p99Ms": 3.9078, "worstMs": 4.4563},
+        {"fps": 845.9718, "p50Ms": 0.8227, "p95Ms": 3.1022, "p99Ms": 3.6431, "worstMs": 4.1636},
+        {"fps": 892.9774, "p50Ms": 0.8308, "p95Ms": 2.8382, "p99Ms": 3.3022, "worstMs": 3.6775}
+      ]
+    },
+    {
+      "api": "d3d12",
+      "series": "trace",
+      "width": 2560,
+      "height": 1440,
+      "intervalsPerRun": 10000,
+      "runs": [
+        {"fps": 872.5032, "p50Ms": 0.911, "p95Ms": 2.893, "p99Ms": 4.8105, "worstMs": 9.9503, "pollAcquireP95Ms": 0.0036, "updateSubmitP95Ms": 2.5972, "presentP95Ms": 0.2396, "above33_3Ms": 0},
+        {"fps": 977.5529, "p50Ms": 0.9523, "p95Ms": 1.5737, "p99Ms": 2.2491, "worstMs": 3.1536, "pollAcquireP95Ms": 0.002, "updateSubmitP95Ms": 1.4728, "presentP95Ms": 0.1432, "above33_3Ms": 0},
+        {"fps": 939.5075, "p50Ms": 0.9862, "p95Ms": 1.7269, "p99Ms": 2.6222, "worstMs": 6.2475, "pollAcquireP95Ms": 0.0027, "updateSubmitP95Ms": 1.599, "presentP95Ms": 0.1828, "above33_3Ms": 0},
+        {"fps": 929.5362, "p50Ms": 0.9874, "p95Ms": 1.7748, "p99Ms": 2.5273, "worstMs": 4.4898, "pollAcquireP95Ms": 0.0027, "updateSubmitP95Ms": 1.646, "presentP95Ms": 0.1867, "above33_3Ms": 0},
+        {"fps": 902.4197, "p50Ms": 1.0214, "p95Ms": 1.7957, "p99Ms": 2.8088, "worstMs": 26.8355, "pollAcquireP95Ms": 0.0031, "updateSubmitP95Ms": 1.6552, "presentP95Ms": 0.1918, "above33_3Ms": 0}
+      ]
+    },
+    {
+      "api": "vulkan",
+      "series": "sweep",
+      "width": 1280,
+      "height": 720,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 1669.8635, "p50Ms": 0.5532, "p95Ms": 0.8659, "p99Ms": 1.0496, "worstMs": 1.4587},
+        {"fps": 1661.5316, "p50Ms": 0.5571, "p95Ms": 0.8549, "p99Ms": 0.9811, "worstMs": 1.3722},
+        {"fps": 1685.9691, "p50Ms": 0.5512, "p95Ms": 0.8524, "p99Ms": 1.0089, "worstMs": 1.4618}
+      ]
+    },
+    {
+      "api": "vulkan",
+      "series": "sweep",
+      "width": 1920,
+      "height": 1080,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 1313.87, "p50Ms": 0.7302, "p95Ms": 1.0518, "p99Ms": 1.1961, "worstMs": 1.7577},
+        {"fps": 1324.199, "p50Ms": 0.7154, "p95Ms": 1.09, "p99Ms": 1.303, "worstMs": 1.58},
+        {"fps": 1308.0108, "p50Ms": 0.7314, "p95Ms": 1.0719, "p99Ms": 1.1554, "worstMs": 1.41}
+      ]
+    },
+    {
+      "api": "vulkan",
+      "series": "sweep",
+      "width": 2560,
+      "height": 1440,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 963.9414, "p50Ms": 1.0044, "p95Ms": 1.3948, "p99Ms": 1.5361, "worstMs": 1.8339},
+        {"fps": 1003.9857, "p50Ms": 0.9646, "p95Ms": 1.3659, "p99Ms": 1.4925, "worstMs": 1.6112},
+        {"fps": 971.4066, "p50Ms": 0.9883, "p95Ms": 1.4157, "p99Ms": 1.5131, "worstMs": 1.6279}
+      ]
+    },
+    {
+      "api": "vulkan",
+      "series": "sweep",
+      "width": 3840,
+      "height": 2160,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 553.7678, "p50Ms": 1.7613, "p95Ms": 2.4161, "p99Ms": 2.6078, "worstMs": 2.8401},
+        {"fps": 553.1253, "p50Ms": 1.7848, "p95Ms": 2.4202, "p99Ms": 2.6039, "worstMs": 2.6926},
+        {"fps": 562.3381, "p50Ms": 1.7215, "p95Ms": 2.3671, "p99Ms": 2.5784, "worstMs": 2.9026}
+      ]
+    },
+    {
+      "api": "vulkan",
+      "series": "stillAir",
+      "width": 2560,
+      "height": 1440,
+      "intervalsPerRun": 600,
+      "runs": [
+        {"fps": 1135.4916, "p50Ms": 0.8383, "p95Ms": 1.3124, "p99Ms": 1.4943, "worstMs": 1.881},
+        {"fps": 1136.7609, "p50Ms": 0.8426, "p95Ms": 1.2619, "p99Ms": 1.4635, "worstMs": 1.609},
+        {"fps": 1121.5469, "p50Ms": 0.852, "p95Ms": 1.3016, "p99Ms": 1.4468, "worstMs": 1.5575}
+      ]
+    },
+    {
+      "api": "vulkan",
+      "series": "trace",
+      "width": 2560,
+      "height": 1440,
+      "intervalsPerRun": 10000,
+      "runs": [
+        {"fps": 980.2155, "p50Ms": 0.9619, "p95Ms": 1.6305, "p99Ms": 2.6006, "worstMs": 6.2551, "pollAcquireP95Ms": 1.1023, "updateSubmitP95Ms": 0.3809, "presentP95Ms": 0.2576, "above33_3Ms": 0},
+        {"fps": 1010.7548, "p50Ms": 0.9554, "p95Ms": 1.3771, "p99Ms": 1.6054, "worstMs": 2.2552, "pollAcquireP95Ms": 1.0336, "updateSubmitP95Ms": 0.3276, "presentP95Ms": 0.2034, "above33_3Ms": 0},
+        {"fps": 1004.5679, "p50Ms": 0.9631, "p95Ms": 1.3927, "p99Ms": 1.5969, "worstMs": 3.2116, "pollAcquireP95Ms": 1.0383, "updateSubmitP95Ms": 0.3332, "presentP95Ms": 0.2095, "above33_3Ms": 0},
+        {"fps": 1005.9586, "p50Ms": 0.9574, "p95Ms": 1.4047, "p99Ms": 1.605, "worstMs": 2.02, "pollAcquireP95Ms": 1.0272, "updateSubmitP95Ms": 0.35, "presentP95Ms": 0.2155, "above33_3Ms": 0},
+        {"fps": 993.1478, "p50Ms": 0.9732, "p95Ms": 1.4032, "p99Ms": 1.6054, "worstMs": 3.7653, "pollAcquireP95Ms": 1.0514, "updateSubmitP95Ms": 0.3343, "presentP95Ms": 0.2066, "above33_3Ms": 0}
+      ]
+    }
+  ]
+}

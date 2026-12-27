@@ -21,10 +21,16 @@ runs optional physics and particle plugins. The demo has procedural geometry,
 GPU frustum culling, a fixed render pipeline and in-memory block editing.
 The [WSL player](../../Examples/Engine.Forest/README.md#check-the-renderer-in-wsl)
 also exercises a Linux OpenGL provider with the same HLSL sources.
-Cross-platform hardware qualification, the cooked asset path, Core and ECS
+Cross-platform hardware qualification, using cooked assets in Briar, Core and ECS
 integration, a standalone 2D game and a general editor remain open.
 
 ### Briar development baseline
+
+The [Windows RTX 4080 baseline](measurements/briar-win-4080.md) covers
+D3D12 and Vulkan from 720p through 4K. At 1440p the median of three short
+trail runs was 794.0 presents/s on D3D12 and 971.4 on Vulkan. The
+[machine-readable results](measurements/briar-win-4080.json) separate
+the resolution sweep, still-air comparison and longer host traces.
 
 The first WSLg check used an RTX 4080 through Mesa 25.2.8 D3D12, GCC 15.2
 Release, 1280×720, a 2048² sun map, daylight, wind and HUD enabled. With
@@ -89,7 +95,7 @@ Keep the art-directed route and the synthetic worst case as separate tests.
 | --- | --- |
 | [Core](../../Packages/NGIN.Core/README.md) supplies application lifecycle, services, configuration and task lanes. [ECS Simulation](../../Dependencies/NGIN/NGIN.ECS/docs/Simulation.md) owns fixed and variable updates. | Coordinate input, simulation, asset publication, extraction, rendering and teardown. Give each world its own clocks and state. |
 | [Hello.Graphics](../../Examples/Hello.Graphics/README.md) checks visible IDs, counted indexed indirect draws, texture arrays, transient reuse and presentation. [Harbor](../../Examples/Graphics.Harbor/README.md) combines cell culling, shadows, HDR and whole-image streaming. | Keep these independent regression fixtures. Move reusable behavior into tested libraries when the engine needs it. Establish physical GPU baselines before making throughput claims. |
-| [Graphics](../guides/ngin-graphics.md) currently has single-level 2D images, one color target, optional depth and whole-resource graph tracking. [ShaderCompiler](../../Packages/NGIN.ShaderCompiler/README.md) cooks vertex, fragment and compute stages. | Add subresources, compute image access, multiple targets, instrumentation, scalable binding, mesh stages and their validation in dependency order. Hardware and Windows runtime qualification remain open. |
+| [Graphics](../guides/ngin-graphics.md) currently has single-level 2D images, one color target, optional depth and whole-resource graph tracking. [ShaderCompiler](../../Packages/NGIN.ShaderCompiler/README.md) cooks vertex, fragment and compute stages. | Add subresources, compute image access, multiple targets, instrumentation, scalable binding, mesh stages and their validation in dependency order. Broader hardware qualification remains open. |
 | [UI surfaces](../guides/ngin-ui-surfaces.md), the [graphics adapter](../../Packages/NGIN.UI.Renderer.Graphics/README.md) and [CLI editor protocol](../reference/editor-protocol.md) provide existing integration points. | Build a native scene editor, viewport integration and document model. The CLI already owns project discovery and build semantics. Scene editing needs its own commands and persistence. |
 
 ## Architecture and ownership
@@ -166,18 +172,28 @@ without blocking CPU tests, content work or editor development.
 | 05 | Platform and Renderer. Present the quad and tree from the same cooked pack in separate 2D and 3D configurations. Add a custom debug pass. | 02–04 and a working provider from 01 | Compare offscreen reference views. Resize, minimize and resume. Remove the 3D package and run the 2D player. Verify one present per window per frame. |
 | 06 | Editor. Open the sample, select and move an object, undo, redo, save, reopen, play and stop. Stage a standalone player. | 03–05 | Editor and player agree on transforms and asset revisions. Play changes disappear on stop. A failed save leaves the previous document intact. |
 
+**01 implementation.** [Windows native checks](measurements/briar-win-4080.md)
+passed for the three staged applications and both providers on one machine.
+Device inventory and host phase tracing are available. Next split frame-slot
+waits from CPU recording and add GPU timestamps. Native Linux, additional
+vendors, a constrained reference machine and the longer adoption gates
+remain open. The portable Graphics surface retains its standard-library-only
+dependency contract. A Foundation scratch-storage trial is still pending.
+
 **02 implementation.** [Engine coordinates](../guides/engine-coordinates.md)
 defines the import, transform and projection conventions. Foundation provides
 camera-relative affine transforms, mirrored and sheared bounds, reversed
 projection and frustum extraction with an optional far plane. The
 [camera fixture](../../Examples/Hello.Graphics/tests/Camera.cpp) compares
 Foundation and HLSL clip coordinates on the GPU. Windows D3D12 and Vulkan
-passed on the RTX 4080. Linux hardware coverage remains open.
+passed on the RTX 4080. WSLg OpenGL and software Vulkan also passed.
+Native Linux hardware coverage remains open.
 
 **03 implementation.** [NGIN.Assets](../guides/ngin-assets.md) provides
 versioned source documents, original textured quad and tree fixtures,
 a deterministic generator and an allocation-free pack reader. A Windows
 CLI consumer staged and reopened the same 812 bytes as a clean cook.
+GCC 15.2 under WSL and clang-cl on Windows produced identical pack bytes.
 A texture edit reused two of four chunks and changed the dependent mesh
 revision. Stage files currently require a fixed project-relative output
 location. Authored scene object IDs and transforms, the larger art reference

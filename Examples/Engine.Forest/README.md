@@ -60,6 +60,9 @@ a Vulkan SDK with SPIR-V DXC and Windows SDK DXC with DXIL validation.
 Build on a machine authorized to run local developer executables. The shader
 compiler runs during the build.
 
+The [Windows baseline](../../docs/plans/measurements/briar-win-4080.md)
+records the tested RTX 4080 configuration, validation setup and results.
+
 ```powershell
 cmake -S Examples/Engine.Forest -B build/briar-win -G Ninja -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release
 cmake --build build/briar-win --target Engine.Forest

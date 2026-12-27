@@ -7,8 +7,8 @@
 > [Hello.Graphics](../../Examples/Hello.Graphics/) exercises native rendering,
 > streaming and scheduling. [Graphics.Harbor](../../Examples/Graphics.Harbor/)
 > combines camera motion, lighting, shadows and texture streaming in an
-> interactive scene. The adoption gates below remain targets for hardware
-> qualification.
+> interactive scene. The [first Windows hardware run](measurements/briar-win-4080.md)
+> covers both APIs on one RTX 4080. The broader adoption gates remain open.
 
 Build an optional C++23 rendering hardware interface (RHI) called **`NGIN.Graphics`**
 with **native Direct3D 12 and Vulkan backends**. Give the engine control over
@@ -27,8 +27,8 @@ Windows/Vulkan and Linux/Vulkan**. Both native APIs must influence the contract
 before it stabilizes. Prove the design under streaming, parallel recording,
 memory pressure and GPU latency before committing engine content to it.
 
-This is a source review of NGIN `81cfa5c` and NVRHI `648f745`. There are no
-performance measurements yet. The operating systems are confirmed. The hardware
+The original source review used NGIN `81cfa5c` and NVRHI `648f745` and
+included no performance measurements. The operating systems are confirmed. The hardware
 floor, test loads and performance limits below are proposals for calibration.
 
 ## Why own the native backends?
@@ -356,8 +356,10 @@ offscreen executable that imports D3D12, DXGI and Vulkan. For that link,
 the Linux shader tool used Linux DXC for SPIR-V and Windows SDK DXC for
 signed DXIL. The Windows host tool built with clang-cl. MSVC encountered
 existing constexpr errors in NGIN.Base SIMD headers. Windows execution
-policy blocked the newly built tests and host tool, so the Windows runtime
-and end-to-end Windows build remain unverified.
+policy blocked the newly built tests and host tool in that environment.
+The [native Windows follow-up](measurements/briar-win-4080.md) built,
+staged and ran the applications with clang-cl. It also exposed and fixed
+D3D12 swapchain retirement, readback barriers and DXIL UI stage linkage.
 
 ### Representative scene
 
@@ -374,12 +376,13 @@ at 1280×720, the streamer published 46 replacements including 19 evictions.
 The offscreen check varies texture detail, shadows, time and camera position
 independently and checks the GPU visibility count. The Windows application
 and its content and window tests linked with MSVC using the same shader
-build arrangement described above. Windows execution remains unverified.
+build arrangement described above. The later Windows hardware check
+verified 598 and 698 visible groups on both APIs.
 
 The large candidate set, 4,096-texture stress case and UI integration still
 run separately in [Hello.Graphics](../../Examples/Hello.Graphics/README.md).
-These results cover software rendering and build integration. No physical
-GPU, native performance comparison or long-duration memory run has been qualified.
+The initial software results cover rendering and build integration.
+Native Linux hardware and long-duration memory checks are still pending.
 
 ### Proposed performance gates
 
@@ -414,7 +417,7 @@ or [Vulkan fault data](https://docs.vulkan.org/refpages/latest/refpages/source/V
 where available. The host chooses controlled restart or device recreation.
 Invalidate old handles and restore UI caches before accepting another frame.
 
-**Next adoption decision.** Run the cull-to-indirect scene on all three
-configurations with physical GPUs. Before stabilizing the public API, agree
+**Next adoption decision.** Repeat the cull-to-indirect scene on a physical
+Linux Vulkan device. Before stabilizing the public API, agree
 on the minimum GPU and driver matrix, frame-rate targets, memory budgets
 and which advanced features the first title requires.
