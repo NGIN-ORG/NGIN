@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Editor" Version="0.1.0">
+  <Metadata>
+    <Description>Scene selection, transform transactions and file operations.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Library Name="Editor" Default="true">
+    <Uses>
+      <Package Name="NGIN.Scene" Version="0.1" Public="true" />
+      <Package Name="NGIN.Base" Version="0.1" Public="true">
+        <Library Name="IO" />
+      </Package>
+    </Uses>
+  </Library>
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Editor" Name="NGIN::Editor" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

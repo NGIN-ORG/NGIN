@@ -10,8 +10,13 @@ namespace NGIN::Scene
     // Opaque optional JSON members follow their owner through edits and copies.
     class AuthoringData
     {
+    public:
+        [[nodiscard]] auto Name() const noexcept -> std::string_view { return m_name.View(); }
+
+    private:
         friend struct DocumentCodec;
         Text::String m_members;
+        Text::String m_name;
     };
 
     struct Object
@@ -21,12 +26,16 @@ namespace NGIN::Scene
         Assets::AssetId mesh{}; // zero denotes a transform-only node
         Math::AffineMatrix3D local{};
         AuthoringData authoring;
+
+        [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
     };
 
     struct Document
     {
         Containers::Vector<Object> objects;
         AuthoringData authoring;
+
+        [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
     };
 
     [[nodiscard]] auto Parse(std::string_view bytes) -> Utilities::Expected<Document, Text::String>;

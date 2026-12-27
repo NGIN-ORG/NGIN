@@ -40,12 +40,14 @@ namespace
     void RoundTrip()
     {
         auto scene = Read(R"({
-            "version":1,"objects":[
-                {"id":18446744073709551615,"parent":3,"mesh":101,"future":{"label":"a\"b","flags":[1,true,null]}},
-                {"id":3}
+            "version":1,"name":"The\u0020grove","objects":[
+                {"id":18446744073709551615,"parent":3,"mesh":101,"name":"Tree \"A\"","future":{"label":"a\"b","flags":[1,true,null]}},
+                {"id":3,"name":{"other":true}}
             ],"editor\u0020view": {"grid":0.25}
         })");
         Check(scene.objects[0].id == UINT64_MAX && scene.objects[1].local(2, 2) == 1, "ID or default transform");
+        Check(scene.Name() == "The grove" && scene.objects[0].Name() == "Tree \"A\"" &&
+              scene.objects[1].Name().empty(), "Decoded authoring names");
         std::swap(scene.objects[0], scene.objects[1]);
         auto& local = scene.objects[1].local;
         local(0, 0) = -2;
@@ -55,10 +57,12 @@ namespace
         Check(bytes.has_value(), "Save failed");
         const std::string_view text{bytes->Data(), bytes->Size()};
         Check(text.contains(R"("editor\u0020view": {"grid":0.25})") &&
+              text.contains(R"("name":"The\u0020grove")") && text.contains(R"("name":{"other":true})") &&
               text.contains(R"("future":{"label":"a\"b","flags":[1,true,null]})") &&
               text.find("future") > text.find("18446744073709551615"), "Lost or moved authoring data");
         const auto loaded = Read(text);
         const auto& object = loaded.objects[1];
+        Check(object.Name() == "Tree \"A\"" && loaded.objects[0].Name().empty(), "Name did not follow its object");
         Check(object.id == UINT64_MAX && object.parent == 3 && object.mesh.value == 101, "Changed references");
         for (UIntSize i = 0; i < 12; ++i) Check(object.local.Data()[i] == local.Data()[i], "Changed local transform");
         local(1, 2) = std::numeric_limits<double>::quiet_NaN();

@@ -63,6 +63,8 @@ namespace NGIN::Scene
         // Keep the original escaped key and value, including any nested editor data.
         static void Preserve(AuthoringData& data, std::string_view bytes, JSON::MemberView member)
         {
+            if (member.Key() == "name")
+                data.m_name = member.Value().TryString().value_or(std::string_view{});
             const auto span = member.Span();
             data.m_members += ", ";
             data.m_members.Append(bytes.data() + span.begin, span.Length());

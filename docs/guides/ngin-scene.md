@@ -47,6 +47,11 @@ scope. A change that needs new runtime behavior must use a supported
 version. Other new keys are optional authoring data. The reader retains
 their original JSON with the containing object through copies and reordering.
 
+`Document::Name()` and `Object::Name()` expose a read-only UTF-8 view of
+the optional `name` string for display. Missing and non-string names give
+an empty view. The view borrows its owner. Saving preserves the original
+JSON spelling, including escapes. Use IDs for selection and references.
+
 Run `Scene::Validate(document, &pack)` to check every mesh against a
 validated `Assets::PackView` before creating render resources. A headless
 consumer can omit the pack and validate the hierarchy alone. Asset revisions
