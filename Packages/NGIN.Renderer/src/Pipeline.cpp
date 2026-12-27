@@ -1,4 +1,5 @@
 #include <NGIN/Renderer/Detail/Cooked.hpp>
+#include <NGIN/Renderer/Detail/Upload.hpp>
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Containers/Vector.hpp>
 
@@ -22,47 +23,6 @@ namespace NGIN::Renderer::Detail
             return std::unexpected(G::Error{G::ErrorCode::InvalidArgument, std::move(message)});
         }
 
-        // Graph callbacks share the resident and frame handles. After recording,
-        // command lists pin native resources independently until GPU retirement.
-        class Handles
-        {
-        public:
-            explicit Handles(G::Device& device) : m_device(device) {}
-            Handles(const Handles&) = delete;
-            auto operator=(const Handles&) -> Handles& = delete;
-            ~Handles()
-            {
-                for (auto handle : m_handles) static_cast<void>(m_device.Destroy(handle));
-            }
-
-            template<class T>
-            auto Own(Result<T> result) -> Result<T>
-            {
-                if (result)
-                {
-                    try { m_handles.PushBack(*result); }
-                    catch (...)
-                    {
-                        static_cast<void>(m_device.Destroy(*result));
-                        throw;
-                    }
-                }
-                return result;
-            }
-
-            auto Upload(std::span<const std::byte> bytes) -> Result<G::Buffer>
-            {
-                auto src = Own(m_device.CreateBuffer({bytes.size(), G::Memory::Upload, "Renderer upload"}));
-                if (!src) return std::unexpected(src.error());
-                if (auto result = m_device.Write(*src, 0, bytes); !result) return std::unexpected(result.error());
-                return src;
-            }
-
-        private:
-            G::Device& m_device;
-            Containers::Vector<G::ResourceHandle> m_handles;
-        };
-
         struct Mesh
         {
             G::Buffer vertices, indices;
@@ -83,48 +43,52 @@ namespace NGIN::Renderer::Detail
             bool depth{};
         };
 
-        auto Geometry(Resident& assets, G::CommandRecorder& cmd, std::span<const Byte> bytes, Access access)
-            -> Result<G::Buffer>
+    }
+
+    auto Geometry(Handles& handles, G::CommandRecorder& cmd, std::span<const Byte> bytes, Access access)
+        -> Result<G::Buffer>
+    {
+        Handles staging(handles.Device());
+        auto src = staging.Upload(std::as_bytes(bytes));
+        if (!src) return std::unexpected(src.error());
+        auto dst = handles.Own(handles.Device().CreateBuffer({bytes.size(), G::Memory::Device, "Cooked geometry"}));
+        if (!dst) return std::unexpected(dst.error());
+        if (auto r = cmd.Barrier(*dst, Access::Undefined, Access::CopyDest); !r) return std::unexpected(r.error());
+        if (auto r = cmd.CopyBuffer(*src, 0, *dst, 0, bytes.size()); !r) return std::unexpected(r.error());
+        if (auto r = cmd.Barrier(*dst, Access::CopyDest, access); !r) return std::unexpected(r.error());
+        return dst;
+    }
+
+    auto Texture(Handles& handles, G::CommandRecorder& cmd, const Assets::TextureView& view) -> Result<G::Texture>
+    {
+        const UInt64 row = UInt64(view.width) * 4;
+        const UInt64 pitch = (row + 255) & ~UInt64{255};
+        if (pitch > UINT32_MAX || pitch * view.height > SIZE_MAX)
+            return Invalid("Cooked texture exceeds upload limits");
+
+        auto dst = handles.Own(handles.Device().CreateTexture(
+            {view.width, view.height, G::Format::RGBA8, "Cooked texture"}));
+        if (!dst) return std::unexpected(dst.error());
+        auto pixels = view.rgba8;
+        std::vector<std::byte> padded;
+        if (pitch != row)
         {
-            Handles staging(assets.device);
-            auto src = staging.Upload(std::as_bytes(bytes));
-            if (!src) return std::unexpected(src.error());
-            auto dst = assets.handles.Own(assets.device.CreateBuffer({bytes.size(), G::Memory::Device, "Cooked geometry"}));
-            if (!dst) return std::unexpected(dst.error());
-            if (auto r = cmd.Barrier(*dst, Access::Undefined, Access::CopyDest); !r) return std::unexpected(r.error());
-            if (auto r = cmd.CopyBuffer(*src, 0, *dst, 0, bytes.size()); !r) return std::unexpected(r.error());
-            if (auto r = cmd.Barrier(*dst, Access::CopyDest, access); !r) return std::unexpected(r.error());
-            return dst;
+            padded.resize(pitch * view.height);
+            for (UInt32 y = 0; y < view.height; ++y)
+                std::memcpy(padded.data() + pitch * y, view.rgba8.data() + row * y, row);
+            pixels = padded;
         }
+        Handles staging(handles.Device());
+        auto src = staging.Upload(pixels);
+        if (!src) return std::unexpected(src.error());
+        if (auto r = cmd.Barrier(*dst, Access::Undefined, Access::CopyDest); !r) return std::unexpected(r.error());
+        if (auto r = cmd.CopyTexture(*dst, *src, UInt32(pitch), true); !r) return std::unexpected(r.error());
+        if (auto r = cmd.Barrier(*dst, Access::CopyDest, Access::FragmentRead); !r) return std::unexpected(r.error());
+        return dst;
+    }
 
-        auto Texture(Resident& assets, G::CommandRecorder& cmd, const Assets::TextureView& view) -> Result<G::Texture>
-        {
-            const UInt64 row = UInt64(view.width) * 4;
-            const UInt64 pitch = (row + 255) & ~UInt64{255};
-            if (pitch > UINT32_MAX || pitch * view.height > SIZE_MAX)
-                return Invalid("Cooked texture exceeds upload limits");
-
-            auto dst = assets.handles.Own(assets.device.CreateTexture(
-                {view.width, view.height, G::Format::RGBA8, "Cooked texture"}));
-            if (!dst) return std::unexpected(dst.error());
-            auto pixels = view.rgba8;
-            std::vector<std::byte> padded;
-            if (pitch != row)
-            {
-                padded.resize(pitch * view.height);
-                for (UInt32 y = 0; y < view.height; ++y)
-                    std::memcpy(padded.data() + pitch * y, view.rgba8.data() + row * y, row);
-                pixels = padded;
-            }
-            Handles staging(assets.device);
-            auto src = staging.Upload(pixels);
-            if (!src) return std::unexpected(src.error());
-            if (auto r = cmd.Barrier(*dst, Access::Undefined, Access::CopyDest); !r) return std::unexpected(r.error());
-            if (auto r = cmd.CopyTexture(*dst, *src, UInt32(pitch), true); !r) return std::unexpected(r.error());
-            if (auto r = cmd.Barrier(*dst, Access::CopyDest, Access::FragmentRead); !r) return std::unexpected(r.error());
-            return dst;
-        }
-
+    namespace
+    {
         struct Batch
         {
             Mesh mesh;
@@ -357,13 +321,13 @@ namespace NGIN::Renderer::Detail
             {
                 const auto texture = pack.Texture(view->texture);
                 if (!texture) return Invalid("Missing cooked texture " + std::to_string(view->texture.value));
-                auto uploaded = Texture(*assets, uploads, *texture);
+                auto uploaded = Texture(assets->handles, uploads, *texture);
                 if (!uploaded) return std::unexpected(uploaded.error());
                 image = *uploaded;
             }
-            auto vertices = Geometry(*assets, uploads, view->vertices, Access::VertexRead);
+            auto vertices = Geometry(assets->handles, uploads, view->vertices, Access::VertexRead);
             if (!vertices) return std::unexpected(vertices.error());
-            auto indices = Geometry(*assets, uploads, view->indices, Access::IndexRead);
+            auto indices = Geometry(assets->handles, uploads, view->indices, Access::IndexRead);
             if (!indices) return std::unexpected(indices.error());
             assets->meshes.Insert(id.value, Mesh{*vertices, *indices, image, view->indexCount});
         }

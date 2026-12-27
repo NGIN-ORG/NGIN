@@ -143,6 +143,72 @@ shader owns the material and coverage calculation.
   Each plan describes one frame. Submitted command lists pin the resources
   until GPU retirement.
 
+## Opt in to GPU meshlet selection
+
+The [meshlet pipeline](../../Packages/NGIN.Renderer.3D/include/NGIN/Renderer/Meshlet.hpp)
+is an additional 3D entry point. `Create3D` remains the regular indexed
+path. For a selected opaque mesh, create a pipeline per independent camera
+with room for the maximum instance count. The following example renders
+tree 102 using a [cooked recipe](ngin-assets.md#cook-optional-meshlets).
+
+```cpp
+#include <NGIN/Renderer/Meshlet.hpp>
+
+auto uploads = Require(device.Record());
+auto trees = Require(Renderer::CreateMeshlet3D(device, uploads, format, pack,
+                                              {102}, 256, recipeBytes));
+Require(device.Submit(Require(uploads.Close())));
+
+// Each frame. Everything in treeInstances references mesh 102.
+Renderer::MeshletSettings options;
+options.errorPixels = 1.5f;
+options.inspect = inspecting;
+auto token = Require(trees->AddPasses(graph, {color, width, height},
+                                     camera, treeInstances, options));
+```
+
+Omitting the final recipe argument builds the partition on the CPU at
+creation time, including level generation. For large assets cook it
+offline. The pass snapshots the current transforms and materials. Submit
+graphs in order on the graphics queue. Each patch has a conservative
+object-space AABB. The first compute pass tests six clip planes against
+that box, bounds screen-space error under the instance transform, chooses
+one level and appends the visible instance to its level bin. The second
+pass emits a counted indexed indirect command per occupied bin. Normal
+drawing never reads visibility back to the CPU.
+
+An error threshold of zero forces full resolution. The default hysteresis
+is 12.5% of the threshold. A lower error is needed to enter a coarser level
+than to retain it. History follows the 64-bit instance ID in each slot
+and clears when a slot is reassigned or leaves the active range. Set
+`resetHistory` on camera cuts. Set `cullingProjection` to freeze frustum
+tests while the current camera still determines projection and LOD.
+Both matrices must use the current camera-relative origin.
+
+The instance list must be nonempty and fit the pipeline capacity. One
+visible-ID slot per instance per level and one indirect command per level
+bound GPU writes. Unsupported dispatch dimensions and indirect draw limits
+fail before recording. Use separate batches when a product exceeds those
+limits. For several opaque meshes sharing a target, initialize color and
+a graph-local D32Float depth texture, set `Target::preserve` and supply
+the same `sharedDepth` to each pipeline. Depth clears to zero for reversed Z.
+
+For diagnostics, disable `culling` to compare against all geometry at the
+same level. `showLevels` tints levels 0, 1 and 2+ green, orange and purple.
+`overdraw` disables depth and blends a fixed 12.5% amber contribution for
+each fragment that passes alpha coverage. Omit `sharedDepth` in this mode.
+`inspect` returns a readback token. After waiting for completion, call
+`Require(token->Read())` to obtain every instance/patch visibility decision
+and selected level, indirect draw count and bytes copied for the camera,
+transforms and counter resets. Resident geometry and readback copies are
+excluded. Without inspection the token is null.
+
+The [native checks](../../Packages/NGIN.Renderer/tests/MeshletTests.cpp)
+compare 142 IDs and decisions, all pixels of the full-resolution stock
+and GPU-driven draws, and culled versus unculled frames at two LODs.
+They also check isolated histories, frozen culling, mixed levels, empty
+visibility, overdraw and invalid inputs.
+
 ## Verify the reference views
 
 From the repository root, use a C++23 toolchain, Vulkan 1.3, DXC and the

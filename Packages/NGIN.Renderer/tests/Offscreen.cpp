@@ -13,6 +13,8 @@
 #include <numbers>
 #include <stdexcept>
 
+void TestMeshlets(NGIN::Graphics::Device& device, const char* path);
+
 namespace
 {
     using namespace NGIN;
@@ -278,6 +280,7 @@ try
     Check(bool(device), "Unsupported renderer API");
     MaterialViews(*device, argv[2], false);
     MaterialViews(*device, argv[2], true);
+    TestMeshlets(*device, argv[2]);
     for (bool preserve : {false, true})
     {
         Test(*device, argv[2], false, preserve);

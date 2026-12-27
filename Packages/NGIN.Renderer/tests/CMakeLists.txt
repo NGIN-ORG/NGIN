@@ -9,12 +9,13 @@ endforeach()
 
 set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../../Examples/Engine.Scene/content")
 set(sources "${fixtures}/quad.asset.json" "${fixtures}/checker.asset.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/fans.asset.json"
             "${fixtures}/tree.asset.json" "${fixtures}/palette.asset.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/overlay.asset.json" "${CMAKE_CURRENT_SOURCE_DIR}/tint.asset.json")
 set(pack "${CMAKE_CURRENT_BINARY_DIR}/reference.ngap")
 add_custom_command(OUTPUT "${pack}" COMMAND ngin_asset_cooker --output "${pack}" ${sources}
     DEPENDS ngin_asset_cooker ${sources} VERBATIM)
-add_executable(NGINRendererTests Offscreen.cpp "${pack}")
+add_executable(NGINRendererTests Offscreen.cpp MeshletTests.cpp "${pack}")
 target_link_libraries(NGINRendererTests PRIVATE NGIN::Renderer::TwoD NGIN::Renderer::ThreeD NGIN::Base::IO)
 
 set(flags)
