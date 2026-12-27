@@ -244,9 +244,24 @@ namespace NGIN::Graphics::Vulkan::Detail
             status != VK_SUCCESS)
             return Failure("vkEnumerateDeviceExtensionProperties", status);
         std::vector<const char*> extensions;
+        const auto has = [&](const char* name) {
+            return std::ranges::any_of(available, [&](const auto& extension) {
+                return std::strcmp(extension.extensionName, name) == 0;
+            });
+        };
+        auto ray = Structure<VkPhysicalDeviceRayQueryFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR);
+        auto acceleration = Structure<VkPhysicalDeviceAccelerationStructureFeaturesKHR>(
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR);
+        if (has(VK_KHR_RAY_QUERY_EXTENSION_NAME) && has(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME))
+        {
+            auto supported = Structure<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
+            supported.pNext = &ray;
+            ray.pNext = &acceleration;
+            vkGetPhysicalDeviceFeatures2(context.physical, &supported);
+        }
+        context.info.nativeRayQuery = ray.rayQuery && acceleration.accelerationStructure;
         auto mesh = Structure<VkPhysicalDeviceMeshShaderFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT);
-        if (std::ranges::any_of(available, [](const auto& extension)
-            { return std::strcmp(extension.extensionName, VK_EXT_MESH_SHADER_EXTENSION_NAME) == 0; }))
+        if (has(VK_EXT_MESH_SHADER_EXTENSION_NAME))
         {
             auto supported = Structure<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
             supported.pNext = &mesh;
@@ -277,10 +292,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             v13.pNext = &enableMesh;
             extensions.push_back(VK_EXT_MESH_SHADER_EXTENSION_NAME);
         }
-        context.memoryBudget = std::ranges::any_of(available, [](const auto& extension)
-        {
-            return std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0;
-        });
+        context.memoryBudget = has(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
         if (context.memoryBudget)
             extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
         if (desc.presentation)

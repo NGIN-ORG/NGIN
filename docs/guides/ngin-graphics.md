@@ -65,6 +65,14 @@ Vulkan queries mesh and task support independently and enables available
 stages when the adapter supports mesh shaders. OpenGL leaves both unknown.
 [Vulkan mesh shader features](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceMeshShaderFeaturesEXT.html).
 
+`nativeRayQuery` reports the DXR 1.1 tier or support for Vulkan ray queries
+and acceleration structures. This is adapter inventory. The portable
+recorder does not expose acceleration structures. The
+[inline shadow experiment](../../Examples/Hello.Graphics/README.md#measure-inline-ray-shadows)
+uses its own D3D12 device and tests shader model support separately.
+[Vulkan ray query requirements](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_ray_query.html)
+and [DirectX Raytracing specification](https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html).
+
 `graphicsTimestampPeriodNs` and `graphicsTimestampValidBits` describe the
 graphics queue counter, using [D3D12 frequency](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12commandqueue-gettimestampfrequency)
 or [Vulkan queue properties](https://docs.vulkan.org/spec/latest/chapters/queries.html).

@@ -100,6 +100,7 @@ namespace NGIN::Graphics
         GroupLimits meshLimits{}, taskLimits{};
         std::uint32_t maxMeshVertices{}, maxMeshPrimitives{}, maxTaskPayloadBytes{};
         std::uint32_t maxTextureLayers{};
+        std::optional<bool> nativeRayQuery{}; // Adapter inventory. No portable acceleration structure API yet.
     };
 
     struct MemoryBudget

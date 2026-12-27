@@ -25,7 +25,7 @@ ngin run --project Examples/Hello.Graphics/Hello.Graphics.nginproj --configurati
 ```
 
 Startup prints the adapter, driver, queue indices, draw and texture limits,
-graphics timestamp properties, native mesh and task shader support and
+graphics timestamp properties, native mesh, task and ray query support and
 available memory budget. See the [device inventory](../../docs/guides/ngin-graphics.md#device-inventory)
 for the scope of each query.
 
@@ -118,6 +118,55 @@ ctest --test-dir build/graphics --output-on-failure --no-tests=error
   [engine conventions](../../docs/guides/engine-coordinates.md). Run
   `ctest --test-dir build/graphics -R Camera --output-on-failure` for the
   enabled providers. The visibility executable retains its existing dependencies.
+
+## Measure inline ray shadows
+
+The [Timber test](tests/Timber.cpp) is an opt-in D3D12 experiment on
+Windows. Its [compute shader](tests/Timber.cs.hlsl) requires DXR 1.1 and
+Shader Model 6.5. CTest reports a skip when no eligible hardware adapter
+is present. Use a Visual Studio developer shell and DXC with DXIL signing.
+
+```powershell
+cmake -S Examples/Hello.Graphics -B build/timber -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_GRAPHICS_EXAMPLE_DXR=ON -DNGIN_GRAPHICS_EXAMPLE_VALIDATION=ON
+cmake --build build/timber --target NGINTimberTests
+ctest --test-dir build/timber -R RayQueries --output-on-failure -V
+Push-Location build/timber
+.\NGINTimberTests.exe --capture
+Pop-Location
+```
+
+The direct invocation omits validation for timing and writes two 512 × 512
+grayscale masks, `timber-still.pgm` and `timber-gust.pgm`. Dark pixels lie in
+shadow. Each sample casts one ray from a ground cell toward the sun. The
+[CPU reference](tests/Timber.hpp) projects every triangle onto the ground
+along the same light vector. The test compares every pixel, reports edge
+differences within a barycentric tolerance of 0.0001 and fails on any other
+difference. Refit and rebuild must agree exactly for both states.
+
+The synthetic 128 m stand contains 961 opaque conifers, 38,440 triangles
+and a winding clearing. Two preuploaded vertex buffers provide identical
+topology with different wind deformation. Each round builds or refits a
+bottom-level acceleration structure (BLAS) for all triangles and a
+top-level acceleration structure (TLAS) for its single instance. Updates
+reuse the source allocation in place. [D3D12 update flags](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_raytracing_acceleration_structure_build_flags)
+and [acceleration structure build contract](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_build_raytracing_acceleration_structure_desc).
+
+On an RTX 4080 with driver 617.42, 109,735 of 262,144 rays hit still trees
+and 97,876 hit wind-deformed trees. Wind changed 18,511 pixels. Both states
+matched the CPU reference exactly. BLAS, TLAS and shared scratch requested
+2,434,944, 2,304 and 155,392 bytes respectively. Seven validation-off
+Release launches measured the following median GPU intervals in microseconds.
+Each launch ran one warm-up and eight alternating poses per strategy. The
+total has its own timestamp interval.
+
+| Strategy | BLAS | TLAS | Trace | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Rebuild | 239.62 | 21.50 | 18.94 | 279.04 |
+| Refit | 61.44 | 8.19 | 18.94 | 89.09 |
+
+Keep the experiment disabled by default. These timings exclude deformation,
+uploads and readback. The fixture leaves masked foliage, streaming changes,
+long refit sequences and full forest frame costs unqualified.
 
 ## Linux OpenGL visibility checks
 

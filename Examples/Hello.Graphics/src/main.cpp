@@ -294,7 +294,7 @@ int main(int argc, char** argv)
                   << ", sampled textures " << info.maxSampledTextures << ", extent " << info.maxTextureWidth
                   << "x" << info.maxTextureHeight << ", graphics timestamp " << info.graphicsTimestampPeriodNs
                   << " ns (" << info.graphicsTimestampValidBits << " bits), native mesh " << feature(info.nativeMeshShader)
-                  << ", task " << feature(info.nativeTaskShader) << '\n';
+                  << ", task " << feature(info.nativeTaskShader) << ", ray query " << feature(info.nativeRayQuery) << '\n';
         if (const auto memory = device->Budget(); memory.available)
             std::cout << "Local usage / budget (bytes) " << memory.usage << " / " << memory.budget << '\n';
         if (depth)

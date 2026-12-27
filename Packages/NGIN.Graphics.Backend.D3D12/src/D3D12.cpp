@@ -146,6 +146,9 @@ namespace NGIN::Graphics::D3D12::Detail
             m_info.maxDrawCount = UINT_MAX;
             m_info.maxTextureWidth = m_info.maxTextureHeight = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
             m_info.maxTextureLayers = D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION;
+            D3D12_FEATURE_DATA_D3D12_OPTIONS5 ray{};
+            if (SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &ray, sizeof(ray))))
+                m_info.nativeRayQuery = ray.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1;
             D3D12_FEATURE_DATA_D3D12_OPTIONS7 mesh{};
             if (SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS7, &mesh, sizeof(mesh))))
             {

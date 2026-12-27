@@ -80,7 +80,7 @@ int main(int argc, char** argv)
     try
     {
         if (argc < 2) throw std::runtime_error("Missing provider");
-        const DeviceDesc desc{.validation = argc > 2, .presentation = true};
+        const DeviceDesc desc{.validation = argc > 2 && std::string_view(argv[2]) == "--validation", .presentation = true};
         std::unique_ptr<Device> device;
 #ifdef NGIN_EXAMPLE_VULKAN
         if (std::string_view(argv[1]) == "Vulkan") device = Check(Vulkan::CreateDevice(desc));
