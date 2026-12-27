@@ -66,5 +66,18 @@ void main(uint id : SV_DispatchThreadID)
         Outside(v + cam.upGroups.xyz, d, box.halfExtent, 0) ||
         Outside(v - cam.upGroups.xyz, d, box.halfExtent, 0)) return;
 
+#ifdef MESH_OUTPUT
+    // Reserve the entire visible cell (or core group) in one atomic.
+    // The host proves the sum of all possible reservations before dispatch.
+    const uint blocks = (box.count + 95) / 96;
+    uint start;
+    InterlockedAdd(drawCount[0], blocks, start);
+    for (uint i = 0; i < blocks; ++i)
+    {
+        arguments[(start + i) * 2] = box.first + i * 96;
+        arguments[(start + i) * 2 + 1] = min(box.count - i * 96, 96u);
+    }
+#else
     AppendDraw(arguments, drawCount, box);
+#endif
 }

@@ -76,7 +76,13 @@ namespace
         run.expedition = true;
         run.resident.peakActive = 121;
         run.resident.totalBytes = 5000000000ULL;
+        const Forest::PassCost cost[]{{"Grove", 1, 2, 8000, 5000}};
+        run.costs = cost;
         const auto expedition = parse();
+        const auto gpu = expedition.Root().TryObject()->Find("gpuTimings")->TryArray().value()[0].TryObject().value();
+        Check(gpu.Find("pass")->TryString() == "Grove" && gpu.Find("samples")->TryUInt64() == 2 &&
+              gpu.Find("meanUs")->TryDouble() == 4 && gpu.Find("peakUs")->TryDouble() == 5,
+              "Incorrect GPU timing units or average");
         const auto terrain = expedition.Root().TryObject()->Find("wilderness")->TryObject().value();
         Check(terrain.Find("peakCells")->TryUInt64() == 121 &&
               terrain.Find("totalUploadedBytes")->TryUInt64() == 5000000000ULL,

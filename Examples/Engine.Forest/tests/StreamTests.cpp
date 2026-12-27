@@ -95,6 +95,11 @@ namespace
                 Check(group.count && std::abs(group.center.x - eye.x) < 100 && std::abs(group.center.z - eye.z) < 100,
                       "Aliased ring slot");
         }
+        Check(stream.Cut({0, 0, 10}), "Distant teleport bypassed prewarm");
+        Stream trail(123);
+        trail.Update({0, 0, 10}, upload, nullptr);
+        Check(!trail.Cut({0, 0, -18}) && !trail.Update({0, 0, -18}, upload, nullptr) &&
+              !trail.Update({0, 0, 10}, upload, nullptr), "Trail restart regenerated wilderness");
     }
 
     void Survey()

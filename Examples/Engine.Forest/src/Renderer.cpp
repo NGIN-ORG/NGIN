@@ -111,6 +111,8 @@ namespace Forest
         NGIN::Memory::Scoped<Stream> stream;
         std::array<Slot, 3> slots;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
+        unsigned maxVisible{};
+        bool requestMesh{}, meshPath{};
         std::uint32_t width{}, height{}, pitch{};
         bool rendered = false;
         // A still-air camera can stay within one stabilized shadow volume for
@@ -125,7 +127,7 @@ namespace Forest
         };
         std::optional<ShadowKey> previousShadow;
         Format format{};
-        Pipeline cull, lit, sky, sprite, display, hud, glow, blur;
+        Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{};
         Texture horizontal, bloom;
         std::array<Pipeline, 2> shadows;
         std::array<Texture, 2> shadowMaps;
@@ -166,6 +168,24 @@ namespace Forest
             scene.Clear();
             groupCount = unsigned(total);
             solidCount = unsigned(data.vertices.Size());
+            const auto& info = device.Info();
+            auto blocks = [](unsigned vertices) { return (vertices + 95) / 96; };
+            unsigned capacity = 0;
+            for (const auto& group : data.groups) capacity += blocks(group.count);
+            if (data.wilderness)
+                capacity += Stream::FarPages * blocks(Stream::FarCapacity) + Stream::NearPages * blocks(Stream::NearCapacity);
+            meshPath = meshLit.device &&
+                       capacity <= info.meshLimits.maxGroups[0] && capacity <= info.meshLimits.maxTotalGroups &&
+                       capacity <= info.maxDrawCount;
+            maxVisible = meshPath ? capacity : groupCount;
+            if (meshPath)
+            {
+                for (unsigned i = 0; i < solidCount; ++i)
+                    if (data.indices[i] != i)
+                        throw std::runtime_error("Mesh dispatch requires packed triangle corners");
+                std::cout << "Native mesh pipeline, " << capacity << " meshlets maximum\n";
+            }
+            else if (requestMesh) std::cout << "Mesh pipeline unavailable, using indexed draws\n";
             std::cout << solidCount / 3 << " core triangles, " << data.groups.Size() << " core clusters\n";
             auto cmd = Require(device.Record(Queue::Graphics, "World upload"));
             mesh = Upload(cmd, std::as_bytes(std::span(data.vertices)), Access::VertexRead, "Scene geometry",
@@ -189,8 +209,8 @@ namespace Forest
                 frame.bounds = Upload(cmd, std::as_bytes(std::span(data.groups)), Access::ComputeRead,
                                       "Cluster bounds", stream ? CellBytes : 0);
                 frame.arguments = scene.Keep(device.CreateBuffer(
-                    {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Compacted draws"}));
-                frame.count = scene.Keep(device.CreateBuffer({4, Memory::Device, "Visible draw count"}));
+                    {maxVisible * (meshPath ? 8 : sizeof(DrawIndexedArguments)), Memory::Device, "Compacted draws"}));
+                frame.count = scene.Keep(device.CreateBuffer({sizeof(DispatchMeshArguments), Memory::Device, "Visible draw count"}));
                 for (auto& arguments : frame.casterArgs)
                     arguments = scene.Keep(device.CreateBuffer(
                         {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Shadow casters"}));
@@ -235,13 +255,14 @@ namespace Forest
             }
         }
 
-        Impl(Device &gpu, unsigned size)
-            : device(gpu), owned{gpu, {}}, targets{gpu, {}}, scene{gpu, {}}, shadowSize(size)
+        Impl(Device &gpu, unsigned size, bool useMesh)
+            : device(gpu), owned{gpu, {}}, targets{gpu, {}}, scene{gpu, {}}, shadowSize(size), requestMesh(useMesh)
         {
             for (auto &frame : slots)
             {
                 frame.upload = owned.Keep(
-                    device.CreateBuffer({sizeof(View) + 4 + SpriteBytes + HudBytes + CellBytes, Memory::Upload, "Frame staging"}));
+                    device.CreateBuffer({sizeof(View) + sizeof(DispatchMeshArguments) + SpriteBytes + HudBytes + CellBytes,
+                                         Memory::Upload, "Frame staging"}));
                 frame.view = owned.Keep(device.CreateBuffer({sizeof(View), Memory::Device, "View"}));
                 frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, Memory::Device, "Impostors"}));
                 frame.hud = owned.Keep(device.CreateBuffer({HudBytes, Memory::Device, "HUD instances"}));
@@ -268,6 +289,20 @@ namespace Forest
                           .colorFormat = Format::RGBA16Float,
                           .label = "Canopy",
                           .depth = DepthMode::GreaterEqual});
+            const auto& info = device.Info();
+            if (requestMesh && info.meshShaders && info.maxMeshVertices >= 96 && info.maxMeshPrimitives >= 32 &&
+                info.meshLimits.maxSize[0] >= 32 && info.meshLimits.maxInvocations >= 32)
+            {
+                meshCull = Create({.compute = Shader("MeshCull.cs"), .bindings = cullLayout, .label = "Meshlet expansion"});
+                const std::array layout{materials[0], materials[1], materials[2], materials[3],
+                                        BindingLayout{4, BindingType::ReadBuffer, 4}};
+                meshLit = Create({.fragment = Shader("Forest.ps"),
+                                  .bindings = layout,
+                                  .colorFormat = Format::RGBA16Float,
+                                  .label = "Canopy meshlets",
+                                  .depth = DepthMode::GreaterEqual,
+                                  .mesh = Shader("Forest.ms")});
+            }
             sky = Create({.vertex = Shader("Sky.vs"),
                           .fragment = Shader("Sky.ps"),
                           .bindings = std::span(geometry).first(1),
@@ -349,9 +384,9 @@ namespace Forest
                 throw std::runtime_error("Frame instance capacity exceeded");
             const auto packet = MakeView(frame, float(width), float(height), groupCount, shadowSize);
             Require(device.Write(slot.upload, 0, std::as_bytes(std::span(&packet, 1))));
-            const unsigned zero = 0;
-            Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&zero, 1))));
-            constexpr auto spritesAt = sizeof(View) + 4, hudAt = spritesAt + SpriteBytes;
+            const DispatchMeshArguments reset{0, 1, 1};
+            Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&reset, 1))));
+            constexpr auto spritesAt = sizeof(View) + sizeof(reset), hudAt = spritesAt + SpriteBytes;
             constexpr auto cellsAt = hudAt + HudBytes;
             if (stream)
             {
@@ -365,8 +400,8 @@ namespace Forest
             Require(graph.Import(slot.upload, Access::CopySource));
             Require(graph.Import(slot.view, slot.done ? Access::VertexRead : Access::Undefined));
             Require(graph.Import(slot.count, slot.countState));
-            Require(graph.Import(slot.arguments,
-                                 slot.countState != Access::Undefined ? Access::IndirectRead : Access::Undefined,
+            const auto drawRead = meshPath ? Access::VertexRead : Access::IndirectRead;
+            Require(graph.Import(slot.arguments, slot.countState != Access::Undefined ? drawRead : Access::Undefined,
                                  slot.done));
             for (auto handle : {slot.casterCounts[0], slot.casterCounts[1], slot.casterArgs[0], slot.casterArgs[1]})
                 Require(graph.Import(handle, slot.countState != Access::Undefined ? Access::IndirectRead : Access::Undefined,
@@ -402,7 +437,7 @@ namespace Forest
                                Require(cmd.CopyBuffer(slot.upload, hudAt, slot.hud, 0, frame.hud.size_bytes()));
                            for (auto count : slot.casterCounts)
                                Require(cmd.CopyBuffer(slot.upload, sizeof(View), count, 0, 4));
-                           return cmd.CopyBuffer(slot.upload, sizeof(View), slot.count, 0, 4);
+                           return cmd.CopyBuffer(slot.upload, sizeof(View), slot.count, 0, sizeof(reset));
                        }});
             graph.Add({"Cull triangle clusters",
                        Queue::Compute,
@@ -419,7 +454,7 @@ namespace Forest
                                                      Binding{slot.count}, Binding{slot.casterArgs[0]},
                                                      Binding{slot.casterCounts[0]}, Binding{slot.casterArgs[1]},
                                                      Binding{slot.casterCounts[1]}};
-                           Require(cmd.Bind(cull, bindings));
+                           Require(cmd.Bind(meshPath ? meshCull : cull, bindings));
                            return cmd.Dispatch((groupCount + 63) / 64);
                        }});
 
@@ -469,18 +504,28 @@ namespace Forest
                         {slot.sprites, Access::VertexRead},
                         {radiance, Access::ColorAttachment},
                         {depth, Access::DepthWrite},
-                        {slot.arguments, Access::IndirectRead},
+                        {slot.arguments, drawRead},
                         {slot.count, Access::IndirectRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
                            const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMaps[0]},
                                                    Binding{shadowMaps[1]}};
                            Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
                            Require(cmd.SetIndexBuffer(indices));
-                           Require(cmd.Bind(lit, shaded));
-                           if (frame.culling)
-                               Require(cmd.DrawIndexedIndirectCount(slot.arguments, slot.count, groupCount));
+                           if (meshPath && frame.culling)
+                           {
+                               const std::array packets{shaded[0], shaded[1], shaded[2], shaded[3], Binding{slot.arguments}};
+                               Require(cmd.Bind(meshLit, packets));
+                               // X also serves as the count. Both native APIs cap it
+                               // at one command, so an empty visible list dispatches none.
+                               Require(cmd.DispatchMeshIndirectCount(slot.count, slot.count, 1));
+                           }
                            else
-                               drawAll(cmd);
+                           {
+                               Require(cmd.Bind(lit, shaded));
+                               if (frame.culling)
+                                   Require(cmd.DrawIndexedIndirectCount(slot.arguments, slot.count, groupCount));
+                               else drawAll(cmd);
+                           }
                            Require(cmd.Bind(sky, std::span(vertexBindings).first(1)));
                            Require(cmd.DrawIndexed(full));
                            if (!frame.sprites.empty())
@@ -561,10 +606,13 @@ namespace Forest
         }
     };
 
-    Renderer::Renderer(Device &device, std::uint32_t size) : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size))
+    Renderer::Renderer(Device &device, std::uint32_t size, bool requestMesh)
+        : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size, requestMesh))
     {
     }
     Renderer::~Renderer() = default;
+
+    auto Renderer::MeshPath() const -> bool { return m_impl->meshPath; }
 
     auto Renderer::Resident() const -> Residency
     {
@@ -610,7 +658,7 @@ namespace Forest
                     std::as_writable_bytes(std::span(result.rgba).subspan(std::size_t(y) * width * 4, width * 4))));
         Require(r.device.Read(r.pixels, std::uint64_t(height) * r.pitch,
                               std::as_writable_bytes(std::span(&result.visibleGroups, 1))));
-        if (result.visibleGroups > r.groupCount) throw std::runtime_error("GPU visibility counter out of range");
+        if (result.visibleGroups > r.maxVisible) throw std::runtime_error("GPU visibility counter out of range");
         return result;
     }
 }

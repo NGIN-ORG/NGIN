@@ -28,12 +28,13 @@ namespace Forest
     class Renderer
     {
       public:
-        Renderer(G::Device &, unsigned shadowSize);
+        Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false);
         ~Renderer();
         void Load(const Mesh &);
         void Present(const Frame &, const G::AcquiredImage &);
         auto Capture(const Frame &, unsigned width, unsigned height) -> Image;
         auto Resident() const -> Residency;
+        auto MeshPath() const -> bool;
         void Drain();
 
       private:

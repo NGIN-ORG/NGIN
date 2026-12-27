@@ -33,6 +33,7 @@ namespace Forest
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
+            bool mesh{}, indexed{}, gpuTimings{};
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
 #else
@@ -74,12 +75,18 @@ namespace Forest
                     o.record = next();
                 else if (flag == "--trace")
                     o.trace = true;
+                else if (flag == "--gpu-timings")
+                    o.gpuTimings = true;
                 else if (flag == "--capture")
                     o.capture = next();
                 else if (flag == "--trail-step")
                     o.trailStep = number(1, 100000);
                 else if (flag == "--expedition")
                     o.expedition = true;
+                else if (flag == "--mesh")
+                    o.mesh = true;
+                else if (flag == "--indexed")
+                    o.indexed = true;
                 else if (flag == "--scene")
                     o.scene = next();
                 else if (flag == "--allow-software")
@@ -105,8 +112,9 @@ namespace Forest
                 else if (flag == "--help")
                 {
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
+                                 "  [--mesh | --indexed] select the canopy geometry path.\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
-                                 "  [--frames N | --benchmark N [--record run.json [--trace]] | --capture image.ppm [--trail-step N] | --verify]\n"
+                                 "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
@@ -118,7 +126,9 @@ namespace Forest
                 throw std::runtime_error("Choose one output mode");
             if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
             if (o.trace && !o.record) throw std::runtime_error("--trace requires --record");
+            if (o.gpuTimings && !o.record) throw std::runtime_error("--gpu-timings requires --record");
             if (o.trailStep && !o.capture) throw std::runtime_error("--trail-step requires --capture");
+            if (o.mesh && o.indexed) throw std::runtime_error("Choose one geometry path");
             if (o.expedition && (o.voxel || !(o.capture || o.benchmark)))
                 throw std::runtime_error("--expedition requires forest capture or benchmark");
             if (o.expedition) o.clean = true;
@@ -300,6 +310,23 @@ namespace Forest
             intervals.Reserve(o.benchmark);
             NGIN::Containers::Vector<HostInterval> trace;
             if (o.trace) trace.Reserve(o.benchmark);
+            NGIN::Containers::Vector<PassCost> gpu;
+            const auto collect = [&] {
+                for (auto& sample : Require(device.DrainGpuTimings()))
+                {
+                    auto match = std::find_if(gpu.begin(), gpu.end(), [&](const PassCost& pass) {
+                        return pass.label == sample.label && pass.queue == sample.point.queue;
+                    });
+                    if (match == gpu.end())
+                    {
+                        gpu.PushBack({std::move(sample.label), sample.point.queue});
+                        match = gpu.end() - 1;
+                    }
+                    ++match->samples;
+                    match->totalNs += sample.nanoseconds;
+                    match->peakNs = std::max(match->peakNs, sample.nanoseconds);
+                }
+            };
             const auto nanoseconds = [] { return NGIN::Time::MonotonicClock::Now().ToNanoseconds(); };
             NGIN::UInt64 previous = 0;
             while (!limit || frames < limit)
@@ -341,6 +368,9 @@ namespace Forest
                 if (o.benchmark && (image.desc.width != o.width || image.desc.height != o.height))
                     throw std::runtime_error("Benchmark requires the requested drawable extent, got " +
                                              std::to_string(image.desc.width) + "x" + std::to_string(image.desc.height));
+                if (o.gpuTimings && frames == warmup) Require(device.SetGpuTiming(true));
+                // Drain well before the device's 2,048-sample ring can wrap.
+                if (o.gpuTimings && frames > warmup && (frames - warmup) % 64 == 0) collect();
                 if (o.benchmark && !o.expedition) game.Update(game.TrailInput(), 1.f / 60);
                 renderer.Present(o.expedition ? Expedition(game, width, height, frames + 1)
                                               : game.Extract(image.desc.width, image.desc.height), image);
@@ -379,6 +409,15 @@ namespace Forest
             if (o.benchmark)
             {
                 if (intervals.Size() != o.benchmark) throw std::runtime_error("Benchmark interrupted");
+                if (o.gpuTimings)
+                {
+                    Require(device.SetGpuTiming(false));
+                    collect();
+                    const auto complete = std::find_if(gpu.begin(), gpu.end(), [&](const PassCost& pass) {
+                        return pass.label == "Grove" && pass.samples == o.benchmark;
+                    });
+                    if (complete == gpu.end()) throw std::runtime_error("Incomplete GPU timing capture");
+                }
                 const auto stats = Summarize(intervals);
                 const auto &info = device.Info();
                 if (o.trace) WriteTrace(std::string(o.record) + ".csv", {trace.data(), trace.Size()});
@@ -386,7 +425,8 @@ namespace Forest
                     WriteRunRecord(o.record, {ApiName(info.api), info, device.Budget(),
                                               width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
                                               o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace,
-                                              o.expedition, renderer.Resident()});
+                                              o.expedition, renderer.Resident(), renderer.MeshPath(),
+                                              {gpu.data(), gpu.Size()}});
                 std::cout << (o.expedition ? "Expedition" : "Trail") << " benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
@@ -419,7 +459,7 @@ namespace Forest
         game.Update(settings, 0);
         for (unsigned i = 0; !o.expedition && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
-        Renderer renderer(*device, o.shadow);
+        Renderer renderer(*device, o.shadow, o.mesh);
         renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
         if (o.verify)
             Verify(renderer, game, o);

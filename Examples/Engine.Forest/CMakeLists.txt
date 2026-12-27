@@ -49,6 +49,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 ngin_compile_shaders(Engine.Forest ${shader_options}
     shaders/Cull.cs.hlsl shaders/Shadow.vs.hlsl shaders/Contact.vs.hlsl shaders/Forest.vs.hlsl shaders/Forest.ps.hlsl
+    shaders/MeshCull.cs.hlsl shaders/Forest.ms.hlsl
     shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Display.ps.hlsl
     shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl
     shaders/Sprite.vs.hlsl shaders/Sprite.ps.hlsl shaders/Hud.vs.hlsl shaders/Hud.ps.hlsl)
@@ -66,6 +67,9 @@ if(NGIN_FOREST_VALIDATION)
 endif()
 foreach(api IN LISTS apis)
     add_test(NAME Forest.${api} COMMAND Engine.Forest --${api} ${flags} --verify)
+    add_test(NAME Forest.${api}.Mesh COMMAND Engine.Forest --${api} ${flags} --mesh --verify)
+    set_tests_properties(Forest.${api}.Mesh PROPERTIES TIMEOUT 120
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     set_tests_properties(Forest.${api} PROPERTIES TIMEOUT 120 FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     if(NGIN_FOREST_WINDOW)
         add_test(NAME Forest.${api}.Benchmark COMMAND Engine.Forest --${api} ${flags} --still-air --benchmark 4
@@ -97,7 +101,11 @@ add_test(NAME Forest.RecordNeedsBenchmark COMMAND Engine.Forest --record invalid
 set_tests_properties(Forest.RecordNeedsBenchmark PROPERTIES WILL_FAIL TRUE)
 add_test(NAME Forest.TraceNeedsRecord COMMAND Engine.Forest --benchmark 4 --trace)
 set_tests_properties(Forest.TraceNeedsRecord PROPERTIES WILL_FAIL TRUE)
+add_test(NAME Forest.TimingNeedsRecord COMMAND Engine.Forest --benchmark 4 --gpu-timings)
+set_tests_properties(Forest.TimingNeedsRecord PROPERTIES WILL_FAIL TRUE)
 add_test(NAME Forest.TrailStepNeedsCapture COMMAND Engine.Forest --trail-step 120)
 set_tests_properties(Forest.TrailStepNeedsCapture PROPERTIES WILL_FAIL TRUE)
 add_test(NAME Forest.ExpeditionNeedsForest COMMAND Engine.Forest --voxel --expedition --benchmark 1)
 set_tests_properties(Forest.ExpeditionNeedsForest PROPERTIES WILL_FAIL TRUE)
+add_test(NAME Forest.OneGeometryPath COMMAND Engine.Forest --indexed --mesh --verify)
+set_tests_properties(Forest.OneGeometryPath PROPERTIES WILL_FAIL TRUE)

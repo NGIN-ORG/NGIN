@@ -22,6 +22,14 @@ namespace Forest
         {
             return std::max(std::abs(a.x - b.x), std::abs(a.z - b.z));
         }
+
+        auto Focus(Vec3 eye) -> Cell
+        {
+            // The complete route already has permanent high-detail geometry.
+            // Keep its surrounding ring stable, including on a trail restart.
+            if (std::abs(eye.x) < 12 && eye.z > -25 && eye.z < 12) return {0, -1};
+            return {int(std::floor(eye.x / Cell::Side)), int(std::floor(eye.z / Cell::Side))};
+        }
     }
 
     void Stream::Job::Build()
@@ -57,13 +65,12 @@ namespace Forest
 
     auto Stream::Cut(Vec3 eye) const -> bool
     {
-        const Cell focus{int(std::floor(eye.x / Cell::Side)), int(std::floor(eye.z / Cell::Side))};
-        return !m_startup && Range(m_focus, focus) > 1;
+        return !m_startup && Range(m_focus, Focus(eye)) > 1;
     }
 
     auto Stream::Update(Vec3 eye, Upload upload, void* context) -> bool
     {
-        const Cell focus{int(std::floor(eye.x / Cell::Side)), int(std::floor(eye.z / Cell::Side))};
+        const auto focus = Focus(eye);
         constexpr int outer = FarSide / 2, inner = NearSide / 2;
         bool dirty = m_startup || focus != m_focus;
         m_focus = focus;

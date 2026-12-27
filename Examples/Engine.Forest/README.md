@@ -107,6 +107,72 @@ durations are in nanoseconds. Their sum recovers the original interval.
 The trace adds two clock reads per frame and reserves 24 bytes per sample.
 Use untraced runs for the primary comparison.
 
+On timestamp-capable devices add `--gpu-timings` to a recorded benchmark.
+It enables native timestamp queries after warmup and drains completed
+pass samples periodically. The JSON `gpuTimings` array groups durations
+by pass and physical queue, recording count, mean and peak in microseconds.
+Uploads of wilderness pages are intermittent. Queue overlap and host
+presentation mean that summing the rows cannot recover frame time. Profile
+separately from the primary uninstrumented run.
+
+### Compare indexed draws and mesh dispatch
+
+```sh
+./build/forest/Engine.Forest --indexed --verify
+./build/forest/Engine.Forest --mesh --validation --verify
+./build/forest/Engine.Forest --mesh --benchmark 600 --record mesh.json --gpu-timings
+```
+
+The default `--indexed` profile builds counted indexed indirect draws.
+`--mesh` requests native mesh shading for the opaque color pass. The
+player reports the selected path and writes it to the `geometry` field.
+It falls back to indexed when support, output size or dispatch capacity
+is insufficient. Both profiles use the same GPU culling, deformation,
+materials, shadow caster bins and streamed pages.
+
+The [mesh culler](shaders/Cull.cs.hlsl) partitions each surviving group
+into contiguous packets of up to 32 triangles. A 32-thread [mesh shader](shaders/Forest.ms.hlsl)
+outputs up to 96 corners, preserving hard edges and vertex-specific root
+weights. This first experiment uses packed triangle corners with local
+indices. It does not deduplicate vertices or generate normal cones. The
+host bounds all reservations against the entire static geometry and both
+page capacities. Dispatch uses the GPU's X group count as the command count
+with a one-command cap. Both [Vulkan](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdDrawMeshTasksIndirectCountEXT.html)
+and [D3D12](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-executeindirect)
+define the executed count as the smaller value. The indexed unculled
+draw remains the image reference in verification mode.
+
+#### Bell Crossing measurements
+
+The [individual records](docs/briar-benchmarks.json) cover Windows,
+clang-cl 22.1.8 Release and an RTX 4080 running NVIDIA 617.42. All runs
+used a 2560 × 1440 window, two 2048² shadow maps, day, wind, 30 warmup
+frames and 600 measured intervals. Validation and CPU tracing were off.
+The trail used the HUD. The first four numeric columns give independent
+medians from three runs per profile. The last column is the mean duration
+of the Grove color pass in a separate timestamped run.
+
+| API | Geometry | Presents/s | p50 ms | p95 ms | p99 ms | Grove µs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Vulkan | Indexed | 521.9 | 1.868 | 2.632 | 2.938 | 1,136.5 |
+| Vulkan | Mesh | 509.3 | 1.919 | 2.565 | 2.803 | 971.3 |
+| D3D12 | Indexed | 486.3 | 2.014 | 2.755 | 3.088 | 1,142.2 |
+| D3D12 | Mesh | 465.2 | 2.071 | 2.800 | 3.036 | 946.0 |
+
+Mesh shading reduced measured color-pass time here. Overall delivery
+varied between runs and showed no consistent advantage. Indexed remains
+the default. In the indexed timestamp runs both shadow passes together
+averaged 283 µs on Vulkan and 288 µs on D3D12. Shadow rendering includes
+offscreen casters. The visibility pass averaged 3.5 and 4.5 µs respectively.
+
+The first sweep exposed a cold restart at the last crystal. The median
+worst interval across three indexed runs fell from 33.26 to 3.18 ms on
+Vulkan and 40.50 to 3.45 ms on D3D12 after retaining the route's outer
+ring. The `beforeAnchor` records preserve the original observations.
+Both APIs reported zero differing pixels between native mesh shading
+and full indexed geometry in a 960 × 540 validation run covering the
+opening view and the voxel world, using the threshold below.
+
 ### Explore the wider forest
 
 Leave the marked trail on foot or fly with F. The 1,024 m square map has
@@ -135,6 +201,7 @@ terrain lattice and tree positions. The simpler cell remains available
 while a replacement is generated. Two Base workers share at most six
 outstanding jobs. Each frame publishes up to four pages (3,456,000 bytes) on the graphics
 queue. Startup and cuts across multiple cells fill the new view synchronously.
+The trail keeps a fixed outer ring so restarting does not trigger a cold load.
 The [geometry clipmap technique](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry)
 informed the rolling cache. Here only vegetation changes resolution.
 
@@ -146,6 +213,15 @@ It excludes the static trail and temporary staging. A benchmark fails
 on a missing cell inside the guard ring. Normal playback has no visibility
 readback. Captures print counts of camera-frustum draws, including whole
 wilderness cells. A draw can still be fully occluded.
+
+In the four recorded expedition runs, one per geometry path and API,
+the final active set held 1,573 trees and 12,517 ground-cover clumps.
+There were no missing inner cells. Peak ordinary update size stayed below
+3.25 MB. Each run uploaded roughly 492 MB over the whole flight, including
+startup. The final set contained 440,581 wilderness triangle candidates.
+The authored route contributed a separate 271,416 triangles in 4,241
+core clusters. The current frame's cull rejects distant geometry beyond
+the 72 m reversed-depth horizon.
 
 ### Earlier woodland baseline
 
@@ -262,8 +338,7 @@ original to this repository.
   applies depth-based contact shading, sun shaft filtering, spatial edge
   smoothing, bloom and tone mapping before the HUD. There is no history
   buffer or temporal reconstruction.
-  The draw path uses ordinary vertex shaders. Native mesh shaders, Hi-Z,
-  streamed textures and physical GPU qualification are still in
+  Hi-Z, streamed textures and physical GPU qualification are still in
   the [engine plan in the documentation index](../../docs/README.md#work-on-ngin-itself).
 
 ## Verify

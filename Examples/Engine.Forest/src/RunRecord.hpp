@@ -19,6 +19,13 @@ namespace Forest
         NGIN::UInt64 pollAcquireNs, updateSubmitNs, presentNs;
     };
 
+    struct PassCost
+    {
+        std::string label;
+        unsigned queue{}, samples{};
+        double totalNs{}, peakNs{};
+    };
+
     inline void WriteTrace(const std::string &path, std::span<const HostInterval> intervals)
     {
         std::ofstream out(path, std::ios::binary);
@@ -44,6 +51,8 @@ namespace Forest
         bool trace = false;
         bool expedition = false;
         Residency resident{};
+        bool mesh{};
+        std::span<const PassCost> costs{};
     };
 
     // Build after timing finishes. Preserve argument boundaries even for paths containing spaces.
@@ -106,6 +115,19 @@ namespace Forest
             {"localUsageBytes", checked(run.budget.available ? json.UInt(run.budget.usage) : json.Null())},
         };
         const auto& r = run.resident;
+        NGIN::Containers::Vector<JSON::NodeId> timings;
+        for (const auto& cost : run.costs)
+        {
+            if (!cost.samples) throw std::runtime_error("Missing GPU timing samples");
+            const JSON::ObjectMember row[] = {
+                {"pass", checked(json.String(cost.label))},
+                {"queue", checked(json.UInt(cost.queue))},
+                {"samples", checked(json.UInt(cost.samples))},
+                {"meanUs", checked(json.Double(cost.totalNs / cost.samples / 1000.))},
+                {"peakUs", checked(json.Double(cost.peakNs / 1000.))},
+            };
+            timings.PushBack(checked(json.Object(row)));
+        }
         const JSON::ObjectMember stream[] = {
             {"arenaBytes", checked(json.UInt(r.arenaBytes))},
             {"peakCells", checked(json.UInt(r.peakActive))},
@@ -134,10 +156,12 @@ namespace Forest
             {"software", checked(json.Bool(info.software))},
             {"capabilities", checked(json.Object(capabilities))},
             {"hostTrace", checked(json.Bool(run.trace))},
+            {"gpuTimings", checked(json.Array(timings))},
             {"width", checked(json.UInt(run.width))},
             {"height", checked(json.UInt(run.height))},
             {"shadowSize", checked(json.UInt(run.shadow))},
             {"world", checked(json.String(run.voxel ? "voxel" : "forest"))},
+            {"geometry", checked(json.String(run.mesh ? "mesh" : "indexed"))},
             {"wind", checked(json.Bool(run.wind))},
             {"dusk", checked(json.Bool(run.dusk))},
             {"hud", checked(json.Bool(run.hud))},
