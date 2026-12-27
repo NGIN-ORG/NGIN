@@ -75,6 +75,14 @@ namespace NGIN::Graphics
         virtual auto Scissor(Rect) -> Result<void> = 0;
         virtual auto SetIndexBuffer(NativeResource&) -> Result<void> = 0; // uint32
         virtual auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> = 0;
+        virtual auto DispatchMesh(const DispatchMeshArguments&) -> Result<void>
+        {
+            return std::unexpected(Error{ErrorCode::Unsupported, "Mesh dispatch unavailable"});
+        }
+        virtual auto DispatchMeshIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void>
+        {
+            return std::unexpected(Error{ErrorCode::Unsupported, "Indirect mesh dispatch unavailable"});
+        }
         virtual auto DrawIndexedIndirectCount(NativeResource& args, NativeResource& count,
                                               std::uint32_t maxDraws) -> Result<void> = 0;
         virtual auto EndRendering() -> Result<void> = 0;

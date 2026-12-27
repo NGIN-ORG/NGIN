@@ -10,13 +10,15 @@ enable_testing()
 add_subdirectory("${packages}/NGIN.Graphics" graphics)
 add_subdirectory("${packages}/NGIN.RenderGraph" graph)
 add_subdirectory("${packages}/NGIN.ShaderCompiler" shaders)
-add_executable(Hello.Graphics src/main.cpp src/Materials.cpp src/Transients.cpp)
+add_executable(Hello.Graphics src/main.cpp src/Materials.cpp src/Transients.cpp src/Meshlets.cpp)
 target_link_libraries(Hello.Graphics PRIVATE NGIN::RenderGraph)
 if(NGIN_GRAPHICS_EXAMPLE_OPENGL)
     set(shader_options OPENGL)
 endif()
 ngin_compile_shaders(Hello.Graphics ${shader_options} shaders/Cull.cs.hlsl shaders/Scene.vs.hlsl shaders/Scene.ps.hlsl
-    shaders/Resolve.ps.hlsl shaders/Fullscreen.vs.hlsl shaders/Materials.ps.hlsl)
+    shaders/Resolve.ps.hlsl shaders/Fullscreen.vs.hlsl shaders/Materials.ps.hlsl
+    shaders/Grove.vs.hlsl shaders/Grove.ps.hlsl shaders/GroveCull.cs.hlsl shaders/Grove.as.hlsl
+    shaders/Grove.ms.hlsl shaders/GroveWide.ms.hlsl shaders/GroveAmplified.ms.hlsl)
 set(flags)
 if(NGIN_GRAPHICS_EXAMPLE_SOFTWARE)
     list(APPEND flags --allow-software)
@@ -29,10 +31,12 @@ if(NGIN_GRAPHICS_EXAMPLE_OPENGL)
     target_link_libraries(Hello.Graphics PRIVATE NGIN::Graphics::OpenGL)
     add_test(NAME Graphics.OpenGL.Indirect COMMAND Hello.Graphics --opengl ${flags})
     add_test(NAME Graphics.OpenGL.Transients COMMAND Hello.Graphics --opengl --transients ${flags})
-    set_tests_properties(Graphics.OpenGL.Indirect Graphics.OpenGL.Transients PROPERTIES
+    add_test(NAME Graphics.OpenGL.IndexedFallback COMMAND Hello.Graphics --opengl --meshlets ${flags})
+    set_tests_properties(Graphics.OpenGL.Indirect Graphics.OpenGL.Transients Graphics.OpenGL.IndexedFallback PROPERTIES
         FAIL_REGULAR_EXPRESSION "OpenGL validation error" TIMEOUT 90)
     if(EXISTS "/dev/dxg" AND NOT DEFINED ENV{GALLIUM_DRIVER})
-        set_property(TEST Graphics.OpenGL.Indirect Graphics.OpenGL.Transients PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
+        set_property(TEST Graphics.OpenGL.Indirect Graphics.OpenGL.Transients Graphics.OpenGL.IndexedFallback
+            PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
     endif()
 endif()
 foreach(api IN ITEMS Vulkan D3D12)
@@ -46,8 +50,9 @@ foreach(api IN ITEMS Vulkan D3D12)
         add_test(NAME "Graphics.${api}.Materials" COMMAND Hello.Graphics --${lower} --materials ${flags})
         add_test(NAME "Graphics.${api}.Transients" COMMAND Hello.Graphics --${lower} --transients ${flags})
         add_test(NAME "Graphics.${api}.Timings" COMMAND Hello.Graphics --${lower} --timings ${flags})
+        add_test(NAME "Graphics.${api}.Meshlets" COMMAND Hello.Graphics --${lower} --meshlets ${flags})
         set_tests_properties("Graphics.${api}.Indirect" "Graphics.${api}.Materials"
-                             "Graphics.${api}.Transients" "Graphics.${api}.Timings" PROPERTIES
+                             "Graphics.${api}.Transients" "Graphics.${api}.Timings" "Graphics.${api}.Meshlets" PROPERTIES
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR" TIMEOUT 90)
     endif()
 endforeach()

@@ -253,6 +253,29 @@ namespace NGIN::Graphics::Vulkan::Detail
         }
         context.info.nativeMeshShader = mesh.meshShader != VK_FALSE;
         context.info.nativeTaskShader = mesh.taskShader != VK_FALSE;
+        auto enableMesh = Structure<VkPhysicalDeviceMeshShaderFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT);
+        if (mesh.meshShader)
+        {
+            auto limits = Structure<VkPhysicalDeviceMeshShaderPropertiesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_PROPERTIES_EXT);
+            auto properties = Structure<VkPhysicalDeviceProperties2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2);
+            properties.pNext = &limits;
+            vkGetPhysicalDeviceProperties2(context.physical, &properties);
+            auto& info = context.info;
+            info.meshLimits = {std::to_array(limits.maxMeshWorkGroupCount), limits.maxMeshWorkGroupTotalCount,
+                               std::to_array(limits.maxMeshWorkGroupSize), limits.maxMeshWorkGroupInvocations};
+            info.maxMeshVertices = limits.maxMeshOutputVertices;
+            info.maxMeshPrimitives = limits.maxMeshOutputPrimitives;
+            if (mesh.taskShader)
+            {
+                info.taskLimits = {std::to_array(limits.maxTaskWorkGroupCount), limits.maxTaskWorkGroupTotalCount,
+                                   std::to_array(limits.maxTaskWorkGroupSize), limits.maxTaskWorkGroupInvocations};
+                info.maxTaskPayloadBytes = limits.maxTaskPayloadSize;
+            }
+            enableMesh.meshShader = VK_TRUE;
+            enableMesh.taskShader = mesh.taskShader;
+            v13.pNext = &enableMesh;
+            extensions.push_back(VK_EXT_MESH_SHADER_EXTENSION_NAME);
+        }
         context.memoryBudget = std::ranges::any_of(available, [](const auto& extension)
         {
             return std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0;
@@ -262,6 +285,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         if (desc.presentation)
         {
             maintenance.swapchainMaintenance1 = VK_TRUE;
+            maintenance.pNext = v13.pNext;
             v13.pNext = &maintenance;
             extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
             extensions.push_back(VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME);
@@ -274,6 +298,15 @@ namespace NGIN::Graphics::Vulkan::Detail
         create.pQueueCreateInfos = &queues;
         if (auto status = CreateHandle(context.device, vkCreateDevice, context.physical, &create, nullptr); status != VK_SUCCESS)
             return Failure("vkCreateDevice", status);
+        if (enableMesh.meshShader)
+        {
+            context.drawMesh = reinterpret_cast<PFN_vkCmdDrawMeshTasksEXT>(
+                vkGetDeviceProcAddr(context.device, "vkCmdDrawMeshTasksEXT"));
+            context.drawMeshIndirectCount = reinterpret_cast<PFN_vkCmdDrawMeshTasksIndirectCountEXT>(
+                vkGetDeviceProcAddr(context.device, "vkCmdDrawMeshTasksIndirectCountEXT"));
+            context.info.meshShaders = context.drawMesh && context.drawMeshIndirectCount;
+            context.info.taskShaders = context.info.meshShaders && enableMesh.taskShader;
+        }
         if (desc.validation)
             context.setName = reinterpret_cast<PFN_vkSetDebugUtilsObjectNameEXT>(
                 vkGetDeviceProcAddr(context.device, "vkSetDebugUtilsObjectNameEXT"));

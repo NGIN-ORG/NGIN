@@ -21,12 +21,16 @@ with `--vulkan`. Offscreen workloads need no window or display server.
   family. Check `DeviceInfo::queues` for shared roles. Each physical queue
   has its own timeline. Cross-queue waits include the consumer stages and
   any image transitions leading to that use.
+- On devices with `VK_EXT_mesh_shader`, the provider enables supported
+  mesh and task stages and loads direct and counted indirect dispatch.
+  Check [usable stage support and limits](../../docs/guides/ngin-graphics.md#choose-a-geometry-path)
+  before selecting those shaders.
 
 ## Shaders, resources and caching
 
 Supply cooked SPIR-V with a `main` entry point. Set 0 uses each explicit
-binding slot. Graphics pipelines read structured buffers in the vertex
-shader and textures and samplers in the fragment shader. Compute pipelines
+binding slot. Graphics pipelines read structured buffers in pre-raster
+stages and textures and samplers in the fragment shader. Compute pipelines
 use structured buffers. Check `DeviceInfo::maxSampledTextures` before using
 non-uniform texture arrays. Every binding operation writes a fresh descriptor
 set that remains valid until its command list retires.

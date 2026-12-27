@@ -37,6 +37,7 @@ the feature checks. Each failed comparison exits with a nonzero status.
 | --- | --- |
 | Default | The [six-pass graph](src/main.cpp) uploads boxes, culls on compute, issues a counted indexed indirect draw into RGBA16F and reversed D32 depth, samples both targets, copies the results and makes readback visible to the host. A separate worker records each pass. |
 | `--timings` | Measure the same graph with [GPU timestamps](../../docs/guides/ngin-graphics.md#measure-gpu-passes) on Vulkan or D3D12. Check all six intervals and report each in microseconds. Use this flag separately from materials, transients and presentation. |
+| `--meshlets` | [Compare a conifer meshlet](src/Meshlets.cpp) on counted indexed, direct mesh, counted mesh and task-amplified paths. Unsupported stages fall back to indexed drawing. |
 | `--materials` | [Stream 4,096 textures](src/Materials.cpp) through a non-uniform array. Replace alternating pages while three versions are in flight. Compare every texel in all three outputs. This test requires a 4,096-entry sampled texture table. |
 | `--transients` | [Render two images](src/Transients.cpp) and check every pixel twice. The second run reuses a single physical texture across graphics and copy work. |
 | `--present` | The [optional window test](tests/Presentation.cpp) opens two Win32 or XCB windows, records the retained Settings panel, presents 24 frames with up to three in flight and rebuilds chains after resize. |
@@ -47,6 +48,36 @@ It checks the indirect arguments, count buffer and sorted visible IDs exactly.
 Each occupied 4×4 cell must have a green center pixel. Empty centers must be
 black. A mismatch between depth and HDR color resolves to magenta. The
 readbacks and CPU waits are deliberate correctness checks.
+
+## Compare native mesh dispatch
+
+Run `Hello.Graphics --vulkan --meshlets` and on Windows also run
+`Hello.Graphics --d3d12 --meshlets`. One cull of 8,192 candidates writes
+the shared list of 6,553 visible IDs, indexed arguments, mesh and task
+grids and draw count. Each conifer has 28 local vertices and 24 triangles.
+The [task stage](shaders/Grove.as.hlsl) distributes batches of up to 32
+IDs to the mesh shader. The last batch exercises a partial group.
+Readback follows every draw. The check compares sorted visible IDs with
+the CPU reference, tests one coverage point per cell and compares all
+2,097,152 RGBA8 pixels against indexed output, including quantized depth
+in alpha.
+
+An RTX 4080 on Windows with driver 617.42 gave the following GPU intervals
+in microseconds at 2048 × 1024. The Release build alternated Vulkan and
+D3D12 without validation, discarding one warm-up launch per API. Each
+number is the median of seven launches. Each launch discarded the first
+pass per path and took the median of seven more. A broken Overwolf layer
+was excluded from these processes via `VK_LOADER_LAYERS_DISABLE=VK_LAYER_OWE_EXTMEM`.
+
+| API | Indexed | Direct mesh | Counted mesh 32 lanes | Counted mesh 64 lanes | Task + mesh |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vulkan | 33.89 | 33.89 | 34.85 | 33.89 | 34.43 |
+| D3D12 | 34.82 | 36.86 | 33.79 | 33.79 | 34.82 |
+
+These are draw pass intervals for one fixed workload. Culling, readback
+and presentation are outside the measured passes. The results are close
+enough to keep the indexed baseline. Measure complete frames, occupancy
+and bandwidth for the intended workload before changing a product default.
 
 ## Run the native test suite
 
@@ -87,7 +118,7 @@ ctest --test-dir build/graphics --output-on-failure --no-tests=error
 The native CMake harness also supports the [GLX provider](../../Packages/NGIN.Graphics.Backend.OpenGL/README.md).
 Configure with `-DNGIN_GRAPHICS_EXAMPLE_OPENGL=ON` and install the
 `spirv-cross` host tool. This enables `--opengl` for the six-pass visibility
-and transient reuse checks. Both require a working X display. The 4,096-image
+and transient reuse checks and the indexed meshlet fallback. These require a working X display. The 4,096-image
 material test and Settings presentation check remain on Vulkan and D3D12.
 The staged project keeps its original provider selection.
 

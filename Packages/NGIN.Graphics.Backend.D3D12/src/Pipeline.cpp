@@ -23,7 +23,7 @@ namespace NGIN::Graphics::D3D12::Detail
             const auto append = [&](const auto& value) {
                 hash = Hash(std::as_bytes(std::span(&value, 1)), hash);
             };
-            for (const auto shader : {desc.compute, desc.vertex, desc.fragment})
+            for (const auto shader : {desc.compute, desc.vertex, desc.fragment, desc.mesh, desc.task})
             {
                 append(shader.size());
                 hash = Hash(shader, hash);
@@ -51,7 +51,29 @@ namespace NGIN::Graphics::D3D12::Detail
         };
         constexpr UINT64 CacheMagic = 0x4e47494e44583101ull;
 
-        auto CreateLayout(ID3D12Device& device, std::span<const BindingLayout> bindings, Pipeline& pipeline)
+        // D3D12 expects each tag and value pair as one pointer-aligned subobject.
+        template<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE Kind, class T>
+        struct alignas(void*) Subobject
+        {
+            D3D12_PIPELINE_STATE_SUBOBJECT_TYPE kind = Kind;
+            T value{};
+        };
+
+        struct MeshState
+        {
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE, ID3D12RootSignature*> root;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS, D3D12_SHADER_BYTECODE> task;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS, D3D12_SHADER_BYTECODE> mesh;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, D3D12_SHADER_BYTECODE> pixel;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, D3D12_RASTERIZER_DESC> raster;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND, D3D12_BLEND_DESC> blend;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL, D3D12_DEPTH_STENCIL_DESC> depth;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL_FORMAT, DXGI_FORMAT> depthFormat;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS, D3D12_RT_FORMAT_ARRAY> targets;
+            Subobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY, D3D12_PRIMITIVE_TOPOLOGY_TYPE> topology;
+        };
+
+        auto CreateLayout(ID3D12Device& device, std::span<const BindingLayout> bindings, Pipeline& pipeline, bool mesh)
             -> Result<void>
         {
             // One root argument per public binding. Structured buffers are
@@ -66,7 +88,7 @@ namespace NGIN::Graphics::D3D12::Detail
                 parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
                 if (binding.type == BindingType::ReadBuffer || binding.type == BindingType::WriteBuffer)
                 {
-                    if (!pipeline.compute)
+                    if (!pipeline.compute && !mesh)
                         parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
                     parameter.ParameterType = binding.type == BindingType::ReadBuffer
                         ? D3D12_ROOT_PARAMETER_TYPE_SRV : D3D12_ROOT_PARAMETER_TYPE_UAV;
@@ -95,7 +117,7 @@ namespace NGIN::Graphics::D3D12::Detail
             D3D12_ROOT_SIGNATURE_DESC desc{};
             desc.NumParameters = static_cast<UINT>(parameters.size());
             desc.pParameters = parameters.data();
-            if (!pipeline.compute)
+            if (!pipeline.compute && !mesh)
                 desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
             ComPtr<ID3DBlob> serialized, diagnostic;
             HRESULT hr = D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &serialized, &diagnostic);
@@ -182,11 +204,11 @@ namespace NGIN::Graphics::D3D12::Detail
         return data;
     }
 
-    auto PipelineCacheStore::Create(ID3D12Device& device, const PipelineDesc& desc) -> Result<NativePtr>
+    auto PipelineCacheStore::Create(ID3D12Device10& device, const PipelineDesc& desc) -> Result<NativePtr>
     {
         auto pipeline = std::make_unique<Pipeline>();
         pipeline->compute = !desc.compute.empty();
-        if (auto result = CreateLayout(device, desc.bindings, *pipeline); !result)
+        if (auto result = CreateLayout(device, desc.bindings, *pipeline, !desc.mesh.empty()); !result)
             return std::unexpected(result.error());
 
         const UINT64 key = m_library ? PipelineKey(desc) : 0;
@@ -194,6 +216,7 @@ namespace NGIN::Graphics::D3D12::Detail
         const auto loadOrCreate = [&](const auto& state) -> HRESULT
         {
             constexpr bool compute = std::is_same_v<std::decay_t<decltype(state)>, D3D12_COMPUTE_PIPELINE_STATE_DESC>;
+            constexpr bool mesh = std::is_same_v<std::decay_t<decltype(state)>, D3D12_PIPELINE_STATE_STREAM_DESC>;
             if (m_library)
             {
                 // Concurrent loads of the same PSO must be synchronized.
@@ -203,6 +226,8 @@ namespace NGIN::Graphics::D3D12::Detail
                     HRESULT hr;
                     if constexpr (compute)
                         hr = m_library->LoadComputePipeline(name.c_str(), &state, IID_PPV_ARGS(&pipeline->state));
+                    else if constexpr (mesh)
+                        hr = m_library->LoadPipeline(name.c_str(), &state, IID_PPV_ARGS(&pipeline->state));
                     else
                         hr = m_library->LoadGraphicsPipeline(name.c_str(), &state, IID_PPV_ARGS(&pipeline->state));
                     if (hr != E_INVALIDARG)
@@ -214,6 +239,8 @@ namespace NGIN::Graphics::D3D12::Detail
             HRESULT hr;
             if constexpr (compute)
                 hr = device.CreateComputePipelineState(&state, IID_PPV_ARGS(&pipeline->state));
+            else if constexpr (mesh)
+                hr = device.CreatePipelineState(&state, IID_PPV_ARGS(&pipeline->state));
             else
                 hr = device.CreateGraphicsPipelineState(&state, IID_PPV_ARGS(&pipeline->state));
             if (SUCCEEDED(hr) && m_library)
@@ -269,9 +296,29 @@ namespace NGIN::Graphics::D3D12::Detail
             target.LogicOp = D3D12_LOGIC_OP_NOOP;
             target.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
 
-            const HRESULT hr = loadOrCreate(state);
-            if (FAILED(hr))
-                return Failure(hr, "CreateGraphicsPipelineState " + desc.label);
+            if (desc.mesh.empty())
+            {
+                if (const auto hr = loadOrCreate(state); FAILED(hr))
+                    return Failure(hr, "CreateGraphicsPipelineState " + desc.label);
+            }
+            else
+            {
+                MeshState stream;
+                stream.root.value = state.pRootSignature;
+                stream.task.value = {desc.task.data(), desc.task.size()};
+                stream.mesh.value = {desc.mesh.data(), desc.mesh.size()};
+                stream.pixel.value = state.PS;
+                stream.raster.value = state.RasterizerState;
+                stream.blend.value = state.BlendState;
+                stream.depth.value = state.DepthStencilState;
+                stream.depthFormat.value = state.DSVFormat;
+                stream.targets.value.NumRenderTargets = state.NumRenderTargets;
+                stream.targets.value.RTFormats[0] = state.RTVFormats[0];
+                stream.topology.value = state.PrimitiveTopologyType;
+                const D3D12_PIPELINE_STATE_STREAM_DESC native{sizeof(stream), &stream};
+                if (const auto hr = loadOrCreate(native); FAILED(hr))
+                    return Failure(hr, "Create mesh pipeline " + desc.label);
+            }
         }
         SetLabel(pipeline->state.Get(), desc.label);
         return pipeline;

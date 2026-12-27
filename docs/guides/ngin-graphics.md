@@ -61,14 +61,43 @@ estimates and can change between calls.
 `nativeMeshShader` and `nativeTaskShader` are optional booleans. Neither
 flag authorizes recording mesh commands. D3D12 reports the combined
 [mesh and amplification tier](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_feature_data_d3d12_options7).
-Vulkan queries [EXT mesh and task support](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceMeshShaderFeaturesEXT.html)
-independently without enabling the extension. OpenGL leaves both unknown.
+Vulkan queries mesh and task support independently and enables available
+stages when the adapter supports mesh shaders. OpenGL leaves both unknown.
+[Vulkan mesh shader features](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceMeshShaderFeaturesEXT.html).
 
 `graphicsTimestampPeriodNs` and `graphicsTimestampValidBits` describe the
 graphics queue counter, using [D3D12 frequency](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12commandqueue-gettimestampfrequency)
 or [Vulkan queue properties](https://docs.vulkan.org/spec/latest/chapters/queries.html).
 They give no GPU durations on their own. [Briar's trace](../../Examples/Engine.Forest/README.md#compare-frame-delivery)
 measures the host side of presentation.
+
+## Choose a geometry path
+
+Use `DeviceInfo::meshShaders` for usable native mesh support and
+`taskShaders` for optional task amplification. Keep an indexed variant for
+unsupported devices and as a baseline on capable ones. Check `meshLimits`
+and `taskLimits` for each stage's per-axis and total dispatch counts, local
+sizes and invocation count. Budget outputs against `maxMeshVertices`,
+`maxMeshPrimitives` and `maxTaskPayloadBytes`. Shader attributes and shared
+memory can impose tighter combined limits. [Vulkan mesh properties](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceMeshShaderPropertiesEXT.html)
+and [D3D12 mesh shader specification](https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html).
+
+Select `PipelineDesc::mesh` in place of `vertex` and optionally supply
+`task`. Keep the same fragment material and attachment layout. In either
+path, pre-raster structured buffers use `Access::VertexRead`. A triangle
+index buffer can transition from `IndexRead` for indexed drawing to
+`VertexRead` when read as local meshlet data. Inside a rendering scope,
+bind the pipeline and call `DispatchMesh(x, y, z)` for a nonempty grid or
+`DispatchMeshIndirectCount(args, count, capacity)` for GPU-driven work.
+
+Both indirect buffers start at byte zero in `IndirectRead` access. The count
+is a 32-bit draw count. Each 12-byte `DispatchMeshArguments` record contains
+three unsigned group counts. A task shader, when present, receives that grid
+and emits its own mesh groups. Bound the GPU producer by the dispatch limits
+and the allocated capacity. Recording validates the buffer sizes and direct
+dispatch dimensions. A separate indirect command restarts the group IDs.
+The [meshlet check](../../Examples/Hello.Graphics/src/Meshlets.cpp) uses one
+counted grid over the compacted list. [Vulkan counted mesh commands](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdDrawMeshTasksIndirectCountEXT.html).
 
 ## Record and retire work
 
@@ -191,7 +220,7 @@ verifies all six pass results alongside IDs and pixels.
 
 Cook stages ahead of time. Call `ShaderCompiler::ValidatePipeline` before
 creating a pipeline to compare the selected bytecode and binding layout.
-The initial contract supports structured buffers in compute and vertex
+The initial contract supports structured buffers in compute, vertex, mesh and task
 shaders, writable compute buffers, sampled 2D textures, fixed texture arrays
 and point or linear samplers in fragment shaders. Use space zero and unique
 register numbers. The [shader package](../../Packages/NGIN.ShaderCompiler/)

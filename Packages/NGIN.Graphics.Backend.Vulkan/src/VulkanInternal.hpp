@@ -112,6 +112,8 @@ namespace NGIN::Graphics::Vulkan::Detail
         VkInstance instance{};
         VkDebugUtilsMessengerEXT messenger{};
         PFN_vkSetDebugUtilsObjectNameEXT setName{};
+        PFN_vkCmdDrawMeshTasksEXT drawMesh{};
+        PFN_vkCmdDrawMeshTasksIndirectCountEXT drawMeshIndirectCount{};
         std::array<bool, 3> windows{};
         VkPhysicalDevice physical{};
         VkDevice device{};
@@ -237,7 +239,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                     VK_IMAGE_LAYOUT_GENERAL};
         case Access::VertexRead:
-            return {VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
+            return {VK_PIPELINE_STAGE_2_PRE_RASTERIZATION_SHADERS_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
         case Access::IndexRead:
             return {VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT, VK_ACCESS_2_INDEX_READ_BIT};
         case Access::IndirectRead:

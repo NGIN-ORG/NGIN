@@ -26,7 +26,7 @@ namespace NGIN::Graphics::D3D12::Detail
             case Access::ComputeWrite:
                 return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS};
             case Access::VertexRead:
-                return {D3D12_BARRIER_SYNC_VERTEX_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
+                return {D3D12_BARRIER_SYNC_NON_PIXEL_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
             case Access::IndexRead:
                 return {D3D12_BARRIER_SYNC_INDEX_INPUT, D3D12_BARRIER_ACCESS_INDEX_BUFFER};
             case Access::IndirectRead:
@@ -67,10 +67,12 @@ namespace NGIN::Graphics::D3D12::Detail
         }
     }
 
-    auto CommandEncoder::Initialize(ID3D12Device& device, ID3D12CommandSignature& signature) -> Result<void>
+    auto CommandEncoder::Initialize(ID3D12Device& device, ID3D12CommandSignature& signature,
+                                    ID3D12CommandSignature* mesh) -> Result<void>
     {
         m_device = &device;
         m_signature = &signature;
+        m_meshSignature = mesh;
         {
             const std::lock_guard lock(m_pool.mutex);
             if (m_pool.available)
@@ -371,6 +373,19 @@ namespace NGIN::Graphics::D3D12::Detail
                                                   std::uint32_t maxDraws) -> Result<void>
     {
         m_commands->ExecuteIndirect(m_signature, maxDraws, Buffer(args), 0, Buffer(count), 0);
+        return {};
+    }
+
+    auto CommandEncoder::DispatchMesh(const DispatchMeshArguments& args) -> Result<void>
+    {
+        m_commands->DispatchMesh(args.x, args.y, args.z);
+        return {};
+    }
+
+    auto CommandEncoder::DispatchMeshIndirectCount(NativeResource& args, NativeResource& count,
+                                                  std::uint32_t maxDraws) -> Result<void>
+    {
+        m_commands->ExecuteIndirect(m_meshSignature, maxDraws, Buffer(args), 0, Buffer(count), 0);
         return {};
     }
 

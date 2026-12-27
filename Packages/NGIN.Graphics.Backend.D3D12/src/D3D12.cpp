@@ -192,6 +192,22 @@ namespace NGIN::Graphics::D3D12::Detail
             const D3D12_COMMAND_SIGNATURE_DESC signature{sizeof(DrawIndexedArguments), 1, &draw, 0};
             if (FAILED(hr = m_device->CreateCommandSignature(&signature, nullptr, IID_PPV_ARGS(&m_signature))))
                 return Failure(hr, "CreateCommandSignature");
+            D3D12_FEATURE_DATA_SHADER_MODEL model{D3D_SHADER_MODEL_6_5};
+            if (m_info.nativeMeshShader.value_or(false) &&
+                SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model, sizeof(model))) &&
+                model.HighestShaderModel >= D3D_SHADER_MODEL_6_5)
+            {
+                static_assert(sizeof(DispatchMeshArguments) == sizeof(D3D12_DISPATCH_MESH_ARGUMENTS));
+                draw.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH;
+                const D3D12_COMMAND_SIGNATURE_DESC dispatch{sizeof(DispatchMeshArguments), 1, &draw, 0};
+                if (FAILED(hr = m_device->CreateCommandSignature(&dispatch, nullptr, IID_PPV_ARGS(&m_meshSignature))))
+                    return Failure(hr, "CreateCommandSignature for DispatchMesh");
+                m_info.meshShaders = m_info.taskShaders = true;
+                m_info.meshLimits = {{65535, 65535, 65535}, 1u << 22, {128, 128, 128}, 128};
+                m_info.taskLimits = m_info.meshLimits;
+                m_info.maxMeshVertices = m_info.maxMeshPrimitives = 256;
+                m_info.maxTaskPayloadBytes = 16 * 1024;
+            }
             return {};
         }
 
@@ -285,7 +301,7 @@ namespace NGIN::Graphics::D3D12::Detail
         auto Record(std::uint32_t queue) -> Result<std::unique_ptr<Encoder>> override
         {
             auto encoder = std::make_unique<CommandEncoder>(m_pool, *this, m_queues[queue].timestampPeriodNs);
-            if (auto result = encoder->Initialize(*m_device.Get(), *m_signature.Get()); !result)
+            if (auto result = encoder->Initialize(*m_device.Get(), *m_signature.Get(), m_meshSignature.Get()); !result)
                 return std::unexpected(result.error());
             return encoder;
         }
@@ -419,6 +435,7 @@ namespace NGIN::Graphics::D3D12::Detail
         };
         std::array<QueueState, 3> m_queues;
         ComPtr<ID3D12CommandSignature> m_signature;
+        ComPtr<ID3D12CommandSignature> m_meshSignature;
         ComPtr<ID3D12InfoQueue> m_debug;
         RecorderPool m_pool;
         MemoryPool m_memory;

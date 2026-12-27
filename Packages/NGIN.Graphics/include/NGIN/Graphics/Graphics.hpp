@@ -123,6 +123,9 @@ namespace NGIN::Graphics
         [[nodiscard]] auto SetIndexBuffer(Buffer) -> Result<void>;
         [[nodiscard]] auto DrawIndexed(const DrawIndexedArguments&) -> Result<void>;
         [[nodiscard]] auto DrawIndexedIndirectCount(Buffer args, Buffer count, std::uint32_t maxDraws) -> Result<void>;
+        [[nodiscard]] auto DispatchMesh(std::uint32_t x, std::uint32_t y = 1, std::uint32_t z = 1) -> Result<void>;
+        /// Both buffers use IndirectRead. Each DispatchMeshArguments record starts a separate grid.
+        [[nodiscard]] auto DispatchMeshIndirectCount(Buffer args, Buffer count, std::uint32_t maxDraws) -> Result<void>;
         [[nodiscard]] auto EndRendering() -> Result<void>;
         [[nodiscard]] auto Close() -> Result<CommandList>;
 

@@ -305,6 +305,20 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return {};
             }
 
+            auto DispatchMesh(const DispatchMeshArguments& args) -> Result<void> override
+            {
+                m_context->drawMesh(Handle(), args.x, args.y, args.z);
+                return {};
+            }
+
+            auto DispatchMeshIndirectCount(NativeResource& args, NativeResource& count, uint32_t maxDraws) -> Result<void> override
+            {
+                static_assert(sizeof(DispatchMeshArguments) == sizeof(VkDrawMeshTasksIndirectCommandEXT));
+                m_context->drawMeshIndirectCount(Handle(), static_cast<Buffer&>(args).handle, 0,
+                    static_cast<Buffer&>(count).handle, 0, maxDraws, sizeof(DispatchMeshArguments));
+                return {};
+            }
+
             auto EndRendering() -> Result<void> override
             {
                 vkCmdEndRendering(Handle());

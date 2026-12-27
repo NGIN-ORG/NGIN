@@ -24,8 +24,11 @@ no headers.
 </Generate>
 ```
 
-Name stages `Name.vs.hlsl`, `Name.ps.hlsl` or `Name.cs.hlsl`. Every stage
-uses `main`, Shader Model 6.0, HLSL 2021, row-major matrices, optimization level
+Use `Name.vs.hlsl`, `Name.ps.hlsl` or `Name.cs.hlsl` for Shader Model 6.0.
+Mesh (`Name.ms.hlsl`) and amplification (`Name.as.hlsl`) stages use Shader
+Model 6.5. Vulkan variants request the EXT mesh execution models.
+[SPV_EXT_mesh_shader](https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_mesh_shader.html).
+Every stage uses `main`, HLSL 2021, row-major matrices, optimization level
 3 and warnings as errors. Stage names must be unique across directories.
 The host records the DXC executable digest and version, options, source,
 transitive includes and bytecode in each variant's build fingerprint.
@@ -49,7 +52,9 @@ For Linux targets, add `<Option Name="OpenGL" Value="true" />` next to the
 `File` entries inside `Generate` to include GLSL 4.60 alongside SPIR-V.
 Windows targets retain the usual SPIR-V and DXIL pair. Native CMake builds
 can request the Linux pair with `ngin_compile_shaders(target OPENGL ...)`.
-The equivalent compiler option is `--target spirv-glsl`.
+The equivalent compiler option is `--target spirv-glsl`. Mesh and task
+inputs in a mixed bundle produce SPIR-V only. Include a vertex shader for
+the OpenGL indexed path.
 
 This option requires the `spirv-cross` host executable. Set the CMake cache
 path `NGIN_SPIRV_CROSS` when it is outside the SDK and system path. The

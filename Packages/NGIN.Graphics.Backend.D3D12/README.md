@@ -22,6 +22,10 @@ graphics and render graph APIs with the `--d3d12` switch.
 - Each role has a direct command queue and its own completion fence.
   Cross-queue waits use GPU-side queue waits. All three queues can record the
   full set of transitions. Driver scheduling determines actual overlap.
+- Mesh dispatch requires the mesh shader tier and Shader Model 6.5.
+  [Mesh pipelines](../../docs/guides/ngin-graphics.md#choose-a-geometry-path)
+  use pipeline state streams and an independent 12-byte indirect signature.
+  The provider checks mesh capability separately from the indexed baseline.
 - Set `DeviceDesc::presentation` to create a Win32 swapchain. The host owns
   the HWND and supplies it in `NativeWindow::window`. Use the graphics
   queue, transition the acquired texture to `ColorAttachment` and finish in

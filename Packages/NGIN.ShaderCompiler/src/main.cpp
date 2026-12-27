@@ -187,13 +187,15 @@ namespace
     {
         const auto name = input.stem().string();
         const auto stage = input.stem().extension().string();
-        if (stage != ".vs" && stage != ".ps" && stage != ".cs")
-            throw std::runtime_error("expected a .vs.hlsl, .ps.hlsl or .cs.hlsl stage");
-        std::vector<std::string> arguments = {"-E", "main", "-T", stage.substr(1) + "_6_0",
+        const bool mesh = stage == ".ms" || stage == ".as";
+        if (!mesh && stage != ".vs" && stage != ".ps" && stage != ".cs")
+            throw std::runtime_error("expected a .vs.hlsl, .ps.hlsl, .cs.hlsl, .ms.hlsl or .as.hlsl stage");
+        std::vector<std::string> arguments = {"-E", "main", "-T", stage.substr(1) + (mesh ? "_6_5" : "_6_0"),
                                               "-HV", "2021", "-Zpr", "-O3", "-WX", "-Vi"};
         const bool spirv = compiler.format != Format::Dxil;
         const bool glsl = compiler.format == Format::Glsl;
         if (glsl) arguments.push_back("-DNGIN_OPENGL=1");
+        if (spirv && mesh) arguments.push_back("-fspv-extension=SPV_EXT_mesh_shader");
         // DXC lowers clip() to OpKill for Vulkan 1.2. The newer demote
         // instruction requires a Vulkan-only GLSL extension in SPIRV-Cross.
         if (spirv)
@@ -338,9 +340,12 @@ namespace
         {
             try
             {
+                // OpenGL uses the indexed fallback. Keep the native Vulkan mesh variants in a mixed bundle.
+                const bool mesh = name.ends_with(".ms") || name.ends_with(".as");
                 for (const auto& compiler : compilers)
-                    variants.push_back(Compile(compiler, input, scratch, dependencies));
-                if (request.target == "spirv-glsl" && variants[variants.size() - 2].bindings != variants.back().bindings)
+                    if (!mesh || compiler.format != Format::Glsl)
+                        variants.push_back(Compile(compiler, input, scratch, dependencies));
+                if (!mesh && request.target == "spirv-glsl" && variants[variants.size() - 2].bindings != variants.back().bindings)
                     throw std::runtime_error("different resources in SPIR-V and GLSL");
                 if (request.target == "both")
                     VerifyCompatibility(variants[variants.size() - 2].bindings, variants.back().bindings);

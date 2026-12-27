@@ -91,13 +91,13 @@ namespace NGIN::Graphics::D3D12::Detail
     public:
         auto Initialize(ID3D12Device10& device, std::span<const std::byte> data) -> Result<bool>;
         auto Export() -> Result<std::vector<std::byte>>;
-        auto Create(ID3D12Device& device, const PipelineDesc& desc) -> Result<NativePtr>;
+        auto Create(ID3D12Device10& device, const PipelineDesc& desc) -> Result<NativePtr>;
 
     private:
         // The driver retains a pointer to the input bytes for the lifetime
         // of the library, even when the caller has released its cache.
         std::vector<std::byte> m_blob;
-        ComPtr<ID3D12PipelineLibrary> m_library;
+        ComPtr<ID3D12PipelineLibrary1> m_library;
         std::unordered_set<UINT64> m_keys;
         std::mutex m_mutex;
     };
@@ -129,7 +129,7 @@ namespace NGIN::Graphics::D3D12::Detail
         CommandEncoder(RecorderPool& pool, Backend& provider, double periodNs)
             : m_pool(pool), m_provider(provider), m_periodNs(periodNs) {}
         ~CommandEncoder() override;
-        auto Initialize(ID3D12Device& device, ID3D12CommandSignature& signature) -> Result<void>;
+        auto Initialize(ID3D12Device& device, ID3D12CommandSignature& signature, ID3D12CommandSignature* mesh) -> Result<void>;
         [[nodiscard]] auto List() const -> ID3D12GraphicsCommandList7* { return m_commands; }
 
         void SetName(const std::string& name) override { SetLabel(m_commands, name); }
@@ -144,6 +144,8 @@ namespace NGIN::Graphics::D3D12::Detail
         auto Scissor(Rect) -> Result<void> override;
         auto SetIndexBuffer(NativeResource&) -> Result<void> override;
         auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override;
+        auto DispatchMesh(const DispatchMeshArguments&) -> Result<void> override;
+        auto DispatchMeshIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void> override;
         auto DrawIndexedIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void> override;
         auto EndRendering() -> Result<void> override;
         auto Close() -> Result<void> override;
@@ -171,6 +173,7 @@ namespace NGIN::Graphics::D3D12::Detail
 
         ID3D12Device* m_device = nullptr;
         ID3D12CommandSignature* m_signature = nullptr;
+        ID3D12CommandSignature* m_meshSignature = nullptr;
         RecorderPool& m_pool;
         Backend& m_provider;
         double m_periodNs;

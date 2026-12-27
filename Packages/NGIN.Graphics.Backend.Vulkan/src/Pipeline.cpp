@@ -30,7 +30,10 @@ namespace NGIN::Graphics::Vulkan::Detail
                 // to the driver. Full SPIR-V validation belongs in the shader cook.
                 constexpr uint32_t capability = 17, demoteToHelperInvocation = 5379;
                 constexpr uint32_t entryPoint = 15; // OpEntryPoint
-                const auto model = kind == VK_SHADER_STAGE_VERTEX_BIT ? 0u : kind == VK_SHADER_STAGE_FRAGMENT_BIT ? 4u : 5u;
+                const auto model = kind == VK_SHADER_STAGE_VERTEX_BIT ? 0u :
+                                   kind == VK_SHADER_STAGE_FRAGMENT_BIT ? 4u :
+                                   kind == VK_SHADER_STAGE_TASK_BIT_EXT ? 5364u :
+                                   kind == VK_SHADER_STAGE_MESH_BIT_EXT ? 5365u : 5u;
                 bool found = false;
                 for (std::size_t i = 5; i < words.size();)
                 {
@@ -65,6 +68,8 @@ namespace NGIN::Graphics::Vulkan::Detail
         auto CreateLayout(Pipeline& pipeline, const PipelineDesc& desc) -> Result<void>
         {
             const bool compute = !desc.compute.empty();
+            VkShaderStageFlags geometry = desc.mesh.empty() ? VK_SHADER_STAGE_VERTEX_BIT : VK_SHADER_STAGE_MESH_BIT_EXT;
+            if (!desc.task.empty()) geometry |= VK_SHADER_STAGE_TASK_BIT_EXT;
             const auto& limits = pipeline.context->properties.limits;
             const auto device = pipeline.context->device;
             std::vector<VkDescriptorSetLayoutBinding> bindings;
@@ -79,8 +84,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                     textures += layout.count;
                 else
                     ++samplers;
-                const VkShaderStageFlags visibility = compute ? VK_SHADER_STAGE_COMPUTE_BIT :
-                    type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? VK_SHADER_STAGE_VERTEX_BIT : VK_SHADER_STAGE_FRAGMENT_BIT;
+                const VkShaderStageFlags visibility = compute ? VkShaderStageFlags{VK_SHADER_STAGE_COMPUTE_BIT} :
+                    type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? geometry : VkShaderStageFlags{VK_SHADER_STAGE_FRAGMENT_BIT};
                 bindings.push_back({layout.slot, type, layout.count, visibility, nullptr});
             }
             auto set = Structure<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
@@ -131,14 +136,26 @@ namespace NGIN::Graphics::Vulkan::Detail
         auto CreateGraphics(Pipeline& pipeline, const PipelineDesc& desc) -> Result<void>
         {
             const auto device = pipeline.context->device;
-            Shader vertex{device}, fragment{device, pipeline.context->shaderDemote};
-            if (auto result = vertex.Create(desc.vertex, VK_SHADER_STAGE_VERTEX_BIT); !result)
+            Shader task{device}, geometry{device}, fragment{device, pipeline.context->shaderDemote};
+            const bool mesh = !desc.mesh.empty();
+            std::array<VkPipelineShaderStageCreateInfo, 3> stages{};
+            uint32_t count{};
+            if (!desc.task.empty())
+            {
+                if (auto result = task.Create(desc.task, VK_SHADER_STAGE_TASK_BIT_EXT); !result) return result;
+                stages[count++] = task.stage;
+            }
+            if (auto result = geometry.Create(mesh ? desc.mesh : desc.vertex,
+                                              mesh ? VK_SHADER_STAGE_MESH_BIT_EXT : VK_SHADER_STAGE_VERTEX_BIT); !result)
                 return result;
+            stages[count++] = geometry.stage;
             const bool colorOutput = desc.colorFormat != Format::NoColor;
             if (colorOutput)
+            {
                 if (auto result = fragment.Create(desc.fragment, VK_SHADER_STAGE_FRAGMENT_BIT); !result)
                     return result;
-            const VkPipelineShaderStageCreateInfo stages[] = {vertex.stage, fragment.stage};
+                stages[count++] = fragment.stage;
+            }
             const auto format = NativeFormat(desc.colorFormat);
             auto rendering = Structure<VkPipelineRenderingCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO);
             rendering.colorAttachmentCount = colorOutput ? 1u : 0u;
@@ -177,10 +194,10 @@ namespace NGIN::Graphics::Vulkan::Detail
 
             auto create = Structure<VkGraphicsPipelineCreateInfo>(VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO);
             create.pNext = &rendering;
-            create.stageCount = colorOutput ? 2u : 1u;
-            create.pStages = stages;
-            create.pVertexInputState = &input;
-            create.pInputAssemblyState = &assembly;
+            create.stageCount = count;
+            create.pStages = stages.data();
+            create.pVertexInputState = mesh ? nullptr : &input;
+            create.pInputAssemblyState = mesh ? nullptr : &assembly;
             create.pViewportState = &viewport;
             create.pRasterizationState = &raster;
             create.pMultisampleState = &samples;

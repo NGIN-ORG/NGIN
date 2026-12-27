@@ -47,6 +47,8 @@ namespace NGIN::Graphics
             BufferDesc buffer;
             TextureDesc texture;
             bool compute = false;
+            bool mesh = false;
+            bool task = false;
             bool depth = false;
             std::vector<BindingLayout> layout;
             Access state = Access::Undefined;
@@ -377,15 +379,23 @@ namespace NGIN::Graphics
     auto Device::CreatePipeline(const PipelineDesc& desc) -> Result<Pipeline>
     {
         const bool compute = !desc.compute.empty();
+        const bool mesh = !desc.mesh.empty();
+        const bool task = !desc.task.empty();
         const bool depthOnly = desc.colorFormat == Format::NoColor;
         if (desc.depth < DepthMode::Disabled || desc.depth > DepthMode::GreaterEqual ||
             desc.colorFormat < Format::RGBA8 || desc.colorFormat > Format::NoColor || desc.colorFormat == Format::D32Float)
             return Invalid("Invalid attachment format or depth mode");
+        if ((task && !mesh) || (mesh && (!desc.vertex.empty() || compute)))
+            return Invalid("Mesh replaces vertex, and task requires mesh");
         if (compute && (!desc.vertex.empty() || !desc.fragment.empty() || desc.depth != DepthMode::Disabled || depthOnly))
             return Invalid("Compute pipelines cannot specify graphics stages or depth");
-        if (!compute && (desc.vertex.empty() || desc.fragment.empty() != depthOnly ||
+        if (!compute && ((!mesh && desc.vertex.empty()) || desc.fragment.empty() != depthOnly ||
                          (depthOnly && (desc.depth == DepthMode::Disabled || desc.premultipliedAlpha))))
-            return Invalid("A vertex-only pipeline needs a depth attachment and no color output");
+            return Invalid("Graphics pipeline requires a geometry stage and compatible attachments");
+        if (mesh && !Info().meshShaders)
+            return Invalid("Mesh shaders unavailable on this device", ErrorCode::Unsupported);
+        if (task && !Info().taskShaders)
+            return Invalid("Task shaders unavailable on this device", ErrorCode::Unsupported);
         std::uint64_t textures = 0;
         for (const auto& layout : desc.bindings)
         {
@@ -415,6 +425,8 @@ namespace NGIN::Graphics
         auto r = std::make_shared<Resource>();
         r->kind = Kind::Pipeline;
         r->compute = compute;
+        r->mesh = mesh;
+        r->task = task;
         r->depth = desc.depth != DepthMode::Disabled;
         r->texture.format = desc.colorFormat;
         r->layout.assign(desc.bindings.begin(), desc.bindings.end());
@@ -825,7 +837,7 @@ namespace NGIN::Graphics
 
     auto CommandRecorder::DrawIndexed(const DrawIndexedArguments& args) -> Result<void>
     {
-        if (!m_recording || !m_recording->target || !m_recording->pipeline || !m_recording->indices)
+        if (!m_recording || !m_recording->target || !m_recording->pipeline || m_recording->pipeline->mesh || !m_recording->indices)
             return State("Draw requires graphics pipeline and index buffer");
         if (!Fits(m_recording->indices->buffer.size / 4, args.firstIndex, args.indexCount) || !args.instanceCount)
             return Invalid("Draw outside index buffer or no instances");
@@ -834,7 +846,7 @@ namespace NGIN::Graphics
 
     auto CommandRecorder::DrawIndexedIndirectCount(Buffer args, Buffer count, std::uint32_t maxDraws) -> Result<void>
     {
-        if (!m_recording || !m_recording->target || !m_recording->pipeline || !m_recording->indices)
+        if (!m_recording || !m_recording->target || !m_recording->pipeline || m_recording->pipeline->mesh || !m_recording->indices)
             return State("Indirect draw requires graphics pipeline and index buffer");
         auto a = m_recording->Get(args, Kind::Buffer, Access::IndirectRead);
         if (!a) return std::unexpected(a.error());
@@ -845,6 +857,34 @@ namespace NGIN::Graphics
             return Invalid("Invalid indirect draw capacity");
         return m_recording->context->Invoke([&] {
             return m_recording->payload.encoder->DrawIndexedIndirectCount(*(*a)->native, *(*c)->native, maxDraws);
+        });
+    }
+
+    auto CommandRecorder::DispatchMesh(std::uint32_t x, std::uint32_t y, std::uint32_t z) -> Result<void>
+    {
+        if (!m_recording || !m_recording->target || !m_recording->pipeline || !m_recording->pipeline->mesh)
+            return State("DispatchMesh requires a bound mesh pipeline in a rendering scope");
+        const auto& info = m_recording->context->backend->Info();
+        const auto& limits = m_recording->pipeline->task ? info.taskLimits : info.meshLimits;
+        if (!x || !y || !z || x > limits.maxGroups[0] || y > limits.maxGroups[1] ||
+            z > limits.maxGroups[2] || std::uint64_t{x} * y > limits.maxTotalGroups / z)
+            return Invalid("Mesh dispatch exceeds group limits or has an empty dimension");
+        return m_recording->context->Invoke([&] { return m_recording->payload.encoder->DispatchMesh({x, y, z}); });
+    }
+
+    auto CommandRecorder::DispatchMeshIndirectCount(Buffer args, Buffer count, std::uint32_t maxDraws) -> Result<void>
+    {
+        if (!m_recording || !m_recording->target || !m_recording->pipeline || !m_recording->pipeline->mesh)
+            return State("Indirect mesh dispatch requires a bound mesh pipeline in a rendering scope");
+        auto a = m_recording->Get(args, Kind::Buffer, Access::IndirectRead);
+        if (!a) return std::unexpected(a.error());
+        auto c = m_recording->Get(count, Kind::Buffer, Access::IndirectRead);
+        if (!c) return std::unexpected(c.error());
+        if (!maxDraws || maxDraws > m_recording->context->backend->Info().maxDrawCount ||
+            (*a)->buffer.size / sizeof(DispatchMeshArguments) < maxDraws || (*c)->buffer.size < 4)
+            return Invalid("Invalid indirect mesh dispatch capacity");
+        return m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->DispatchMeshIndirectCount(*(*a)->native, *(*c)->native, maxDraws);
         });
     }
 

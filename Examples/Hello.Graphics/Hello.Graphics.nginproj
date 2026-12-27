@@ -19,5 +19,6 @@
   </When>
   <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
     <File Include="shaders/**/*.hlsl" />
+    <File Include="shaders/**/*.hlsli" />
   </Generate>
 </Executable>

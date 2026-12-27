@@ -65,6 +65,15 @@ namespace NGIN::Graphics
         bool vsync = true;
     };
 
+    // Workgroup counts apply to a dispatch. Local sizes apply to one shader group.
+    struct GroupLimits
+    {
+        std::array<std::uint32_t, 3> maxGroups{};
+        std::uint32_t maxTotalGroups{};
+        std::array<std::uint32_t, 3> maxSize{};
+        std::uint32_t maxInvocations{};
+    };
+
     struct DeviceInfo
     {
         Api api{};
@@ -85,6 +94,9 @@ namespace NGIN::Graphics
         // the feature. These flags do not enable a pipeline stage.
         std::optional<bool> nativeMeshShader{}, nativeTaskShader{};
         bool gpuTimestamps = false; // Native query and readback support on all exposed queues.
+        bool meshShaders = false, taskShaders = false;
+        GroupLimits meshLimits{}, taskLimits{};
+        std::uint32_t maxMeshVertices{}, maxMeshPrimitives{}, maxTaskPayloadBytes{};
     };
 
     struct MemoryBudget
@@ -121,10 +133,12 @@ namespace NGIN::Graphics
     {
         std::span<const std::byte> compute, vertex, fragment;
         std::span<const BindingLayout> bindings;
-        Format colorFormat = Format::RGBA8; // NoColor selects a vertex-only depth pipeline.
+        Format colorFormat = Format::RGBA8; // NoColor selects a depth pipeline without a fragment shader.
         bool premultipliedAlpha = false;
         std::string label;
         DepthMode depth = DepthMode::Disabled;
+        // A mesh shader replaces the vertex stage. A task shader may feed the mesh stage.
+        std::span<const std::byte> mesh{}, task{};
     };
 
     struct Rendering
@@ -146,6 +160,12 @@ namespace NGIN::Graphics
         std::uint32_t firstInstance;
     };
     static_assert(sizeof(DrawIndexedArguments) == 20);
+
+    struct DispatchMeshArguments
+    {
+        std::uint32_t x, y = 1, z = 1;
+    };
+    static_assert(sizeof(DispatchMeshArguments) == 12);
 
     class Device;
 }

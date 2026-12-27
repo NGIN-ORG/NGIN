@@ -46,6 +46,8 @@ namespace
         auto Scissor(Rect) -> Result<void> override { return {}; }
         auto SetIndexBuffer(NativeResource&) -> Result<void> override { return {}; }
         auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override { return {}; }
+        auto DispatchMesh(const DispatchMeshArguments&) -> Result<void> override { return {}; }
+        auto DispatchMeshIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void> override { return {}; }
         auto DrawIndexedIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void> override { return {}; }
         auto EndRendering() -> Result<void> override { return {}; }
         auto Close() -> Result<void> override { return {}; }
@@ -99,6 +101,57 @@ namespace
         auto Completed(std::uint32_t q) -> Result<std::uint64_t> override { return completed[q]; }
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
+
+    void MeshDispatch()
+    {
+        const std::array code{std::byte{1}};
+        PipelineDesc desc{.fragment = code, .mesh = code};
+        auto backend = std::make_unique<Provider>();
+        auto& info = backend->info;
+        Device device(std::move(backend));
+        auto unsupported = device.CreatePipeline(desc);
+        CHECK(!unsupported && unsupported.error().code == ErrorCode::Unsupported);
+        info.meshShaders = true;
+        info.meshLimits = {{65535, 65535, 65535}, 1024, {128, 128, 128}, 128};
+        auto mesh = Take(device.CreatePipeline(desc));
+        desc.task = code;
+        CHECK(!device.CreatePipeline(desc));
+        info.taskShaders = true;
+        info.taskLimits = {{8, 8, 8}, 32, {128, 128, 128}, 128};
+        auto task = Take(device.CreatePipeline(desc));
+        desc.vertex = code;
+        CHECK(!device.CreatePipeline(desc));
+        desc.mesh = {};
+        CHECK(!device.CreatePipeline(desc));
+        desc.task = {};
+        auto indexed = Take(device.CreatePipeline(desc));
+        auto output = Take(device.CreateTexture({64, 64}));
+        auto args = Take(device.CreateBuffer({12}));
+        auto count = Take(device.CreateBuffer({4}));
+        auto indices = Take(device.CreateBuffer({12}));
+        auto cmd = Take(device.Record());
+        CHECK(!cmd.DispatchMesh(1));
+        Take(cmd.Barrier(output, Access::Undefined, Access::ColorAttachment));
+        Take(cmd.Barrier(args, Access::Undefined, Access::IndirectRead));
+        Take(cmd.Barrier(count, Access::Undefined, Access::IndirectRead));
+        Take(cmd.Barrier(indices, Access::Undefined, Access::IndexRead));
+        Take(cmd.BeginRendering(output));
+        Take(cmd.Bind(indexed, {}));
+        Take(cmd.SetIndexBuffer(indices));
+        CHECK(!cmd.DispatchMesh(1) && !cmd.DispatchMeshIndirectCount(args, count, 1));
+        Take(cmd.Bind(mesh, {}));
+        CHECK(!cmd.DrawIndexed({3, 1}) && !cmd.DrawIndexedIndirectCount(args, count, 1));
+        CHECK(!cmd.DispatchMesh(0) && !cmd.DispatchMesh(32, 32, 2));
+        Take(cmd.DispatchMesh(32, 32));
+        CHECK(!cmd.DispatchMeshIndirectCount(count, args, 1));
+        CHECK(!cmd.DispatchMeshIndirectCount(args, count, 2));
+        Take(cmd.DispatchMeshIndirectCount(args, count, 1));
+        Take(cmd.Bind(task, {}));
+        CHECK(!cmd.DispatchMesh(9) && !cmd.DispatchMesh(4, 4, 3));
+        Take(cmd.DispatchMesh(8, 2, 2));
+        Take(cmd.EndRendering());
+        Take(device.Wait(Take(device.Submit(Take(cmd.Close())))));
+    }
 
     void Timing()
     {
@@ -325,6 +378,7 @@ namespace
 
 int main()
 {
+    MeshDispatch();
     Timing();
     TextureLimits();
     Lifetime();
