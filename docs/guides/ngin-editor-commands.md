@@ -1,4 +1,4 @@
-# Edit scene transforms
+# Edit a scene
 
 [NGIN.Editor](../../Packages/NGIN.Editor/NGIN.Editor.nginpkg) provides a
 [Session](../../Packages/NGIN.Editor/include/NGIN/Editor/Session.hpp) for
@@ -16,7 +16,7 @@ no selection and empty history. A failure leaves the current session intact.
 
 `Select(id)` accepts any existing object, including a transform-only parent.
 Use `Select(0)` to clear the selection. `Find(id)` returns a borrowed object
-pointer or null. A successful open invalidates previous pointers. Display
+pointer or null. Reacquire it after each structural command or open. Display
 `Name()` for people and retain the full 64-bit object ID for commands.
 `WorldTransform(id)` returns an owned double-precision world matrix.
 
@@ -56,10 +56,41 @@ Use `SetLocal(local)` for a single change. All twelve affine entries survive
 edits, including shear and reflection. A tool converting a world-space drag
 to parent space must check whether the parent transform is invertible.
 
+For a multi-object drag call `PreviewGroup(ids, worldDelta)` between
+`BeginEdit()` and `Commit()`. Keep the same set of unique IDs and supply
+an absolute world-space delta from pointer down on every preview. An object
+under another selected root inherits the movement once. The command maps
+each root back into its parent's local space. If an inverse fails or any
+result overflows, the last successful preview remains intact. `Cancel()`
+restores every initial pose. One undo reverses the entire committed drag.
+
 While `Editing()` is true, finish the drag before changing the selection,
-opening, saving or navigating history. `Undo()` and `Redo()` target the
-original object by ID and leave the current selection unchanged. Committing
-a different change after undo discards the old redo branch.
+editing the hierarchy, opening, saving or navigating history. Transform
+undo and redo target the original objects by ID and leave the current
+selection unchanged. Committing a different change after undo discards
+the old redo branch.
+
+## Change the hierarchy
+
+Each successful change below creates one undo step. Structural undo and
+redo restore the corresponding selection. Watch `StructureRevision()` to
+refresh hierarchy and asset rows after a change, undo, redo or open.
+Transform previews leave that revision unchanged.
+
+| Command | Effect |
+| --- | --- |
+| `Create(name, parent)` | Add and select a transform-only node. Zero means the scene root. |
+| `CreateMesh(pack, mesh, name, parent, local)` | Place and select an instance with an initial local pose and a validated mesh ID. |
+| `Duplicate()` | Copy the selected subtree with fresh IDs, remap parent links and select the copied root. |
+| `Delete()` | Remove the selected subtree and select its former parent. Undo restores every object in document order. |
+| `Reparent(parent)` | Preserve the selected world pose. Zero detaches. Cycles, unknown parents and singular destination transforms fail. |
+| `Rename(name)` | Replace the selected object's UTF-8 name and retain its other authoring data. |
+| `SetMesh(mesh, pack)` | Validate a mesh against the active cooked pack and assign it to the selection. Zero removes the binding. |
+
+Pass the same active pack used for the scene when assigning assets.
+The session reserves issued IDs across deletes and discarded redo branches.
+Opening a document starts a new ID history. Discard delayed picks from
+the previous document.
 
 ## Save and recover
 

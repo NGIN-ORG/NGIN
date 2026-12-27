@@ -3,6 +3,7 @@
 #include <NGIN/IO/FileSystemUtilities.hpp>
 #include <NGIN/IO/LocalFileSystem.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -89,26 +90,41 @@ namespace NGIN::Editor
         next.m_document = std::move(*document);
         next.m_path = std::move(*absolute);
         next.m_savedBytes = std::move(*text);
-        const auto& objects = next.m_document.objects;
-        next.m_indices.Reserve(objects.Size());
-        next.m_nodes.Reserve(objects.Size());
+        next.m_structureRevision = m_structureRevision + 1;
+        if (auto result = next.Index(); !result) return result;
+        next.m_issued.Reserve(next.m_document.objects.Size());
+        UInt64 largest{};
+        for (const auto& object : next.m_document.objects)
+        {
+            next.m_issued.Insert(object.id, true);
+            largest = std::max(largest, object.id);
+        }
+        next.m_nextId = largest + 1;
+        *this = std::move(next);
+        return {};
+    }
+
+    auto Session::Index() -> Result
+    {
+        const auto& objects = m_document.objects;
+        m_indices.Reserve(objects.Size());
+        m_nodes.Reserve(objects.Size());
         for (UIntSize i = 0; i < objects.Size(); ++i)
         {
-            next.m_indices.Insert(objects[i].id, i);
-            next.m_nodes.EmplaceBack();
+            m_indices.Insert(objects[i].id, i);
+            m_nodes.EmplaceBack();
         }
         for (UIntSize i = 0; i < objects.Size(); ++i)
         {
             if (!objects[i].parent) continue;
-            auto& parent = next.m_nodes[next.m_indices.Get(objects[i].parent)];
-            next.m_nodes[i].nextSibling = std::exchange(parent.firstChild, objects[i].id);
+            auto& parent = m_nodes[m_indices.Get(objects[i].parent)];
+            m_nodes[i].nextSibling = std::exchange(parent.firstChild, objects[i].id);
         }
         for (const auto& object : objects)
         {
             if (object.parent) continue;
-            if (auto result = next.Propagate(object.id); !result) return result;
+            if (auto result = Propagate(object.id); !result) return result;
         }
-        *this = std::move(next);
         return {};
     }
 
@@ -192,45 +208,109 @@ namespace NGIN::Editor
 
     auto Session::Dirty() const -> bool
     {
-        return m_cursor != m_savepoint || (Editing() && Find(m_selected)->local != m_before);
+        return m_cursor != m_savepoint || std::ranges::any_of(m_edit.poses, [](const Pose& pose) {
+            return pose.before != pose.after;
+        });
     }
 
     auto Session::BeginEdit() -> Result
     {
         if (Editing()) return Error("An edit is already active");
         if (!m_selected) return Error("Select an object before editing");
-        m_before = Find(m_selected)->local;
-        m_editing = true;
+        const auto& local = Find(m_selected)->local;
+        m_edit.poses.PushBack({m_selected, local, local});
         return {};
     }
 
     auto Session::Preview(const Math::AffineMatrix3D& local) -> Result
     {
         if (!Editing()) return Error("Begin an edit before previewing");
-        return Apply(m_selected, local);
+        if (m_group.Size()) return Error("A group edit requires a world delta");
+        if (auto result = Apply(m_selected, local); !result) return result;
+        m_edit.poses[0].after = local;
+        return {};
+    }
+
+    auto Session::PreviewGroup(std::span<const UInt64> roots, const Math::AffineMatrix3D& worldDelta) -> Result
+    {
+        if (!Editing()) return Error("Begin an edit before previewing");
+        if (roots.empty()) return Error("Select at least one group member");
+        Containers::Vector<UInt64> members;
+        for (const auto id : roots) members.PushBack(id);
+        std::ranges::sort(members);
+        if (m_group.Size() && !std::ranges::equal(members, m_group))
+            return Error("Group members cannot change during a drag");
+
+        Containers::Vector<Pose> poses;
+        if (!m_group.Size())
+        {
+            if (m_edit.poses[0].before != m_edit.poses[0].after) return Error("A local preview is already active");
+            if (std::ranges::adjacent_find(members) != members.end()) return Error("Duplicate group member");
+            for (const auto id : members)
+            {
+                const auto* object = Find(id);
+                if (!object) return Error("Unknown group member");
+                auto parent = object->parent;
+                while (parent && !std::ranges::binary_search(members, parent)) parent = Find(parent)->parent;
+                // A selected ancestor already carries the entire subtree.
+                if (!parent) poses.PushBack({id, object->local, object->local});
+            }
+        }
+        else poses = m_edit.poses;
+
+        // Each candidate is relative to the original pose, never the previous preview.
+        for (auto& pose : poses)
+        {
+            const auto parent = Find(pose.id)->parent;
+            if (worldDelta == Math::AffineMatrix3D{}) pose.after = pose.before;
+            else if (!parent) pose.after = worldDelta * pose.before;
+            else
+            {
+                const auto& world = m_nodes[m_indices.Get(parent)].world;
+                const auto inverse = Math::TryInverse(world);
+                if (!inverse) return Error("Cannot transform a group under a singular parent");
+                pose.after = *inverse * (worldDelta * (world * pose.before));
+            }
+        }
+        for (UIntSize i = 0; i < poses.Size(); ++i)
+        {
+            if (auto result = Apply(poses[i].id, poses[i].after); !result)
+            {
+                for (UIntSize j = 0; j < i; ++j)
+                    (void)Apply(poses[j].id, m_group.Size() ? m_edit.poses[j].after : poses[j].before);
+                return result;
+            }
+        }
+        m_group = std::move(members);
+        m_edit.poses = std::move(poses);
+        return {};
+    }
+
+    void Session::Record(Change change)
+    {
+        // A discarded redo branch may contain the only saved revision.
+        if (m_savepoint > m_cursor) m_savepoint = std::numeric_limits<UIntSize>::max();
+        while (m_history.Size() > m_cursor) m_history.PopBack();
+        m_history.PushBack(std::move(change));
+        ++m_cursor;
     }
 
     auto Session::Commit() -> Result
     {
         if (!Editing()) return Error("No edit to commit");
-        const auto& after = Find(m_selected)->local;
-        if (after != m_before)
-        {
-            // A discarded redo branch may contain the only saved revision.
-            if (m_savepoint > m_cursor) m_savepoint = std::numeric_limits<UIntSize>::max();
-            while (m_history.Size() > m_cursor) m_history.PopBack();
-            m_history.PushBack({m_selected, m_before, after});
-            ++m_cursor;
-        }
-        m_editing = false;
+        if (std::ranges::any_of(m_edit.poses, [](const Pose& pose) { return pose.before != pose.after; }))
+            Record(std::move(m_edit));
+        m_edit = {};
+        m_group.Clear();
         return {};
     }
 
     auto Session::Cancel() -> Result
     {
         if (!Editing()) return Error("No edit to cancel");
-        if (auto restored = Apply(m_selected, m_before); !restored) return restored;
-        m_editing = false;
+        if (auto restored = Replay(m_edit, false); !restored) return restored;
+        m_edit = {};
+        m_group.Clear();
         return {};
     }
 
@@ -239,7 +319,7 @@ namespace NGIN::Editor
         if (auto begin = BeginEdit(); !begin) return begin;
         if (auto preview = Preview(local); !preview)
         {
-            m_editing = false; // Apply already restored the previous transform.
+            m_edit = {}; // Apply already restored the previous transform.
             return preview;
         }
         return Commit();
@@ -248,8 +328,7 @@ namespace NGIN::Editor
     auto Session::Undo() -> Result
     {
         if (!CanUndo()) return Error("Undo is unavailable");
-        const auto& change = m_history[m_cursor - 1];
-        if (auto result = Apply(change.id, change.before); !result) return result;
+        if (auto result = Replay(m_history[m_cursor - 1], false); !result) return result;
         --m_cursor;
         return {};
     }
@@ -257,8 +336,7 @@ namespace NGIN::Editor
     auto Session::Redo() -> Result
     {
         if (!CanRedo()) return Error("Redo is unavailable");
-        const auto& change = m_history[m_cursor];
-        if (auto result = Apply(change.id, change.after); !result) return result;
+        if (auto result = Replay(m_history[m_cursor], true); !result) return result;
         ++m_cursor;
         return {};
     }

@@ -15,8 +15,10 @@ namespace NGIN::Scene
 
     private:
         friend struct DocumentCodec;
+        friend struct Object;
         Text::String m_members;
         Text::String m_name;
+        UIntSize m_nameOffset{}, m_nameLength{};
     };
 
     struct Object
@@ -28,6 +30,7 @@ namespace NGIN::Scene
         AuthoringData authoring;
 
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
+        [[nodiscard]] auto SetName(std::string_view name) -> Utilities::Expected<void, Text::String>;
     };
 
     struct Document

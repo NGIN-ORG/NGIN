@@ -2,7 +2,7 @@
 
 <Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Editor" Version="0.1.0">
   <Metadata>
-    <Description>Scene selection, transform transactions and file operations.</Description>
+    <Description>Undoable scene editing, transform transactions and file operations.</Description>
     <License>Apache-2.0</License>
   </Metadata>
   <Library Name="Editor" Default="true">

@@ -65,6 +65,16 @@ namespace
         Check(object.Name() == "Tree \"A\"" && loaded.objects[0].Name().empty(), "Name did not follow its object");
         Check(object.id == UINT64_MAX && object.parent == 3 && object.mesh.value == 101, "Changed references");
         for (UIntSize i = 0; i < 12; ++i) Check(object.local.Data()[i] == local.Data()[i], "Changed local transform");
+        auto renamed = loaded;
+        Check(renamed.objects[0].SetName("Branch").has_value(), "Replace non-string name");
+        Check(renamed.objects[1].SetName("new\n\"tree\"").has_value(), "Escape name");
+        Check(!renamed.objects[1].SetName("\xff"), "Accepted invalid UTF-8");
+        const auto renamedBytes = Scene::Serialize(renamed);
+        Check(renamedBytes && renamedBytes->View().contains(R"("future":{"label":"a\"b","flags":[1,true,null]})"),
+              "Rename lost authoring data");
+        const auto readBack = Read(renamedBytes->View());
+        Check(readBack.objects[0].Name() == "Branch" && readBack.objects[1].Name() == "new\n\"tree\"" &&
+              object.Name() == "Tree \"A\"", "Rename was not isolated or round-trippable");
         local(1, 2) = std::numeric_limits<double>::quiet_NaN();
         Check(!Scene::Serialize(scene), "Saved invalid transform");
     }

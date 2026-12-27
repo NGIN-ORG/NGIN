@@ -3,6 +3,7 @@
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/IO/Path.hpp>
 #include <NGIN/Scene/Document.hpp>
+#include <span>
 
 namespace NGIN::Editor
 {
@@ -14,16 +15,27 @@ namespace NGIN::Editor
         [[nodiscard]] auto Document() const noexcept -> const Scene::Document& { return m_document; }
         [[nodiscard]] auto Path() const noexcept -> const IO::Path& { return m_path; }
         [[nodiscard]] auto Selected() const noexcept -> UInt64 { return m_selected; }
+        [[nodiscard]] auto StructureRevision() const noexcept -> UInt64 { return m_structureRevision; }
         [[nodiscard]] auto Find(UInt64 id) const -> const Scene::Object*;
         [[nodiscard]] auto WorldTransform(UInt64 id) const -> Utilities::Expected<Math::AffineMatrix3D, Text::String>;
-        [[nodiscard]] auto Editing() const noexcept -> bool { return m_editing; }
+        [[nodiscard]] auto Editing() const noexcept -> bool { return m_edit.poses.Size() != 0; }
         [[nodiscard]] auto Dirty() const -> bool;
-        [[nodiscard]] auto CanUndo() const noexcept -> bool { return !m_editing && m_cursor != 0; }
-        [[nodiscard]] auto CanRedo() const noexcept -> bool { return !m_editing && m_cursor < m_history.Size(); }
+        [[nodiscard]] auto CanUndo() const noexcept -> bool { return !Editing() && m_cursor != 0; }
+        [[nodiscard]] auto CanRedo() const noexcept -> bool { return !Editing() && m_cursor < m_history.Size(); }
 
         [[nodiscard]] auto Select(UInt64 id) -> Result;
+        [[nodiscard]] auto Create(std::string_view name = "Object", UInt64 parent = 0) -> Result;
+        [[nodiscard]] auto CreateMesh(const Assets::PackView& pack, Assets::AssetId mesh, std::string_view name = "Mesh",
+                                      UInt64 parent = 0, const Math::AffineMatrix3D& local = {}) -> Result;
+        [[nodiscard]] auto Duplicate() -> Result;
+        [[nodiscard]] auto Delete() -> Result;
+        [[nodiscard]] auto Reparent(UInt64 parent) -> Result;
+        [[nodiscard]] auto Rename(std::string_view name) -> Result;
+        [[nodiscard]] auto SetMesh(Assets::AssetId mesh, const Assets::PackView& pack) -> Result;
+
         [[nodiscard]] auto BeginEdit() -> Result;
         [[nodiscard]] auto Preview(const Math::AffineMatrix3D& local) -> Result;
+        [[nodiscard]] auto PreviewGroup(std::span<const UInt64> roots, const Math::AffineMatrix3D& worldDelta) -> Result;
         [[nodiscard]] auto Commit() -> Result;
         [[nodiscard]] auto Cancel() -> Result;
         [[nodiscard]] auto SetLocal(const Math::AffineMatrix3D& local) -> Result;
@@ -35,10 +47,23 @@ namespace NGIN::Editor
         [[nodiscard]] auto SaveAs(const IO::Path& path) -> Result;
 
     private:
-        struct Change
+        struct Pose
         {
             UInt64 id;
             Math::AffineMatrix3D before, after;
+        };
+
+        struct Slot
+        {
+            UIntSize index;
+            Scene::Object object;
+        };
+
+        struct Change
+        {
+            Containers::Vector<Pose> poses;
+            Containers::Vector<Slot> removed, inserted;
+            UInt64 selectionBefore{}, selectionAfter{};
         };
 
         struct Node
@@ -49,17 +74,26 @@ namespace NGIN::Editor
 
         auto Propagate(UInt64 id) -> Result;
         auto Apply(UInt64 id, const Math::AffineMatrix3D& local) -> Result;
+        auto Index() -> Result;
+        auto AllocateId(UInt64& cursor) const -> UInt64;
+        auto Subtree(UInt64 root) const -> Containers::Vector<UIntSize>;
+        auto Insert(std::string_view name, UInt64 parent, Assets::AssetId mesh, const Math::AffineMatrix3D& local) -> Result;
+        auto ReplaceObject(Scene::Object object) -> Result;
+        auto ChangeStructure(Change change) -> Result;
+        auto Replay(const Change& change, bool forward) -> Result;
+        void Record(Change change);
 
         Scene::Document m_document;
         IO::Path m_path;
         Text::String m_savedBytes;
         Containers::FlatHashMap<UInt64, UIntSize> m_indices;
+        Containers::FlatHashMap<UInt64, bool> m_issued;
         Containers::Vector<Node> m_nodes;
         Containers::Vector<UInt64> m_pending;
         Containers::Vector<Change> m_history;
         UIntSize m_cursor{}, m_savepoint{};
-        UInt64 m_selected{};
-        bool m_editing{};
-        Math::AffineMatrix3D m_before;
+        UInt64 m_selected{}, m_structureRevision{}, m_nextId{1};
+        Change m_edit;
+        Containers::Vector<UInt64> m_group;
     };
 }

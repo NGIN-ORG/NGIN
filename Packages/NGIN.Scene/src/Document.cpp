@@ -1,6 +1,7 @@
 #include <NGIN/Scene/Document.hpp>
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Serialization/JSON/JsonParser.hpp>
+#include <NGIN/Serialization/JSON/JsonWriter.hpp>
 
 #include <charconv>
 #include <cmath>
@@ -63,15 +64,35 @@ namespace NGIN::Scene
         // Keep the original escaped key and value, including any nested editor data.
         static void Preserve(AuthoringData& data, std::string_view bytes, JSON::MemberView member)
         {
-            if (member.Key() == "name")
-                data.m_name = member.Value().TryString().value_or(std::string_view{});
             const auto span = member.Span();
             data.m_members += ", ";
+            if (member.Key() == "name")
+            {
+                data.m_name = member.Value().TryString().value_or(std::string_view{});
+                data.m_nameOffset = data.m_members.Size();
+                data.m_nameLength = span.Length();
+            }
             data.m_members.Append(bytes.data() + span.begin, span.Length());
         }
 
         static auto Extra(const AuthoringData& data) -> const String& { return data.m_members; }
     };
+
+    auto Object::SetName(std::string_view name) -> Utilities::Expected<void, String>
+    {
+        auto escaped = JSON::Writer::EscapeString(name);
+        if (!escaped) return Error(escaped.error().message);
+        const auto member = std::format("\"name\": {}", *escaped);
+        authoring.m_name = name;
+        if (!authoring.m_nameLength)
+        {
+            authoring.m_members += ", ";
+            authoring.m_nameOffset = authoring.m_members.Size();
+        }
+        authoring.m_members.Replace(authoring.m_nameOffset, authoring.m_nameLength, member);
+        authoring.m_nameLength = member.size();
+        return {};
+    }
 
     auto Parse(std::string_view bytes) -> Utilities::Expected<Document, String>
     {

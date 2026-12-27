@@ -4,6 +4,7 @@
 #include <NGIN/IO/FileView.hpp>
 #include <NGIN/IO/LocalFileSystem.hpp>
 
+#include <array>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -176,6 +177,120 @@ namespace
         Require(session.Save());
         Check(!session.Dirty(), "Recovery failed");
     }
+
+    void Structure(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session session;
+        const auto path = scratch.Write("structure.json", Source);
+        Check(!session.Create(), "Created object before open");
+        Require(session.Open(path, pack));
+        const auto initial = session.StructureRevision();
+        Check(!session.Create("Child", 77) && !session.CreateMesh(pack, {202}) &&
+              !session.Duplicate() && !session.Delete() && !session.Dirty(), "Invalid structural command");
+        Require(session.Select(3));
+        Require(session.Create("New", 1));
+        const auto added = session.Selected();
+        Check(added && added != 1 && session.Find(added)->parent == 1 && session.Find(added)->Name() == "New",
+              "Create with maximum ID already present");
+        Require(session.Undo());
+        Check(!session.Dirty() && !session.Find(added) && session.Selected() == 3, "Undo create");
+        Math::AffineMatrix3D local;
+        local(1, 3) = 8;
+        Require(session.CreateMesh(pack, {102}, "Sapling", 3, local));
+        const auto placed = session.Selected();
+        Check(placed != added && !session.CanRedo() && session.Find(placed)->local == local &&
+              session.Find(placed)->mesh.value == 102 && session.Find(placed)->parent == 3,
+              "Placement failed or reused discarded ID");
+        Require(session.Rename("Pine \"cone\""));
+        Check(!session.Rename("\xff") && session.Find(placed)->Name() == "Pine \"cone\"", "Invalid rename");
+        Check(!session.SetMesh({202}, pack) && !session.SetMesh({999}, pack), "Assigned invalid asset");
+        Require(session.SetMesh({}, pack));
+        Check(!session.Find(placed)->mesh.value, "Remove mesh");
+        Require(session.Undo());
+        Check(session.Find(placed)->mesh.value == 102, "Undo mesh removal");
+        Require(session.Redo());
+        Require(session.SetMesh({102}, pack));
+        Require(session.Duplicate());
+        const auto sibling = session.Selected();
+        Check(sibling != placed && session.Find(sibling)->Name() == "Pine \"cone\" Copy" &&
+              session.Find(sibling)->parent == 3, "Duplicate leaf");
+        Require(session.Delete());
+        Check(!session.Find(sibling) && session.Selected() == 3, "Delete selection");
+        Require(session.Duplicate());
+        const auto copy = session.Selected();
+        const auto& objects = session.Document().objects;
+        Check(copy != 3 && copy != sibling && objects.Size() == 8 && objects[5].parent == copy &&
+              objects[6].id == copy && objects[7].parent == copy && objects[5].Name() == "Fir",
+              "Subtree references not remapped");
+        const auto serial = Scene::Serialize(session.Document());
+        Require(session.Select(3));
+        Require(session.Delete());
+        Check(!session.Find(UINT64_MAX) && !session.Find(placed) && session.Find(4) &&
+              session.Find(copy) && session.Selected() == 1, "Deleted unrelated object or lost parent selection");
+        Require(session.Undo());
+        Check(session.Selected() == 3 && Scene::Serialize(session.Document())->View() == serial->View(),
+              "Undo lost document order or metadata");
+        Require(session.Redo());
+        Require(session.Undo());
+        Check(session.StructureRevision() > initial && !session.Find(added), "Hierarchy revision or object reuse");
+        Require(session.Save());
+        Require(session.Open(path, pack));
+        Check(session.Find(placed)->Name() == "Pine \"cone\"" && session.Find(placed)->mesh.value == 102 &&
+              session.Find(copy) && session.Document().Name() == "Grove", "Structural save/reopen");
+        Require(session.Select(1));
+        Require(session.Delete());
+        Check(!session.Selected() && !session.Document().objects.Size(), "Delete all");
+        Require(session.Undo());
+        Check(session.Selected() == 1 && !session.Dirty() && session.Find(placed), "Undo delete all");
+    }
+
+    void ReparentAndGroup(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session session;
+        Require(session.Open(scratch.Write("group.json", Source), pack));
+        Require(session.Select(3));
+        Check(!session.Reparent(3) && !session.Reparent(UINT64_MAX) && !session.Reparent(91) &&
+              !session.CanUndo(), "Cycle, missing parent or spurious undo");
+        const auto world = *session.WorldTransform(UINT64_MAX);
+        Require(session.Reparent(0));
+        Check(!session.Find(3)->parent && *session.WorldTransform(UINT64_MAX) == world, "Detach lost pose");
+        Require(session.Reparent(4));
+        Check(session.Find(3)->parent == 4 && *session.WorldTransform(UINT64_MAX) == world, "Reparent lost pose");
+        Require(session.Undo());
+        Require(session.Undo());
+        Require(session.Select(4));
+        Math::AffineMatrix3D singular;
+        singular(0, 0) = 0;
+        Require(session.SetLocal(singular));
+        Require(session.Select(3));
+        Check(!session.Reparent(4) && session.Find(3)->parent == 1, "Accepted singular parent");
+        Require(session.Undo());
+        const auto revision = session.StructureRevision();
+        const std::array<UInt64, 3> ids{UINT64_MAX, 3, 4};
+        const std::array<UInt64, 2> duplicate{3, 3}, invalid{3, 12};
+        Math::AffineMatrix3D delta;
+        delta(0, 3) = 2;
+        Require(session.BeginEdit());
+        Check(!session.PreviewGroup(duplicate, delta) && !session.PreviewGroup(invalid, delta) &&
+              !session.Create() && !session.Delete() && !session.Reparent(0), "Invalid command during drag");
+        Require(session.PreviewGroup(ids, delta));
+        delta(0, 3) = 6;
+        Require(session.PreviewGroup(ids, delta));
+        Check(!session.Preview({}) && !session.PreviewGroup(invalid, delta), "Changed drag membership");
+        Check(session.WorldTransform(UINT64_MAX)->Translation().X() == 21 &&
+              session.WorldTransform(4)->Translation().X() == 11 &&
+              session.Find(UINT64_MAX)->local(0, 3) == 3, "Nested selection moved twice or accumulated delta");
+        Require(session.Commit());
+        Check(session.StructureRevision() == revision && session.Dirty(), "Transform invalidated hierarchy");
+        Require(session.Undo());
+        Check(!session.Dirty() && !session.CanUndo() && *session.WorldTransform(UINT64_MAX) == world &&
+              session.WorldTransform(4)->Translation().X() == 5, "Group was not one command");
+        Require(session.Redo());
+        Require(session.BeginEdit());
+        Require(session.PreviewGroup(ids, delta));
+        Require(session.Cancel());
+        Check(session.WorldTransform(4)->Translation().X() == 11, "Cancel group");
+    }
 }
 
 int main(int argc, char** argv)
@@ -190,6 +305,8 @@ try
     Transactions(scratch, *pack);
     Savepoints(scratch, *pack);
     Failures(scratch, *pack);
+    Structure(scratch, *pack);
+    ReparentAndGroup(scratch, *pack);
     return 0;
 }
 catch (const std::exception& error)
