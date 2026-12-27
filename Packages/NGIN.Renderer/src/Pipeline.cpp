@@ -150,10 +150,13 @@ namespace NGIN::Renderer::Detail
                 return {};
             }
 
-            auto Draw(G::CommandRecorder& cmd, const Resident& assets, G::Texture color, G::Texture depth) const
+            auto Draw(G::CommandRecorder& cmd, const Resident& assets, G::Texture color, G::Texture depth,
+                      bool preserve) const
                 -> Result<void>
             {
-                if (auto r = cmd.BeginRendering(color, assets.rendering, depth); !r) return r;
+                auto rendering = assets.rendering;
+                rendering.preserve = preserve;
+                if (auto r = cmd.BeginRendering(color, rendering, depth); !r) return r;
                 for (const auto& [mesh, transforms, count] : batches)
                 {
                     const G::Binding bindings[] = {{mesh.vertices}, {transforms}, {mesh.texture}, {}};
@@ -222,14 +225,26 @@ namespace NGIN::Renderer::Detail
                 auto frame = std::make_shared<Frame>(m_assets->device);
                 if (auto r = Prepare(*frame, *m_assets, camera, instances); !r) return r;
 
-                std::vector<RG::ResourceUse> draws{{target.color, Access::ColorAttachment}};
+                std::vector<RG::ResourceUse> draws{{target.color, Access::ColorAttachment, target.preserve}};
                 G::Texture depth{};
                 if (m_assets->depth)
                 {
                     auto attachment = graph.CreateTexture({target.width, target.height, G::Format::D32Float, "Scene depth"});
                     if (!attachment) return std::unexpected(attachment.error());
                     depth = *attachment;
-                    draws.push_back({depth, Access::DepthWrite});
+                    // Graphics loads or clears both attachments together. Clear
+                    // depth first if the host supplied a color background.
+                    if (target.preserve)
+                    {
+                        graph.Add({m_assets->label + " clear depth", G::Queue::Graphics, {{depth, Access::DepthWrite}},
+                            [depth, clear = m_assets->rendering.clearDepth](G::CommandRecorder& cmd,
+                                                                          const RG::Resources& resources)
+                            {
+                                if (auto r = cmd.BeginRendering({}, {.clearDepth = clear}, resources[depth]); !r) return r;
+                                return cmd.EndRendering();
+                            }, false, {}});
+                    }
+                    draws.push_back({depth, Access::DepthWrite, target.preserve});
                 }
 
                 if (frame->batches.Size())
@@ -258,7 +273,7 @@ namespace NGIN::Renderer::Detail
                 graph.Add({m_assets->label, G::Queue::Graphics, std::move(draws),
                     [assets = m_assets, frame, target, depth](G::CommandRecorder& cmd, const RG::Resources& resources)
                     {
-                        return frame->Draw(cmd, *assets, resources[target.color], resources[depth]);
+                        return frame->Draw(cmd, *assets, resources[target.color], resources[depth], target.preserve);
                     }, false, {}});
                 return {};
             }

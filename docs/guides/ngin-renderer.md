@@ -72,9 +72,14 @@ An instance ID identifies the source object for diagnostics. Mesh IDs select
 resident geometry. Adjacent runs of one mesh share an indexed instanced draw.
 The renderer copies one matrix palette per run from a single frame upload.
 
-The renderer clears the color target, including for an empty instance span.
-Its final access is `ColorAttachment`. Add game-specific passes to the graph
-before compiling. An overlay declares `{color, Graphics::Access::ColorAttachment,
+By default the renderer clears the color target, including for an empty
+instance span. Set `Renderer::Target::preserve` to `true` to draw over a
+background such as an editor grid. Supply initialized color through a prior
+graph pass or a defined import. The 3D pipeline clears its own depth in a
+separate pass when preserving color.
+
+Final color access is `ColorAttachment`. Add game-specific passes to the
+graph before compiling. An overlay declares `{color, Graphics::Access::ColorAttachment,
 true}` and calls `BeginRendering` with `preserve = true`. For presentation,
 append a live pass declaring `Access::Present`, execute and present once.
 For capture, copy an offscreen target to a readback buffer, transition it to
@@ -111,7 +116,8 @@ ctest --test-dir build/renderer --output-on-failure --no-tests=error
 ```
 
 The harness links both pipelines and tests Vulkan plus Direct3D 12 on Windows.
-Each backend renders two 128×128 RGBA8 frames from one pack. The tests compare
+Each backend renders two 128×128 RGBA8 views from one pack, both on a cleared
+graph-local texture and over an imported background. The tests compare
 every channel against analytic references with a tolerance of one code value.
 The 2D check covers orientation, instancing, transparency and painter order.
 The 3D check covers projected tree coverage, shading and occlusion of a later

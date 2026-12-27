@@ -23,6 +23,7 @@ namespace
     using Pixel = std::array<UInt8, 4>;
     using Image = std::array<Pixel, Size * Size>;
     constexpr Assets::AssetId Quad{101}, Tree{102}, Overlay{103};
+    constexpr Pixel Backdrop{64, 128, 191, 255};
 
     template<class T>
     auto Require(G::Result<T> result) -> T
@@ -41,7 +42,7 @@ namespace
         return {id, mesh, Math::AffineMatrix3F{size, 0, 0, x, 0, size, 0, y, 0, 0, size, z}};
     }
 
-    auto Scene(G::Device& device, const char* path, G::Buffer readback, bool depth) -> RG::Plan
+    auto Scene(G::Device& device, const char* path, G::Buffer readback, bool depth, G::Texture imported) -> RG::Plan
     {
         IO::FileView file;
         Check(file.Open(IO::Path(path)).has_value(), "Cannot map reference pack");
@@ -61,8 +62,10 @@ namespace
         Require(device.Submit(Require(uploads.Close())));
 
         RG::Graph graph;
-        const auto color = Require(graph.CreateTexture({Size, Size, G::Format::RGBA8, "Reference color"}));
-        const Renderer::Target target{color, Size, Size};
+        const auto preserve = imported != G::Texture{};
+        const auto color = preserve ? imported :
+            Require(graph.CreateTexture({Size, Size, G::Format::RGBA8, "Reference color"}));
+        const Renderer::Target target{color, Size, Size, preserve};
         using namespace Math;
         constexpr auto right = Handedness::Right;
         constexpr auto reversed = ClipDepthRange::OneToZero;
@@ -71,6 +74,23 @@ namespace
         auto missing = pipeline->AddPasses(graph, target, view,
             std::array{Place(74, depth ? Overlay : Tree, 0, 0, -2)});
         Check(!missing && missing.error().message.contains("74"), "Undiagnosed nonresident instance");
+
+        if (preserve)
+        {
+            RG::Graph missingBackground;
+            Require(missingBackground.Import(color, Access::Undefined));
+            Require(pipeline->AddPasses(missingBackground, target, view, {}));
+            Check(!missingBackground.Compile(std::array<G::ResourceHandle, 1>{color}),
+                  "Preserving undefined color should fail graph compilation");
+
+            Require(graph.Import(color, Access::Undefined));
+            graph.Add({"Host background", G::Queue::Graphics, {{color, Access::ColorAttachment}},
+                [color](G::CommandRecorder& cmd, const RG::Resources&)
+                {
+                    if (auto r = cmd.BeginRendering(color, {.clearColor = {.25f, .5f, .75f, 1.f}}); !r) return r;
+                    return cmd.EndRendering();
+                }});
+        }
 
         if (depth)
         {
@@ -94,7 +114,7 @@ namespace
         graph.Add({"Host", G::Queue::Graphics, {{readback, Access::HostRead}},
             [](G::CommandRecorder&, const RG::Resources&) -> G::Result<void> { return {}; }, true});
         auto plan = Require(graph.Compile());
-        Check(plan.PhysicalTextureCount() == (depth ? 2 : 1), "Unexpected depth allocation");
+        Check(plan.PhysicalTextureCount() == UIntSize(!preserve) + UIntSize(depth), "Unexpected depth allocation");
         return plan;
     }
 
@@ -108,12 +128,12 @@ namespace
                     ", got " + std::to_string(pixel[channel]));
     }
 
-    auto Checker(UInt32 x, UInt32 y) -> Pixel
+    auto Checker(UInt32 x, UInt32 y, bool preserve) -> Pixel
     {
         // An orthographic unit square occupies 32x32 pixels. Check all
         // quadrants, both instances, the blend and the final overdraw.
         constexpr Pixel amber{247, 185, 68, 255}, cream{255, 245, 220, 255};
-        constexpr Pixel background{14, 23, 38, 255};
+        const auto background = preserve ? Backdrop : Pixel{14, 23, 38, 255};
         if (y < 48 || y >= 80) return background;
         if (x >= 16 && x < 48) return (x < 32) == (y < 64) ? amber : cream;
         if (x >= 88 && x < 104 && y >= 56 && y < 72) return (x < 96) == (y < 64) ? amber : cream;
@@ -122,7 +142,7 @@ namespace
         return background;
     }
 
-    auto Grove(UInt32 x, UInt32 y) -> Pixel
+    auto Grove(UInt32 x, UInt32 y, bool preserve) -> Pixel
     {
         // At 90 degrees the focal length is half the image width. The centered
         // camera sees only the front facets. Project the known silhouette at
@@ -139,23 +159,26 @@ namespace
         constexpr float half = 1.6f * focal / 6.f;
         if (dx < half && std::abs(dy) < half)
             return (x < Size / 2) == (y < Size / 2) ? Pixel{216, 162, 59, 255} : Pixel{223, 214, 190, 255};
-        return {156, 201, 224, 255};
+        return preserve ? Backdrop : Pixel{156, 201, 224, 255};
     }
 
-    void Test(G::Device& device, const char* path, bool depth)
+    void Test(G::Device& device, const char* path, bool depth, bool preserve)
     {
         auto buffer = Require(device.CreateBuffer({sizeof(Image), G::Memory::Readback, "Reference readback"}));
+        G::Texture imported{};
+        if (preserve) imported = Require(device.CreateTexture({Size, Size, G::Format::RGBA8, "Host color"}));
         // Pack mapping, pipeline, graph and input matrices have already expired
         // when Execute records the plan. Release the plan before waiting too.
-        const auto points = Require(Scene(device, path, buffer, depth).Execute(device));
+        const auto points = Require(Scene(device, path, buffer, depth, imported).Execute(device));
         Require(device.Wait(points.back()));
+        if (preserve) Require(device.Destroy(imported));
         Image image{};
         Require(device.Read(buffer, 0, std::as_writable_bytes(std::span(image))));
         Require(device.Destroy(buffer));
 
         for (UInt32 y = 0; y < Size; ++y)
             for (UInt32 x = 0; x < Size; ++x)
-                Match(image, x, y, depth ? Grove(x, y) : Checker(x, y));
+                Match(image, x, y, depth ? Grove(x, y, preserve) : Checker(x, y, preserve));
     }
 }
 
@@ -178,8 +201,11 @@ try
     if (api == "D3D12") device = Require(G::D3D12::CreateDevice(desc));
 #endif
     Check(bool(device), "Unsupported renderer API");
-    Test(*device, argv[2], false);
-    Test(*device, argv[2], true);
+    for (bool preserve : {false, true})
+    {
+        Test(*device, argv[2], false, preserve);
+        Test(*device, argv[2], true, preserve);
+    }
     std::cout << device->Info().adapter << " passed cooked 2D and 3D reference checks\n";
     return 0;
 }

@@ -17,6 +17,7 @@ namespace NGIN::Renderer
     {
         Graphics::Texture color;
         UInt32 width, height;
+        bool preserve{}; // Load prior color contents. Scene depth always starts clear.
     };
 
     /// Borrow the graphics device until the last pipeline, graph and plan are released.
