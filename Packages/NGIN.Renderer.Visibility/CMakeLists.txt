@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.25)
+project(NGIN.Renderer.Visibility VERSION 0.1.0 LANGUAGES CXX)
+
+if(NOT TARGET NGIN::RenderGraph)
+    add_subdirectory("../NGIN.RenderGraph" "${CMAKE_CURRENT_BINARY_DIR}/_graph" EXCLUDE_FROM_ALL)
+endif()
+if(NOT TARGET NGIN::ShaderCompiler::Bundle)
+    add_subdirectory("../NGIN.ShaderCompiler" "${CMAKE_CURRENT_BINARY_DIR}/_shaders" EXCLUDE_FROM_ALL)
+endif()
+
+add_library(NGIN.Renderer.Visibility STATIC src/Visibility.cpp)
+add_library(NGIN::Renderer::Visibility ALIAS NGIN.Renderer.Visibility)
+target_compile_features(NGIN.Renderer.Visibility PUBLIC cxx_std_23)
+target_include_directories(NGIN.Renderer.Visibility PUBLIC include)
+target_link_libraries(NGIN.Renderer.Visibility PUBLIC NGIN::RenderGraph)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NGIN_SPIRV_CROSS)
+    set(shader_options OPENGL)
+endif()
+ngin_compile_shaders(NGIN.Renderer.Visibility BUNDLE VisibilityShaders ${shader_options}
+    shaders/Seed.cs.hlsl shaders/Reduce.cs.hlsl)
+
+option(NGIN_VISIBILITY_TESTS "Build GPU visibility fixtures" ${PROJECT_IS_TOP_LEVEL})
+if(NGIN_VISIBILITY_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

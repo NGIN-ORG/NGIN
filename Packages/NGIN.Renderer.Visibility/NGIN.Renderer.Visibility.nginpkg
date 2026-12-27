@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Visibility" Version="0.1.0">
+  <Metadata>
+    <Description>Conservative current-frame GPU occlusion for reversed depth.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.RenderGraph" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="Visibility" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Visibility" Name="NGIN::Renderer::Visibility" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>
