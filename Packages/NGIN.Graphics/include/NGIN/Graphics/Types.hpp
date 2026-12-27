@@ -84,6 +84,7 @@ namespace NGIN::Graphics
         // Adapter inventory only. No value means the provider did not query
         // the feature. These flags do not enable a pipeline stage.
         std::optional<bool> nativeMeshShader{}, nativeTaskShader{};
+        bool gpuTimestamps = false; // Native query and readback support on all exposed queues.
     };
 
     struct MemoryBudget

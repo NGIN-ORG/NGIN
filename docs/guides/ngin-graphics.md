@@ -156,6 +156,37 @@ The device must outlive it. Reimport changed external states for the next
 frame. The graph currently tracks whole resources and conservatively orders
 readers across queues.
 
+## Measure GPU passes
+
+Check `device.Info().gpuTimestamps` before calling `device.SetGpuTiming(true)`.
+The flag covers all exposed queues. Timing starts disabled. Switching it
+affects subsequently opened recorders, including graph passes. Unsupported
+devices, including the current OpenGL provider, return `Unsupported` on
+enable. Applications can keep rendering without samples.
+
+Keep the queue points returned by `Plan::Execute` or `Plan::Submit`. Call
+`device.DrainGpuTimings()` once per frame to poll queues and take the
+latest 2,048 completed list samples. Each `GpuTiming` owns its label, queue
+point and interval in nanoseconds. A batch submitted directly to the device
+can have multiple samples sharing one point. The graph submits one list per
+pass. Use `plan.PassTimings(points, samples)` to match a frame by device,
+queue and submission value in plan order. Keep any earlier matches when
+merging successive drains. Empty entries represent missing samples, while
+zero is a valid interval for work below the counter resolution.
+
+The markers enclose pass barriers and commands. Vulkan resets two queries
+in the recorder, writes at the all-commands stage and reads the valid
+counter bits after timeline completion. [Vulkan timestamp queries](https://docs.vulkan.org/samples/latest/samples/api/timestamp_queries/README.html)
+and [vkCmdWriteTimestamp2](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp2.html).
+D3D12 resolves both markers to readback memory and converts the difference
+using that queue's frequency after its fence signals. [D3D12 timing](https://learn.microsoft.com/en-us/windows/win32/direct3d12/timing)
+and [ResolveQueryData](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-resolvequerydata).
+Both providers recycle query storage with their command recorders. Draining
+adds no GPU wait. Pass intervals may include stalls, overlap on different
+queues and change under instrumentation. Measure wall-clock frame delivery
+separately. The [Hello.Graphics timing check](../../Examples/Hello.Graphics/)
+verifies all six pass results alongside IDs and pixels.
+
 ## Shaders, windows and UI
 
 Cook stages ahead of time. Call `ShaderCompiler::ValidatePipeline` before
@@ -198,7 +229,7 @@ objects in overlapping heap ranges. The graph has no subresource scheduler,
 residency manager or automatic recovery policy.
 
 The harbor streams complete images at different resolutions under a budget
-for published texels. Native subresource streaming, GPU pass timings,
+for published texels. Native subresource streaming, profiling under
 sustained memory pressure and wider hardware coverage remain part of the
 [adoption gates](../plans/ngin-graphics-proposal.md#what-must-pass-before-adoption).
 Software Vulkan runs cannot establish throughput or queue overlap on hardware.

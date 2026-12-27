@@ -108,6 +108,8 @@ namespace NGIN::Graphics::D3D12::Detail
         ComPtr<ID3D12GraphicsCommandList7> commands;
         ComPtr<ID3D12DescriptorHeap> rtv;
         ComPtr<ID3D12DescriptorHeap> dsv;
+        ComPtr<ID3D12QueryHeap> timestamps;
+        NativePtr timingReadback;
         std::array<std::vector<ComPtr<ID3D12DescriptorHeap>>, 2> heaps;
         std::unique_ptr<CommandStorage> next;
     };
@@ -124,12 +126,15 @@ namespace NGIN::Graphics::D3D12::Detail
     class CommandEncoder final : public Encoder
     {
     public:
-        explicit CommandEncoder(RecorderPool& pool) : m_pool(pool) {}
+        CommandEncoder(RecorderPool& pool, Backend& provider, double periodNs)
+            : m_pool(pool), m_provider(provider), m_periodNs(periodNs) {}
         ~CommandEncoder() override;
         auto Initialize(ID3D12Device& device, ID3D12CommandSignature& signature) -> Result<void>;
         [[nodiscard]] auto List() const -> ID3D12GraphicsCommandList7* { return m_commands; }
 
         void SetName(const std::string& name) override { SetLabel(m_commands, name); }
+        auto BeginTiming() -> Result<void> override;
+        auto ReadTiming() -> Result<NativeTimestamps> override;
         auto Barrier(NativeResource&, Access before, Access after) -> Result<void> override;
         auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t) -> Result<void> override;
         auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool) -> Result<void> override;
@@ -167,6 +172,9 @@ namespace NGIN::Graphics::D3D12::Detail
         ID3D12Device* m_device = nullptr;
         ID3D12CommandSignature* m_signature = nullptr;
         RecorderPool& m_pool;
+        Backend& m_provider;
+        double m_periodNs;
+        bool m_timed{};
         std::unique_ptr<CommandStorage> m_storage;
         ID3D12GraphicsCommandList7* m_commands = nullptr;
         bool m_closed = false;

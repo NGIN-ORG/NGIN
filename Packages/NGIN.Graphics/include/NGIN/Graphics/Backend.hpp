@@ -42,11 +42,27 @@ namespace NGIN::Graphics
         Access consumer;
     };
 
+    struct NativeTimestamps
+    {
+        std::uint64_t begin, end;
+        double periodNs;
+        std::uint32_t validBits;
+    };
+
     class Encoder
     {
     public:
         virtual ~Encoder() = default;
         virtual void SetName(const std::string&) {}
+        // A successful start requires an end timestamp at Close. Read only after queue completion.
+        virtual auto BeginTiming() -> Result<void>
+        {
+            return std::unexpected(Error{ErrorCode::Unsupported, "GPU timestamp queries unavailable"});
+        }
+        virtual auto ReadTiming() -> Result<NativeTimestamps>
+        {
+            return std::unexpected(Error{ErrorCode::Unsupported, "GPU timestamp queries unavailable"});
+        }
         virtual auto Barrier(NativeResource&, Access before, Access after) -> Result<void> = 0;
         virtual auto CopyBuffer(NativeResource& src, std::uint64_t srcOffset, NativeResource& dst,
                                 std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void> = 0;

@@ -5,6 +5,7 @@
 
 #include <d3d12sdklayers.h>
 
+#include <algorithm>
 #include <cstring>
 #include <mutex>
 
@@ -173,14 +174,16 @@ namespace NGIN::Graphics::D3D12::Detail
                 SetLabel(state.queue.Get(), names[i]);
                 if (FAILED(hr = m_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&state.fence))))
                     return Failure(hr, "CreateFence");
+                UINT64 frequency{};
+                if (SUCCEEDED(state.queue->GetTimestampFrequency(&frequency)) && frequency)
+                    state.timestampPeriodNs = 1e9 / static_cast<double>(frequency);
             }
 
-            UINT64 frequency{};
-            if (SUCCEEDED(m_queues[0].queue->GetTimestampFrequency(&frequency)) && frequency)
-            {
-                m_info.graphicsTimestampPeriodNs = 1e9 / static_cast<double>(frequency);
-                m_info.graphicsTimestampValidBits = 64;
-            }
+            m_info.graphicsTimestampPeriodNs = m_queues[0].timestampPeriodNs;
+            if (m_info.graphicsTimestampPeriodNs > 0) m_info.graphicsTimestampValidBits = 64;
+            m_info.gpuTimestamps = std::ranges::all_of(m_queues, [](const auto& state) {
+                return state.timestampPeriodNs > 0;
+            });
 
             static_assert(sizeof(DrawIndexedArguments) == sizeof(D3D12_DRAW_INDEXED_ARGUMENTS));
             static_assert(offsetof(DrawIndexedArguments, vertexOffset) == offsetof(D3D12_DRAW_INDEXED_ARGUMENTS, BaseVertexLocation));
@@ -279,9 +282,9 @@ namespace NGIN::Graphics::D3D12::Detail
             return {};
         }
 
-        auto Record(std::uint32_t) -> Result<std::unique_ptr<Encoder>> override
+        auto Record(std::uint32_t queue) -> Result<std::unique_ptr<Encoder>> override
         {
-            auto encoder = std::make_unique<CommandEncoder>(m_pool);
+            auto encoder = std::make_unique<CommandEncoder>(m_pool, *this, m_queues[queue].timestampPeriodNs);
             if (auto result = encoder->Initialize(*m_device.Get(), *m_signature.Get()); !result)
                 return std::unexpected(result.error());
             return encoder;
@@ -412,6 +415,7 @@ namespace NGIN::Graphics::D3D12::Detail
         {
             ComPtr<ID3D12CommandQueue> queue;
             ComPtr<ID3D12Fence> fence;
+            double timestampPeriodNs{};
         };
         std::array<QueueState, 3> m_queues;
         ComPtr<ID3D12CommandSignature> m_signature;

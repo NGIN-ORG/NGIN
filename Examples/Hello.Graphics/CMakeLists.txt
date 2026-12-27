@@ -45,7 +45,9 @@ foreach(api IN ITEMS Vulkan D3D12)
         add_test(NAME "Graphics.${api}.Indirect" COMMAND Hello.Graphics --${lower} ${flags})
         add_test(NAME "Graphics.${api}.Materials" COMMAND Hello.Graphics --${lower} --materials ${flags})
         add_test(NAME "Graphics.${api}.Transients" COMMAND Hello.Graphics --${lower} --transients ${flags})
-        set_tests_properties("Graphics.${api}.Indirect" "Graphics.${api}.Materials" "Graphics.${api}.Transients" PROPERTIES
+        add_test(NAME "Graphics.${api}.Timings" COMMAND Hello.Graphics --${lower} --timings ${flags})
+        set_tests_properties("Graphics.${api}.Indirect" "Graphics.${api}.Materials"
+                             "Graphics.${api}.Transients" "Graphics.${api}.Timings" PROPERTIES
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR" TIMEOUT 90)
     endif()
 endforeach()

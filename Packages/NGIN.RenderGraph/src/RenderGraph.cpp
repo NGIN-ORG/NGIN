@@ -329,4 +329,19 @@ namespace NGIN::RenderGraph
         }
         return Submit(device, lists);
     }
+
+    auto Plan::PassTimings(std::span<const QueuePoint> points, std::span<const GpuTiming> samples) const
+        -> Result<std::vector<std::optional<double>>>
+    {
+        if (points.size() != m_passes.size()) return Invalid("Expected one submission point per pass");
+        std::vector<std::optional<double>> durations(points.size());
+        for (std::size_t i = 0; i < points.size(); ++i)
+        {
+            const auto sample = std::ranges::find(samples, points[i], &GpuTiming::point);
+            if (sample == samples.end()) continue;
+            if (sample->label != m_passes[i].name) return Invalid("Timing label disagrees with submitted pass");
+            durations[i] = sample->nanoseconds;
+        }
+        return durations;
+    }
 }

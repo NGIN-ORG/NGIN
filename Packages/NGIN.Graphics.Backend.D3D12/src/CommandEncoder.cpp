@@ -102,6 +102,31 @@ namespace NGIN::Graphics::D3D12::Detail
         return {};
     }
 
+    auto CommandEncoder::BeginTiming() -> Result<void>
+    {
+        if (!m_storage->timestamps)
+        {
+            const D3D12_QUERY_HEAP_DESC desc{D3D12_QUERY_HEAP_TYPE_TIMESTAMP, 2, 0};
+            const auto hr = m_device->CreateQueryHeap(&desc, IID_PPV_ARGS(&m_storage->timestamps));
+            if (FAILED(hr)) return Failure(hr, "CreateQueryHeap for GPU timing");
+            auto buffer = m_provider.CreateBuffer({2 * sizeof(UINT64), Memory::Readback, "Timestamp readback"});
+            if (!buffer) return std::unexpected(buffer.error());
+            m_storage->timingReadback = std::move(*buffer);
+        }
+        // Timestamp queries use EndQuery for each marker, including the first one.
+        m_commands->EndQuery(m_storage->timestamps.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
+        m_timed = true;
+        return {};
+    }
+
+    auto CommandEncoder::ReadTiming() -> Result<NativeTimestamps>
+    {
+        std::array<UINT64, 2> ticks{};
+        auto result = m_provider.Read(*m_storage->timingReadback, 0, std::as_writable_bytes(std::span(ticks)));
+        if (!result) return std::unexpected(result.error());
+        return NativeTimestamps{ticks[0], ticks[1], m_periodNs, 64};
+    }
+
     auto CommandEncoder::Barrier(NativeResource& native, Access before, Access after) -> Result<void>
     {
         // Readback heaps stay in COPY_DEST. The portable HostRead transition
@@ -357,6 +382,13 @@ namespace NGIN::Graphics::D3D12::Detail
 
     auto CommandEncoder::Close() -> Result<void>
     {
+        if (m_timed)
+        {
+            auto* queries = m_storage->timestamps.Get();
+            m_commands->EndQuery(queries, D3D12_QUERY_TYPE_TIMESTAMP, 1);
+            m_commands->ResolveQueryData(queries, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2,
+                                         Buffer(*m_storage->timingReadback), 0);
+        }
         const HRESULT hr = m_commands->Close();
         if (FAILED(hr))
             return Failure(hr, "Close command list");

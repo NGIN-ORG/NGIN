@@ -93,12 +93,14 @@ namespace NGIN::Graphics::Vulkan::Detail
         VkDevice device{};
         VkCommandPool pool{};
         VkCommandBuffer commands{};
+        VkQueryPool timestamps{};
         std::array<std::vector<VkDescriptorPool>, 2> descriptors;
         std::unique_ptr<Arena> next;
 
         ~Arena()
         {
             vkDestroyCommandPool(device, pool, nullptr);
+            if (timestamps) vkDestroyQueryPool(device, timestamps, nullptr);
             for (auto& pools : descriptors)
                 for (auto handle : pools)
                     vkDestroyDescriptorPool(device, handle, nullptr);

@@ -72,6 +72,34 @@ namespace NGIN::Graphics::Vulkan::Detail
                 m_context->Name(VK_OBJECT_TYPE_COMMAND_BUFFER, Handle(), name);
             }
 
+            auto BeginTiming() -> Result<void> override
+            {
+                if (!m_arena->timestamps)
+                {
+                    auto info = Structure<VkQueryPoolCreateInfo>(VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO);
+                    info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+                    info.queryCount = 2;
+                    const auto status = CreateHandle(m_arena->timestamps, vkCreateQueryPool,
+                                                     m_context->device, &info, nullptr);
+                    if (status != VK_SUCCESS) return Failure("vkCreateQueryPool", status);
+                }
+                vkCmdResetQueryPool(Handle(), m_arena->timestamps, 0, 2);
+                vkCmdWriteTimestamp2(Handle(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, m_arena->timestamps, 0);
+                m_timed = true;
+                return {};
+            }
+
+            auto ReadTiming() -> Result<NativeTimestamps> override
+            {
+                std::array<uint64_t, 2> ticks{};
+                const auto status = vkGetQueryPoolResults(m_context->device, m_arena->timestamps, 0, 2,
+                    sizeof(ticks), ticks.data(), sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+                if (status != VK_SUCCESS) return Failure("vkGetQueryPoolResults", status);
+                // Every exposed queue belongs to the selected graphics family.
+                const auto& info = m_context->info;
+                return NativeTimestamps{ticks[0], ticks[1], info.graphicsTimestampPeriodNs, info.graphicsTimestampValidBits};
+            }
+
             [[nodiscard]] auto WaitStages(Access consumer) const -> VkPipelineStageFlags2
             {
                 const auto stages = Scope(consumer).stages;
@@ -285,6 +313,8 @@ namespace NGIN::Graphics::Vulkan::Detail
 
             auto Close() -> Result<void> override
             {
+                if (m_timed)
+                    vkCmdWriteTimestamp2(Handle(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, m_arena->timestamps, 1);
                 return Checked("vkEndCommandBuffer", vkEndCommandBuffer(Handle()));
             }
 
@@ -338,6 +368,7 @@ namespace NGIN::Graphics::Vulkan::Detail
 
             std::shared_ptr<Context> m_context;
             std::unique_ptr<Arena> m_arena;
+            bool m_timed{};
             std::array<std::size_t, 2> m_currentPool{};
             std::array<VkPipelineStageFlags2, static_cast<std::size_t>(Access::DepthWrite) + 1>
                 m_transitionSources{};

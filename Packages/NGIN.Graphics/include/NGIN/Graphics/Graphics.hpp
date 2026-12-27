@@ -45,6 +45,13 @@ namespace NGIN::Graphics
         auto operator==(const QueuePoint&) const -> bool = default;
     };
 
+    struct GpuTiming
+    {
+        std::string label;
+        QueuePoint point;
+        double nanoseconds{};
+    };
+
     struct WaitPoint
     {
         QueuePoint point;
@@ -151,6 +158,10 @@ namespace NGIN::Graphics
         [[nodiscard]] auto Poll(QueuePoint) -> Result<bool>;
         [[nodiscard]] auto Wait(QueuePoint) -> Result<void>;
         [[nodiscard]] auto Collect() -> Result<void>;
+        /// Opt in before recording. Changing this flag affects only later recorders.
+        [[nodiscard]] auto SetGpuTiming(bool enabled) -> Result<void>;
+        /// Poll for completion and take the latest 2048 completed list samples. Never waits for the GPU.
+        [[nodiscard]] auto DrainGpuTimings() -> Result<std::vector<GpuTiming>>;
 
     private:
         std::shared_ptr<Detail::Context> m_context;

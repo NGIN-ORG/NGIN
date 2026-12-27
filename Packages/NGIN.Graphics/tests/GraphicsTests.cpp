@@ -29,6 +29,13 @@ namespace
     class Commands final : public Encoder
     {
     public:
+        explicit Commands(Result<NativeTimestamps> timing) : m_timing(std::move(timing)) {}
+        auto BeginTiming() -> Result<void> override { m_timed = true; return {}; }
+        auto ReadTiming() -> Result<NativeTimestamps> override
+        {
+            CHECK(m_timed);
+            return m_timing;
+        }
         auto Barrier(NativeResource&, Access, Access) -> Result<void> override { return {}; }
         auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t)
             -> Result<void> override { return {}; }
@@ -42,6 +49,9 @@ namespace
         auto DrawIndexedIndirectCount(NativeResource&, NativeResource&, std::uint32_t) -> Result<void> override { return {}; }
         auto EndRendering() -> Result<void> override { return {}; }
         auto Close() -> Result<void> override { return {}; }
+    private:
+        bool m_timed = false;
+        Result<NativeTimestamps> m_timing;
     };
 
     struct MockSwapchain final : NativeSwapchain
@@ -59,6 +69,7 @@ namespace
     {
     public:
         DeviceInfo info{Api::Vulkan, "delayed queues", false, 1, {0, 1, 2}};
+        Result<NativeTimestamps> timing = NativeTimestamps{0xfffffff0, 0x200000008, 0.5, 32};
         std::uint64_t completed[3]{};
         bool fail = false;
         bool removed = false;
@@ -75,7 +86,7 @@ namespace
         auto CreatePipeline(const PipelineDesc&) -> Result<NativePtr> override { return std::make_unique<Object>(live); }
         auto Write(NativeResource&, std::uint64_t, std::span<const std::byte>) -> Result<void> override { return {}; }
         auto Read(NativeResource&, std::uint64_t, std::span<std::byte>) -> Result<void> override { return {}; }
-        auto Record(std::uint32_t) -> Result<std::unique_ptr<Encoder>> override { return std::make_unique<Commands>(); }
+        auto Record(std::uint32_t) -> Result<std::unique_ptr<Encoder>> override { return std::make_unique<Commands>(timing); }
         auto Submit(std::uint32_t, std::span<Encoder* const>, std::span<const NativeWait> dependencies, std::uint64_t)
             -> Result<void> override
         {
@@ -88,6 +99,60 @@ namespace
         auto Completed(std::uint32_t q) -> Result<std::uint64_t> override { return completed[q]; }
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
+
+    void Timing()
+    {
+        Device unsupported(std::make_unique<Provider>());
+        auto denied = unsupported.SetGpuTiming(true);
+        CHECK(!denied && denied.error().code == ErrorCode::Unsupported);
+        Take(unsupported.SetGpuTiming(false));
+
+        auto backend = std::make_unique<Provider>();
+        backend->info.gpuTimestamps = true;
+        auto& provider = *backend;
+        Device device(std::move(backend));
+        auto untimed = Take(device.Record());
+        Take(device.SetGpuTiming(true));
+        Take(device.Wait(Take(device.Submit(Take(untimed.Close())))));
+        CHECK(Take(device.DrainGpuTimings()).empty());
+
+        std::string name = "Cull";
+        auto command = Take(device.Record(Queue::Compute, name));
+        name.clear();
+        Take(device.SetGpuTiming(false));
+        auto list = Take(command.Close());
+        provider.fail = true;
+        CHECK(!device.Submit(std::move(list)));
+        provider.fail = false;
+        auto point = Take(device.Submit(std::move(list)));
+        Take(device.Wait(Take(device.Submit(Take(Take(device.Record()).Close())))));
+        CHECK(Take(device.DrainGpuTimings()).empty());
+        CHECK(provider.completed[point.queue] == 0);
+        provider.completed[point.queue] = point.value;
+        auto samples = Take(device.DrainGpuTimings());
+        CHECK(samples.size() == 1 && samples[0].point == point && samples[0].label == "Cull");
+        CHECK(samples[0].nanoseconds == 12); // 24 ticks across a 32-bit wrap with undefined high bits.
+        CHECK(Take(device.DrainGpuTimings()).empty());
+
+        Take(device.SetGpuTiming(true));
+        auto submit = [&] { return Take(device.Submit(Take(Take(device.Record()).Close()))); };
+        provider.timing = NativeTimestamps{0xffffffffffffffff, 0, 1, 64};
+        for (int i = 0; i < 2049; ++i) Take(device.Wait(submit()));
+        samples = Take(device.DrainGpuTimings());
+        CHECK(samples.size() == 2048 && samples.back().nanoseconds == 1);
+        CHECK(samples.front().point.value + 2047 == samples.back().point.value);
+
+        provider.timing = NativeTimestamps{0, 0, 1, 65};
+        Take(device.Wait(submit()));
+        const auto invalid = device.DrainGpuTimings();
+        CHECK(!invalid && invalid.error().code == ErrorCode::BackendFailure);
+        CHECK(Take(device.DrainGpuTimings()).empty());
+
+        provider.timing = std::unexpected(Error{ErrorCode::DeviceLost, "lost reading timestamp", -42});
+        auto lost = device.Wait(submit());
+        CHECK(!lost && lost.error().nativeCode == -42);
+        CHECK(!device.DrainGpuTimings() && !device.SetGpuTiming(true));
+    }
 
     void TextureLimits()
     {
@@ -260,6 +325,7 @@ namespace
 
 int main()
 {
+    Timing();
     TextureLimits();
     Lifetime();
     DeviceRemoval();

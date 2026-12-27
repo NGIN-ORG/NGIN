@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <deque>
 #include <limits>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
 
 namespace NGIN::Graphics
 {
@@ -80,6 +82,7 @@ namespace NGIN::Graphics
         {
             std::unordered_map<std::uint64_t, Use> uses;
             std::unique_ptr<Encoder> encoder;
+            std::string timingLabel;
         };
 
         struct Batch
@@ -122,6 +125,9 @@ namespace NGIN::Graphics
             std::vector<Slot> slots;
             std::vector<std::uint32_t> freeSlots;
             std::array<Timeline, 3> timelines;
+            std::atomic<bool> timingEnabled{false};
+            std::deque<GpuTiming> timings;
+            std::optional<Error> timingError;
             std::atomic<bool> lost = false;
             std::once_flag firstLoss;
             Error loss{};
@@ -179,12 +185,38 @@ namespace NGIN::Graphics
                        point.value && point.value <= timelines[point.queue].submitted;
             }
 
-            void Retire(std::uint32_t queue, std::uint64_t value)
+            auto Retire(std::uint32_t queue, std::uint64_t value) -> Result<void>
             {
                 auto& timeline = timelines[queue];
                 timeline.completed = std::max(timeline.completed, value);
                 while (!timeline.pending.empty() && timeline.pending.front().value <= value)
+                {
+                    auto& batch = timeline.pending.front();
+                    for (auto& payload : batch.payloads)
+                    {
+                        if (payload.timingLabel.empty()) continue;
+                        auto pair = Invoke([&] { return payload.encoder->ReadTiming(); });
+                        if (!pair)
+                        {
+                            if (!timingError) timingError = std::move(pair.error());
+                            continue;
+                        }
+                        if (!pair->validBits || pair->validBits > 64 || !std::isfinite(pair->periodNs) || pair->periodNs <= 0)
+                        {
+                            timingError = Error{ErrorCode::BackendFailure, "Invalid native timestamp properties"};
+                            continue;
+                        }
+                        // Queue counters can wrap, and high bits may be undefined.
+                        const auto mask = UINT64_MAX >> (64 - pair->validBits);
+                        const auto ticks = (pair->end - pair->begin) & mask;
+                        if (timings.size() == 2048) timings.pop_front();
+                        timings.push_back({std::move(payload.timingLabel), {id, queue, batch.value},
+                                           static_cast<double>(ticks) * pair->periodNs});
+                    }
                     timeline.pending.pop_front();
+                }
+                if (lost) return std::unexpected(loss);
+                return {};
             }
 
             auto HostBuffer(Buffer handle, Memory memory, std::uint64_t offset, std::size_t bytes)
@@ -276,7 +308,7 @@ namespace NGIN::Graphics
             m_context->Release(m_current);
         }
         if (m_lastUse.value && m_context->backend->Wait(m_lastUse.queue, m_lastUse.value))
-            m_context->Retire(m_lastUse.queue, m_lastUse.value);
+            static_cast<void>(m_context->Retire(m_lastUse.queue, m_lastUse.value));
         m_chain.reset();
     }
 
@@ -423,8 +455,16 @@ namespace NGIN::Graphics
         if (queue >= m_context->timelines.size()) return Invalid("Invalid backend queue mapping");
         auto encoder = m_context->Invoke([&] { return m_context->backend->Record(queue); });
         if (!encoder) return std::unexpected(encoder.error());
-        (*encoder)->SetName(label.empty() ? "NGIN commands" : label);
+        static const std::string s_defaultName = "NGIN commands";
+        const auto& name = label.empty() ? s_defaultName : label;
+        (*encoder)->SetName(name);
         auto r = std::make_unique<Recording>();
+        if (m_context->timingEnabled.load(std::memory_order_relaxed))
+        {
+            auto result = m_context->Invoke([&] { return (*encoder)->BeginTiming(); });
+            if (!result) return std::unexpected(result.error());
+            r->payload.timingLabel = name;
+        }
         r->context = m_context;
         r->queue = queue;
         r->payload.encoder = std::move(*encoder);
@@ -511,7 +551,7 @@ namespace NGIN::Graphics
         if (!m_context->Valid(point)) return Invalid("Unknown queue point");
         auto value = m_context->Invoke([&] { return m_context->backend->Completed(point.queue); });
         if (!value) return std::unexpected(value.error());
-        m_context->Retire(point.queue, *value);
+        if (auto result = m_context->Retire(point.queue, *value); !result) return std::unexpected(result.error());
         return *value >= point.value;
     }
 
@@ -526,8 +566,7 @@ namespace NGIN::Graphics
         auto result = m_context->Invoke([&] { return m_context->backend->Wait(point.queue, point.value); });
         if (!result) return result;
         std::lock_guard lock(m_context->mutex);
-        m_context->Retire(point.queue, point.value);
-        return {};
+        return m_context->Retire(point.queue, point.value);
     }
 
     auto Device::Collect() -> Result<void>
@@ -539,9 +578,34 @@ namespace NGIN::Graphics
             if (m_context->timelines[i].pending.empty()) continue;
             auto completed = m_context->Invoke([&] { return m_context->backend->Completed(i); });
             if (!completed) return std::unexpected(completed.error());
-            m_context->Retire(i, *completed);
+            if (auto result = m_context->Retire(i, *completed); !result) return result;
         }
         return {};
+    }
+
+    auto Device::SetGpuTiming(bool enabled) -> Result<void>
+    {
+        if (m_context->lost) return std::unexpected(m_context->loss);
+        if (enabled && !Info().gpuTimestamps)
+            return Invalid("GPU timing is unavailable on this device", ErrorCode::Unsupported);
+        m_context->timingEnabled.store(enabled, std::memory_order_relaxed);
+        return {};
+    }
+
+    auto Device::DrainGpuTimings() -> Result<std::vector<GpuTiming>>
+    {
+        if (auto result = Collect(); !result) return std::unexpected(result.error());
+        std::lock_guard lock(m_context->mutex);
+        if (auto error = std::exchange(m_context->timingError, {})) return std::unexpected(std::move(*error));
+        auto& pending = m_context->timings;
+        std::vector<GpuTiming> output;
+        output.reserve(pending.size());
+        while (!pending.empty())
+        {
+            output.push_back(std::move(pending.front()));
+            pending.pop_front();
+        }
+        return output;
     }
 
     CommandList::CommandList(std::unique_ptr<Recording> r) : m_recording(std::move(r)) {}

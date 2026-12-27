@@ -94,6 +94,11 @@ namespace NGIN::RenderGraph
         [[nodiscard]] auto Submit(Graphics::Device&, std::span<Graphics::CommandList>) const
             -> Graphics::Result<std::vector<Graphics::QueuePoint>>;
         [[nodiscard]] auto Execute(Graphics::Device&) const -> Graphics::Result<std::vector<Graphics::QueuePoint>>;
+        /// Match a Submit/Execute result to drained timings in execution order.
+        /// Missing samples stay empty. Values are per-pass GPU intervals in nanoseconds.
+        [[nodiscard]] auto PassTimings(std::span<const Graphics::QueuePoint> points,
+                                       std::span<const Graphics::GpuTiming> samples) const
+            -> Graphics::Result<std::vector<std::optional<double>>>;
 
     private:
         friend class Graph;

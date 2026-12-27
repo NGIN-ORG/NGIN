@@ -164,6 +164,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 context.info.graphicsTimestampValidBits = queues[i].timestampValidBits;
                 if (queues[i].timestampValidBits)
                     context.info.graphicsTimestampPeriodNs = limits.timestampPeriod;
+                context.info.gpuTimestamps = queues[i].timestampValidBits > 0 && limits.timestampPeriod > 0;
                 context.shaderDemote = v13.shaderDemoteToHelperInvocation;
                 context.extendedDescriptors = v12.descriptorBindingSampledImageUpdateAfterBind;
                 if (v12.shaderSampledImageArrayNonUniformIndexing && core.features.shaderSampledImageArrayDynamicIndexing)

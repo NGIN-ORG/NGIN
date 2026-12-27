@@ -56,7 +56,7 @@ namespace
     constexpr std::array<std::uint32_t, 6> Indices{0, 1, 2, 2, 1, 3};
     constexpr std::size_t CounterBytes = sizeof(DrawIndexedArguments) + 4;
 
-    void Run(Device& device, std::uint32_t candidates, std::uint32_t step, bool clipped = false)
+    void Run(Device& device, std::uint32_t candidates, std::uint32_t step, bool timings, bool clipped = false)
     {
         // Each live candidate occupies a distinct 4x4 pixel cell. Disabled
         // candidates are translated beyond the right edge of the clip volume.
@@ -196,7 +196,22 @@ namespace
         resources.reset();
         auto points = Require(plan.Submit(device, lists));
         Require(device.Wait(points.back()));
-        Require(device.Collect());
+        auto samples = Require(device.DrainGpuTimings());
+        if (samples.size() != (timings ? points.size() : 0))
+            throw std::runtime_error("Unexpected GPU sample count");
+        if (timings)
+        {
+            const auto durations = Require(plan.PassTimings(points, samples));
+            bool advanced = false;
+            for (std::size_t i = 0; i < durations.size(); ++i)
+            {
+                if (!durations[i] || !std::isfinite(*durations[i]) || *durations[i] < 0)
+                    throw std::runtime_error("Missing or invalid pass timing");
+                advanced |= *durations[i] > 0;
+                std::cout << plan.Passes()[i].name << " GPU " << *durations[i] / 1000.0 << " us\n";
+            }
+            if (!advanced) throw std::runtime_error("GPU timestamp counter did not advance");
+        }
 
         std::vector<std::uint32_t> result(CounterBytes / 4 + candidates);
         Require(device.Read(stats, 0, std::as_writable_bytes(std::span(result))));
@@ -228,6 +243,7 @@ int main(int argc, char** argv)
     {
         DeviceDesc desc;
         bool materials = false;
+        bool timings = false;
         bool transients = false;
 #ifdef NGIN_EXAMPLE_D3D12
         Api api = Api::D3D12;
@@ -242,6 +258,7 @@ int main(int argc, char** argv)
             if (arg == "--validation") desc.validation = true;
             else if (arg == "--transients") transients = true;
             else if (arg == "--materials") materials = true;
+            else if (arg == "--timings") timings = true;
             else if (arg == "--allow-software") desc.allowSoftware = true;
 #ifdef NGIN_EXAMPLE_WINDOW
             else if (arg == "--present") desc.presentation = true;
@@ -253,6 +270,8 @@ int main(int argc, char** argv)
         }
         if (api == Api::OpenGL && desc.presentation)
             throw std::runtime_error("The Settings panel test requires Vulkan or D3D12");
+        if (timings && (materials || transients || desc.presentation))
+            throw std::runtime_error("--timings measures the offscreen visibility graph only");
         auto device = Open(api, desc);
         const auto& info = device->Info();
         if (!info.maxTextureWidth || !info.maxTextureHeight ||
@@ -282,9 +301,16 @@ int main(int argc, char** argv)
             TestMaterials(*device);
             return 0;
         }
-        Run(*device, 64, 1, true);
-        Run(*device, 64, 1);
-        Run(*device, 100032, 4);
+        if (!info.gpuTimestamps)
+        {
+            const auto result = device->SetGpuTiming(true);
+            if (result || result.error().code != ErrorCode::Unsupported)
+                throw std::runtime_error("Unsupported GPU timing was not reported");
+        }
+        Require(device->SetGpuTiming(timings));
+        Run(*device, 64, 1, timings, true);
+        Run(*device, 64, 1, timings);
+        Run(*device, 100032, 4, timings);
 #ifdef NGIN_EXAMPLE_WINDOW
         if (desc.presentation) TestPresentation(*device);
 #endif

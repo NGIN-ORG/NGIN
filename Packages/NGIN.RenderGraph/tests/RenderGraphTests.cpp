@@ -31,6 +31,15 @@ int main()
     CHECK(passes[2].barriers.at(0).after == Access::ComputeWrite);
     CHECK(passes[3].dependencies.at(0).pass == 2);
     CHECK(passes[3].barriers.at(0).after == Access::IndirectRead);
+    const QueuePoint points[] = {{1, 2, 1}, {1, 1, 1}, {1, 1, 2}, {1, 0, 1}};
+    const GpuTiming samples[] = {{"Draw", points[3], 12}, {"Copy", {2, 2, 1}, 99},
+                                 {"Update", {1, 1, 3}, 50}, {"Accumulate", points[2], 0}};
+    auto times = plan->PassTimings(points, samples);
+    CHECK(times && times->size() == 4 && !(*times)[0] && !(*times)[1]);
+    CHECK((*times)[2] == 0 && (*times)[3] == 12);
+    CHECK(!plan->PassTimings({}, samples));
+    const GpuTiming mismatch[] = {{"Draw", points[0], 24}};
+    CHECK(!plan->PassTimings(points, mismatch));
     Graph cycle;
     cycle.Add({"A", Queue::Graphics, {}, record, true, {1}});
     cycle.Add({"B", Queue::Graphics, {}, record, false, {0}});
