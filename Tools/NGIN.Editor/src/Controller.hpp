@@ -5,7 +5,6 @@
 #include "Viewport.hpp"
 #include "Workspace.hpp"
 #include <NGIN/Editor/Session.hpp>
-#include <NGIN/IO/FileView.hpp>
 #include <NGIN/Platform/Input.hpp>
 #include <memory>
 #include <string>
@@ -29,7 +28,8 @@ namespace NGIN::Editor
     struct OpenScene
     {
         explicit OpenScene(const Source& source);
-        IO::FileView storage;
+        // Editor owns a snapshot. Keeping the cook output mapped prevents atomic replacement on Windows.
+        Containers::Vector<Byte> storage;
         Assets::PackView pack;
         Session session;
         Containers::Vector<Row> rows;
@@ -37,6 +37,7 @@ namespace NGIN::Editor
         Containers::Vector<UInt64> meshes;
         UInt64 structure{};
         void Refresh();
+        void ReloadAssets(const Source& source);
         void Rebuild();
     };
 
@@ -46,7 +47,7 @@ namespace NGIN::Editor
         Reset, Close, SaveFirst, Discard, Cancel,
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
-        Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route
+        Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -122,6 +123,12 @@ namespace NGIN::Editor
         float width{}, height{}, scale{1};
         bool quit{}, paused{}, grid{true}, matrix{};
         std::string message;
+        struct Metrics
+        {
+            struct Pass { std::string name; double us{-1}; };
+            UInt64 draws{}, uploadBytes{};
+            Containers::Vector<Pass> passes;
+        } metrics;
 
     private:
         void Open(UIntSize index);

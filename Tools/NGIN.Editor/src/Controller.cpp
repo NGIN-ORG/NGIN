@@ -1,6 +1,8 @@
 #include "Controller.hpp"
 
 #include <NGIN/Editor/Inspector.hpp>
+#include <NGIN/IO/FileSystemUtilities.hpp>
+#include <NGIN/IO/LocalFileSystem.hpp>
 #include <NGIN/Math/Decomposition.hpp>
 #include <numbers>
 #include <algorithm>
@@ -23,12 +25,26 @@ namespace NGIN::Editor
             return IO::Path(std::string_view(reinterpret_cast<const char*>(utf8.data()), utf8.size()));
         }
 
-        auto Load(IO::FileView& file, const std::filesystem::path& path) -> Assets::PackView
+        auto Load(Containers::Vector<Byte>& storage, const std::filesystem::path& path) -> Assets::PackView
         {
-            if (!file.Open(Path(path))) throw std::runtime_error("Cannot map pack " + path.string());
-            auto pack = Assets::PackView::Open(file.Data());
+            IO::LocalFileSystem files;
+            auto bytes = IO::ReadAllBytes(files, Path(path));
+            if (!bytes) throw std::runtime_error(path.filename().string() + ": " + bytes.error().message.CStr());
+            storage = std::move(*bytes);
+            auto pack = Assets::PackView::Open({storage.data(), storage.Size()});
             if (!pack) throw std::runtime_error(std::string(pack.error()));
             return *pack;
+        }
+
+        auto MeshIds(const Assets::PackView& pack) -> Containers::Vector<UInt64>
+        {
+            Containers::Vector<UInt64> ids;
+            for (UIntSize i = 0; i < pack.Count(); ++i)
+            {
+                const auto id = *pack.IdAt(i);
+                if (pack.Mesh(id)) ids.PushBack(id.value);
+            }
+            return ids;
         }
 
         auto Hierarchy(const Scene::Document& document) -> Containers::Vector<Row>
@@ -62,14 +78,21 @@ namespace NGIN::Editor
     OpenScene::OpenScene(const Source& source) : pack(Load(storage, source.files.pack))
     {
         if (auto r = session.Open(Path(source.files.scene), pack); !r) throw std::runtime_error(r.error().CStr());
-        for (UIntSize i = 0; i < pack.Count(); ++i)
-        {
-            const auto id = *pack.IdAt(i);
-            if (pack.Mesh(id)) meshes.PushBack(id.value);
-        }
+        meshes = MeshIds(pack);
         Rebuild();
         Refresh();
         if (edit.objects.Size()) (void)session.Select(edit.objects[0].id);
+    }
+
+    void OpenScene::ReloadAssets(const Source& source)
+    {
+        Containers::Vector<Byte> incoming;
+        const auto candidate = Load(incoming, source.files.pack);
+        if (auto valid = session.ValidateAssets(candidate); !valid) throw std::runtime_error(valid.error().CStr());
+        auto ids = MeshIds(candidate);
+        storage = std::move(incoming);
+        pack = *Assets::PackView::Open({storage.data(), storage.Size()});
+        meshes = std::move(ids);
     }
 
     void OpenScene::Rebuild()
@@ -129,6 +152,7 @@ namespace NGIN::Editor
         ++m_generation;
         active = index;
         land = {};
+        metrics = {};
         matrix = false;
         scroll = assetScroll = 0;
         inspectorOffset = 0;
@@ -207,6 +231,17 @@ namespace NGIN::Editor
             action == Action::EditMenu)
         {
             EditCommand(action, id);
+        }
+        else if (action == Action::ReloadAssets)
+        {
+            try
+            {
+                m_scene->ReloadAssets(sources[active]);
+                if (asset && !m_scene->pack.Mesh({asset})) asset = 0;
+                ++m_generation;
+                message = "Reloaded " + sources[active].files.pack.filename().string();
+            }
+            catch (const std::exception& e) { message = std::string("Kept current assets. ") + e.what(); }
         }
         else if (action == Action::Play)
         {

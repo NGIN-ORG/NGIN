@@ -108,6 +108,7 @@ The same guide explains how to pass other CLI snapshots or use
 | Matrix / reset arrow | Edit the affine entries directly or restore the identity transform. |
 | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z | Undo or redo a command. |
 | Ctrl+S | Save the current document. |
+| Ctrl+R | Reload an externally recooked asset pack. Works during play and preserves edits and history. |
 | Right drag, middle drag, wheel | Orbit in 3D or pan in 2D, pan in either view, zoom. |
 | F, G | Frame the selected mesh or scene, toggle the work grid. |
 | F5, Space, F6 | Start or stop play, pause or resume, pause and advance one tick. |
@@ -131,7 +132,16 @@ world-axis drags. Picking tests the indexed triangles in painter order for
   [renderer](../../docs/guides/ngin-renderer.md) and NGIN.UI on the same
   GPU target. Each window frame presents once. Only explicit verification
   and capture read pixels back. The inspector currently understands
-  reflected transform fields. Details exposes asset revisions separately.
+  reflected transform fields and material multipliers. Open Details for
+  draw counts, per-frame upload bytes, delayed GPU timings and asset
+  revisions. Timing is enabled only while the panel is active.
+
+The editor holds a byte snapshot of the cooked pack so another process can
+replace it on Windows. Rebuild the product with the same output directory,
+then choose **Edit → Reload assets**. A failed parse or missing reference
+keeps the previous data, including assets referenced only by undo or redo.
+The [preview cache](src/Previews.cpp) renders small indexed geometry
+thumbnails on demand and retires unused textures after three frames.
 
 ## Verify the editor
 

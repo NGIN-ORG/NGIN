@@ -71,7 +71,7 @@ namespace NGIN::Editor
 
             // All three submissions use the same graphics queue. The UI adapter
             // owns its uploads, so it records outside restricted graph callbacks.
-            void Draw(const Controller& app, const G::AcquiredImage& image, G::Access finalAccess,
+            void Draw(Controller& app, const G::AcquiredImage& image, G::Access finalAccess,
                       G::Buffer readback = {})
             {
                 if (image.desc.format != m_format) throw std::runtime_error("Editor target format changed");
@@ -119,15 +119,36 @@ namespace NGIN::Editor
                     RenderGraph::Graph graph;
                     Require(graph.Import(image.texture, G::Access::ColorAttachment));
                     const R::Target target{image.texture, image.desc.width, image.desc.height, true};
-                    Require(m_pipeline->AddPasses(graph, target, place * app.camera.ViewProjection(v),
-                                                   {m_instances.data(), m_instances.Size()}));
+                    const R::View view{target, place * app.camera.ViewProjection(v), {m_instances.data(), m_instances.Size()}};
+                    const auto work = Require(m_pipeline->AddViews(graph, {&view, 1}));
                     const G::ResourceHandle output = image.texture;
                     auto plan = Require(graph.Compile({&output, 1}));
+                    const auto group = app.desktop.GroupOf(Panel::Details);
+                    const bool inspect = group >= 0 && app.desktop.nodes[group].active == Panel::Details;
+                    const bool timing = inspect && m_device.Info().gpuTimestamps;
+                    if (timing) Require(m_device.SetGpuTiming(true));
                     Require(plan.Execute(m_device));
+                    if (timing) Require(m_device.SetGpuTiming(false));
+                    if (inspect)
+                    {
+                        auto& stats = app.metrics;
+                        stats.draws = work.draws;
+                        stats.uploadBytes = work.uploadBytes;
+                        if (stats.passes.Size() != plan.Passes().size())
+                        {
+                            stats.passes.Clear();
+                            for (const auto& pass : plan.Passes()) stats.passes.PushBack({pass.name});
+                        }
+                        if (timing)
+                            for (const auto& sample : Require(m_device.DrainGpuTimings()))
+                                for (auto& pass : stats.passes)
+                                    if (sample.label == pass.name) pass.us = sample.nanoseconds * .001;
+                    }
                 }
+                else if (app.viewport.width) app.metrics = {};
 
                 const auto api = m_device.Info().api == G::Api::D3D12 ? "D3D12" : "Vulkan";
-                m_surface.SetContent(Panels(app, api), UI::Views::ViewEnvironment{*m_text});
+                m_surface.SetContent(Panels(app, api, m_previews), UI::Views::ViewEnvironment{*m_text});
                 const auto frame = Check(m_surface.Update({image.desc.width, image.desc.height}, app.scale));
                 auto end = Require(m_device.Record());
                 Check(m_ui->Record(end, image.texture, frame->View()));
@@ -146,6 +167,7 @@ namespace NGIN::Editor
             G::Device& m_device;
             G::Format m_format;
             std::unique_ptr<UI::IGraphicsRenderer> m_ui;
+            Previews m_previews{*m_ui};
             std::unique_ptr<UI::NativeTextSystem> m_text;
             UI::Surface m_surface;
             std::unique_ptr<R::Pipeline> m_pipeline;
@@ -158,7 +180,7 @@ namespace NGIN::Editor
         using Pixel = std::array<UInt8, 4>;
         using Image = std::vector<Pixel>;
 
-        auto Capture(G::Device& device, Display& display, const Controller& app) -> Image
+        auto Capture(G::Device& device, Display& display, Controller& app) -> Image
         {
             const G::TextureDesc desc{Width, Height, G::Format::RGBA8, "Editor check"};
             const auto target = Require(device.CreateTexture(desc));
@@ -239,6 +261,11 @@ namespace NGIN::Editor
             input.Set(Platform::Key::Right, true);
             for (int i = 0; i < 30; ++i) app.Update(input, World::World::FixedSeconds);
             const auto during = Capture(device, display, app);
+            app.Invoke(Action::ReloadAssets);
+            if (!app.message.starts_with("Reloaded ")) throw std::runtime_error(app.message);
+            app.message.clear();
+            if (Capture(device, display, app) != during)
+                throw std::runtime_error("Reloading identical assets changed play output");
             UIntSize changed{};
             for (UInt32 y = 110; y < Height - 36; ++y)
                 for (UInt32 x = 238; x < Width - 300; ++x)
@@ -263,6 +290,18 @@ namespace NGIN::Editor
                     throw std::runtime_error("Project switch did not restore the authored view");
                 std::cout << "Verified " << app.sources.Size() << " projects and restored the original viewport\n";
             }
+            app.Invoke(Action::Show, UInt64(Panel::Details));
+            for (int i = 0; i < 3; ++i) (void)Capture(device, display, app);
+            if (!app.metrics.draws || !app.metrics.passes.Size() ||
+                (device.Info().gpuTimestamps && app.metrics.passes[0].us < 0))
+                throw std::runtime_error("Missing pass inspector samples");
+            if (!app.camera.orthographic)
+            {
+                app.Invoke(Action::Show, UInt64(Panel::Landscape));
+                (void)Capture(device, display, app);
+            }
+            app.Invoke(Action::Show, UInt64(Panel::Assets));
+            (void)Capture(device, display, app);
         }
 
         struct NativeFrame

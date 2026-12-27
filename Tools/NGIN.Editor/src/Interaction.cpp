@@ -240,6 +240,7 @@ namespace NGIN::Editor
         }
         if (ctrl)
         {
+            if (pressed(Key::R)) { Invoke(Action::ReloadAssets); return true; }
             if (pressed(Key::Digit0)) { Invoke(Action::ResetLayout); return true; }
             for (int i = 0; i < PanelCount; ++i)
                 if (pressed(Key(int(Key::Digit1) + i))) { Invoke(Action::Show, i); return true; }

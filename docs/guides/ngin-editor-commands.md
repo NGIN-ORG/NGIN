@@ -91,6 +91,9 @@ Transform previews leave that revision unchanged.
 | `SetMesh(mesh, pack)` | Validate a mesh against the active cooked pack and assign it to the selection. Zero removes the binding. |
 
 Pass the same active pack used for the scene when assigning assets.
+Before swapping a recooked pack, call `ValidateAssets(proposed)`. This
+checks the current document and mesh references in both directions of
+the undo history. Keep the existing pack if validation fails.
 The session reserves issued IDs across deletes and discarded redo branches.
 Opening a document starts a new ID history. Discard delayed picks from
 the previous document.

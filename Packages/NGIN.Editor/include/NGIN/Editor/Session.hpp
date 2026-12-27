@@ -34,6 +34,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Rename(std::string_view name) -> Result;
         [[nodiscard]] auto SetMesh(Assets::AssetId mesh, const Assets::PackView& pack) -> Result;
         [[nodiscard]] auto SetLandscape(Scene::Landscape landscape) -> Result;
+        [[nodiscard]] auto ValidateAssets(const Assets::PackView& proposed) const -> Result;
 
         [[nodiscard]] auto BeginEdit() -> Result;
         [[nodiscard]] auto Preview(const Math::AffineMatrix3D& local) -> Result;

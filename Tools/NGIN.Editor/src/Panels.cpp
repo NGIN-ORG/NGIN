@@ -27,6 +27,7 @@ namespace NGIN::Editor
             Color color;
             float radius{};
             float weight{}; // positive for a stroke, negative for a line segment
+            TextureHandle texture{};
         };
 
         // One custom element holds editor guides and chrome. Native text labels
@@ -50,7 +51,8 @@ namespace NGIN::Editor
                 {
                     const auto box = shape.rect;
                     const auto radius = CornerRadius::Uniform(Dp{shape.radius});
-                    if (shape.weight < 0)
+                    if (shape.texture) paint.Image(shape.texture, box);
+                    else if (shape.weight < 0)
                         paint.Line({box.x, box.y}, {box.width, box.height}, -shape.weight, shape.color);
                     else if (shape.weight > 0) paint.StrokeRounded(box, radius, shape.weight, shape.color);
                     else if (shape.radius > 0) paint.FillRounded(box, radius, shape.color);
@@ -75,9 +77,10 @@ namespace NGIN::Editor
             std::shared_ptr<Chrome> chrome;
             std::vector<Views::View> children;
             const float w, h;
+            Previews& previews;
 
-            explicit Page(const Controller& state)
-                : app(state), chrome(std::make_shared<Chrome>(state)), w(state.width), h(state.height)
+            Page(const Controller& state, Previews& images)
+                : app(state), chrome(std::make_shared<Chrome>(state)), w(state.width), h(state.height), previews(images)
             {
                 children.push_back(Views::Custom(chrome, Bounds({0, 0, w, h})));
             }
@@ -327,6 +330,12 @@ namespace NGIN::Editor
                 item("Scene", app.sources[app.active].files.scene.filename().string());
                 item("Cooked pack", app.sources[app.active].files.pack.filename().string());
                 item("Contents", std::format("{} objects, {} instances", app.Scene().rows.Size(), app.Snapshot().objects.Size()));
+                if (app.metrics.passes.Size())
+                {
+                    item("Viewport", std::format("{} draws, {} bytes uploaded", app.metrics.draws, app.metrics.uploadBytes));
+                    for (const auto& pass : app.metrics.passes)
+                        item(pass.name, pass.us < 0 ? "No GPU sample" : std::format("{:.1f} µs", pass.us));
+                }
                 const auto* object = app.Document().Find(app.Document().Selected());
                 if (!object) return;
                 item(ObjectProperties()[0].label.View(), std::to_string(object->id));
@@ -342,15 +351,9 @@ namespace NGIN::Editor
             void Thumbnail(float x, float y, UInt64 id)
             {
                 if (!id) { Cube(x + 13, y + 13, Dim); return; }
-                const auto mesh = *app.Scene().pack.Mesh({id});
-                const auto texture = *app.Scene().pack.Texture(mesh.texture);
-                for (UInt32 j = 0; j < 9; ++j)
-                    for (UInt32 i = 0; i < 9; ++i)
-                    {
-                        const auto p = (UIntSize(j) * texture.height / 9 * texture.width + UIntSize(i) * texture.width / 9) * 4;
-                        auto c = [&](int k) { return std::to_integer<unsigned>(texture.rgba8[p + k]) / 255.f; };
-                        Box(x + 3*i, y + 3*j, 3, 3, {c(0), c(1), c(2), 1});
-                    }
+                const auto handle = previews.Get(app.Scene().pack, id, app.camera.orthographic);
+                if (handle) chrome->shapes.PushBack({{x,y,28,28}, {}, 0, 0, handle});
+                else Cube(x + 13, y + 13, Dim);
             }
 
             auto Name(UInt64 id) const -> std::string_view
@@ -693,7 +696,7 @@ namespace NGIN::Editor
                 Layer();
                 const bool windows = app.menu == Action::WindowMenu;
                 const auto x = windows ? 144.f : 94.f;
-                const auto length = 31.f * (windows ? PanelCount+1 : 6);
+                const auto length = 31.f * (windows ? PanelCount+1 : 7);
                 Box(x-3, 44, 230, length+7, Ink(0x0d0e0d), 3);
                 Box(x-2, 45, 228, length+4, Pane, 2);
                 for (const auto& c : app.controls)
@@ -716,6 +719,7 @@ namespace NGIN::Editor
                     case Action::Delete: name = "Delete"; key = "Del"; break;
                     case Action::Parent: name = "Detach from parent"; break;
                     case Action::Reload: name = "Reload scene"; break;
+                    case Action::ReloadAssets: name = "Reload assets"; key = "Ctrl R"; break;
                     default: break;
                     }
                     Label(x+21,y+6,150,name,c.enabled ? White : Dim,13);
@@ -735,9 +739,10 @@ namespace NGIN::Editor
         };
     }
 
-    auto Panels(const Controller& app, std::string_view api) -> UI::Views::View
+    auto Panels(const Controller& app, std::string_view api, Previews& previews) -> UI::Views::View
     {
-        Page page(app);
+        previews.Begin();
+        Page page(app, previews);
         if (app.Prompt())
         {
             if (!app.host) page.Confirmation();
@@ -757,6 +762,7 @@ namespace NGIN::Editor
             page.Box(r.x,r.y,r.w,r.h,Ink(0xffad5c,.19f));
             page.Box(r.x,r.y,r.w,r.h,Gold,0,2);
         }
+        previews.End();
         return UI::Views::Canvas(std::move(page.children));
     }
 }

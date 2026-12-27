@@ -11,6 +11,17 @@ namespace NGIN::Editor
         using Error = Utilities::Unexpected<Text::String>;
     }
 
+    auto Session::ValidateAssets(const Assets::PackView& proposed) const -> Result
+    {
+        if (auto result = Scene::Validate(m_document, &proposed); !result) return result;
+        for (const auto& change : m_history)
+            for (const auto* slots : {&change.inserted, &change.removed})
+                for (const auto& slot : *slots)
+                    if (const auto id = slot.object.mesh; id.value && !proposed.Mesh(id))
+                        return Error(std::format("History still references mesh {}", id.value).c_str());
+        return {};
+    }
+
     auto Session::SetLandscape(Scene::Landscape landscape) -> Result
     {
         if (Editing() || Path().IsEmpty()) return Error("Landscape editing requires an open, idle scene");

@@ -153,6 +153,18 @@ namespace
         key(Key::Escape);
         key(Key::F5);
         Check(app.Playing() && !app.Document().Selected(), "Play required a selection");
+        const auto generation = app.Generation();
+        const auto activePlay = app.Snapshot();
+        const auto originalPack = app.sources[0].files.pack;
+        app.sources[0].files.pack = edited;
+        app.Invoke(Action::ReloadAssets);
+        Check(app.Generation() == generation && !app.message.empty() && app.Scene().pack.Mesh({102}) &&
+              app.Playing() && app.Document().Dirty(), "Failed reimport displaced working play state");
+        app.sources[0].files.pack = originalPack;
+        app.Invoke(Action::ReloadAssets);
+        Check(app.Generation() == generation + 1, "Hot reload did not rebind the pack");
+        Check(app.Playing() && app.Document().Dirty(), "Hot reload displaced unsaved play state");
+        Check(app.Snapshot() == activePlay, "Hot reload displaced the active tick");
         input.Set(Key::Right, true);
         key(Key::G);
         input.Set(Key::Right, false);

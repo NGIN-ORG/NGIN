@@ -190,6 +190,7 @@ namespace NGIN::Editor
             append(Action::Delete, selected);
             append(Action::Parent, selected && Document().Find(Document().Selected())->parent);
             append(Action::Reload, edit);
+            append(Action::ReloadAssets, true);
         }
     }
 }
