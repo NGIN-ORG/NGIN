@@ -1,0 +1,43 @@
+# Native editor design notes
+
+The main task is to place something in a scene, adjust a property and
+test the result. A secondary task is to move a tool to a second monitor
+and get the original layout back. These tasks set the order of controls.
+
+## Research and tradeoffs
+
+Nielsen Norman Group found that broad AI prompts often produced crowded
+prototypes with mismatched controls and no clear priority. A study of
+generated prototypes also found weaker results for originality than for
+practical usability. [Observations from NN/g](https://www.nngroup.com/articles/vague-prototyping/)
+and [prototype study](https://arxiv.org/abs/2605.15124).
+
+A second risk is an interface that seems functional in a screenshot.
+[Design Theater](https://arxiv.org/abs/2607.22928) found discrepancies
+between generated designs and the interactions they promised. Check
+actual pointer input, frame output and saved state. A screenshot is
+useful for evaluating contrast, spacing and visual identity.
+
+The tradeoffs below are design judgments based on documented workflows.
+
+| Editor | Useful behavior | Risk for NGIN and response |
+| --- | --- | --- |
+| [Unity](https://docs.unity3d.com/6000.0/Documentation/Manual/CustomizingYourWorkspace.html) | Dragging a tab can group tools or make a separate window. | A tightly packed tab strip hides destinations. Show the area a drop will occupy before release and keep a separate window command. |
+| [Blender](https://docs.blender.org/manual/en/latest/interface/window_system/areas.html) | A split can dedicate most of the display to the current task. An area can temporarily fill the window. | Corner gestures are easy to miss. Give each group visible controls, and keep the original split tree while maximizing. |
+| [Godot](https://docs.godotengine.org/en/stable/tutorials/editor/customizing_editor.html) | Docks can float and users can restore layouts. | A restored position may belong to a disconnected display. Constrain positions on load and keep Reset Layout on the main window. |
+| [Unreal](https://dev.epicgames.com/documentation/en-us/unreal-engine/content-browser-in-unreal-engine) | Content can stay out of sight until needed, then be docked for longer tasks. | Automatic dismissal can interrupt repeated placement. Give the asset browser a single persistent identity and an explicit close action. |
+
+## Visual and interaction rules
+
+- Give the work surface the most space. Keep one highlight for the active
+  tool or selection. Reserve axis colors for spatial meaning.
+- Use aligned rows, narrow dividers and consistent icon strokes. Avoid
+  repeated cards, decorative gradients on controls, duplicate status text,
+  dashboard counters and badges for information that never changes.
+- Show a name in the hierarchy and editable values in the inspector.
+  Keep asset revisions, internal IDs and provider details available on demand.
+- Keep the window menu reachable if every tool moves elsewhere. Closing a
+  tool cannot close the project or discard document history.
+- Check keyboard and pointer access, split sizes, tab order, cancellation,
+  floating windows, layout recovery and first-launch behavior. Include
+  malformed preferences and a changed desktop in recovery checks.

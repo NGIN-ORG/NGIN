@@ -9,7 +9,7 @@ foreach(package Editor World Platform ShaderCompiler Graphics.Backend.Vulkan Ren
     add_subdirectory("${packages}/NGIN.${package}" "${package}")
 endforeach()
 
-add_library(EditorModel STATIC src/Controller.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp)
+add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp)
 target_link_libraries(EditorModel PUBLIC NGIN::Editor NGIN::World NGIN::Platform::Input NGIN::Base::Serialization)
 add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp)
 target_link_libraries(NGIN.Editor PRIVATE EditorModel NGIN::Platform NGIN::Renderer::TwoD NGIN::Renderer::ThreeD
@@ -30,7 +30,7 @@ endforeach()
 add_custom_command(OUTPUT "${pack}" COMMAND ngin_asset_cooker --output "${pack}" ${sources}
     DEPENDS ngin_asset_cooker ${sources} VERBATIM)
 add_custom_target(EditorAssets ALL DEPENDS "${pack}")
-foreach(test Transform Viewport Controller Workspace)
+foreach(test Transform Viewport Controller Workspace Docking)
     add_executable(Editor${test}Tests tests/${test}Tests.cpp)
     target_link_libraries(Editor${test}Tests PRIVATE EditorModel)
     set(args)
