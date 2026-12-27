@@ -33,6 +33,8 @@ namespace NGIN::Graphics
         NativeResource* resource; // null for samplers
         Filter filter = Filter::Nearest;
         std::span<NativeResource* const> textures{};
+        std::uint32_t mips = 1;
+        Sampling sampling{};
     };
 
     struct NativeWait

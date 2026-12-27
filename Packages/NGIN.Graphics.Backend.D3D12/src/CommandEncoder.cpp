@@ -179,7 +179,15 @@ namespace NGIN::Graphics::D3D12::Detail
         D3D12_TEXTURE_COPY_LOCATION footprint{};
         footprint.pResource = Buffer(buffer);
         footprint.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-        footprint.PlacedFootprint = {offset, {image.desc.Format, area.width, area.height, 1, rowPitch}};
+        // D3D12 addresses the physical (whole-block) footprint even for 2x2 and 1x1 tail levels.
+        const auto format = image.desc.Format;
+        if ((format >= DXGI_FORMAT_BC1_TYPELESS && format <= DXGI_FORMAT_BC5_SNORM) ||
+            (format >= DXGI_FORMAT_BC7_TYPELESS && format <= DXGI_FORMAT_BC7_UNORM_SRGB))
+        {
+            area.width = (area.width + 3u) & ~3u;
+            area.height = (area.height + 3u) & ~3u;
+        }
+        footprint.PlacedFootprint = {offset, {format, area.width, area.height, 1, rowPitch}};
         if (toTexture)
             m_commands->CopyTextureRegion(&subresource, area.x, area.y, 0, &footprint, nullptr);
         else
@@ -266,7 +274,7 @@ namespace NGIN::Graphics::D3D12::Detail
                     view.Format = image.desc.Format == DXGI_FORMAT_R32_TYPELESS ? DXGI_FORMAT_R32_FLOAT : image.desc.Format;
                     view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
                     view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-                    view.Texture2D.MipLevels = 1;
+                    view.Texture2D.MipLevels = binding.mips;
                     view.Texture2D.MostDetailedMip = image.mip;
                     m_device->CreateShaderResourceView(image.object.Get(), &view, m_textures.cpu);
                     m_textures.Advance();
@@ -280,10 +288,13 @@ namespace NGIN::Graphics::D3D12::Detail
                 D3D12_SAMPLER_DESC sampler{};
                 sampler.Filter = binding.filter == Filter::Nearest ? D3D12_FILTER_MIN_MAG_MIP_POINT
                                                                    : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-                sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+                if (binding.sampling.maxAnisotropy > 1) sampler.Filter = D3D12_FILTER_ANISOTROPIC;
+                sampler.AddressU = sampler.AddressV = sampler.AddressW = binding.sampling.repeat ?
+                    D3D12_TEXTURE_ADDRESS_MODE_WRAP : D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
                 sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
-                sampler.MaxAnisotropy = 1;
-                sampler.MaxLOD = D3D12_FLOAT32_MAX;
+                sampler.MaxAnisotropy = binding.sampling.maxAnisotropy;
+                sampler.MinLOD = binding.sampling.minLod;
+                sampler.MaxLOD = binding.sampling.maxLod;
                 m_device->CreateSampler(&sampler, m_samplers.cpu);
                 if (pipeline.compute) m_commands->SetComputeRootDescriptorTable(index, m_samplers.gpu);
                 else m_commands->SetGraphicsRootDescriptorTable(index, m_samplers.gpu);

@@ -53,6 +53,14 @@ namespace NGIN::Graphics::D3D12::Detail
         {
         case Format::NoColor: return DXGI_FORMAT_UNKNOWN;
         case Format::RGBA8: return DXGI_FORMAT_R8G8B8A8_UNORM;
+        case Format::RGBA8Srgb: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+        case Format::BC1: return DXGI_FORMAT_BC1_UNORM;
+        case Format::BC1Srgb: return DXGI_FORMAT_BC1_UNORM_SRGB;
+        case Format::BC3: return DXGI_FORMAT_BC3_UNORM;
+        case Format::BC3Srgb: return DXGI_FORMAT_BC3_UNORM_SRGB;
+        case Format::BC5: return DXGI_FORMAT_BC5_UNORM;
+        case Format::BC7: return DXGI_FORMAT_BC7_UNORM;
+        case Format::BC7Srgb: return DXGI_FORMAT_BC7_UNORM_SRGB;
         case Format::BGRA8: return DXGI_FORMAT_B8G8R8A8_UNORM;
         case Format::R8:    return DXGI_FORMAT_R8_UNORM;
         case Format::RGBA16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;

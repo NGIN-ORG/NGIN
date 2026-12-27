@@ -1,0 +1,145 @@
+#include <NGIN/ShaderCompiler/Graphics.hpp>
+#ifdef NGIN_EXAMPLE_VULKAN
+#include <NGIN/Graphics/Backend/Vulkan.hpp>
+#endif
+#ifdef NGIN_EXAMPLE_D3D12
+#include <NGIN/Graphics/Backend/D3D12.hpp>
+#endif
+#ifdef NGIN_EXAMPLE_OPENGL
+#include <NGIN/Graphics/Backend/OpenGL.hpp>
+#endif
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <iostream>
+#include <stdexcept>
+
+namespace
+{
+    using namespace NGIN::Graphics;
+    namespace SC = NGIN::ShaderCompiler;
+
+    template<class T>
+    auto Require(Result<T> result) -> T
+    {
+        if (!result) throw std::runtime_error(result.error().message);
+        return std::move(result).value();
+    }
+
+    auto Open(std::string_view api, const DeviceDesc& desc) -> std::unique_ptr<Device>
+    {
+#ifdef NGIN_EXAMPLE_VULKAN
+        if (api == "Vulkan") return Require(Vulkan::CreateDevice(desc));
+#endif
+#ifdef NGIN_EXAMPLE_D3D12
+        if (api == "D3D12") return Require(D3D12::CreateDevice(desc));
+#endif
+#ifdef NGIN_EXAMPLE_OPENGL
+        if (api == "OpenGL") return Require(OpenGL::CreateDevice(desc));
+#endif
+        throw std::runtime_error("Unknown texture provider");
+    }
+
+    void TestMips(Device& device, Format format)
+    {
+        const auto levels = Require(device.CreateTextureSet({8, 8, format, "Material"}, 4));
+        const auto block = BlockExtent(format);
+        std::array<std::byte, 8192> bytes{};
+        // Solid red, green, blue and white mip levels. The sRGB red is intentionally midtone.
+        constexpr std::array<std::uint32_t, 4> rgba{0xff000080u, 0xff00ff00u, 0xffff0000u, 0xffffffffu};
+        constexpr std::array<std::uint16_t, 4> bc1{0xf800, 0x07e0, 0x001f, 0xffff};
+        for (unsigned mip = 0; mip < levels.size(); ++mip)
+            for (unsigned y = 0; y < (8u >> mip); y += block)
+                for (unsigned x = 0; x < (8u >> mip); x += block)
+                {
+                    auto* dest = bytes.data() + mip * 2048 + y / block * 256 + x / block * BytesPerBlock(format);
+                    if (block == 1) std::memcpy(dest, &rgba[mip], 4);
+                    else std::memcpy(dest, &bc1[mip], 2);
+                }
+
+        const auto upload = Require(device.CreateBuffer({bytes.size(), Memory::Upload, "Material upload"}));
+        const auto copies = Require(device.CreateBuffer({bytes.size(), Memory::Readback, "Material blocks"}));
+        std::array<std::array<float, 4>, 6> samples{};
+        const auto gpu = Require(device.CreateBuffer({sizeof(samples) / 2, Memory::Device, "Samples"}));
+        const auto result = Require(device.CreateBuffer({sizeof(samples), Memory::Readback, "Samples readback"}));
+        Require(device.Write(upload, 0, bytes));
+        const std::array layout{BindingLayout{0, BindingType::SampledTexture},
+                                BindingLayout{1, BindingType::Sampler}, BindingLayout{2, BindingType::WriteBuffer, 16}};
+        const PipelineDesc desc{.compute = SC::FindShader("Texture.cs", SC::FormatFor(device.Info().api)),
+                                .bindings = layout, .label = "Mip sampler"};
+        Require(SC::ValidatePipeline(desc, device.Info().api));
+        const auto pipeline = Require(device.CreatePipeline(desc));
+        auto cmd = Require(device.Record());
+        for (unsigned i = 0; i < levels.size(); ++i)
+        {
+            Require(cmd.Barrier(levels[i], Access::Undefined, Access::CopyDest));
+            Require(cmd.CopyTexture(levels[i], upload, 256, true, {}, i * 2048));
+            Require(cmd.Barrier(levels[i], Access::CopyDest, Access::CopySource));
+            Require(cmd.CopyTexture(levels[i], copies, 256, false, {}, i * 2048));
+            Require(cmd.Barrier(levels[i], Access::CopySource, Access::ComputeRead));
+        }
+        Require(cmd.Barrier(copies, Access::CopyDest, Access::HostRead));
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            Require(cmd.Barrier(gpu, i ? Access::CopySource : Access::Undefined, Access::ComputeWrite));
+            const auto sampling = i ? Sampling{std::min(4u, device.Info().maxAnisotropy), true, 1, 1} : Sampling{};
+            const std::array bindings{Binding{.mipChain = std::span(levels).subspan(i)},
+                                      Binding{.filter = Filter::Linear, .sampling = sampling}, Binding{gpu}};
+            Require(cmd.Bind(pipeline, bindings));
+            Require(cmd.Dispatch(1));
+            Require(cmd.Barrier(gpu, Access::ComputeWrite, Access::CopySource));
+            Require(cmd.CopyBuffer(gpu, 0, result, i * sizeof(samples) / 2, sizeof(samples) / 2));
+        }
+        Require(cmd.Barrier(result, Access::CopyDest, Access::HostRead));
+        auto point = Require(device.Submit(Require(cmd.Close())));
+        for (auto texture : levels) Require(device.Destroy(texture));
+        Require(device.Wait(point));
+        decltype(bytes) recovered{};
+        Require(device.Read(copies, 0, recovered));
+        for (unsigned mip = 0; mip < levels.size(); ++mip)
+            for (unsigned y = 0; y < (8u >> mip); y += block)
+            {
+                const auto row = mip * 2048 + y / block * 256;
+                const auto size = ((8u >> mip) + block - 1) / block * BytesPerBlock(format);
+                if (std::memcmp(bytes.data() + row, recovered.data() + row, size))
+                    throw std::runtime_error("Material row mismatch in mip " + std::to_string(mip));
+            }
+        Require(device.Read(result, 0, std::as_writable_bytes(std::span(samples))));
+        const decltype(samples) expected{{{block == 1 ? .21586f : 1.f, 0, 0, 1}, {0, .5f, .5f, 1}, {1, 1, 1, 1},
+                                         {0, 0, 1, 1}, {0, 0, 1, 1}, {0, 0, 1, 1}}};
+        for (unsigned i = 0; i < samples.size(); ++i)
+            for (unsigned j = 0; j < 4; ++j)
+                if (!(std::abs(samples[i][j] - expected[i][j]) < .005f))
+                    throw std::runtime_error("Material sample " + std::to_string(i) + " channel " +
+                                             std::to_string(j) + " gave " + std::to_string(samples[i][j]));
+        Require(device.Destroy(pipeline));
+        for (auto handle : {upload, copies, gpu, result}) Require(device.Destroy(handle));
+    }
+}
+
+int main(int argc, char** argv)
+try
+{
+    DeviceDesc desc;
+    if (argc < 2) throw std::runtime_error("Missing provider");
+    for (int i = 2; i < argc; ++i)
+    {
+        const std::string_view arg(argv[i]);
+        if (arg == "--validation") desc.validation = true;
+        else if (arg == "--allow-software") desc.allowSoftware = true;
+        else throw std::runtime_error("Unknown texture flag");
+    }
+    auto device = Open(argv[1], desc);
+    TestMips(*device, Format::RGBA8Srgb);
+    if (device->Info().bcTextures) TestMips(*device, Format::BC1Srgb);
+    std::cout << argv[1] << " matched four levels, trilinear interpolation and clamped tail, BC "
+              << device->Info().bcTextures << ", max anisotropy " << device->Info().maxAnisotropy << '\n';
+    return 0;
+}
+catch (const std::exception& e)
+{
+    std::cerr << e.what() << '\n';
+    return 1;
+}

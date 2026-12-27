@@ -32,6 +32,14 @@ namespace NGIN::Graphics::OpenGL
         switch (format)
         {
         case Format::R8: return {GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1};
+        case Format::RGBA8Srgb: return {GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, 4};
+        case Format::BC1: return {GL_COMPRESSED_RGBA_S3TC_DXT1_EXT, 0, 0, 8};
+        case Format::BC1Srgb: return {GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT, 0, 0, 8};
+        case Format::BC3: return {GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, 0, 0, 16};
+        case Format::BC3Srgb: return {GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT, 0, 0, 16};
+        case Format::BC5: return {GL_COMPRESSED_RG_RGTC2, 0, 0, 16};
+        case Format::BC7: return {GL_COMPRESSED_RGBA_BPTC_UNORM, 0, 0, 16};
+        case Format::BC7Srgb: return {GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM, 0, 0, 16};
         case Format::BGRA8: return {GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, 4};
         case Format::RGBA16Float: return {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, 8};
         case Format::D32Float: return {GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, 4};

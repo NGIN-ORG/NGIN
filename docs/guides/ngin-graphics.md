@@ -133,6 +133,44 @@ preserving previous contents where needed. Depth views support attachments
 and sampling. [Hello.Graphics](../../Examples/Hello.Graphics/src/Depth.cpp)
 checks sibling views, padded rows and unchanged pixels around a patch.
 
+### Filter a resident mip chain
+
+For one sampled `Texture2D`, pass `Binding{.mipChain = levels}` where
+`levels` contains consecutive handles from a single layer through the last
+level. This supports a resident tail while higher-resolution levels upload.
+Level zero in the shader names the first supplied handle. Declare every
+bound level as a read, even when a sampler limits LOD. The recorder checks
+order, layer identity, access and completeness, then pins every level.
+Passing a single texture handle still selects only one subresource.
+
+Use the following for tiling materials with up to 8× anisotropy. Nearest
+filtering and clamped edges are the defaults. Linear filtering interpolates
+across levels. The optional `minLod` and `maxLod` bounds are inclusive
+and range from zero through 32. Anisotropy above one requires linear
+filtering. Vulkan caches up to 256 distinct custom samplers per device.
+OpenGL shares one sampler across the program. [Vulkan sampler parameters](https://docs.vulkan.org/refpages/latest/refpages/source/VkSamplerCreateInfo.html).
+
+```cpp
+const Binding sampler{.filter = Filter::Linear,
+    .sampling = {.maxAnisotropy = std::min(8u, device.Info().maxAnisotropy), .repeat = true}};
+```
+
+`RGBA8Srgb` decodes RGB when sampled and encodes RGB on color writes.
+Alpha stays linear. If `bcTextures` is true the provider also supports
+BC1, BC3, BC5 and BC7 UNORM textures, with sRGB options for BC1, BC3 and
+BC7. These accept copies and sampling. Provide encoded blocks with base
+dimensions divisible by four. A copy starts on block boundaries and
+ends at a boundary or image edge. Use `BlockExtent` and `BytesPerBlock`
+to compute row size. BC1 uses eight bytes per 4 × 4 block, the others
+use sixteen. The aligned pitch is per block row, even for the final 1 × 1
+mip. [Vulkan image copies](https://docs.vulkan.org/guide/latest/image_copies.html)
+and [D3D12 copy footprints](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_placed_subresource_footprint).
+
+The [texture test](../../Examples/Hello.Graphics/tests/Texture.cpp) checks
+exact upload and readback bytes, decoded midtones, trilinear interpolation
+and a sampler clamped to a single level in a tail. Run
+`ctest --test-dir <graphics-build> -R Texture -V` with the Hello.Graphics build.
+
 ## Record and retire work
 
 1. Create buffers, images and pipelines before recording. Device-local

@@ -60,6 +60,14 @@ namespace NGIN::Graphics::Vulkan::Detail
         {
         case Format::NoColor: return VK_FORMAT_UNDEFINED;
         case Format::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
+        case Format::RGBA8Srgb: return VK_FORMAT_R8G8B8A8_SRGB;
+        case Format::BC1: return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
+        case Format::BC1Srgb: return VK_FORMAT_BC1_RGBA_SRGB_BLOCK;
+        case Format::BC3: return VK_FORMAT_BC3_UNORM_BLOCK;
+        case Format::BC3Srgb: return VK_FORMAT_BC3_SRGB_BLOCK;
+        case Format::BC5: return VK_FORMAT_BC5_UNORM_BLOCK;
+        case Format::BC7: return VK_FORMAT_BC7_UNORM_BLOCK;
+        case Format::BC7Srgb: return VK_FORMAT_BC7_SRGB_BLOCK;
         case Format::BGRA8: return VK_FORMAT_B8G8R8A8_UNORM;
         case Format::R8:    return VK_FORMAT_R8_UNORM;
         case Format::D32Float: return VK_FORMAT_D32_SFLOAT;
@@ -128,6 +136,10 @@ namespace NGIN::Graphics::Vulkan::Detail
         uint32_t family{};
         std::array<QueueState, 3> queues{};
         std::array<VkSampler, 2> samplers{};
+        struct CustomSampler { Filter filter; Sampling options; VkSampler handle; };
+        std::vector<CustomSampler> customSamplers;
+        std::mutex samplerMutex;
+        auto Sampler(Filter, const Sampling&) -> Result<VkSampler>;
         std::mutex arenaMutex;
         std::unique_ptr<Arena> freeArenas;
         std::size_t freeArenaCount{};
@@ -177,7 +189,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         std::shared_ptr<Texture> storage;
         uint32_t mip{}, layer{};
         VkImage handle{};
-        VkImageView view{};
+        VkImageView view{}, mipChain{};
         VkExtent2D extent{};
         Format format{};
 
@@ -186,6 +198,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             if (swapchain)
                 return;
             vkDestroyImageView(context->device, view, nullptr);
+            vkDestroyImageView(context->device, mipChain, nullptr);
             if (!storage) vkDestroyImage(context->device, handle, nullptr);
         }
     };

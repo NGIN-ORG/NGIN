@@ -167,8 +167,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 const auto& texture = static_cast<Texture&>(image);
                 const auto buffer = static_cast<Buffer&>(data).handle;
                 VkBufferImageCopy copy{};
-                const auto bytesPerPixel = texture.format == Format::R8 ? 1u : texture.format == Format::RGBA16Float ? 8u : 4u;
-                copy.bufferRowLength = pitch / bytesPerPixel;
+                copy.bufferRowLength = pitch / BytesPerBlock(texture.format) * BlockExtent(texture.format);
                 copy.bufferOffset = offset;
                 copy.imageSubresource = {ImageRange(texture.format).aspectMask, texture.mip, texture.layer, 1};
                 copy.imageOffset = {int32_t(area.x), int32_t(area.y), 0};
@@ -225,16 +224,16 @@ namespace NGIN::Graphics::Vulkan::Detail
                         {
                             const auto* texture = static_cast<const Texture*>(binding.layout.count == 1 ?
                                 binding.resource : binding.textures[element]);
-                            m_images[image++] = {VK_NULL_HANDLE, texture->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+                            m_images[image++] = {VK_NULL_HANDLE, binding.mips > 1 ? texture->mipChain : texture->view,
+                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
                         }
                         break;
                     case BindingType::Sampler:
                     {
-                        const auto filter = static_cast<std::size_t>(binding.filter);
-                        if (filter >= m_context->samplers.size())
-                            return std::unexpected(Error{ErrorCode::InvalidArgument, "Invalid sampler filter"});
+                        auto sampler = m_context->Sampler(binding.filter, binding.sampling);
+                        if (!sampler) return std::unexpected(sampler.error());
                         write.pImageInfo = &m_images[image];
-                        m_images[image++] = {m_context->samplers[filter], VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+                        m_images[image++] = {*sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
                         break;
                     }
                     }

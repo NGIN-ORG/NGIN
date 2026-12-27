@@ -146,6 +146,18 @@ namespace NGIN::Graphics::D3D12::Detail
             m_info.maxDrawCount = UINT_MAX;
             m_info.maxTextureWidth = m_info.maxTextureHeight = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
             m_info.maxTextureLayers = D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION;
+            m_info.maxAnisotropy = D3D12_MAX_MAXANISOTROPY;
+            m_info.bcTextures = true;
+            for (const auto f : {Format::BC1, Format::BC1Srgb, Format::BC3, Format::BC3Srgb,
+                                 Format::BC5, Format::BC7, Format::BC7Srgb})
+            {
+                D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
+                support.Format = NativeFormat(f);
+                constexpr auto required = D3D12_FORMAT_SUPPORT1_TEXTURE2D | D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE;
+                if (FAILED(m_device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))) ||
+                    (support.Support1 & required) != required)
+                    m_info.bcTextures = false;
+            }
             D3D12_FEATURE_DATA_D3D12_OPTIONS5 ray{};
             if (SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &ray, sizeof(ray))))
                 m_info.nativeRayQuery = ray.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1;
@@ -268,7 +280,8 @@ namespace NGIN::Graphics::D3D12::Detail
             const bool depth = desc.format == Format::D32Float;
             texture.Format = depth ? DXGI_FORMAT_R32_TYPELESS : NativeFormat(desc.format);
             texture.SampleDesc.Count = 1;
-            texture.Flags = depth ? D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL : D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+            if (!IsCompressed(desc.format))
+                texture.Flags = depth ? D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL : D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
             return texture;
         }
 
@@ -290,7 +303,8 @@ namespace NGIN::Graphics::D3D12::Detail
             heapDesc.SizeInBytes = size.SizeInBytes * layers;
             heapDesc.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
             heapDesc.Properties.CreationNodeMask = heapDesc.Properties.VisibleNodeMask = 1;
-            heapDesc.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES;
+            heapDesc.Flags = IsCompressed(desc.format) ? D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES
+                                                       : D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES;
             ComPtr<ID3D12Heap> heap;
             auto hr = m_device->CreateHeap(&heapDesc, IID_PPV_ARGS(&heap));
             if (FAILED(hr)) return Failure(hr, "Create texture set heap " + desc.label);

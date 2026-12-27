@@ -105,6 +105,8 @@ endforeach()
 # Exercise the engine's math ABI in a separate consumer. The standalone
 # visibility fixture and the Graphics libraries keep their dependency closure.
 add_executable(NGINGraphicsCameraTests tests/Camera.cpp)
+add_executable(NGINGraphicsTextureTests tests/Texture.cpp)
+ngin_compile_shaders(NGINGraphicsTextureTests ${shader_options} tests/Texture.cs.hlsl)
 target_link_libraries(NGINGraphicsCameraTests PRIVATE NGIN::Base::Foundation)
 ngin_compile_shaders(NGINGraphicsCameraTests ${shader_options} tests/Camera.cs.hlsl)
 foreach(api IN ITEMS Vulkan D3D12 OpenGL)
@@ -112,13 +114,17 @@ foreach(api IN ITEMS Vulkan D3D12 OpenGL)
     if(NGIN_GRAPHICS_EXAMPLE_${upper})
         target_compile_definitions(NGINGraphicsCameraTests PRIVATE NGIN_EXAMPLE_${upper})
         target_link_libraries(NGINGraphicsCameraTests PRIVATE NGIN::Graphics::${api})
+        target_compile_definitions(NGINGraphicsTextureTests PRIVATE NGIN_EXAMPLE_${upper})
+        target_link_libraries(NGINGraphicsTextureTests PRIVATE NGIN::Graphics::${api})
+        add_test(NAME "Graphics.${api}.Texture" COMMAND NGINGraphicsTextureTests ${api} ${flags})
         add_test(NAME "Graphics.${api}.Camera" COMMAND NGINGraphicsCameraTests ${api} ${flags})
         string(TOLOWER "${api}" lower)
         add_test(NAME "Graphics.${api}.Depth" COMMAND Hello.Graphics --${lower} --depth ${flags})
-        set_tests_properties("Graphics.${api}.Camera" "Graphics.${api}.Depth" PROPERTIES
+        set_tests_properties("Graphics.${api}.Camera" "Graphics.${api}.Depth" "Graphics.${api}.Texture" PROPERTIES
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error" TIMEOUT 90)
         if(api STREQUAL "OpenGL" AND EXISTS "/dev/dxg" AND NOT DEFINED ENV{GALLIUM_DRIVER})
-            set_property(TEST Graphics.OpenGL.Camera Graphics.OpenGL.Depth PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
+            set_property(TEST Graphics.OpenGL.Camera Graphics.OpenGL.Depth Graphics.OpenGL.Texture
+                PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
         endif()
     endif()
 endforeach()

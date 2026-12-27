@@ -2,6 +2,7 @@
 
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Utilities/Callable.hpp>
+#include <algorithm>
 #include <climits>
 
 namespace NGIN::Graphics::OpenGL
@@ -56,7 +57,8 @@ namespace NGIN::Graphics::OpenGL
                              bool upload, Rect area, std::uint64_t offset) -> Result<void> override
             {
                 auto& image = static_cast<TextureResource&>(texture);
-                const auto bytes = std::uint64_t(pitch) * area.height;
+                const auto block = BlockExtent(image.desc.format);
+                const auto bytes = std::uint64_t(pitch) * ((area.height + block - 1) / block);
                 if (bytes > INT_MAX)
                     return std::unexpected(Error{ErrorCode::Unsupported, "GL pixel transfer exceeds 2 GiB"});
                 ops.EmplaceBack([&image, id = BufferId(buffer), pitch, upload, area, offset](const State&) {
@@ -65,6 +67,24 @@ namespace NGIN::Graphics::OpenGL
                     const auto target = upload ? GL_PIXEL_UNPACK_BUFFER : GL_PIXEL_PACK_BUFFER;
                     const auto length = upload ? GL_UNPACK_ROW_LENGTH : GL_PACK_ROW_LENGTH;
                     glBindBuffer(target, id);
+                    if (IsCompressed(desc.format))
+                    {
+                        // Transfer one complete block row at a time, keeping PBO padding untouched.
+                        const auto row = GLsizei(((area.width + 3) / 4) * pixel.bytes);
+                        for (unsigned y = 0; y < area.height; y += 4)
+                        {
+                            const auto h = GLsizei(std::min(4u, area.height - y));
+                            auto* ptr = reinterpret_cast<void*>(std::uintptr_t(offset + (y / 4) * pitch));
+                            if (upload)
+                                glCompressedTextureSubImage2D(image.id, 0, GLint(area.x), GLint(area.y + y),
+                                    GLsizei(area.width), h, pixel.storage, row, ptr);
+                            else
+                                glGetCompressedTextureSubImage(image.id, 0, GLint(area.x), GLint(area.y + y), 0,
+                                    GLsizei(area.width), h, 1, row, ptr);
+                        }
+                        glBindBuffer(target, 0);
+                        return;
+                    }
                     glPixelStorei(length, GLint(pitch / pixel.bytes));
                     auto* address = reinterpret_cast<void*>(std::uintptr_t(offset));
                     if (upload)
@@ -105,8 +125,23 @@ namespace NGIN::Graphics::OpenGL
                 });
 
                 bool linear = false;
+                Sampling sampling;
                 for (const auto& b : bindings)
-                    if (b.layout.type == BindingType::Sampler) linear = b.filter == Filter::Linear;
+                    if (b.layout.type == BindingType::Sampler)
+                    {
+                        linear = b.filter == Filter::Linear;
+                        sampling = b.sampling;
+                    }
+                // This provider supports one sampler per program. Configure the shared object
+                // on the GL thread in recorded order, before any of the corresponding draws.
+                ops.EmplaceBack([linear, sampling](const State& state) {
+                    const auto id = linear ? state.linear : state.nearest;
+                    glSamplerParameteri(id, GL_TEXTURE_WRAP_S, sampling.repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+                    glSamplerParameteri(id, GL_TEXTURE_WRAP_T, sampling.repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+                    glSamplerParameterf(id, GL_TEXTURE_MAX_ANISOTROPY, GLfloat(sampling.maxAnisotropy));
+                    glSamplerParameterf(id, GL_TEXTURE_MIN_LOD, sampling.minLod);
+                    glSamplerParameterf(id, GL_TEXTURE_MAX_LOD, sampling.maxLod);
+                });
                 for (const auto& b : bindings)
                 {
                     if (b.layout.type == BindingType::Sampler) continue;
@@ -127,7 +162,8 @@ namespace NGIN::Graphics::OpenGL
                     for (unsigned i = 0; i < b.layout.count; ++i)
                     {
                         auto* object = b.textures.empty() ? b.resource : b.textures[i];
-                        const auto id = static_cast<TextureResource*>(object)->id;
+                        const auto* texture = static_cast<TextureResource*>(object);
+                        const auto id = b.mips > 1 ? texture->mipChain : texture->id;
                         ops.EmplaceBack([slot = b.layout.slot + i, id, linear](const State& state) {
                             glBindTextureUnit(slot, id);
                             glBindSampler(slot, linear ? state.linear : state.nearest);
@@ -155,6 +191,8 @@ namespace NGIN::Graphics::OpenGL
                     glNamedFramebufferDrawBuffer(fbo, color ? GL_COLOR_ATTACHMENT0 : GL_NONE);
                     glNamedFramebufferReadBuffer(fbo, color ? GL_COLOR_ATTACHMENT0 : GL_NONE);
                     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+                    if (color && color->desc.format == Format::RGBA8Srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+                    else glDisable(GL_FRAMEBUFFER_SRGB);
                     glViewport(0, 0, GLsizei(desc.width), GLsizei(desc.height));
                     glDisable(GL_SCISSOR_TEST);
                 });
@@ -211,6 +249,7 @@ namespace NGIN::Graphics::OpenGL
             {
                 ops.EmplaceBack([](const State&) {
                     glDisable(GL_SCISSOR_TEST);
+                    glDisable(GL_FRAMEBUFFER_SRGB);
                     glBindFramebuffer(GL_FRAMEBUFFER, 0);
                 });
                 return {};

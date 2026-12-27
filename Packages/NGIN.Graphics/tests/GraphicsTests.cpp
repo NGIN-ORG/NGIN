@@ -110,6 +110,46 @@ namespace
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
 
+    void FilteredMips()
+    {
+        auto backend = std::make_unique<Provider>();
+        backend->info.maxTextureLayers = 2;
+        auto& info = backend->info;
+        Device device(std::move(backend));
+        CHECK(device.CreateTexture({8, 8, Format::BC1}).error().code == ErrorCode::Unsupported);
+        info.bcTextures = true;
+        CHECK(!device.CreateTexture({8, 7, Format::BC3Srgb}));
+        auto levels = Take(device.CreateTextureSet({8, 8, Format::BC1Srgb}, 4, 2));
+        auto upload = Take(device.CreateBuffer({512, Memory::Upload}));
+        const std::array<std::byte, 4> code{};
+        const std::array layout{BindingLayout{0, BindingType::SampledTexture}, BindingLayout{1, BindingType::Sampler}};
+        auto pipeline = Take(device.CreatePipeline({.compute = code, .bindings = layout}));
+        CHECK(!device.CreatePipeline({.vertex = code, .fragment = code, .colorFormat = Format::BC5}));
+        auto cmd = Take(device.Record());
+        CHECK(!cmd.Barrier(levels[0], Access::Undefined, Access::ColorAttachment));
+        Take(cmd.Barrier(levels[0], Access::Undefined, Access::CopyDest));
+        CHECK(!cmd.CopyTexture(levels[0], upload, 256, true, Rect{1, 0, 4, 4}));
+        CHECK(!cmd.CopyTexture(levels[0], upload, 256, true, Rect{0, 0, 6, 4}));
+        Take(cmd.CopyTexture(levels[0], upload, 256, true));
+        for (int i = 1; i < 8; ++i) Take(cmd.Barrier(levels[i], Access::Undefined, Access::ComputeRead));
+        auto bind = [&](std::span<const Texture> chain, Sampling sampling = {}) {
+            return cmd.Bind(pipeline, std::array{Binding{.mipChain = chain},
+                                                Binding{.filter = Filter::Linear, .sampling = sampling}});
+        };
+        auto all = std::span(levels);
+        CHECK(!bind(all.first(4))); // Level zero is being updated.
+        CHECK(!bind(all.subspan(1, 2)));
+        CHECK(!bind(std::array{levels[1], levels[2], levels[7]}));
+        CHECK(!bind(all.last(4), {.maxAnisotropy = 2}));
+        CHECK(!bind(all.last(4), {.minLod = 3, .maxLod = 1}));
+        Take(bind(all.subspan(1, 3)));
+        Take(cmd.Dispatch(1));
+        Take(device.Wait(Take(device.Submit(Take(cmd.Close())))));
+        Take(device.Destroy(pipeline));
+        Take(device.Destroy(upload));
+        for (auto texture : levels) Take(device.Destroy(texture));
+    }
+
     void MipCopies()
     {
         auto backend = std::make_unique<Provider>();
@@ -450,6 +490,7 @@ namespace
 
 int main()
 {
+    FilteredMips();
     MipCopies();
     ComputeSampling();
     MeshDispatch();

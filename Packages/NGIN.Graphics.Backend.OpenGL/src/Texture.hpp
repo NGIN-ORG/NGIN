@@ -7,7 +7,7 @@ namespace NGIN::Graphics::OpenGL
 {
     struct TextureResource final : NativeResource
     {
-        GLuint id{};
+        GLuint id{}, mipChain{};
         TextureDesc desc;
         bool owned = true;
         ~TextureResource() override;

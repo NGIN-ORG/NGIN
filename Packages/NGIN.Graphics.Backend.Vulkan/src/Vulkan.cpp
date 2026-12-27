@@ -13,6 +13,8 @@ namespace NGIN::Graphics::Vulkan::Detail
             // Public device retirement guarantees no recorded work is pending.
             for (auto sampler : samplers)
                 vkDestroySampler(device, sampler, nullptr);
+            for (const auto& sampler : customSamplers)
+                vkDestroySampler(device, sampler.handle, nullptr);
             for (const auto& queue : queues)
                 vkDestroySemaphore(device, queue.timeline, nullptr);
             while (freeArenas)
@@ -161,6 +163,9 @@ namespace NGIN::Graphics::Vulkan::Detail
                 const auto& limits = properties.limits;
                 context.info.maxTextureWidth = std::min(limits.maxImageDimension2D, limits.maxFramebufferWidth);
                 context.info.maxTextureLayers = limits.maxImageArrayLayers;
+                context.info.maxAnisotropy = core.features.samplerAnisotropy ?
+                    std::min(16u, static_cast<uint32_t>(limits.maxSamplerAnisotropy)) : 1u;
+                context.info.bcTextures = core.features.textureCompressionBC;
                 context.info.maxTextureHeight = std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight);
                 context.info.graphicsTimestampValidBits = queues[i].timestampValidBits;
                 if (queues[i].timestampValidBits)
@@ -220,6 +225,8 @@ namespace NGIN::Graphics::Vulkan::Detail
         VkPhysicalDeviceFeatures features{};
         features.multiDrawIndirect = true;
         features.drawIndirectFirstInstance = true;
+        features.samplerAnisotropy = context.info.maxAnisotropy > 1;
+        features.textureCompressionBC = context.info.bcTextures;
         auto v12 = Structure<VkPhysicalDeviceVulkan12Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
         auto v13 = Structure<VkPhysicalDeviceVulkan13Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
         features.shaderSampledImageArrayDynamicIndexing = context.info.maxSampledTextures > 1;
@@ -343,14 +350,38 @@ namespace NGIN::Graphics::Vulkan::Detail
 
         for (auto filter : {Filter::Nearest, Filter::Linear})
         {
-            auto sampler = Structure<VkSamplerCreateInfo>(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
-            sampler.magFilter = sampler.minFilter = filter == Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-            sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            auto& handle = context.samplers[static_cast<std::size_t>(filter)];
-            if (auto status = CreateHandle(handle, vkCreateSampler, context.device, &sampler, nullptr); status != VK_SUCCESS)
-                return Failure("vkCreateSampler", status);
+            auto sampler = context.Sampler(filter, {});
+            if (!sampler) return std::unexpected(sampler.error());
+            context.samplers[static_cast<std::size_t>(filter)] = *sampler;
         }
         return {};
+    }
+
+    auto Context::Sampler(Filter filter, const Sampling& options) -> Result<VkSampler>
+    {
+        const auto standard = samplers[static_cast<std::size_t>(filter)];
+        if (standard && options == Sampling{}) return standard;
+        // Immutable samplers are shared across recorders. Bound the cache over the device lifetime.
+        std::lock_guard lock(samplerMutex);
+        for (const auto& item : customSamplers)
+            if (item.filter == filter && item.options == options) return item.handle;
+        if (customSamplers.size() >= 256)
+            return std::unexpected(Error{ErrorCode::Unsupported, "Vulkan sampler cache exhausted"});
+        const bool linear = filter == Filter::Linear;
+        auto sampler = Structure<VkSamplerCreateInfo>(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
+        sampler.magFilter = sampler.minFilter = linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        sampler.mipmapMode = linear ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
+            options.repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        sampler.anisotropyEnable = options.maxAnisotropy > 1;
+        sampler.maxAnisotropy = static_cast<float>(options.maxAnisotropy);
+        sampler.minLod = options.minLod;
+        sampler.maxLod = options.maxLod;
+        VkSampler handle{};
+        if (auto status = CreateHandle(handle, vkCreateSampler, device, &sampler, nullptr); status != VK_SUCCESS)
+            return Failure("vkCreateSampler", status);
+        if (options != Sampling{}) customSamplers.push_back({filter, options, handle});
+        return handle;
     }
 
     auto VulkanBackend::Budget() const -> MemoryBudget
@@ -422,7 +453,10 @@ namespace NGIN::Graphics::Vulkan::Detail
         if (desc.format == Format::D32Float)
             create.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
         else
-            create.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        {
+            create.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            if (!IsCompressed(desc.format)) create.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        }
         VkImageFormatProperties support{};
         if (const auto status = vkGetPhysicalDeviceImageFormatProperties(m_context->physical, create.format, create.imageType,
                             create.tiling, create.usage, create.flags, &support); status != VK_SUCCESS)
@@ -459,9 +493,17 @@ namespace NGIN::Graphics::Vulkan::Detail
                 texture->format = desc.format;
                 view.subresourceRange.baseMipLevel = texture->mip = mip;
                 view.subresourceRange.baseArrayLayer = texture->layer = layer;
+                view.subresourceRange.levelCount = 1;
                 if (const auto status = CreateHandle(texture->view, vkCreateImageView, m_context->device, &view, nullptr);
                     status != VK_SUCCESS)
                     return Failure("vkCreateImageView", status);
+                if (mips - mip > 1)
+                {
+                    view.subresourceRange.levelCount = mips - mip;
+                    if (const auto status = CreateHandle(texture->mipChain, vkCreateImageView, m_context->device, &view, nullptr);
+                        status != VK_SUCCESS)
+                        return Failure("vkCreateImageView for mip chain", status);
+                }
                 views.push_back(std::move(texture));
             }
         return views;

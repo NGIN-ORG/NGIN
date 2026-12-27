@@ -54,8 +54,9 @@ namespace NGIN::Graphics::D3D12::Detail
             }
             else
             {
-                const auto flags = resource->IsBuffer() ? D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS
-                                                        : D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES;
+                const auto flags = resource->IsBuffer() ? D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS :
+                    (desc.Flags & (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL))
+                        ? D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES : D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES;
                 resource->lease = std::make_shared<HeapLease>();
                 auto offset = Reserve(device, heap, flags, info.SizeInBytes, *resource->lease);
                 if (!offset)

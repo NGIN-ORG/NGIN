@@ -34,7 +34,27 @@ namespace NGIN::Graphics
     enum class Memory { Device, Upload, Readback };
     enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler };
     enum class Filter { Nearest, Linear };
-    enum class Format { RGBA8, BGRA8, R8, D32Float, RGBA16Float, NoColor };
+    enum class Format
+    {
+        RGBA8, BGRA8, R8, D32Float, RGBA16Float, NoColor,
+        RGBA8Srgb, BC1, BC1Srgb, BC3, BC3Srgb, BC5, BC7, BC7Srgb
+    };
+
+    constexpr auto IsCompressed(Format f) -> bool { return f >= Format::BC1 && f <= Format::BC7Srgb; }
+    constexpr auto BlockExtent(Format f) -> std::uint32_t { return IsCompressed(f) ? 4u : 1u; }
+    constexpr auto BytesPerBlock(Format f) -> std::uint32_t
+    {
+        if (IsCompressed(f)) return f == Format::BC1 || f == Format::BC1Srgb ? 8u : 16u;
+        return f == Format::R8 ? 1u : f == Format::RGBA16Float ? 8u : f == Format::NoColor ? 0u : 4u;
+    }
+
+    struct Sampling
+    {
+        std::uint32_t maxAnisotropy = 1;
+        bool repeat = false;
+        float minLod = 0, maxLod = 32;
+        auto operator==(const Sampling&) const -> bool = default;
+    };
     enum class DepthMode { Disabled, LessEqual, GreaterEqual };
     enum class Access
     {
@@ -101,6 +121,8 @@ namespace NGIN::Graphics
         std::uint32_t maxMeshVertices{}, maxMeshPrimitives{}, maxTaskPayloadBytes{};
         std::uint32_t maxTextureLayers{};
         std::optional<bool> nativeRayQuery{}; // Adapter inventory. No portable acceleration structure API yet.
+        std::uint32_t maxAnisotropy = 1;
+        bool bcTextures = false;
     };
 
     struct MemoryBudget

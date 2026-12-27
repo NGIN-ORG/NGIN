@@ -13,6 +13,7 @@ namespace NGIN::Graphics::OpenGL
     TextureResource::~TextureResource()
     {
         if (owned) glDeleteTextures(1, &id);
+        if (mipChain) glDeleteTextures(1, &mipChain);
     }
 
     auto Check(const char* operation) -> Result<void>
@@ -153,6 +154,16 @@ namespace NGIN::Graphics::OpenGL
                 GLint maxLayers{};
                 glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &maxLayers);
                 m_info.maxTextureLayers = unsigned(maxLayers);
+                GLfloat maxAnisotropy{};
+                glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &maxAnisotropy);
+                m_info.maxAnisotropy = std::min(16u, unsigned(maxAnisotropy));
+                GLint extensionCount{};
+                glGetIntegerv(GL_NUM_EXTENSIONS, &extensionCount);
+                for (GLint i = 0; i < extensionCount; ++i)
+                {
+                    auto name = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, GLuint(i)));
+                    if (std::string_view(name) == "GL_EXT_texture_compression_s3tc") m_info.bcTextures = true;
+                }
                 m_info.maxSampledTextures = unsigned(m_maxUnits);
                 m_state.drawCount = ResolveDrawCount();
                 if (!m_state.drawCount)
@@ -171,7 +182,8 @@ namespace NGIN::Graphics::OpenGL
                 glCreateFramebuffers(1, &m_state.framebuffer);
                 const auto sampler = [](GLuint& id, GLint filter) {
                     glCreateSamplers(1, &id);
-                    glSamplerParameteri(id, GL_TEXTURE_MIN_FILTER, filter);
+                    glSamplerParameteri(id, GL_TEXTURE_MIN_FILTER,
+                                        filter == GL_LINEAR ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_NEAREST);
                     glSamplerParameteri(id, GL_TEXTURE_MAG_FILTER, filter);
                     glSamplerParameteri(id, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
                     glSamplerParameteri(id, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -235,6 +247,11 @@ namespace NGIN::Graphics::OpenGL
                         view->desc = {std::max(1u, desc.width >> mip), std::max(1u, desc.height >> mip), desc.format, desc.label};
                         glGenTextures(1, &view->id);
                         glTextureView(view->id, GL_TEXTURE_2D, storage.id, format, mip, 1, layer, 1);
+                        if (mips - mip > 1)
+                        {
+                            glGenTextures(1, &view->mipChain);
+                            glTextureView(view->mipChain, GL_TEXTURE_2D, storage.id, format, mip, mips - mip, layer, 1);
+                        }
                         if (auto ok = Check("texture set view"); !ok) return std::unexpected(ok.error());
                         views.push_back(std::move(view));
                     }

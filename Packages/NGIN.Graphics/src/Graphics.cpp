@@ -47,6 +47,8 @@ namespace NGIN::Graphics
             Kind kind{};
             BufferDesc buffer;
             TextureDesc texture;
+            ResourceHandle previousMip{};
+            std::uint32_t mipsRemaining = 1;
             bool compute = false;
             bool mesh = false;
             bool task = false;
@@ -64,7 +66,8 @@ namespace NGIN::Graphics
                     return access == Access::DepthWrite || access == Access::FragmentRead || access == Access::ComputeRead;
                 if (kind == Kind::Texture)
                     return access == Access::CopySource || access == Access::CopyDest ||
-                           access == Access::ColorAttachment || access == Access::FragmentRead || access == Access::ComputeRead;
+                           (access == Access::ColorAttachment && !IsCompressed(texture.format)) ||
+                           access == Access::FragmentRead || access == Access::ComputeRead;
                 if (buffer.memory == Memory::Upload) return access == Access::CopySource;
                 if (buffer.memory == Memory::Readback)
                     return access == Access::CopyDest || access == Access::HostRead;
@@ -359,8 +362,14 @@ namespace NGIN::Graphics
 
     static auto CheckTexture(const TextureDesc& desc, const DeviceInfo& limits) -> Result<void>
     {
-        if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA16Float)
+        if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::BC7Srgb ||
+            desc.format == Format::NoColor)
             return Invalid("Invalid texture descriptor");
+        if (IsCompressed(desc.format))
+        {
+            if (!limits.bcTextures) return Invalid("Block compression unavailable", ErrorCode::Unsupported);
+            if (desc.width % 4 || desc.height % 4) return Invalid("BC base extent must be a multiple of four");
+        }
         if (limits.maxTextureWidth && desc.width > limits.maxTextureWidth)
             return std::unexpected(Error{ErrorCode::Unsupported, "Texture width exceeds maxTextureWidth " +
                                                                std::to_string(limits.maxTextureWidth)});
@@ -402,6 +411,8 @@ namespace NGIN::Graphics
             auto resource = std::make_shared<Resource>();
             resource->kind = Kind::Texture;
             resource->texture = base;
+            if (mip) resource->previousMip = handles.back();
+            resource->mipsRemaining = mips - static_cast<std::uint32_t>(mip);
             resource->texture.width = std::max(1u, base.width >> mip);
             resource->texture.height = std::max(1u, base.height >> mip);
             resource->native = std::move(view);
@@ -417,7 +428,7 @@ namespace NGIN::Graphics
         const bool task = !desc.task.empty();
         const bool depthOnly = desc.colorFormat == Format::NoColor;
         if (desc.depth < DepthMode::Disabled || desc.depth > DepthMode::GreaterEqual ||
-            desc.colorFormat < Format::RGBA8 || desc.colorFormat > Format::NoColor || desc.colorFormat == Format::D32Float)
+            desc.colorFormat < Format::RGBA8 || desc.colorFormat > Format::RGBA8Srgb || desc.colorFormat == Format::D32Float)
             return Invalid("Invalid attachment format or depth mode");
         if ((task && !mesh) || (mesh && (!desc.vertex.empty() || compute)))
             return Invalid("Mesh replaces vertex, and task requires mesh");
@@ -732,10 +743,14 @@ namespace NGIN::Graphics
         const auto area = region.value_or(Rect{0, 0, desc.width, desc.height});
         if (!Fits(desc.width, area.x, area.width) || !Fits(desc.height, area.y, area.height))
             return Invalid("Texture copy region exceeds the view");
-        const auto width = std::uint64_t(area.width) * (desc.format == Format::R8 ? 1 :
-                                                        desc.format == Format::RGBA16Float ? 8 : 4);
+        const auto block = BlockExtent(desc.format);
+        if (area.x % block || area.y % block || (area.width % block && area.x + area.width != desc.width) ||
+            (area.height % block && area.y + area.height != desc.height))
+            return Invalid("BC copy region must cover whole blocks except at the image edge");
+        const auto width = ((std::uint64_t(area.width) + block - 1) / block) * BytesPerBlock(desc.format);
+        const auto rows = (std::uint64_t(area.height) + block - 1) / block;
         if (pitch % 256 || pitch < width || offset % 512 ||
-            !Fits((*b)->buffer.size, offset, std::uint64_t(pitch) * area.height))
+            !Fits((*b)->buffer.size, offset, std::uint64_t(pitch) * rows))
             return Invalid("Texture copy requires a 256-byte pitch, 512-byte offset and enough padded rows");
         return m_recording->context->Invoke([&] {
             return m_recording->payload.encoder->CopyTexture(*(*t)->native, *(*b)->native, pitch, toTexture, area, offset);
@@ -770,6 +785,33 @@ namespace NGIN::Graphics
         {
             const auto& binding = bindings[i];
             const auto& layout = desc.layout[i];
+            if (layout.type != BindingType::Sampler && binding.sampling != Sampling{})
+                return Invalid("Sampling options require a sampler");
+            if (!binding.mipChain.empty())
+            {
+                if (layout.type != BindingType::SampledTexture || layout.count != 1 ||
+                    binding.resource.device || !binding.textures.empty())
+                    return Invalid("A mip chain requires one sampled texture slot");
+                NativeResource* view = nullptr;
+                ResourceHandle previous{};
+                for (auto texture : binding.mipChain)
+                {
+                    auto level = record.Get(texture, Kind::Texture, textureRead);
+                    if (!level) return std::unexpected(level.error());
+                    if (!view)
+                    {
+                        if ((*level)->mipsRemaining != binding.mipChain.size())
+                            return Invalid("Mip chain must include every level after the selected base");
+                        view = (*level)->native.get();
+                    }
+                    else if ((*level)->previousMip != previous)
+                        return Invalid("Mip chain must be contiguous and belong to one layer");
+                    previous = texture;
+                }
+                record.bindings.push_back({layout, view, Filter::Nearest, {},
+                                           static_cast<std::uint32_t>(binding.mipChain.size())});
+                continue;
+            }
             if (layout.count > 1)
             {
                 if (binding.resource.device || binding.textures.size() != layout.count)
@@ -789,7 +831,13 @@ namespace NGIN::Graphics
             NativeResource* native = nullptr;
             if (layout.type == BindingType::Sampler)
             {
-                if (binding.resource.device || binding.filter < Filter::Nearest || binding.filter > Filter::Linear) return Invalid("Invalid sampler");
+                const auto& s = binding.sampling;
+                if (binding.resource.device || binding.filter < Filter::Nearest || binding.filter > Filter::Linear ||
+                    !std::isfinite(s.minLod) || !std::isfinite(s.maxLod) || s.minLod < 0 || s.minLod > s.maxLod ||
+                    s.maxLod > 32 || !s.maxAnisotropy || (s.maxAnisotropy > 1 && binding.filter != Filter::Linear))
+                    return Invalid("Invalid sampler filter, LOD range or anisotropy");
+                if (s.maxAnisotropy > record.context->backend->Info().maxAnisotropy)
+                    return Invalid("Sampler exceeds maxAnisotropy", ErrorCode::Unsupported);
             }
             else
             {
@@ -803,7 +851,7 @@ namespace NGIN::Graphics
                     return Invalid("Buffer size must be divisible by the binding stride");
                 native = (*resource)->native.get();
             }
-            record.bindings.push_back({layout, native, binding.filter});
+            record.bindings.push_back({layout, native, binding.filter, {}, 1, binding.sampling});
         }
         auto result = record.context->Invoke([&] { return record.payload.encoder->Bind(*desc.native, record.bindings); });
         record.pipeline = result ? *p : nullptr;

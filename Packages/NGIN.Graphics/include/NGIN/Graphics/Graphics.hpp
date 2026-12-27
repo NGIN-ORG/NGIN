@@ -35,6 +35,9 @@ namespace NGIN::Graphics
         ResourceHandle resource{};
         Filter filter = Filter::Nearest;
         std::span<const Texture> textures{};
+        /// A single sampled texture. Pass every mip from the desired base through the end of one layer.
+        std::span<const Texture> mipChain{};
+        Sampling sampling{}; // Sampler bindings only.
     };
 
     struct QueuePoint
