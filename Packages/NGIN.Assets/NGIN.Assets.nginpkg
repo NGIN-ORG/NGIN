@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Assets" Version="0.1.0">
+  <Metadata>
+    <Description>Versioned asset packs and deterministic offline cooking.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Library Name="Assets" Default="true">
+    <Uses>
+      <Package Name="NGIN.Base" Version="0.1" Public="true">
+        <Library Name="Foundation" />
+      </Package>
+    </Uses>
+  </Library>
+  <Tool Name="AssetCooker">
+    <Uses>
+      <Library Name="Assets" />
+      <Package Name="NGIN.Base" Version="0.1">
+        <Library Name="IO" />
+        <Library Name="Serialization" />
+      </Package>
+    </Uses>
+  </Tool>
+  <Generator Name="CookAssets" Tool="AssetCooker" Deterministic="true">
+    <Inputs>
+      <File Include="**/*.asset.json" />
+    </Inputs>
+    <Outputs>
+      <File Path="generated/content.ngap" />
+    </Outputs>
+  </Generator>
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Assets" Name="NGIN::Assets" />
+      <cmake:Target Export="AssetCooker" Name="ngin_asset_cooker" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

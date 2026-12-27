@@ -47,6 +47,9 @@ See the [libraries index](libraries/README.md) for `NGIN.Base`, `NGIN.Core`,
 Play [Briar](../Examples/Engine.Forest/README.md) to try the forest and voxel worlds,
 [NGIN.Platform](../Packages/NGIN.Platform/README.md) input and
 [NGIN.Engine](../Packages/NGIN.Engine/README.md) simulation plugins.
+See [engine coordinates](guides/engine-coordinates.md) for cameras,
+transforms and depth, and [cooking asset packs](guides/ngin-assets.md)
+for a textured quad and tree with stable IDs.
 
 For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md), the
 [graphics checks](../Examples/Hello.Graphics/README.md) and the

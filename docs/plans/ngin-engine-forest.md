@@ -174,6 +174,15 @@ projection and frustum extraction with an optional far plane. The
 Foundation and HLSL clip coordinates on the GPU. Windows D3D12 and Vulkan
 passed on the RTX 4080. Linux hardware coverage remains open.
 
+**03 implementation.** [NGIN.Assets](../guides/ngin-assets.md) provides
+versioned source documents, original textured quad and tree fixtures,
+a deterministic generator and an allocation-free pack reader. A Windows
+CLI consumer staged and reopened the same 812 bytes as a clean cook.
+A texture edit reused two of four chunks and changed the dependent mesh
+revision. Stage files currently require a fixed project-relative output
+location. Authored scene object IDs and transforms, the larger art reference
+and source-independent staging still need work.
+
 For 01 follow the existing [native checks](../../Examples/Hello.Graphics/README.md#run-the-native-test-suite)
 and [Harbor verification](../../Examples/Graphics.Harbor/README.md#capture-and-test).
 Run D3D12 and Vulkan on the same Windows GPU and Vulkan on native Linux.
