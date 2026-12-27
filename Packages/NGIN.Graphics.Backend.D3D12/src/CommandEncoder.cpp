@@ -22,7 +22,8 @@ namespace NGIN::Graphics::D3D12::Detail
             case Access::CopyDest:
                 return {D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST, D3D12_BARRIER_LAYOUT_COPY_DEST};
             case Access::ComputeRead:
-                return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
+                return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE,
+                        D3D12_BARRIER_LAYOUT_SHADER_RESOURCE};
             case Access::ComputeWrite:
                 return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS};
             case Access::VertexRead:
@@ -265,7 +266,8 @@ namespace NGIN::Graphics::D3D12::Detail
                     m_device->CreateShaderResourceView(image.object.Get(), &view, m_textures.cpu);
                     m_textures.Advance();
                 }
-                m_commands->SetGraphicsRootDescriptorTable(index, base);
+                if (pipeline.compute) m_commands->SetComputeRootDescriptorTable(index, base);
+                else m_commands->SetGraphicsRootDescriptorTable(index, base);
                 break;
             }
             case BindingType::Sampler:
@@ -278,7 +280,8 @@ namespace NGIN::Graphics::D3D12::Detail
                 sampler.MaxAnisotropy = 1;
                 sampler.MaxLOD = D3D12_FLOAT32_MAX;
                 m_device->CreateSampler(&sampler, m_samplers.cpu);
-                m_commands->SetGraphicsRootDescriptorTable(index, m_samplers.gpu);
+                if (pipeline.compute) m_commands->SetComputeRootDescriptorTable(index, m_samplers.gpu);
+                else m_commands->SetGraphicsRootDescriptorTable(index, m_samplers.gpu);
                 m_samplers.Advance();
                 break;
             }

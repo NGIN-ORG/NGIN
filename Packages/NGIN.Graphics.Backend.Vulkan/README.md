@@ -31,7 +31,9 @@ with `--vulkan`. Offscreen workloads need no window or display server.
 Supply cooked SPIR-V with a `main` entry point. Set 0 uses each explicit
 binding slot. Graphics pipelines read structured buffers in pre-raster
 stages and textures and samplers in the fragment shader. Compute pipelines
-use structured buffers. Check `DeviceInfo::maxSampledTextures` before using
+use structured buffers, sampled images and samplers. Declare sampled depth
+as `ComputeRead` for compute and `FragmentRead` for fragment use.
+Check `DeviceInfo::maxSampledTextures` before using
 non-uniform texture arrays. Every binding operation writes a fresh descriptor
 set that remains valid until its command list retires.
 

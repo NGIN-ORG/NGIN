@@ -79,9 +79,9 @@ namespace NGIN::ShaderCompiler
                      resource.stride && resource.count == 1) ||
                     (stage == ".cs" && layout->type == Type::WriteBuffer && resource.kind == BindingKind::UnorderedAccess &&
                      resource.stride && resource.count == 1) ||
-                    (stage == ".ps" && layout->type == Type::SampledTexture && resource.kind == BindingKind::ShaderResource &&
+                    ((stage == ".ps" || stage == ".cs") && layout->type == Type::SampledTexture && resource.kind == BindingKind::ShaderResource &&
                      resource.texture2D && !resource.stride) ||
-                    (stage == ".ps" && layout->type == Type::Sampler && resource.kind == BindingKind::Sampler &&
+                    ((stage == ".ps" || stage == ".cs") && layout->type == Type::Sampler && resource.kind == BindingKind::Sampler &&
                      !resource.stride && resource.count == 1);
                 if (!valid) return fail(detail() + " has an incompatible type or stage");
             }

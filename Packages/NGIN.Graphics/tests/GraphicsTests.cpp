@@ -102,6 +102,32 @@ namespace
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
 
+    void ComputeSampling()
+    {
+        auto backend = std::make_unique<Provider>();
+        backend->info.maxSampledTextures = 3;
+        Device device(std::move(backend));
+        const std::array code{std::byte{1}};
+        const std::array layout{BindingLayout{0, BindingType::SampledTexture, 0, 2},
+                                BindingLayout{2, BindingType::SampledTexture}, BindingLayout{3, BindingType::Sampler}};
+        auto pipeline = Take(device.CreatePipeline({.compute = code, .bindings = layout}));
+        const auto depth = Take(device.CreateTexture({8, 8, Format::D32Float}));
+        const auto image = Take(device.CreateTexture({8, 8}));
+        const std::array table{image, image};
+        const std::array bindings{Binding{{}, Filter::Nearest, table}, Binding{depth}, Binding{}};
+        auto cmd = Take(device.Record(Queue::Compute));
+        CHECK(!cmd.Barrier(depth, Access::Undefined, Access::ComputeWrite));
+        Take(cmd.Barrier(depth, Access::Undefined, Access::DepthWrite));
+        Take(cmd.Barrier(image, Access::Undefined, Access::FragmentRead));
+        CHECK(!cmd.Bind(pipeline, bindings));
+        Take(cmd.Barrier(image, Access::FragmentRead, Access::ComputeRead));
+        CHECK(!cmd.Bind(pipeline, bindings));
+        Take(cmd.Barrier(depth, Access::DepthWrite, Access::ComputeRead));
+        Take(cmd.Bind(pipeline, bindings));
+        Take(cmd.Dispatch(1));
+        Take(device.Wait(Take(device.Submit(Take(cmd.Close())))));
+    }
+
     void MeshDispatch()
     {
         const std::array code{std::byte{1}};
@@ -378,6 +404,7 @@ namespace
 
 int main()
 {
+    ComputeSampling();
     MeshDispatch();
     Timing();
     TextureLimits();

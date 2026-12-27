@@ -36,7 +36,8 @@ graphics and render graph APIs with the `--d3d12` switch.
   texture count per layout at 4096 on binding tiers 2 and 3 and 128 on tier 1.
 - Render HDR color to `RGBA16Float`. A `D32Float` depth texture supports
   conventional or reversed depth tests and later sampling as a single-channel
-  float. Transition from `DepthWrite` to `FragmentRead` before sampling.
+  float. Transition from `DepthWrite` to `FragmentRead` for pixel shaders
+  or `ComputeRead` for compute shaders before sampling.
 - `Budget()` queries the local DXGI memory segment. Use the availability flag
   before interpreting the reported bytes. `PipelineCache()` exports an opaque
   device-specific pipeline library if supported. Supply only trusted local

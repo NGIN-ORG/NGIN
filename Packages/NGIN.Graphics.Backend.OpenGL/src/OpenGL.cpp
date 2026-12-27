@@ -84,7 +84,7 @@ namespace NGIN::Graphics::OpenGL
             std::thread::id m_thread = std::this_thread::get_id();
             DeviceInfo m_info;
             State m_state;
-            GLint m_maxUnits{}, m_maxBuffers{};
+            GLint m_maxUnits{}, m_maxComputeUnits{}, m_maxBuffers{};
             bool m_presentation{};
             Containers::Vector<Fence> m_fences;
             std::uint64_t m_completed{};
@@ -144,6 +144,7 @@ namespace NGIN::Graphics::OpenGL
                     glDebugMessageCallback(Debug, nullptr);
                 }
                 glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &m_maxUnits);
+                glGetIntegerv(GL_MAX_COMPUTE_TEXTURE_IMAGE_UNITS, &m_maxComputeUnits);
                 glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &m_maxBuffers);
                 GLint maxSize{};
                 glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
@@ -214,6 +215,7 @@ namespace NGIN::Graphics::OpenGL
             auto CreatePipeline(const PipelineDesc& desc) -> Result<NativePtr> override
             {
                 unsigned samplers{};
+                const auto units = unsigned(desc.compute.empty() ? m_maxUnits : m_maxComputeUnits);
                 for (const auto& b : desc.bindings)
                 {
                     if (b.type == BindingType::Sampler)
@@ -222,7 +224,7 @@ namespace NGIN::Graphics::OpenGL
                             return std::unexpected(Error{ErrorCode::Unsupported, "GLSL supports one shared sampler"});
                     }
                     else if (b.type == BindingType::SampledTexture ?
-                             std::uint64_t(b.slot) + b.count > unsigned(m_maxUnits) : b.slot >= unsigned(m_maxBuffers))
+                             std::uint64_t(b.slot) + b.count > units : b.slot >= unsigned(m_maxBuffers))
                         return std::unexpected(Error{ErrorCode::Unsupported, "OpenGL binding slot exceeds device limit"});
                 }
                 if (auto ready = Current(); !ready) return std::unexpected(ready.error());

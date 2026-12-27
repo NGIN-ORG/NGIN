@@ -220,9 +220,13 @@ verifies all six pass results alongside IDs and pixels.
 
 Cook stages ahead of time. Call `ShaderCompiler::ValidatePipeline` before
 creating a pipeline to compare the selected bytecode and binding layout.
-The initial contract supports structured buffers in compute, vertex, mesh and task
-shaders, writable compute buffers, sampled 2D textures, fixed texture arrays
-and point or linear samplers in fragment shaders. Use space zero and unique
+Structured buffers are readable in compute, vertex, mesh and task shaders.
+Compute shaders can write structured buffers. Both compute and fragment
+stages support sampled 2D textures, fixed texture arrays and point or linear
+samplers. Declare `ComputeRead` for a sampled compute texture, including
+D32 after `DepthWrite`. Use `FragmentRead` for fragment sampling. The
+[depth fixture](../../Examples/Hello.Graphics/src/Depth.cpp) exercises
+cross-queue depth and color transitions. Use space zero and unique
 register numbers. The [shader package](../../Packages/NGIN.ShaderCompiler/)
 documents register and reflection limits. Pipeline cache data is optional,
 device-specific and intended for trusted local storage. Keep the shader

@@ -60,10 +60,10 @@ namespace NGIN::Graphics
                 if (kind == Kind::Pipeline) return false;
                 if (owner) return access == Access::Present || access == Access::ColorAttachment;
                 if (kind == Kind::Texture && texture.format == Format::D32Float)
-                    return access == Access::DepthWrite || access == Access::FragmentRead;
+                    return access == Access::DepthWrite || access == Access::FragmentRead || access == Access::ComputeRead;
                 if (kind == Kind::Texture)
                     return access == Access::CopySource || access == Access::CopyDest ||
-                           access == Access::ColorAttachment || access == Access::FragmentRead;
+                           access == Access::ColorAttachment || access == Access::FragmentRead || access == Access::ComputeRead;
                 if (buffer.memory == Memory::Upload) return access == Access::CopySource;
                 if (buffer.memory == Memory::Readback)
                     return access == Access::CopyDest || access == Access::HostRead;
@@ -401,7 +401,7 @@ namespace NGIN::Graphics
         {
             const bool buffer = layout.type == BindingType::ReadBuffer || layout.type == BindingType::WriteBuffer;
             if ((depthOnly && !buffer) || layout.type < BindingType::ReadBuffer || layout.type > BindingType::Sampler || (buffer && (!layout.stride || layout.stride % 4)) ||
-                (compute && !buffer) || (!compute && layout.type == BindingType::WriteBuffer))
+                (!compute && layout.type == BindingType::WriteBuffer))
                 return Invalid("Invalid binding type or structured buffer stride");
             if (std::ranges::count(desc.bindings, layout.slot, &BindingLayout::slot) != 1)
                 return Invalid("Duplicate binding slot");
@@ -726,6 +726,7 @@ namespace NGIN::Graphics
         for (const auto& layout : desc.layout)
             if (layout.count > 1) total += layout.count;
         record.textureDescriptors.reserve(total);
+        const auto textureRead = desc.compute ? Access::ComputeRead : Access::FragmentRead;
         for (std::size_t i = 0; i < bindings.size(); ++i)
         {
             const auto& binding = bindings[i];
@@ -737,7 +738,7 @@ namespace NGIN::Graphics
                 const auto offset = record.textureDescriptors.size();
                 for (auto texture : binding.textures)
                 {
-                    auto t = record.Get(texture, Kind::Texture, Access::FragmentRead);
+                    auto t = record.Get(texture, Kind::Texture, textureRead);
                     if (!t) return std::unexpected(t.error());
                     record.textureDescriptors.push_back((*t)->native.get());
                 }
@@ -754,7 +755,7 @@ namespace NGIN::Graphics
             else
             {
                 const bool texture = layout.type == BindingType::SampledTexture;
-                const auto access = texture ? Access::FragmentRead :
+                const auto access = texture ? textureRead :
                     !desc.compute ? Access::VertexRead :
                     layout.type == BindingType::WriteBuffer ? Access::ComputeWrite : Access::ComputeRead;
                 auto resource = record.Get(binding.resource, texture ? Kind::Texture : Kind::Buffer, access);

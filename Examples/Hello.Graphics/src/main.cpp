@@ -19,6 +19,7 @@
 
 void TestMaterials(NGIN::Graphics::Device&);
 void TestMeshlets(NGIN::Graphics::Device&);
+void TestDepth(NGIN::Graphics::Device&);
 void TestTransients(NGIN::Graphics::Device&);
 #ifdef NGIN_EXAMPLE_WINDOW
 void TestPresentation(NGIN::Graphics::Device&);
@@ -245,6 +246,7 @@ int main(int argc, char** argv)
         DeviceDesc desc;
         bool materials = false;
         bool meshlets = false;
+        bool depth = false;
         bool timings = false;
         bool transients = false;
 #ifdef NGIN_EXAMPLE_D3D12
@@ -261,6 +263,7 @@ int main(int argc, char** argv)
             else if (arg == "--transients") transients = true;
             else if (arg == "--materials") materials = true;
             else if (arg == "--meshlets") meshlets = true;
+            else if (arg == "--depth") depth = true;
             else if (arg == "--timings") timings = true;
             else if (arg == "--allow-software") desc.allowSoftware = true;
 #ifdef NGIN_EXAMPLE_WINDOW
@@ -273,7 +276,7 @@ int main(int argc, char** argv)
         }
         if (api == Api::OpenGL && desc.presentation)
             throw std::runtime_error("The Settings panel test requires Vulkan or D3D12");
-        if (timings && (materials || transients || desc.presentation || meshlets))
+        if (timings && (materials || transients || desc.presentation || meshlets || depth))
             throw std::runtime_error("--timings measures the offscreen visibility graph only");
         auto device = Open(api, desc);
         const auto& info = device->Info();
@@ -294,6 +297,11 @@ int main(int argc, char** argv)
                   << ", task " << feature(info.nativeTaskShader) << '\n';
         if (const auto memory = device->Budget(); memory.available)
             std::cout << "Local usage / budget (bytes) " << memory.usage << " / " << memory.budget << '\n';
+        if (depth)
+        {
+            TestDepth(*device);
+            return 0;
+        }
         if (meshlets)
         {
             TestMeshlets(*device);
