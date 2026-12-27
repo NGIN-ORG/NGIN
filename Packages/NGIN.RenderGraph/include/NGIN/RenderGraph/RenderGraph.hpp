@@ -30,13 +30,16 @@ namespace NGIN::RenderGraph
         Resources(const Resources&) = delete;
         auto operator=(const Resources&) -> Resources& = delete;
         [[nodiscard]] auto operator[](Graphics::Texture) const -> Graphics::Texture;
+        [[nodiscard]] auto operator[](Graphics::Buffer) const -> Graphics::Buffer;
 
     private:
         friend class Plan;
         Resources(Graphics::Device&, std::shared_ptr<const Detail::Layout>);
+        [[nodiscard]] auto Resolve(Graphics::ResourceHandle) const -> Graphics::ResourceHandle;
         Graphics::Device& m_device;
         std::shared_ptr<const Detail::Layout> m_layout;
         std::vector<Graphics::Texture> m_textures;
+        std::vector<Graphics::Buffer> m_buffers;
     };
 
     struct ResourceUse
@@ -89,15 +92,24 @@ namespace NGIN::RenderGraph
         std::size_t slot, firstPass, lastPass;
     };
 
+    struct BufferLifetime
+    {
+        Graphics::Buffer buffer;
+        Graphics::BufferDesc desc;
+        std::size_t slot, firstPass, lastPass;
+    };
+
     /// Passes are indexed in execution order. Each Record call can run on a different worker.
     class Plan
     {
     public:
         [[nodiscard]] auto Passes() const -> std::span<const ScheduledPass> { return m_passes; }
         [[nodiscard]] auto PhysicalTextureCount() const -> std::size_t;
+        [[nodiscard]] auto PhysicalBufferCount() const -> std::size_t;
         /// Live graph-local textures in first-use order. The pass interval is inclusive.
         /// Sharing a slot means the same physical allocation backs multiple textures.
         [[nodiscard]] auto TextureLifetimes() const -> std::span<const TextureLifetime> { return m_textures; }
+        [[nodiscard]] auto BufferLifetimes() const -> std::span<const BufferLifetime> { return m_buffers; }
         [[nodiscard]] auto Allocate(Graphics::Device&) const -> Graphics::Result<std::unique_ptr<Resources>>;
         [[nodiscard]] auto Record(Graphics::Device&, std::size_t pass, const Resources&) const
             -> Graphics::Result<Graphics::CommandList>;
@@ -116,6 +128,7 @@ namespace NGIN::RenderGraph
         std::shared_ptr<const Detail::Layout> m_layout;
         std::vector<ScheduledPass> m_passes;
         std::vector<TextureLifetime> m_textures;
+        std::vector<BufferLifetime> m_buffers;
     };
 
     /// Whole-resource access declarations. Each write defines a new version.
@@ -126,12 +139,15 @@ namespace NGIN::RenderGraph
                                   std::optional<Graphics::QueuePoint> ready = {}) -> Graphics::Result<void>;
         /// Graph-local handle. Resolve it through Resources inside a pass.
         [[nodiscard]] auto CreateTexture(Graphics::TextureDesc) -> Graphics::Result<Graphics::Texture>;
+        /// Frame-local device memory. Import host-visible buffers instead.
+        [[nodiscard]] auto CreateBuffer(Graphics::BufferDesc) -> Graphics::Result<Graphics::Buffer>;
         /// Imported and unknown handles have no graph-local descriptor.
         [[nodiscard]] auto Describe(Graphics::Texture) const -> std::optional<Graphics::TextureDesc>;
+        [[nodiscard]] auto DescribeBuffer(Graphics::Buffer) const -> std::optional<Graphics::BufferDesc>;
         auto Add(Pass pass) -> std::size_t;
         /// Export imported resources only. Transients cannot escape the frame.
         [[nodiscard]] auto Compile(std::span<const Graphics::ResourceHandle> outputs = {},
-                                   bool reuseTextures = true) const -> Graphics::Result<Plan>;
+                                   bool reuseTransients = true) const -> Graphics::Result<Plan>;
 
     private:
         struct Input
@@ -140,6 +156,7 @@ namespace NGIN::RenderGraph
             Graphics::Access initial;
             std::optional<Graphics::QueuePoint> ready;
             std::optional<Graphics::TextureDesc> texture;
+            std::optional<Graphics::BufferDesc> buffer;
         };
         std::uint64_t m_device = 0;
         std::unordered_map<Graphics::ResourceHandle, std::size_t, Detail::HandleHash> m_indices;

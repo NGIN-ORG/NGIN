@@ -9,8 +9,14 @@ namespace NGIN::RenderGraph
 
     struct Detail::Layout
     {
-        std::unordered_map<ResourceHandle, std::size_t, HandleHash> slots;
+        struct Slot
+        {
+            std::size_t index;
+            bool buffer;
+        };
+        std::unordered_map<ResourceHandle, Slot, HandleHash> slots;
         std::vector<TextureDesc> textures;
+        std::vector<BufferDesc> buffers;
     };
 
     namespace
@@ -18,6 +24,24 @@ namespace NGIN::RenderGraph
         auto Invalid(std::string message)
         {
             return std::unexpected(Error{ErrorCode::InvalidArgument, std::move(message)});
+        }
+
+        auto NextHandle() -> ResourceHandle
+        {
+            static std::atomic<std::uint64_t> s_next{1};
+            const auto id = s_next.fetch_add(1, std::memory_order_relaxed);
+            return {0, static_cast<std::uint32_t>(id), static_cast<std::uint32_t>((id >> 32) + 1)};
+        }
+
+        auto Compatible(const TextureDesc& a, const TextureDesc& b) -> bool
+        {
+            return a.width == b.width && a.height == b.height && a.format == b.format;
+        }
+
+        auto Compatible(const BufferDesc& a, const BufferDesc& b) -> bool
+        {
+            // Whole-buffer shader views derive element counts from the physical size.
+            return a.size == b.size && a.memory == b.memory;
         }
 
         auto Writes(Access a) -> bool
@@ -47,7 +71,7 @@ namespace NGIN::RenderGraph
             return Invalid("Mixed devices in graph");
         m_device = handle.device;
         m_indices.emplace(handle, m_inputs.size());
-        m_inputs.push_back({handle, initial, ready, {}});
+        m_inputs.push_back({handle, initial, ready, {}, {}});
         return {};
     }
 
@@ -55,12 +79,26 @@ namespace NGIN::RenderGraph
     {
         if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA16Float)
             return Invalid("Invalid transient texture descriptor");
-        static std::atomic<std::uint64_t> s_next{1};
-        const auto id = s_next++;
-        Texture texture{{0, static_cast<std::uint32_t>(id), static_cast<std::uint32_t>((id >> 32) + 1)}};
+        Texture texture{NextHandle()};
         m_indices.emplace(texture, m_inputs.size());
-        m_inputs.push_back({texture, Access::Undefined, {}, std::move(desc)});
+        m_inputs.push_back({texture, Access::Undefined, {}, std::move(desc), {}});
         return texture;
+    }
+
+    auto Graph::CreateBuffer(BufferDesc desc) -> Result<Buffer>
+    {
+        if (!desc.size || desc.memory != Memory::Device) return Invalid("Invalid transient device buffer descriptor");
+        Buffer buffer{NextHandle()};
+        m_indices.emplace(buffer, m_inputs.size());
+        m_inputs.push_back({buffer, Access::Undefined, {}, {}, std::move(desc)});
+        return buffer;
+    }
+
+    auto Graph::DescribeBuffer(Buffer buffer) const -> std::optional<BufferDesc>
+    {
+        const auto it = m_indices.find(buffer);
+        if (it == m_indices.end()) return {};
+        return m_inputs[it->second].buffer;
     }
 
     auto Graph::Describe(Texture texture) const -> std::optional<TextureDesc>
@@ -76,7 +114,7 @@ namespace NGIN::RenderGraph
         return m_passes.size() - 1;
     }
 
-    auto Graph::Compile(std::span<const ResourceHandle> outputs, bool reuseTextures) const -> Result<Plan>
+    auto Graph::Compile(std::span<const ResourceHandle> outputs, bool reuseTransients) const -> Result<Plan>
     {
         const auto count = m_passes.size();
         std::vector<std::vector<std::size_t>> needs(count);
@@ -108,6 +146,9 @@ namespace NGIN::RenderGraph
                     use.access > Access::DepthWrite || seen[r] == i)
                     return Invalid(pass.name + ": unknown, undefined or duplicate resource use");
                 seen[r] = i;
+                if (m_inputs[r].buffer && (use.access == Access::DepthWrite || use.access == Access::ColorAttachment ||
+                    use.access == Access::Present || use.access == Access::HostRead || use.access == Access::FragmentRead))
+                    return Invalid(pass.name + ": invalid transient device buffer access");
                 if (!Writes(use.access) || use.preserve)
                 {
                     if (producer[r]) AddUnique(needs[i], *producer[r]);
@@ -120,7 +161,7 @@ namespace NGIN::RenderGraph
         for (auto output : outputs)
         {
             const auto r = index(output);
-            if (!output.device) return Invalid("Cannot export a transient texture");
+            if (!output.device) return Invalid("Cannot export a transient resource");
             if (r == m_inputs.size() || !producer[r]) return Invalid("Export has no producer");
             roots.push_back(*producer[r]);
         }
@@ -195,8 +236,12 @@ namespace NGIN::RenderGraph
         using Clock = std::array<std::size_t, 3>;
         std::array<Clock, 3> queues{};
         std::vector<Clock> clocks;
-        std::vector<std::size_t> lastUse;
-        std::vector<Access> lastAccess;
+        struct Physical
+        {
+            std::size_t lastUse;
+            Access lastAccess;
+        };
+        std::vector<Physical> textures, buffers;
         for (std::size_t i = 0; i < plan.m_passes.size(); ++i)
         {
             auto& pass = plan.m_passes[i];
@@ -209,40 +254,42 @@ namespace NGIN::RenderGraph
             for (auto& barrier : pass.barriers)
             {
                 if (barrier.handle.device) continue;
-                const auto& desc = *m_inputs[index(barrier.handle)].texture;
-                auto [entry, first] = layout->slots.try_emplace(barrier.handle, layout->textures.size());
-                auto& slot = entry->second;
-                if (first && reuseTextures)
-                {
-                    for (std::size_t k = 0; k < layout->textures.size(); ++k)
+                const auto r = index(barrier.handle);
+                const auto& input = m_inputs[r];
+                const auto assign = [&](const auto& desc, auto handle, auto& allocations,
+                                        std::vector<Physical>& slots, auto& lifetimes) {
+                    const auto [entry, first] = layout->slots.try_emplace(barrier.handle,
+                        Detail::Layout::Slot{slots.size(), input.buffer.has_value()});
+                    auto& slot = entry->second.index;
+                    if (first && reuseTransients)
                     {
-                        const auto& physical = layout->textures[k];
-                        const auto prev = lastUse[k];
-                        const auto prevQueue = static_cast<std::size_t>(plan.m_passes[prev].queue);
-                        if (clock[prevQueue] < prev + 1 || physical.width != desc.width ||
-                            physical.height != desc.height || physical.format != desc.format)
-                            continue;
+                        for (std::size_t k = 0; k < slots.size(); ++k)
+                        {
+                            const auto prev = slots[k].lastUse;
+                            const auto prevQueue = static_cast<std::size_t>(plan.m_passes[prev].queue);
+                            if (clock[prevQueue] < prev + 1 || !Compatible(allocations[k], desc)) continue;
 
-                        // This is the same native texture, including its previous layout.
-                        // A direct edge also satisfies the device's last-use validation.
-                        slot = k;
-                        barrier.before = lastAccess[k];
-                        AddDependency(pass.dependencies, prev, barrier.after);
-                        break;
+                            // Reuse keeps the native state. A direct edge also satisfies
+                            // the device's last-use validation across logical queues.
+                            slot = k;
+                            barrier.before = slots[k].lastAccess;
+                            AddDependency(pass.dependencies, prev, barrier.after);
+                            break;
+                        }
                     }
-                }
-                if (slot == layout->textures.size())
-                {
-                    layout->textures.push_back(desc);
-                    lastUse.push_back(i);
-                    lastAccess.push_back(barrier.after);
-                }
-                // Reserve the entire logical lifetime, including later reads that
-                // will have no barrier of their own.
-                lastUse[slot] = positions[*last[index(barrier.handle)]];
-                lastAccess[slot] = barrier.after;
-                if (first)
-                    plan.m_textures.push_back({Texture{barrier.handle}, desc, slot, i, lastUse[slot]});
+                    if (slot == slots.size())
+                    {
+                        allocations.push_back(desc);
+                        slots.emplace_back();
+                    }
+                    // Reserve the entire lifetime, including later reads without barriers.
+                    slots[slot] = {positions[*last[r]], barrier.after};
+                    if (first) lifetimes.push_back({handle, desc, slot, i, slots[slot].lastUse});
+                };
+                if (input.buffer)
+                    assign(*input.buffer, Buffer{barrier.handle}, layout->buffers, buffers, plan.m_buffers);
+                else
+                    assign(*input.texture, Texture{barrier.handle}, layout->textures, textures, plan.m_textures);
             }
             clock[queue] = i + 1;
             clocks.push_back(clock);
@@ -256,13 +303,34 @@ namespace NGIN::RenderGraph
     Resources::~Resources()
     {
         for (auto texture : m_textures) static_cast<void>(m_device.Destroy(texture));
+        for (auto buffer : m_buffers) static_cast<void>(m_device.Destroy(buffer));
+    }
+
+    auto Resources::Resolve(ResourceHandle handle) const -> ResourceHandle
+    {
+        if (handle.device) return handle;
+        const auto slot = m_layout->slots.at(handle);
+        if (slot.buffer) return m_buffers[slot.index];
+        return m_textures[slot.index];
     }
 
     auto Resources::operator[](Texture texture) const -> Texture
     {
         if (texture.device) return texture;
         const auto it = m_layout->slots.find(texture);
-        return it == m_layout->slots.end() ? Texture{} : m_textures[it->second];
+        return it == m_layout->slots.end() || it->second.buffer ? Texture{} : m_textures[it->second.index];
+    }
+
+    auto Resources::operator[](Buffer buffer) const -> Buffer
+    {
+        if (buffer.device) return buffer;
+        const auto it = m_layout->slots.find(buffer);
+        return it == m_layout->slots.end() || !it->second.buffer ? Buffer{} : m_buffers[it->second.index];
+    }
+
+    auto Plan::PhysicalBufferCount() const -> std::size_t
+    {
+        return m_layout->buffers.size();
     }
 
     auto Plan::PhysicalTextureCount() const -> std::size_t
@@ -280,6 +348,13 @@ namespace NGIN::RenderGraph
             if (!texture) return std::unexpected(texture.error());
             resources->m_textures.push_back(*texture);
         }
+        resources->m_buffers.reserve(m_layout->buffers.size());
+        for (const auto& desc : m_layout->buffers)
+        {
+            auto buffer = device.CreateBuffer(desc);
+            if (!buffer) return std::unexpected(buffer.error());
+            resources->m_buffers.push_back(*buffer);
+        }
         return resources;
     }
 
@@ -293,14 +368,13 @@ namespace NGIN::RenderGraph
         if (!recorder) return std::unexpected(recorder.error());
         for (const auto& barrier : step.barriers)
         {
-            auto handle = barrier.handle;
-            if (!handle.device) handle = resources[Texture{handle}];
+            const auto handle = resources.Resolve(barrier.handle);
             if (auto result = recorder->Barrier(handle, barrier.before, barrier.after); !result)
                 return std::unexpected(result.error());
         }
         auto declarations = step.resources;
         for (auto& use : declarations)
-            if (!use.handle.device) use.handle = resources[Texture{use.handle}];
+            use.handle = resources.Resolve(use.handle);
         if (auto result = recorder->RestrictTo(declarations); !result) return std::unexpected(result.error());
         if (auto result = step.record(*recorder, resources); !result) return std::unexpected(result.error());
         return recorder->Close();

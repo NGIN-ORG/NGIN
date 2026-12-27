@@ -91,4 +91,32 @@ int main()
     CHECK(cross && cross->PhysicalTextureCount() == 1);
     CHECK(cross->Passes()[2].dependencies.size() == 2);
     CHECK(cross->Passes()[2].barriers.at(0).before == Access::ColorAttachment);
+
+    Graph buffers;
+    CHECK(!buffers.CreateBuffer({}));
+    CHECK(!buffers.CreateBuffer({32, Memory::Readback}));
+    CHECK(!buffers.CreateBuffer({32, Memory::Upload}));
+    const auto first = *buffers.CreateBuffer({192, Memory::Device, "first"});
+    const auto second = *buffers.CreateBuffer({192, Memory::Device, "second"});
+    const auto other = *buffers.CreateBuffer({192, Memory::Device, "concurrent"});
+    const auto small = *buffers.CreateBuffer({96});
+    const auto dead = *buffers.CreateBuffer({1024});
+    CHECK(buffers.DescribeBuffer(first)->size == 192 && !buffers.DescribeBuffer({}));
+    buffers.Add({"Seed", Queue::Transfer, {{first, Access::CopyDest}}, record});
+    buffers.Add({"Consume", Queue::Graphics, {{first, Access::IndexRead}}, record, true});
+    buffers.Add({"Other queue", Queue::Compute, {{other, Access::ComputeWrite}}, record, true});
+    buffers.Add({"Reuse", Queue::Transfer, {{second, Access::CopyDest}}, record, true, {1}});
+    buffers.Add({"Different extent", Queue::Transfer, {{small, Access::CopyDest}}, record, true});
+    buffers.Add({"Unused", Queue::Compute, {{dead, Access::ComputeWrite}}, record});
+    const auto bufferPlan = buffers.Compile();
+    CHECK(bufferPlan && bufferPlan->PhysicalBufferCount() == 3 && !bufferPlan->PhysicalTextureCount());
+    const auto spans = bufferPlan->BufferLifetimes();
+    CHECK(spans.size() == 4 && spans[0].buffer == first && spans[2].buffer == second);
+    CHECK(spans[0].firstPass == 0 && spans[0].lastPass == 1 && spans[2].firstPass == 3);
+    CHECK(spans[0].slot == spans[2].slot && spans[1].slot != spans[0].slot);
+    CHECK(bufferPlan->Passes()[3].barriers[0].before == Access::IndexRead);
+    CHECK(buffers.Compile({}, false)->PhysicalBufferCount() == 4);
+    CHECK(!buffers.Compile(std::array<ResourceHandle, 1>{first}));
+    buffers.Add({"Invalid", Queue::Graphics, {{small, Access::ColorAttachment}}, record, true});
+    CHECK(!buffers.Compile());
 }
