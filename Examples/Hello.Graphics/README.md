@@ -70,6 +70,11 @@ ctest --test-dir build/graphics --output-on-failure --no-tests=error
 - The window switch adds the UI adapter only to this test harness. An
   application using the project system can select the
   [renderer package](../../Packages/NGIN.UI.Renderer.Graphics/) directly.
+- The separate `NGINGraphicsCameraTests` executable compares Foundation
+  and [HLSL](tests/Camera.cs.hlsl) clip coordinates using the
+  [engine conventions](../../docs/guides/engine-coordinates.md). Run
+  `ctest --test-dir build/graphics -R Camera --output-on-failure` for the
+  enabled providers. The visibility executable retains its existing dependencies.
 
 ## Linux OpenGL visibility checks
 

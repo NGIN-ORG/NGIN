@@ -50,6 +50,25 @@ foreach(api IN ITEMS Vulkan D3D12)
     endif()
 endforeach()
 
+# Exercise the engine's math ABI in a separate consumer. The standalone
+# visibility fixture and the Graphics libraries keep their dependency closure.
+add_executable(NGINGraphicsCameraTests tests/Camera.cpp)
+target_link_libraries(NGINGraphicsCameraTests PRIVATE NGIN::Base::Foundation)
+ngin_compile_shaders(NGINGraphicsCameraTests ${shader_options} tests/Camera.cs.hlsl)
+foreach(api IN ITEMS Vulkan D3D12 OpenGL)
+    string(TOUPPER "${api}" upper)
+    if(NGIN_GRAPHICS_EXAMPLE_${upper})
+        target_compile_definitions(NGINGraphicsCameraTests PRIVATE NGIN_EXAMPLE_${upper})
+        target_link_libraries(NGINGraphicsCameraTests PRIVATE NGIN::Graphics::${api})
+        add_test(NAME "Graphics.${api}.Camera" COMMAND NGINGraphicsCameraTests ${api} ${flags})
+        set_tests_properties("Graphics.${api}.Camera" PROPERTIES
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error" TIMEOUT 90)
+        if(api STREQUAL "OpenGL" AND EXISTS "/dev/dxg" AND NOT DEFINED ENV{GALLIUM_DRIVER})
+            set_property(TEST Graphics.OpenGL.Camera PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
+        endif()
+    endif()
+endforeach()
+
 option(NGIN_GRAPHICS_EXAMPLE_WINDOW "Exercise presentation with the retained Settings panel" OFF)
 if(NGIN_GRAPHICS_EXAMPLE_WINDOW)
     add_subdirectory("${packages}/NGIN.UI.Renderer.Graphics" overlay)

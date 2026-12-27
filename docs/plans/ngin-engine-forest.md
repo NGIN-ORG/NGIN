@@ -166,6 +166,14 @@ without blocking CPU tests, content work or editor development.
 | 05 | Platform and Renderer. Present the quad and tree from the same cooked pack in separate 2D and 3D configurations. Add a custom debug pass. | 02–04 and a working provider from 01 | Compare offscreen reference views. Resize, minimize and resume. Remove the 3D package and run the 2D player. Verify one present per window per frame. |
 | 06 | Editor. Open the sample, select and move an object, undo, redo, save, reopen, play and stop. Stage a standalone player. | 03–05 | Editor and player agree on transforms and asset revisions. Play changes disappear on stop. A failed save leaves the previous document intact. |
 
+**02 implementation.** [Engine coordinates](../guides/engine-coordinates.md)
+defines the import, transform and projection conventions. Foundation provides
+camera-relative affine transforms, mirrored and sheared bounds, reversed
+projection and frustum extraction with an optional far plane. The
+[camera fixture](../../Examples/Hello.Graphics/tests/Camera.cpp) compares
+Foundation and HLSL clip coordinates on the GPU. Windows D3D12 and Vulkan
+passed on the RTX 4080. Linux hardware coverage remains open.
+
 For 01 follow the existing [native checks](../../Examples/Hello.Graphics/README.md#run-the-native-test-suite)
 and [Harbor verification](../../Examples/Graphics.Harbor/README.md#capture-and-test).
 Run D3D12 and Vulkan on the same Windows GPU and Vulkan on native Linux.
