@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Executable Name="NGIN.Editor" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+    </Package>
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1" />
+    <Package Name="NGIN.Renderer.2D" Version="0.1" />
+    <Package Name="NGIN.Renderer.3D" Version="0.1" />
+    <Package Name="NGIN.UI.Renderer.Graphics" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+  </Uses>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+  </When>
+</Executable>

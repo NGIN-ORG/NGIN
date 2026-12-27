@@ -1,0 +1,114 @@
+#include "Display.hpp"
+
+#include <NGIN/IO/FileSystemUtilities.hpp>
+#include <NGIN/IO/LocalFileSystem.hpp>
+#include <charconv>
+#include <iomanip>
+#include <iostream>
+#include <stdexcept>
+
+namespace
+{
+    using namespace NGIN;
+    using namespace NGIN::Editor;
+    namespace fs = std::filesystem;
+
+    auto Read(const fs::path& path) -> Text::String
+    {
+        IO::LocalFileSystem files;
+        const auto text = path.generic_u8string();
+        auto bytes = IO::ReadAllText(files, IO::Path(std::string_view(reinterpret_cast<const char*>(text.data()), text.size())));
+        if (!bytes) throw std::runtime_error(path.string() + ": " + bytes.error().message.CStr());
+        return std::move(*bytes);
+    }
+
+    auto Sources(int argc, char** argv, Options& options, bool& inspect) -> Containers::Vector<Source>
+    {
+        fs::path scene, pack, workspace;
+        Containers::Vector<fs::path> snapshots;
+        bool flat = false;
+        for (int i = 1; i < argc; ++i)
+        {
+            const std::string_view arg = argv[i];
+            const auto next = [&]() -> const char* {
+                if (++i >= argc || !*argv[i]) throw std::runtime_error("Missing value for " + std::string(arg));
+                return argv[i];
+            };
+            if (arg == "--scene") scene = next();
+            else if (arg == "--pack") pack = next();
+            else if (arg == "--workspace") workspace = next();
+            else if (arg == "--product") snapshots.EmplaceBack(next());
+            else if (arg == "--2d") flat = true;
+            else if (arg == "--vulkan") options.d3d12 = false;
+#ifdef _WIN32
+            else if (arg == "--d3d12") options.d3d12 = true;
+#endif
+            else if (arg == "--validation") options.device.validation = true;
+            else if (arg == "--allow-software") options.device.allowSoftware = true;
+            else if (arg == "--inspect-scene") inspect = true;
+            else if (arg == "--verify") options.verify = true;
+            else if (arg == "--capture") options.capture = next();
+            else if (arg == "--frames")
+            {
+                const std::string_view s = next();
+                auto r = std::from_chars(s.data(), s.data() + s.size(), options.frames);
+                if (r.ec != std::errc{} || r.ptr != s.data() + s.size() || !options.frames)
+                    throw std::runtime_error("Use a positive frame limit");
+            }
+            else throw std::runtime_error("Unknown editor option " + std::string(arg));
+        }
+        options.device.presentation = !options.verify && options.capture.empty() && !inspect;
+        if ((options.frames && !options.device.presentation) || (inspect && (options.verify || !options.capture.empty())))
+            throw std::runtime_error("Choose one of inspection, offscreen verification/capture or windowed playback");
+
+        Containers::Vector<Source> sources;
+        if (!workspace.empty() && snapshots.Size() && scene.empty() && pack.empty())
+        {
+            const auto projects = ReadWorkspace(Read(workspace).View());
+            for (const auto& snapshot : snapshots)
+            {
+                const auto bytes = Read(snapshot);
+                const auto& project = ResolveProduct(projects, bytes.View());
+                const auto files = ResolveScene(project, bytes.View());
+                sources.PushBack({project.name.CStr(), files, project.pipeline});
+                if (flat && project.pipeline == Pipeline::TwoD && sources.Size() > 1)
+                    std::swap(sources[0], sources[sources.Size() - 1]);
+            }
+        }
+        else if (!scene.empty() && !pack.empty() && workspace.empty() && !snapshots.Size())
+            sources.PushBack({scene.filename().string(), {scene, pack}, flat ? Pipeline::TwoD : Pipeline::ThreeD});
+        else throw std::runtime_error("Supply --workspace workspace.json --product product.json or --scene file --pack file [--2d]");
+        return sources;
+    }
+
+    void Report(const Controller& app)
+    {
+        std::cout << "id,mesh,meshRevision,texture,textureRevision,m00,m01,m02,m03,m10,m11,m12,m13,m20,m21,m22,m23\n"
+                  << std::setprecision(17);
+        for (const auto& item : app.Snapshot().objects)
+        {
+            const auto mesh = *app.Scene().pack.Mesh(item.mesh);
+            const auto texture = *app.Scene().pack.Texture(mesh.texture);
+            std::cout << item.id << ',' << item.mesh.value << ',' << mesh.revision << ','
+                      << mesh.texture.value << ',' << texture.revision;
+            for (UIntSize i = 0; i < 12; ++i) std::cout << ',' << item.current.Data()[i];
+            std::cout << '\n';
+        }
+    }
+}
+
+int main(int argc, char** argv)
+try
+{
+    NGIN::Editor::Options options;
+    bool inspect{};
+    NGIN::Editor::Controller app(Sources(argc, argv, options, inspect));
+    if (inspect) Report(app);
+    else Run(app, options);
+    return 0;
+}
+catch (const std::exception& e)
+{
+    std::cerr << "NGIN.Editor: " << e.what() << '\n';
+    return 1;
+}

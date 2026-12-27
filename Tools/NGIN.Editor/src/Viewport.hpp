@@ -1,0 +1,52 @@
+#pragma once
+
+#include <NGIN/Utilities/Optional.hpp>
+#include <NGIN/World/World.hpp>
+#include <array>
+
+namespace NGIN::Editor
+{
+    /// Top-left pixel coordinates, positive Y down.
+    struct Viewport
+    {
+        F64 x{}, y{}, width{}, height{};
+        [[nodiscard]] auto Contains(Math::Vector2D pixel) const -> bool;
+    };
+
+    enum class Axis { None, X, Y, Z };
+
+    struct Handle
+    {
+        Axis axis{Axis::None}; // Hidden or aligned with the view.
+        Math::Vector2D start{}, end{};
+        F64 length{}; // World units along the positive axis.
+    };
+
+    struct Camera
+    {
+        bool orthographic{};
+        Math::Vector3D focus{};
+        F64 distance{6}, yaw{.55}, pitch{.28}; // Radians, ignored for orthographic views.
+
+        [[nodiscard]] auto Origin() const -> Math::Vector3D;
+        /// Apply to positions relative to Origin(). The host places NDC in the viewport.
+        [[nodiscard]] auto ViewProjection(Viewport) const -> Math::Matrix4F;
+        [[nodiscard]] auto Project(Viewport, Math::Vector3D world) const -> Utilities::Optional<Math::Vector2D>;
+        [[nodiscard]] auto Pick(Viewport, Math::Vector2D pixel, const World::Snapshot&,
+                                const Assets::PackView&) const -> UInt64;
+
+        void Orbit(Math::Vector2D pixels);
+        void Pan(Viewport, Math::Vector2D pixels);
+        void Zoom(F64 wheelSteps);
+        /// Frame one mesh, or all visible instances for id zero. Unchanged on failure.
+        auto Frame(Viewport, const World::Snapshot&, const Assets::PackView&, UInt64 id = 0) -> bool;
+
+        [[nodiscard]] auto Handles(Viewport, Math::Vector3D world) const -> std::array<Handle, 3>;
+        [[nodiscard]] auto HitAxis(Viewport, Math::Vector3D world, Math::Vector2D pixel) const -> Axis;
+        /// Parent-local translation delta. Supply the original world pivot and
+        /// mouse-down pixel on every update. Singular parents have no solution.
+        [[nodiscard]] auto Drag(Viewport, Math::Vector3D world, Axis, Math::Vector2D from, Math::Vector2D to,
+                                const Math::AffineMatrix3D& parentWorld = {}) const
+            -> Utilities::Optional<Math::Vector3D>;
+    };
+}

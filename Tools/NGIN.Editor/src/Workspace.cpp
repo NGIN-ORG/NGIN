@@ -1,0 +1,193 @@
+#include "Workspace.hpp"
+
+#include <NGIN/Serialization/JSON/JsonParser.hpp>
+#include <format>
+#include <stdexcept>
+
+namespace NGIN::Editor
+{
+    namespace
+    {
+        namespace JSON = Serialization::JSON;
+        namespace fs = std::filesystem;
+
+        auto Object(JSON::ValueView value) -> JSON::ObjectView
+        {
+            const auto object = value.TryObject();
+            if (!object) throw std::runtime_error("Expected a snapshot object");
+            return *object;
+        }
+
+        auto Field(JSON::ObjectView object, std::string_view key) -> JSON::ValueView
+        {
+            const auto value = object.Find(key);
+            if (!value) throw std::runtime_error(std::format("Snapshot is missing '{}'", key));
+            return *value;
+        }
+
+        auto Array(JSON::ObjectView object, std::string_view key) -> JSON::ArrayView
+        {
+            const auto array = Field(object, key).TryArray();
+            if (!array) throw std::runtime_error(std::format("Expected an array at '{}'", key));
+            return *array;
+        }
+
+        auto String(JSON::ObjectView object, std::string_view key) -> std::string_view
+        {
+            const auto text = Field(object, key).TryString();
+            if (!text || text->empty() || text->contains('\0'))
+                throw std::runtime_error(std::format("Expected a non-empty string at '{}'", key));
+            return *text;
+        }
+
+        auto Path(std::string_view text) -> fs::path
+        {
+            // NGIN.IO recognizes both separators on every platform. Apply
+            // the same rule before checking relative path boundaries.
+            auto utf8 = Text::UTF8FromBytes(text);
+            for (auto& c : utf8)
+                if (c == u8'\\') c = u8'/';
+            return fs::path(utf8.View()).lexically_normal();
+        }
+
+        auto Snapshot(std::string_view json, std::string_view kind, UInt64 version) -> JSON::Document
+        {
+            auto document = JSON::Parse(json);
+            if (!document)
+                throw std::runtime_error(std::format("Snapshot JSON at byte {}: {}", document.error().location.offset,
+                                                     document.error().message.CStr()));
+            const auto root = Object(document->Root());
+            const auto number = Field(root, "version");
+            if (String(root, "kind") != kind || number.IsDouble() || number.TryUInt64() != version)
+                throw std::runtime_error(std::format("Expected {} version {}", kind, version));
+            if (String(root, "state") != "ready") throw std::runtime_error("Snapshot is not ready");
+            return std::move(*document);
+        }
+
+        auto Contains(JSON::ArrayView array, std::string_view value) -> bool
+        {
+            for (const auto item : array)
+            {
+                const auto text = item.TryString();
+                if (!text || text->empty()) throw std::runtime_error("Expected a non-empty snapshot list entry");
+                if (*text == value) return true;
+            }
+            return false;
+        }
+
+        void SetOnce(fs::path& destination, fs::path path, std::string_view role)
+        {
+            if (!destination.empty()) throw std::runtime_error(std::format("Ambiguous {}", role));
+            destination = std::move(path);
+        }
+
+        auto Matches(const Product& product, JSON::ObjectView identity) -> bool
+        {
+            // Workspace v2 IDs include the project system. Product v1 IDs do
+            // not. Join using the CLI's canonical manifest and authored name.
+            return String(identity, "artifactKind") == "Executable" && String(identity, "name") == product.name.View() &&
+                   Path(String(identity, "manifest")) == product.manifest &&
+                   Path(String(identity, "boundary")) == product.manifest.parent_path();
+        }
+    }
+
+    auto ReadWorkspace(std::string_view json) -> Products
+    {
+        const auto snapshot = Snapshot(json, "NGIN.EditorWorkspaceSnapshot", 2);
+        Products products;
+        for (const auto entry : Array(Object(snapshot.Root()), "workspaces"))
+        {
+            const auto workspace = Object(entry);
+            // Only direct renderer dependencies identify a player. A tool
+            // consuming both pipelines cannot choose one unambiguously.
+            JSON::ArrayView twoD, threeD;
+            for (const auto package : Array(workspace, "packages"))
+            {
+                const auto fields = Object(package);
+                const auto name = String(fields, "name");
+                if (name != "NGIN.Renderer.2D" && name != "NGIN.Renderer.3D") continue;
+                auto& consumers = name == "NGIN.Renderer.2D" ? twoD : threeD;
+                if (consumers.IsValid()) throw std::runtime_error(std::format("Ambiguous renderer package {}", name));
+                consumers = Array(fields, "consumingProjectIds");
+            }
+            for (const auto project : Array(workspace, "projects"))
+            {
+                const auto fields = Object(project);
+                if (String(fields, "projectSystem") != "Ngin" || String(fields, "artifactKind") != "Executable")
+                    continue;
+                const auto id = String(fields, "id");
+                const bool flat = Contains(twoD, id), spatial = Contains(threeD, id);
+                if (flat == spatial) continue;
+                const auto capabilities = Array(fields, "capabilities");
+                if (!Contains(capabilities, "Inspect") || !Contains(capabilities, "Stage")) continue;
+                const auto manifest = Path(String(fields, "manifest"));
+                if (!manifest.is_absolute() || manifest.parent_path() != Path(String(fields, "boundary")))
+                    throw std::runtime_error("Invalid project boundary in workspace snapshot");
+                for (const auto& other : products)
+                    if (other.id.View() == id || other.manifest == manifest)
+                        throw std::runtime_error("Duplicate scene project in workspace snapshot");
+                products.PushBack({id, String(fields, "name"), manifest, flat ? Pipeline::TwoD : Pipeline::ThreeD});
+            }
+        }
+        return products;
+    }
+
+    auto ResolveProduct(const Products& products, std::string_view snapshotJson) -> const Product&
+    {
+        const auto snapshot = Snapshot(snapshotJson, "NGIN.EditorProductSnapshot", 1);
+        const auto identity = Object(Field(Object(snapshot.Root()), "product"));
+        for (const auto& product : products)
+            if (Matches(product, identity)) return product;
+        throw std::runtime_error("No selectable workspace project matches the product snapshot");
+    }
+
+    auto ResolveScene(const Product& product, std::string_view snapshotJson, const std::filesystem::path& output)
+        -> SceneFiles
+    {
+        const auto snapshot = Snapshot(snapshotJson, "NGIN.EditorProductSnapshot", 1);
+        const auto root = Object(snapshot.Root());
+        const auto identity = Object(Field(root, "product"));
+        const auto boundary = product.manifest.parent_path();
+        if (!Matches(product, identity))
+            throw std::runtime_error("Product snapshot does not match the selected project");
+        if (Field(Object(Field(root, "capabilities")), "fileRoles").TryBool() != true)
+            throw std::runtime_error("Product snapshot lacks file roles");
+        SceneFiles files;
+        files.configuration = String(Object(Field(root, "context")), "configuration");
+        fs::path action;
+        for (const auto item : Array(root, "fileRoles"))
+        {
+            const auto fields = Object(item);
+            const auto role = String(fields, "role");
+            if (role != "StageInput" && role != "ActionOutput") continue;
+            const auto text = String(fields, "path");
+            const bool pack = text.ends_with(".ngap");
+            if (!pack && (role != "StageInput" || !text.ends_with(".scene.json"))) continue;
+            const auto path = Path(text);
+            const auto owner = Object(Field(fields, "provenance"));
+            if (path.empty() || path.has_root_path() || String(owner, "owner") != product.name.View())
+                throw std::runtime_error("Expected a project-relative file owned by the selected product");
+            const bool generated = role == "ActionOutput";
+            if (Field(fields, "generated").TryBool() != generated ||
+                String(owner, "kind") != (generated ? "ActionSelection" : "ProjectStage") ||
+                String(fields, "kind") != (generated ? "File" : "ProjectFile"))
+                throw std::runtime_error("Unexpected scene or pack role provenance");
+            if ((generated || !pack) && *path.begin() == "..")
+                throw std::runtime_error("Scene or action path escapes its boundary");
+            if (generated) SetOnce(action, path, "cooked pack output");
+            else if (pack) SetOnce(files.pack, (boundary / path).lexically_normal(), "staged pack");
+            else SetOnce(files.scene, (boundary / path).lexically_normal(), "authored scene");
+        }
+        if (files.scene.empty() || files.pack.empty() || action.empty())
+            throw std::runtime_error("Expected one staged .scene.json, one staged .ngap and its action output");
+        // StageInput is relative to the project, ActionOutput to the CLI
+        // actions directory. Never substitute a similarly named stale pack.
+        auto directory = files.pack;
+        for (auto relative = action; !relative.empty(); relative = relative.parent_path())
+            directory = directory.parent_path();
+        if (directory.filename() != "actions" || directory / action != files.pack ||
+            (!output.empty() && (fs::absolute(output) / "actions").lexically_normal() != directory))
+            throw std::runtime_error("Build output and cooked pack do not match the project's Stage input");
+        return files;
+    }
+}

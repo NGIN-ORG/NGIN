@@ -3,6 +3,7 @@
 <Workspace Name="NGIN">
   <Discover>
     <Projects Include="Tools/NGIN.CLI/NGIN.CLI.nginproj" />
+    <Projects Include="Tools/NGIN.Editor/NGIN.Editor.nginproj" />
     <Projects Include="Examples/**/*.nginproj" />
     <Projects Include="Dependencies/NGIN/NGIN.Base" System="CMake" />
     <Projects Include="Dependencies/NGIN/NGIN.ECS" System="CMake" />

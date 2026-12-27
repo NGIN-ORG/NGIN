@@ -1,0 +1,114 @@
+# Open a scene from the CLI workspace
+
+The [native editor](../../Tools/NGIN.Editor/) consumes the CLI's
+[editor snapshots](../reference/editor-protocol.md). The workspace lists
+candidate players. Each product snapshot identifies an authored scene and
+its cooked pack. Reading the snapshots starts no processes and changes no
+files.
+
+## Prepare the sample
+
+Use the repository root, a current `ngin` on PATH and the
+[scene player toolchain](../../Examples/Engine.Scene/README.md).
+On Windows, run PowerShell 7 in an x64 Visual Studio developer shell.
+For a trusted checkout, the [launcher](../../Tools/NGIN.Editor/Open-Editor.ps1)
+prepares both players and opens the editor.
+
+```powershell
+.\Tools\NGIN.Editor\Open-Editor.ps1
+```
+
+To run each step yourself, capture the CLI JSON as UTF-8. These inspection
+commands only describe the projects.
+
+```powershell
+New-Item -ItemType Directory -Force build/editor | Out-Null
+ngin editor workspace --workspace NGIN.ngin |
+    Set-Content -Encoding utf8NoBOM build/editor/workspace.json
+foreach ($name in 'Engine.2D', 'Engine.3D') {
+    ngin editor snapshot --project "Examples/Engine.Scene/$name.nginproj" --configuration Release |
+        Set-Content -Encoding utf8NoBOM "build/editor/$name.json"
+}
+```
+
+Stage each player in its own output directory. This builds the executable
+and runs its declared generators. Keep the output paths below because each
+player's `Stage` references the pack inside that directory.
+
+```powershell
+foreach ($name in 'Engine.2D', 'Engine.3D') {
+    ngin stage --project "Examples/Engine.Scene/$name.nginproj" --configuration Release --output "build/players/$name"
+    if ($LASTEXITCODE) { throw "Stage failed for $name" }
+}
+$editor = @('--project', 'Tools/NGIN.Editor/NGIN.Editor.nginproj', '--configuration', 'Release', '--output', 'build/editor/app')
+$inputs = (Resolve-Path build/editor).Path
+ngin run @editor -- --workspace "$inputs/workspace.json" --product "$inputs/Engine.3D.json" --product "$inputs/Engine.2D.json"
+```
+
+Append `--2d` to start in the 2D project. Repeat `--product` for the
+snapshots you want to open. Use absolute paths after `--` because the
+application runs from its stage directory. Refresh the snapshots after
+changing manifests, configurations or workspace membership. Restage a
+player after changing the [asset sources](ngin-assets.md).
+
+## How selection works
+
+The [workspace reader](../../Tools/NGIN.Editor/src/Workspace.cpp) requires
+ready `NGIN.EditorWorkspaceSnapshot` v2 and `NGIN.EditorProductSnapshot`
+v1 envelopes.
+
+1. A candidate is a native executable with `Inspect` and `Stage`
+   capabilities. Its workspace ID appears in the direct consumer list of
+   exactly one of `NGIN.Renderer.2D` and `NGIN.Renderer.3D`. The package
+   selects the pipeline. CMake entries, tools that consume both renderers
+   and standalone projects without workspace package relationships are
+   omitted.
+2. Workspace and product snapshot IDs use different inputs. The canonical
+   manifest path, product boundary and authored name identify the same
+   project across both snapshots.
+3. The selected product must supply one authored `.scene.json` and one
+   `.ngap` through project `StageInput` roles. The scene must lie inside
+   the product boundary. The pack path must match the generated
+   `ActionOutput` relative to the build's `actions` directory. When the
+   caller supplies a build output, the reader checks that directory too.
+   Missing or ambiguous roles fail before a document opens.
+
+For these products, the editor opens the document under
+`Examples/Engine.Scene/content/`. Saving it changes the authored file.
+The [players](../../Examples/Engine.Scene/) use their staged copies by
+default. Restage to pick up saved edits or pass an explicit scene path.
+
+## Compare a saved scene with a player
+
+To experiment without changing a checked-in file, start with a fresh
+copy. Run the following in the same shell after the manual steps above.
+Edit a transform, save, then close the editor.
+
+```powershell
+$copy = Join-Path $inputs "grove-$([guid]::NewGuid()).scene.json"
+Copy-Item Examples/Engine.Scene/content/grove.scene.json $copy
+$pack = (Resolve-Path build/players/Engine.3D/actions/generated/content.ngap).Path
+ngin run @editor --no-stage -- --scene $copy --pack $pack
+```
+
+Use `--inspect-scene` in both programs to compare the saved scene. The
+player still maps its own staged pack, so a change in a referenced asset
+revision is visible in the comparison.
+
+```powershell
+$player = @('--project', 'Examples/Engine.Scene/Engine.3D.nginproj', '--configuration', 'Release', '--output', 'build/players/Engine.3D')
+$authored = ngin run @editor --no-stage -- --scene $copy --pack $pack --inspect-scene
+if ($LASTEXITCODE) { throw 'Editor inspection failed' }
+$played = ngin run @player --no-stage -- --scene $copy --inspect-scene
+if ($LASTEXITCODE) { throw 'Player inspection failed' }
+Compare-Object $authored $played -SyncWindow 0
+```
+
+An empty comparison means the rows matched. Each CSV row contains a
+mesh instance's stable scene ID, mesh ID and revision, texture ID and
+revision, and the twelve row-major components of its initial 3×4 world
+transform. Rows follow scene ID order. Keep the IDs and revisions as
+decimal integers or strings to preserve all 64 bits. Transform-only
+parents contribute to their descendants' world matrices. For 2D, use
+`quad.scene.json`, the `Engine.2D` pack and player, and add `--2d` to
+the editor arguments.
