@@ -16,7 +16,11 @@ namespace NGIN::Editor
         if (change.poses.Size())
         {
             for (const auto& pose : change.poses)
-                if (auto result = Apply(pose.id, forward ? pose.after : pose.before); !result) return result;
+            {
+                if (pose.before != pose.after)
+                    if (auto result = Apply(pose.id, forward ? pose.after : pose.before); !result) return result;
+                m_document.objects[m_indices.Get(pose.id)].tint = forward ? pose.nextTint : pose.priorTint;
+            }
             return {};
         }
 

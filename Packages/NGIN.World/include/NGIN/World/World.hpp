@@ -12,6 +12,7 @@ namespace NGIN::World
         UInt64 id{};
         Assets::AssetId mesh{};
         Math::AffineMatrix3D previous{}, current{};
+        Scene::Tint tint{};
         auto operator==(const Instance&) const -> bool = default;
     };
 

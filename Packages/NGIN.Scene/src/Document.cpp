@@ -13,6 +13,12 @@ namespace NGIN::Scene
     using Text::String;
     using Error = Utilities::Unexpected<String>;
 
+    auto Tint::Valid() const -> bool
+    {
+        for (auto v : channels) if (!(v >= 0 && v <= 1)) return false;
+        return true;
+    }
+
     auto Validate(const Document& document, const Assets::PackView* pack) -> Utilities::Expected<void, String>
     {
         enum class Visit : UInt8 { New, Active, Done };
@@ -26,6 +32,7 @@ namespace NGIN::Scene
         for (const auto& object : document.objects)
         {
             if (!object.id) return Error("Object ID must be positive");
+            if (!object.tint.Valid()) return Error(std::format("Invalid tint for object {}", object.id).c_str());
             if (nodes.Contains(object.id))
                 return Error(std::format("Duplicate object ID {}", object.id).c_str());
             nodes.Insert(object.id, Node{object.parent});
@@ -133,6 +140,19 @@ namespace NGIN::Scene
                     else if (key == "parent") object.parent = id;
                     else object.mesh = {id};
                 }
+                else if (key == "tint")
+                {
+                    const auto color = member.Value().TryArray();
+                    if (!color || color->Size() != 4)
+                        return Error(std::format("objects[{}].tint requires RGBA", index).c_str());
+                    for (UIntSize i = 0; i < 4; ++i)
+                    {
+                        const auto value = (*color)[i].TryDouble();
+                        if (!value || !(*value >= 0 && *value <= 1))
+                            return Error(std::format("objects[{}].tint[{}] must be in [0, 1]", index, i).c_str());
+                        object.tint.channels[i] = F32(*value);
+                    }
+                }
                 else if (key == "local")
                 {
                     const auto local = member.Value().TryArray();
@@ -184,6 +204,16 @@ namespace NGIN::Scene
             {
                 output += ", \"mesh\": ";
                 number(object.mesh.value);
+            }
+            if (object.tint != Tint{})
+            {
+                output += ", \"tint\": [";
+                for (UIntSize i = 0; i < 4; ++i)
+                {
+                    if (i) output += ',';
+                    number(object.tint.channels[i]);
+                }
+                output += ']';
             }
             output += ", \"local\": [";
             for (UIntSize i = 0; i < 12; ++i)

@@ -291,6 +291,29 @@ namespace
         Require(session.Cancel());
         Check(session.WorldTransform(4)->Translation().X() == 11, "Cancel group");
     }
+
+    void Tint(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session session;
+        const auto path = scratch.Write("material.json", Source);
+        Require(session.Open(path, pack));
+        Require(session.Select(UINT64_MAX));
+        const Scene::Tint amber{{1,.5f,.2f,.7f}};
+        Require(session.BeginEdit());
+        Require(session.PreviewTint(amber));
+        Check(session.Dirty() && !session.PreviewTint({{1,1,-1,1}}), "Invalid tint accepted");
+        Require(session.Cancel());
+        Check(!session.Dirty() && session.Find(UINT64_MAX)->tint == Scene::Tint{}, "Tint cancellation");
+        Require(session.BeginEdit());
+        Require(session.PreviewTint(amber));
+        Require(session.Commit());
+        Require(session.Save());
+        Require(session.Undo());
+        Check(session.Find(UINT64_MAX)->tint == Scene::Tint{} && session.Dirty(), "Undo material");
+        Require(session.Redo());
+        Require(session.Open(path, pack));
+        Check(session.Find(UINT64_MAX)->tint == amber, "Material lost at save");
+    }
 }
 
 int main(int argc, char** argv)
@@ -307,6 +330,7 @@ try
     Failures(scratch, *pack);
     Structure(scratch, *pack);
     ReparentAndGroup(scratch, *pack);
+    Tint(scratch, *pack);
     return 0;
 }
 catch (const std::exception& error)

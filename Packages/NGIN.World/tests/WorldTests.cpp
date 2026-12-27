@@ -25,6 +25,7 @@ namespace
         scene.objects.PushBack({.id = 20, .mesh = {103}});
         scene.objects[0].local(0, 3) = 3;
         scene.objects[1].local(0, 3) = 1;
+        scene.objects[1].tint = {{.85f, .4f, .1f, 1.f}};
         scene.objects[2].local(0, 0) = 2;
         scene.objects[2].local(0, 3) = 5;
         scene.objects[3].local(0, 0) = 0;
@@ -37,6 +38,7 @@ namespace
         const auto initial = first.Extract();
         Check(initial.tick == 0 && initial.objects.Size() == 3, "Initial extraction");
         const auto& child = initial.objects[0];
+        Check(child.tint.channels[1] == .4f && initial.objects[1].tint == Scene::Tint{}, "Wrong extracted material");
         Check(child.id == 7 && child.mesh.value == 101 && initial.objects[1].id == 14 &&
               initial.objects[2].id == 20, "Stable instance order");
         Check(child.current == child.previous && child.current(0, 3) == 13, "Parent-first composition");

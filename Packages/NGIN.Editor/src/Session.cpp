@@ -209,7 +209,7 @@ namespace NGIN::Editor
     auto Session::Dirty() const -> bool
     {
         return m_cursor != m_savepoint || std::ranges::any_of(m_edit.poses, [](const Pose& pose) {
-            return pose.before != pose.after;
+            return pose.Changed();
         });
     }
 
@@ -217,8 +217,8 @@ namespace NGIN::Editor
     {
         if (Editing()) return Error("An edit is already active");
         if (!m_selected) return Error("Select an object before editing");
-        const auto& local = Find(m_selected)->local;
-        m_edit.poses.PushBack({m_selected, local, local});
+        const auto& object = *Find(m_selected);
+        m_edit.poses.PushBack({m_selected, object.local, object.local, object.tint, object.tint});
         return {};
     }
 
@@ -228,6 +228,16 @@ namespace NGIN::Editor
         if (m_group.Size()) return Error("A group edit requires a world delta");
         if (auto result = Apply(m_selected, local); !result) return result;
         m_edit.poses[0].after = local;
+        return {};
+    }
+
+    auto Session::PreviewTint(Scene::Tint tint) -> Result
+    {
+        if (!Editing()) return Error("Begin an edit before previewing");
+        if (m_group.Size()) return Error("A group edit requires a world delta");
+        if (!tint.Valid()) return Error("Color channels must be in [0, 1]");
+        m_document.objects[m_indices.Get(m_selected)].tint = tint;
+        m_edit.poses[0].nextTint = tint;
         return {};
     }
 
@@ -244,7 +254,7 @@ namespace NGIN::Editor
         Containers::Vector<Pose> poses;
         if (!m_group.Size())
         {
-            if (m_edit.poses[0].before != m_edit.poses[0].after) return Error("A local preview is already active");
+            if (m_edit.poses[0].Changed()) return Error("A local preview is already active");
             if (std::ranges::adjacent_find(members) != members.end()) return Error("Duplicate group member");
             for (const auto id : members)
             {
@@ -253,7 +263,7 @@ namespace NGIN::Editor
                 auto parent = object->parent;
                 while (parent && !std::ranges::binary_search(members, parent)) parent = Find(parent)->parent;
                 // A selected ancestor already carries the entire subtree.
-                if (!parent) poses.PushBack({id, object->local, object->local});
+                if (!parent) poses.PushBack({id, object->local, object->local, object->tint, object->tint});
             }
         }
         else poses = m_edit.poses;
@@ -298,7 +308,7 @@ namespace NGIN::Editor
     auto Session::Commit() -> Result
     {
         if (!Editing()) return Error("No edit to commit");
-        if (std::ranges::any_of(m_edit.poses, [](const Pose& pose) { return pose.before != pose.after; }))
+        if (std::ranges::any_of(m_edit.poses, [](const Pose& pose) { return pose.Changed(); }))
             Record(std::move(m_edit));
         m_edit = {};
         m_group.Clear();

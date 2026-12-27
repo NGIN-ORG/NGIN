@@ -35,6 +35,7 @@ namespace NGIN::Editor
 
         [[nodiscard]] auto BeginEdit() -> Result;
         [[nodiscard]] auto Preview(const Math::AffineMatrix3D& local) -> Result;
+        [[nodiscard]] auto PreviewTint(Scene::Tint tint) -> Result;
         [[nodiscard]] auto PreviewGroup(std::span<const UInt64> roots, const Math::AffineMatrix3D& worldDelta) -> Result;
         [[nodiscard]] auto Commit() -> Result;
         [[nodiscard]] auto Cancel() -> Result;
@@ -51,6 +52,8 @@ namespace NGIN::Editor
         {
             UInt64 id;
             Math::AffineMatrix3D before, after;
+            Scene::Tint priorTint, nextTint;
+            [[nodiscard]] auto Changed() const -> bool { return before != after || priorTint != nextTint; }
         };
 
         struct Slot

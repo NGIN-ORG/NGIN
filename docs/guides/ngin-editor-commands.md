@@ -52,6 +52,8 @@ auto MoveRight(NGIN::Editor::Session& session, NGIN::UInt64 id)
    restores the original pose. A cancelled or unchanged drag keeps redo
    history intact.
 
+Use `PreviewTint(color)` in a single-object transaction to preview RGBA
+multipliers. Cancel, undo and redo restore both the transform and the tint.
 Use `SetLocal(local)` for a single change. All twelve affine entries survive
 edits, including shear and reflection. A tool converting a world-space drag
 to parent space must check whether the parent transform is invertible.

@@ -4,6 +4,7 @@
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Math/AffineMatrix.hpp>
 #include <NGIN/Text/String.hpp>
+#include <array>
 
 namespace NGIN::Scene
 {
@@ -21,6 +22,14 @@ namespace NGIN::Scene
         UIntSize m_nameOffset{}, m_nameLength{};
     };
 
+    // Linear color multiplier and unassociated opacity in [0, 1].
+    struct Tint
+    {
+        std::array<F32, 4> channels{1, 1, 1, 1};
+        auto operator==(const Tint&) const -> bool = default;
+        [[nodiscard]] auto Valid() const -> bool;
+    };
+
     struct Object
     {
         UInt64 id{};
@@ -28,6 +37,7 @@ namespace NGIN::Scene
         Assets::AssetId mesh{}; // zero denotes a transform-only node
         Math::AffineMatrix3D local{};
         AuthoringData authoring;
+        Tint tint{};
 
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
         [[nodiscard]] auto SetName(std::string_view name) -> Utilities::Expected<void, Text::String>;

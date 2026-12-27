@@ -30,6 +30,7 @@ namespace NGIN::World
             UInt64 id;
             Assets::AssetId mesh;
             ECS::EntityId entity;
+            Scene::Tint tint;
             UIntSize parent = NoParent;
         };
 
@@ -62,7 +63,7 @@ namespace NGIN::World
             entries.Reserve(document.objects.Size());
             simulation.ReserveEntities(document.objects.Size());
             for (const auto& object : document.objects)
-                entries.PushBack({object.id, object.mesh, simulation.Spawn(Local{object.local}, Poses{})});
+                entries.PushBack({object.id, object.mesh, simulation.Spawn(Local{object.local}, Poses{}), object.tint});
             std::ranges::sort(entries, {}, &Entry::id);
             for (const auto& object : document.objects)
                 if (object.parent != 0) entries[Find(object.id)].parent = Find(object.parent);
@@ -233,7 +234,7 @@ namespace NGIN::World
         {
             if (!entry.entity || !entry.mesh.value) continue;
             const auto& poses = ecs.Get<Poses>(entry.entity);
-            result.objects.PushBack({entry.id, entry.mesh, poses.previous, poses.current});
+            result.objects.PushBack({entry.id, entry.mesh, poses.previous, poses.current, entry.tint});
         }
         return result;
     }

@@ -29,6 +29,7 @@ sensitive. The hierarchy can be in any order. Each object has these fields.
 | `id` | Unique positive 64-bit unsigned integer scoped to the document | Required |
 | `parent` | An existing object ID in the same scene | Root |
 | `mesh` | Persistent mesh asset ID | Transform only |
+| `tint` | Four finite RGBA multipliers in [0, 1], stored as floats with unassociated opacity | `[1, 1, 1, 1]` |
 | `local` | Twelve finite numbers in row-major 3×4 order | Identity |
 
 Follow [engine coordinates](engine-coordinates.md). World transforms compose

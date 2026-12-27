@@ -53,6 +53,7 @@ namespace
         local(0, 0) = -2;
         local(1, 2) = std::nextafter(0.125, 1.);
         local(2, 3) = 10000000000.125;
+        scene.objects[1].tint = {{0, 1, .34f, .52f}};
         auto bytes = Scene::Serialize(scene);
         Check(bytes.has_value(), "Save failed");
         const std::string_view text{bytes->Data(), bytes->Size()};
@@ -62,6 +63,7 @@ namespace
               text.find("future") > text.find("18446744073709551615"), "Lost or moved authoring data");
         const auto loaded = Read(text);
         const auto& object = loaded.objects[1];
+        Check(object.tint == scene.objects[1].tint && loaded.objects[0].tint == Scene::Tint{}, "Tint round trip");
         Check(object.Name() == "Tree \"A\"" && loaded.objects[0].Name().empty(), "Name did not follow its object");
         Check(object.id == UINT64_MAX && object.parent == 3 && object.mesh.value == 101, "Changed references");
         for (UIntSize i = 0; i < 12; ++i) Check(object.local.Data()[i] == local.Data()[i], "Changed local transform");
@@ -82,6 +84,9 @@ namespace
     void Reject()
     {
         for (auto input : {
+            R"({"version":1,"objects":[{"id":1,"tint":[1,1,1,1.00000001]}]})",
+            R"({"version":1,"objects":[{"id":1,"tint":[1,1,1]}]})",
+            R"({"version":1,"objects":[{"id":1,"tint":[1,0,-0.1,1]}]})",
             R"({)", R"([])", R"({"objects":[]})", R"({"version":2,"objects":[]})",
             R"({"version":1,"requires":["unknown"],"objects":[]})", R"({"version":1,"objects":1})",
             R"({"version":1,"objects":[{"id":0}]})", R"({"version":1,"objects":[{}]})",
