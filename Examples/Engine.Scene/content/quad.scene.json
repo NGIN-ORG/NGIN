@@ -2,6 +2,6 @@
   "version": 1,
   "name": "Amber checker",
   "objects": [
-    { "id": 1, "mesh": 101 }
+    { "id": 1, "name": "Amber tile", "mesh": 101 }
   ]
 }

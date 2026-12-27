@@ -145,8 +145,13 @@ namespace NGIN::Editor
                 Label(19, 76, 158, "Hierarchy", White, 15, true);
                 Box(0, h - 229, 231, 1, Line);
                 Label(19, h - 215, 160, "Projects", White, 15, true);
-                Label(19, h - 69, 200, std::format("{} objects  /  {} meshes", app.Scene().rows.Size(),
-                      app.Snapshot().objects.Size()), Muted, 12);
+                if (app.sources.Size() > Controller::ProjectCapacity)
+                    Label(150, h - 212, 60, std::format("{}–{} / {}", app.projectScroll + 1,
+                          app.projectScroll + Controller::ProjectCapacity, app.sources.Size()), Muted, 11,
+                          false, TextAlignment::End);
+                const auto objects = app.Scene().rows.Size(), meshes = app.Snapshot().objects.Size();
+                Label(19, h - 65, 200, std::format("{} object{}  /  {} mesh{}", objects, objects == 1 ? "" : "s",
+                      meshes, meshes == 1 ? "" : "es"), Muted, 12);
                 Cube(255, 82, Mint);
                 Label(273, 72, right - 405, app.Title(), White, 14, true);
                 Box(248, 121, 106, 28, Ink(0x101923, .85f), 5);
@@ -322,6 +327,7 @@ namespace NGIN::Editor
                     Label(x + 8, cy - 9, 14, std::string_view("XYZ").substr(c.id % 3, 1), Axes[c.id % 3], 12, true);
                     const auto value = app.Properties().values[c.id];
                     auto number = std::format("{:.3f}", value);
+                    if (number == "-0.000") number = "0.000";
                     if (number.size() > 7) number = std::format("{:.3g}", value);
                     if (focus && !app.Typed().empty()) number = app.Typed();
                     if (focus) Box(x + 22, y + 6, a - 29, b - 12, Selected, 2);

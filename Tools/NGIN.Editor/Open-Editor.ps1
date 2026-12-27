@@ -3,6 +3,7 @@
 param(
     [ValidateSet('3D', '2D')] [string] $Scene = '3D',
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
+    [switch] $NoBuild,
     [switch] $Verify,
     [switch] $Validation,
     [switch] $AllowSoftware,
@@ -10,25 +11,35 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$previousCC = $env:CC
+$previousCXX = $env:CXX
 Push-Location -LiteralPath (Join-Path $PSScriptRoot '../..')
 try {
-    $cli = if ($IsWindows) { './build/dev/Tools/NGIN.CLI/ngin.exe' } else { './build/dev/Tools/NGIN.CLI/ngin' }
-    if (!(Test-Path -LiteralPath $cli)) { $cli = (Get-Command ngin -CommandType Application).Source }
-
-    $output = (New-Item -ItemType Directory -Force -Path 'build/editor').FullName
+    $output = Join-Path (Get-Location).Path 'build/editor'
     $workspace = Join-Path $output 'workspace.json'
-    $data = & $cli editor workspace --workspace NGIN.ngin
-    if ($LASTEXITCODE) { throw 'Workspace inspection failed' }
-    $data | Set-Content -LiteralPath $workspace -Encoding utf8NoBOM
+    if (!$NoBuild) {
+        if ($IsWindows -and !$env:CC -and !$env:CXX) {
+            $env:CC = 'clang-cl'
+            $env:CXX = 'clang-cl'
+        }
+        $cli = if ($IsWindows) { './build/dev/Tools/NGIN.CLI/ngin.exe' } else { './build/dev/Tools/NGIN.CLI/ngin' }
+        if (!(Test-Path -LiteralPath $cli)) { $cli = (Get-Command ngin -CommandType Application).Source }
+        New-Item -ItemType Directory -Force -Path $output | Out-Null
+        $data = & $cli editor workspace --workspace NGIN.ngin
+        if ($LASTEXITCODE) { throw 'Workspace inspection failed' }
+        $data | Set-Content -LiteralPath $workspace -Encoding utf8NoBOM
+    }
     $flags = @('--workspace', $workspace, "--$Api")
     foreach ($name in 'Engine.3D', 'Engine.2D') {
-        $manifest = "Examples/Engine.Scene/$name.nginproj"
-        & $cli stage --project $manifest --configuration Release --output "build/players/$name"
-        if ($LASTEXITCODE) { throw "Cannot stage $name" }
         $file = Join-Path $output "$name.json"
-        $data = & $cli editor snapshot --project $manifest --configuration Release
-        if ($LASTEXITCODE) { throw "Cannot inspect $name" }
-        $data | Set-Content -LiteralPath $file -Encoding utf8NoBOM
+        if (!$NoBuild) {
+            $manifest = "Examples/Engine.Scene/$name.nginproj"
+            & $cli stage --project $manifest --configuration Release --output "build/players/$name"
+            if ($LASTEXITCODE) { throw "Cannot stage $name" }
+            $data = & $cli editor snapshot --project $manifest --configuration Release
+            if ($LASTEXITCODE) { throw "Cannot inspect $name" }
+            $data | Set-Content -LiteralPath $file -Encoding utf8NoBOM
+        }
         $flags += @('--product', $file)
     }
     if ($Scene -eq '2D') { $flags += '--2d' }
@@ -36,9 +47,24 @@ try {
     if ($AllowSoftware) { $flags += '--allow-software' }
     if ($Verify) { $flags += '--verify' }
     if ($Frames) { $flags += @('--frames', "$Frames") }
-    & $cli run --project Tools/NGIN.Editor/NGIN.Editor.nginproj --configuration Release --output build/editor/app -- @flags
+    if ($NoBuild) {
+        $stage = Join-Path $output 'app/stage'
+        $app = Join-Path $stage $(if ($IsWindows) { 'bin/NGIN.Editor.exe' } else { 'bin/NGIN.Editor' })
+        foreach ($path in $app, $workspace, "$output/Engine.3D.json", "$output/Engine.2D.json") {
+            if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "Missing $path. Run Open-Editor.ps1 without -NoBuild to prepare the editor."
+            }
+        }
+        Push-Location -LiteralPath $stage
+        try { & $app @flags }
+        finally { Pop-Location }
+    } else {
+        & $cli run --project Tools/NGIN.Editor/NGIN.Editor.nginproj --configuration Release --output build/editor/app -- @flags
+    }
     if ($LASTEXITCODE) { throw "Editor exited with code $LASTEXITCODE" }
 }
 finally {
     Pop-Location
+    $env:CC = $previousCC
+    $env:CXX = $previousCXX
 }

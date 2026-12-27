@@ -189,6 +189,20 @@ namespace NGIN::Editor
             if (Capture(device, display, app) != before)
                 throw std::runtime_error("Stop did not restore the authored view");
             std::cout << "Restored identical editor image after 30 play ticks, " << changed << " viewport pixels changed\n";
+            if (app.sources.Size() > 1)
+            {
+                for (UIntSize i = 1; i < app.sources.Size(); ++i)
+                {
+                    app.Invoke(Action::Project, i);
+                    if (app.active != i) throw std::runtime_error("Project switch failed: " + app.message);
+                    if (Capture(device, display, app) == before)
+                        throw std::runtime_error("Project switch did not update the editor image");
+                }
+                app.Invoke(Action::Project, 0);
+                if (app.active || Capture(device, display, app) != before)
+                    throw std::runtime_error("Project switch did not restore the authored view");
+                std::cout << "Verified " << app.sources.Size() << " projects and restored the original viewport\n";
+            }
         }
 
         void Window(Controller& app, G::Device& device, const Options& options)
@@ -241,7 +255,8 @@ namespace NGIN::Editor
                 if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || changed(acquired.error()))) continue;
                 const auto image = Require(std::move(acquired));
                 if (!display) display = std::make_unique<Display>(device, image.desc.format);
-                app.Resize(image.desc.width, image.desc.height);
+                if (image.desc.width != width || image.desc.height != height)
+                    app.Resize(image.desc.width, image.desc.height);
                 display->Draw(app, image);
                 auto present = chain->Present();
                 if (!present && changed(present.error())) continue;

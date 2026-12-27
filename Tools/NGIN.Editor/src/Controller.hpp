@@ -72,9 +72,10 @@ namespace NGIN::Editor
         [[nodiscard]] auto Prompt() const -> bool { return m_pending != Action::None; }
         [[nodiscard]] auto Generation() const -> UInt64 { return m_generation; }
         [[nodiscard]] auto HierarchyCapacity() const -> UIntSize;
+        static constexpr UIntSize ProjectCapacity = 3;
 
         Containers::Vector<Source> sources;
-        UIntSize active{}, scroll{};
+        UIntSize active{}, scroll{}, projectScroll{};
         Containers::Vector<Control> controls;
         Camera camera;
         Viewport viewport{};
@@ -98,6 +99,9 @@ namespace NGIN::Editor
         std::unique_ptr<OpenScene> m_scene;
         std::unique_ptr<World::World> m_play;
         World::Snapshot m_frame;
+        Camera m_editCamera;
+        bool m_editGrid{};
+        UInt64 m_playTarget{};
         UInt64 m_generation{};
         Action m_pending{};
         UIntSize m_target{};

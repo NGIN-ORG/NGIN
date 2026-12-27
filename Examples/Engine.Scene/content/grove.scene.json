@@ -3,8 +3,8 @@
   "name": "Evergreen grove",
   "objects": [
     { "id": 1, "name": "Grove" },
-    { "id": 2, "parent": 1, "mesh": 102, "local": [1,0,0,0, 0,1,0,0, 0,0,1,0.5] },
-    { "id": 3, "parent": 1, "mesh": 102, "local": [0.7,0,0,-1.7, 0,0.8,0,0, 0,0,0.7,-0.5] },
-    { "id": 4, "parent": 1, "mesh": 102, "local": [0.85,0,0,1.6, 0,0.9,0,0, 0,0,0.85,-1] }
+    { "id": 2, "name": "Center pine", "parent": 1, "mesh": 102, "local": [1,0,0,0, 0,1,0,0, 0,0,1,0.5] },
+    { "id": 3, "name": "West pine", "parent": 1, "mesh": 102, "local": [0.7,0,0,-1.7, 0,0.8,0,0, 0,0,0.7,-0.5] },
+    { "id": 4, "name": "East pine", "parent": 1, "mesh": 102, "local": [0.85,0,0,1.6, 0,0.9,0,0, 0,0,0.85,-1] }
   ]
 }

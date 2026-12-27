@@ -79,7 +79,7 @@ namespace NGIN::Editor
     Controller::Controller(Containers::Vector<Source> projects) : sources(std::move(projects))
     {
         if (!sources.Size()) throw std::runtime_error("No scene products supplied");
-        Resize(1360, 820);
+        Resize(1408, 832);
         Open(0);
     }
 
@@ -114,7 +114,7 @@ namespace NGIN::Editor
         active = index;
         matrix = false;
         scroll = 0;
-        camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD};
+        camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD, .yaw = .17, .pitch = .24};
         camera.Frame(viewport, Snapshot(), m_scene->pack);
         Layout();
     }
@@ -161,8 +161,8 @@ namespace NGIN::Editor
         const auto& rows = m_scene->rows;
         for (UIntSize i = scroll; i < std::min(scroll + HierarchyCapacity(), rows.Size()); ++i)
             add(Action::Select, 9, 112 + (i - scroll) * 34, 214, 32, edit, rows[i].id);
-        for (UIntSize i = 0; i < sources.Size(); ++i)
-            add(Action::Project, 9, height - 177 + i * 36, 214, 34, edit, i);
+        for (UIntSize i = projectScroll; i < std::min(projectScroll + ProjectCapacity, sources.Size()); ++i)
+            add(Action::Project, 9, height - 177 + (i - projectScroll) * 36, 214, 34, edit, i);
         add(Action::Grid, right - 116, 68, 34, 28);
         add(Action::Frame, right - 76, 68, 58, 28);
         if (!doc.Selected()) return;
@@ -232,10 +232,16 @@ namespace NGIN::Editor
             {
                 m_play.reset();
                 m_frame = {};
+                camera = m_editCamera;
+                grid = m_editGrid;
             }
             else
             {
-                if (doc.Editing() || !doc.Selected()) { message = "Select an object to play"; return; }
+                if (doc.Editing()) return;
+                m_editCamera = camera;
+                m_editGrid = grid;
+                m_playTarget = doc.Selected();
+                if (!m_playTarget && m_scene->edit.objects.Size()) m_playTarget = m_scene->edit.objects[0].id;
                 m_play = std::make_unique<World::World>(doc.Document());
                 m_frame = m_play->Extract();
             }
@@ -380,7 +386,7 @@ namespace NGIN::Editor
         };
         const auto velocity = Vector3D{direction(Key::Right, Key::Left), direction(Key::Up, Key::Down),
                                        direction(Key::S, Key::W)};
-        if (!m_play->SetVelocity(Document().Selected(), velocity))
+        if (m_playTarget && !m_play->SetVelocity(m_playTarget, velocity))
             throw std::runtime_error("Play object disappeared");
         m_play->SetPaused(paused);
         if (m_step) m_play->Step();
@@ -460,8 +466,11 @@ namespace NGIN::Editor
         }
         else if (mouse.X() < 232 && input.wheel)
         {
-            const auto count = int(m_scene->rows.Size()) - int(HierarchyCapacity());
-            scroll = std::clamp(int(scroll) - int(input.wheel), 0, std::max(0, count));
+            const bool projects = mouse.Y() >= height - 229;
+            auto& first = projects ? projectScroll : scroll;
+            const auto count = projects ? int(sources.Size()) - int(ProjectCapacity)
+                                        : int(m_scene->rows.Size()) - int(HierarchyCapacity());
+            first = std::clamp(int(first) - int(input.wheel), 0, std::max(0, count));
             Layout();
         }
     }

@@ -33,6 +33,8 @@ namespace
         Containers::Vector<Source> sources;
         sources.PushBack({"Grove", {edited, pack}, Pipeline::ThreeD});
         sources.PushBack({"Checker", {fs::path(content) / "quad.scene.json", pack}, Pipeline::TwoD});
+        sources.PushBack({"Third", {edited, pack}, Pipeline::ThreeD});
+        sources.PushBack({"Fourth", {edited, pack}, Pipeline::ThreeD});
         Controller app(std::move(sources));
         const auto& doc = app.Document();
         InputFrame input;
@@ -44,6 +46,13 @@ namespace
             move(Button(app, action, id));
             key(Key::MouseLeft);
         };
+        move(Button(app, Action::Project, 1));
+        input.wheel = -1;
+        send();
+        Check(app.projectScroll == 1 && app.scroll == 0 && Button(app, Action::Project, 3).Y() < app.height - 65,
+              "Long project list did not scroll independently");
+        input.wheel = 1;
+        send();
         click(Action::Select, 1);
         Check(doc.Selected() == 1 && !doc.Dirty(), "Selecting the root changed the scene");
         const auto start = app.Snapshot();
@@ -90,6 +99,22 @@ namespace
         key(Key::Enter);
         Check(std::abs(app.Properties().values[6] - 2.) < 1e-8, "Scale field");
         const auto beforePlay = app.Snapshot();
+        const auto camera = app.camera;
+        key(Key::Escape);
+        key(Key::F5);
+        Check(app.Playing() && !app.Document().Selected(), "Play required a selection");
+        input.Set(Key::Right, true);
+        key(Key::G);
+        input.Set(Key::Right, false);
+        move(Math::Vector2D{600, 400});
+        input.wheel = 2;
+        send();
+        Check(!app.grid && app.camera.distance != camera.distance && app.Snapshot().objects[0].current !=
+              beforePlay.objects[0].current, "Play without a selection did not control the first mesh");
+        key(Key::Escape);
+        Check(!app.Playing() && !app.Document().Selected() && app.grid && app.camera.distance == camera.distance &&
+              app.Snapshot() == beforePlay, "Stop leaked viewport state");
+        click(Action::Select, 2);
         for (int i = 0; i < 12; ++i)
         {
             click(Action::Play);

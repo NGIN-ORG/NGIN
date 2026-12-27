@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+
 <Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Editor" Version="0.1.0">
   <Metadata>
     <Description>Scene selection, transform transactions and file operations.</Description>
