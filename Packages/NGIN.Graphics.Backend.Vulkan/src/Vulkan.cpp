@@ -156,11 +156,18 @@ namespace NGIN::Graphics::Vulkan::Detail
                 details.pNext = &driver;
                 vkGetPhysicalDeviceProperties2(physical, &details);
                 context.info.driver = std::string(driver.driverName) + " " + driver.driverInfo;
+                context.info.vendorId = properties.vendorID;
+                context.info.deviceId = properties.deviceID;
+                const auto& limits = properties.limits;
+                context.info.maxTextureWidth = std::min(limits.maxImageDimension2D, limits.maxFramebufferWidth);
+                context.info.maxTextureHeight = std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight);
+                context.info.graphicsTimestampValidBits = queues[i].timestampValidBits;
+                if (queues[i].timestampValidBits)
+                    context.info.graphicsTimestampPeriodNs = limits.timestampPeriod;
                 context.shaderDemote = v13.shaderDemoteToHelperInvocation;
                 context.extendedDescriptors = v12.descriptorBindingSampledImageUpdateAfterBind;
                 if (v12.shaderSampledImageArrayNonUniformIndexing && core.features.shaderSampledImageArrayDynamicIndexing)
                 {
-                    const auto& limits = properties.limits;
                     context.info.maxSampledTextures = std::min({limits.maxPerStageDescriptorSampledImages,
                         limits.maxDescriptorSetSampledImages, limits.maxPerStageResources - 1});
                 }
@@ -235,6 +242,16 @@ namespace NGIN::Graphics::Vulkan::Detail
             status != VK_SUCCESS)
             return Failure("vkEnumerateDeviceExtensionProperties", status);
         std::vector<const char*> extensions;
+        auto mesh = Structure<VkPhysicalDeviceMeshShaderFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT);
+        if (std::ranges::any_of(available, [](const auto& extension)
+            { return std::strcmp(extension.extensionName, VK_EXT_MESH_SHADER_EXTENSION_NAME) == 0; }))
+        {
+            auto supported = Structure<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
+            supported.pNext = &mesh;
+            vkGetPhysicalDeviceFeatures2(context.physical, &supported);
+        }
+        context.info.nativeMeshShader = mesh.meshShader != VK_FALSE;
+        context.info.nativeTaskShader = mesh.taskShader != VK_FALSE;
         context.memoryBudget = std::ranges::any_of(available, [](const auto& extension)
         {
             return std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0;
@@ -338,10 +355,6 @@ namespace NGIN::Graphics::Vulkan::Detail
 
     auto VulkanBackend::CreateTexture(const TextureDesc& desc) -> Result<NativePtr>
     {
-        const auto& limits = m_context->properties.limits;
-        if (desc.width > std::min(limits.maxImageDimension2D, limits.maxFramebufferWidth) ||
-            desc.height > std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight))
-            return std::unexpected(Error{ErrorCode::Unsupported, "Texture dimensions exceed Vulkan device limits"});
         auto texture = std::make_unique<Texture>(m_context);
         texture->extent = {desc.width, desc.height};
         texture->format = desc.format;

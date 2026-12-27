@@ -47,6 +47,28 @@ final releases on the GL thread. All three roles share one ordered queue.
 Review the [OpenGL binding limits](../../Packages/NGIN.Graphics.Backend.OpenGL/README.md)
 before porting shaders that use system values for counted indirect draws.
 
+## Device inventory
+
+`Device::Info()` describes the selected adapter and provider limits.
+`vendorId` and `deviceId` are native identifiers where reported. Zero
+denotes missing IDs, dimensions or timestamp data. Texture creation rejects
+dimensions above `maxTextureWidth` or `maxTextureHeight` before allocation.
+An individual format can have tighter constraints. The sampled-texture
+count is a provider limit per layout. Budget and usage are point-in-time
+estimates and can change between calls.
+
+`nativeMeshShader` and `nativeTaskShader` are optional booleans. Neither
+flag authorizes recording mesh commands. D3D12 reports the combined
+[mesh and amplification tier](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_feature_data_d3d12_options7).
+Vulkan queries [EXT mesh and task support](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceMeshShaderFeaturesEXT.html)
+independently without enabling the extension. OpenGL leaves both unknown.
+
+`graphicsTimestampPeriodNs` and `graphicsTimestampValidBits` describe the
+graphics queue counter, using [D3D12 frequency](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12commandqueue-gettimestampfrequency)
+or [Vulkan queue properties](https://docs.vulkan.org/spec/latest/chapters/queries.html).
+They give no GPU durations on their own. [Briar's trace](../../Examples/Engine.Forest/README.md#compare-frame-delivery)
+measures the host side of presentation.
+
 ## Record and retire work
 
 1. Create buffers, images and pipelines before recording. Device-local

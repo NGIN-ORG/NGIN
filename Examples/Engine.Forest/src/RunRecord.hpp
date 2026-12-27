@@ -2,6 +2,7 @@
 
 #include "Benchmark.hpp"
 
+#include <NGIN/Graphics/Types.hpp>
 #include <NGIN/Serialization/JSON/JsonBuilder.hpp>
 #include <NGIN/Serialization/JSON/JsonWriter.hpp>
 #include <fstream>
@@ -12,15 +13,34 @@
 
 namespace Forest
 {
+    struct HostInterval
+    {
+        NGIN::UInt64 pollAcquireNs, updateSubmitNs, presentNs;
+    };
+
+    inline void WriteTrace(const std::string &path, std::span<const HostInterval> intervals)
+    {
+        std::ofstream out(path, std::ios::binary);
+        if (!out) throw std::runtime_error("Cannot open benchmark trace");
+        out << "sample,pollAcquireNs,updateSubmitNs,presentNs\n";
+        unsigned sample = 0;
+        for (const auto &row : intervals)
+            out << ++sample << ',' << row.pollAcquireNs << ',' << row.updateSubmitNs << ',' << row.presentNs << '\n';
+        out.close();
+        if (!out) throw std::runtime_error("Benchmark trace write failed");
+    }
+
     struct RunRecord
     {
-        std::string_view api, adapter, driver;
-        bool software;
+        std::string_view api;
+        const NGIN::Graphics::DeviceInfo &device;
+        NGIN::Graphics::MemoryBudget budget;
         unsigned width, height, shadow;
         bool voxel, wind, dusk, hud, validation;
         unsigned warmup, samples;
         FrameStatistics stats;
         std::span<char *const> arguments;
+        bool trace = false;
     };
 
     // Build after timing finishes. Preserve argument boundaries even for paths containing spaces.
@@ -61,6 +81,27 @@ namespace Forest
 #else
         const auto configuration = checked(json.Null());
 #endif
+        const auto &info = run.device;
+        const auto optionalUInt = [&](auto value) { return checked(value ? json.UInt(value) : json.Null()); };
+        const auto optionalFeature = [&](auto value) { return checked(value ? json.Bool(*value) : json.Null()); };
+        const JSON::ObjectMember capabilities[] = {
+            {"vendorId", optionalUInt(info.vendorId)},
+            {"deviceId", optionalUInt(info.deviceId)},
+            {"graphicsQueue", checked(json.UInt(info.queues[0]))},
+            {"computeQueue", checked(json.UInt(info.queues[1]))},
+            {"transferQueue", checked(json.UInt(info.queues[2]))},
+            {"maxDrawCount", checked(json.UInt(info.maxDrawCount))},
+            {"maxSampledTextures", checked(json.UInt(info.maxSampledTextures))},
+            {"maxTextureWidth", optionalUInt(info.maxTextureWidth)},
+            {"maxTextureHeight", optionalUInt(info.maxTextureHeight)},
+            {"nativeMeshShader", optionalFeature(info.nativeMeshShader)},
+            {"nativeTaskShader", optionalFeature(info.nativeTaskShader)},
+            {"graphicsTimestampPeriodNs", checked(info.graphicsTimestampValidBits
+                                                       ? json.Double(info.graphicsTimestampPeriodNs) : json.Null())},
+            {"graphicsTimestampValidBits", optionalUInt(info.graphicsTimestampValidBits)},
+            {"localBudgetBytes", checked(run.budget.available ? json.UInt(run.budget.budget) : json.Null())},
+            {"localUsageBytes", checked(run.budget.available ? json.UInt(run.budget.usage) : json.Null())},
+        };
         const JSON::ObjectMember fields[] = {
             {"version", checked(json.UInt(1))},
             {"benchmark", checked(json.String("Engine.Forest.Trail"))},
@@ -70,9 +111,11 @@ namespace Forest
             {"configuration", configuration},
             {"assertions", checked(json.Bool(assertions))},
             {"api", checked(json.String(run.api))},
-            {"adapter", checked(json.String(run.adapter))},
-            {"driver", checked(run.driver.empty() ? json.Null() : json.String(run.driver))},
-            {"software", checked(json.Bool(run.software))},
+            {"adapter", checked(json.String(info.adapter))},
+            {"driver", checked(info.driver.empty() ? json.Null() : json.String(info.driver))},
+            {"software", checked(json.Bool(info.software))},
+            {"capabilities", checked(json.Object(capabilities))},
+            {"hostTrace", checked(json.Bool(run.trace))},
             {"width", checked(json.UInt(run.width))},
             {"height", checked(json.UInt(run.height))},
             {"shadowSize", checked(json.UInt(run.shadow))},

@@ -109,6 +109,8 @@ namespace NGIN::Graphics::D3D12::Detail
                     m_device = std::move(*candidate);
                     static_cast<void>(adapter.As(&m_adapter));
                     m_info.adapter = AdapterName(info);
+                    m_info.vendorId = info.VendorId;
+                    m_info.deviceId = info.DeviceId;
                     break;
                 }
                 unavailable = std::move(candidate.error());
@@ -141,6 +143,13 @@ namespace NGIN::Graphics::D3D12::Detail
                 m_info.driver = std::to_string(HIWORD(version.HighPart)) + "." + std::to_string(LOWORD(version.HighPart)) +
                                 "." + std::to_string(HIWORD(version.LowPart)) + "." + std::to_string(LOWORD(version.LowPart));
             m_info.maxDrawCount = UINT_MAX;
+            m_info.maxTextureWidth = m_info.maxTextureHeight = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
+            D3D12_FEATURE_DATA_D3D12_OPTIONS7 mesh{};
+            if (SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS7, &mesh, sizeof(mesh))))
+            {
+                m_info.nativeMeshShader = mesh.MeshShaderTier != D3D12_MESH_SHADER_TIER_NOT_SUPPORTED;
+                m_info.nativeTaskShader = m_info.nativeMeshShader;
+            }
             D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
             hr = m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
             if (FAILED(hr))
@@ -164,6 +173,13 @@ namespace NGIN::Graphics::D3D12::Detail
                 SetLabel(state.queue.Get(), names[i]);
                 if (FAILED(hr = m_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&state.fence))))
                     return Failure(hr, "CreateFence");
+            }
+
+            UINT64 frequency{};
+            if (SUCCEEDED(m_queues[0].queue->GetTimestampFrequency(&frequency)) && frequency)
+            {
+                m_info.graphicsTimestampPeriodNs = 1e9 / static_cast<double>(frequency);
+                m_info.graphicsTimestampValidBits = 64;
             }
 
             static_assert(sizeof(DrawIndexedArguments) == sizeof(D3D12_DRAW_INDEXED_ARGUMENTS));

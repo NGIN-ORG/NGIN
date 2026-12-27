@@ -326,6 +326,13 @@ namespace NGIN::Graphics
     {
         if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA16Float)
             return Invalid("Invalid texture descriptor");
+        const auto& limits = Info();
+        if (limits.maxTextureWidth && desc.width > limits.maxTextureWidth)
+            return std::unexpected(Error{ErrorCode::Unsupported, "Texture width exceeds maxTextureWidth " +
+                                                               std::to_string(limits.maxTextureWidth)});
+        if (limits.maxTextureHeight && desc.height > limits.maxTextureHeight)
+            return std::unexpected(Error{ErrorCode::Unsupported, "Texture height exceeds maxTextureHeight " +
+                                                               std::to_string(limits.maxTextureHeight)});
         auto native = m_context->Invoke([&] { return m_context->backend->CreateTexture(desc); });
         if (!native) return std::unexpected(native.error());
         auto r = std::make_shared<Resource>();

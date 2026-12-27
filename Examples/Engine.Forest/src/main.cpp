@@ -28,7 +28,7 @@ namespace Forest
         struct Options
         {
             unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0;
-            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{};
+            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{}, trace{};
             const char *capture = nullptr, *record = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
@@ -71,6 +71,8 @@ namespace Forest
                     o.benchmark = number(1, 1000000);
                 else if (flag == "--record")
                     o.record = next();
+                else if (flag == "--trace")
+                    o.trace = true;
                 else if (flag == "--capture")
                     o.capture = next();
                 else if (flag == "--allow-software")
@@ -97,7 +99,7 @@ namespace Forest
                 {
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
                                  "  [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
-                                 "  [--frames N | --benchmark N [--record run.json] | --capture image.ppm | --verify]\n"
+                                 "  [--frames N | --benchmark N [--record run.json [--trace]] | --capture image.ppm | --verify]\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
                 }
@@ -107,6 +109,7 @@ namespace Forest
             if (o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
                 throw std::runtime_error("Choose one output mode");
             if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
+            if (o.trace && !o.record) throw std::runtime_error("--trace requires --record");
             return o;
         }
 
@@ -244,6 +247,9 @@ namespace Forest
             const auto limit = o.benchmark ? warmup + o.benchmark : o.frames;
             NGIN::Containers::Vector<double> intervals;
             intervals.Reserve(o.benchmark);
+            NGIN::Containers::Vector<HostInterval> trace;
+            if (o.trace) trace.Reserve(o.benchmark);
+            const auto nanoseconds = [] { return NGIN::Time::MonotonicClock::Now().ToNanoseconds(); };
             NGIN::UInt64 previous = 0;
             while (!limit || frames < limit)
             {
@@ -280,11 +286,13 @@ namespace Forest
                 if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || changed(acquired.error())))
                     continue;
                 const auto image = Require(std::move(acquired));
+                const auto afterAcquire = o.trace ? nanoseconds() : 0;
                 if (o.benchmark && (image.desc.width != o.width || image.desc.height != o.height))
                     throw std::runtime_error("Benchmark requires the requested drawable extent, got " +
                                              std::to_string(image.desc.width) + "x" + std::to_string(image.desc.height));
                 if (o.benchmark) game.Update(game.TrailInput(), 1.f / 60);
                 renderer.Present(game.Extract(image.desc.width, image.desc.height), image);
+                const auto beforePresent = o.trace ? nanoseconds() : 0;
                 auto presented = chain->Present();
                 if (!presented && changed(presented.error())) continue;
                 Require(presented);
@@ -292,8 +300,14 @@ namespace Forest
                 ++frames;
                 if (o.benchmark)
                 {
-                    const auto stamp = NGIN::Time::MonotonicClock::Now().ToNanoseconds();
-                    if (frames > warmup) intervals.PushBack(double(stamp - previous) / 1e6);
+                    const auto stamp = nanoseconds();
+                    if (frames > warmup)
+                    {
+                        intervals.PushBack(double(stamp - previous) / 1e6);
+                        if (o.trace)
+                            trace.PushBack(HostInterval{afterAcquire - previous, beforePresent - afterAcquire,
+                                                        stamp - beforePresent});
+                    }
                     previous = stamp;
                     continue;
                 }
@@ -315,10 +329,11 @@ namespace Forest
                 if (intervals.Size() != o.benchmark) throw std::runtime_error("Benchmark interrupted");
                 const auto stats = Summarize(intervals);
                 const auto &info = device.Info();
+                if (o.trace) WriteTrace(std::string(o.record) + ".csv", {trace.data(), trace.Size()});
                 if (o.record)
-                    WriteRunRecord(o.record, {ApiName(info.api), info.adapter, info.driver, info.software,
+                    WriteRunRecord(o.record, {ApiName(info.api), info, device.Budget(),
                                               width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
-                                              o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments});
+                                              o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace});
                 std::cout << "Trail benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")

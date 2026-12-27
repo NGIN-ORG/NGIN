@@ -90,6 +90,20 @@ driver, compiler, arguments, settings, timing method and interval statistics.
 Supply an absolute path when running through the staged launcher. The
 configuration field is null when no build configuration label was provided.
 
+The `capabilities` object records the provider's limits, native mesh and
+task shader inventory, graphics timestamp properties and a local memory
+snapshot after draining the last frame. Unknown values are null. A native
+feature can be available even when no portable pipeline uses it.
+
+For frame pacing diagnostics add `--trace` to `--benchmark 10000 --record trail.json`.
+This writes `trail.json.csv` after measurement. Each row partitions a host
+interval into time through event polling and acquisition (including retries
+and previous-frame bookkeeping), update through submission (including frame
+slot waits), and the present call through the end timestamp. The three
+durations are in nanoseconds. Their sum recovers the original interval.
+The trace adds two clock reads per frame and reserves 24 bytes per sample.
+Use untraced runs for the primary comparison.
+
 ## Controls
 
 | Control | Action |

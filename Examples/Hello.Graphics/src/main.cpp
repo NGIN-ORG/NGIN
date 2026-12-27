@@ -254,8 +254,22 @@ int main(int argc, char** argv)
         if (api == Api::OpenGL && desc.presentation)
             throw std::runtime_error("The Settings panel test requires Vulkan or D3D12");
         auto device = Open(api, desc);
+        const auto& info = device->Info();
+        if (!info.maxTextureWidth || !info.maxTextureHeight ||
+            (info.graphicsTimestampValidBits != 0) != (info.graphicsTimestampPeriodNs > 0) ||
+            info.graphicsTimestampValidBits > 64)
+            throw std::runtime_error("Invalid device limits or timestamp properties");
         std::cout << (api == Api::Vulkan ? "Vulkan " : api == Api::OpenGL ? "OpenGL " : "D3D12 ") << device->Info().adapter
                   << (device->Info().software ? " (software)" : "") << '\n';
+        const auto feature = [](std::optional<bool> value) {
+            return !value ? "unknown" : *value ? "yes" : "no";
+        };
+        std::cout << "Driver " << info.driver << ", queues " << info.queues[0] << "/" << info.queues[1]
+                  << "/" << info.queues[2] << ", max draws " << info.maxDrawCount
+                  << ", sampled textures " << info.maxSampledTextures << ", extent " << info.maxTextureWidth
+                  << "x" << info.maxTextureHeight << ", graphics timestamp " << info.graphicsTimestampPeriodNs
+                  << " ns (" << info.graphicsTimestampValidBits << " bits), native mesh " << feature(info.nativeMeshShader)
+                  << ", task " << feature(info.nativeTaskShader) << '\n';
         if (const auto memory = device->Budget(); memory.available)
             std::cout << "Local usage / budget (bytes) " << memory.usage << " / " << memory.budget << '\n';
         if (transients)

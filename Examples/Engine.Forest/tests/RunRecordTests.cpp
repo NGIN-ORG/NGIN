@@ -29,10 +29,11 @@ namespace
         char program[] = R"(C:\My Games\Engine.Forest.exe)";
         char file[] = "path with spaces\t\"record\".json";
         char *arguments[]{program, file};
+        NGIN::Graphics::DeviceInfo device{.api = NGIN::Graphics::Api::OpenGL,
+                                          .adapter = "GPU \"name\"\n\\",
+                                          .driver = "Mesa"};
         Forest::RunRecord run{.api = "OpenGL",
-                              .adapter = "GPU \"name\"\n\\",
-                              .driver = "Mesa",
-                              .software = false,
+                              .device = device,
                               .width = 1280,
                               .height = 720,
                               .shadow = 2048,
@@ -57,7 +58,7 @@ namespace
         const auto command = field("command").TryArray().value();
         Check(command.Size() == 2 && command[0].TryString() == program && command[1].TryString() == file,
               "Arguments changed during serialization");
-        Check(field("adapter").TryString() == run.adapter && field("driver").TryString() == "Mesa" &&
+        Check(field("adapter").TryString() == device.adapter && field("driver").TryString() == "Mesa" &&
                   field("api").TryString() == "OpenGL" && field("software").TryBool() == false,
               "Wrong adapter details");
         Check(field("width").TryUInt64() == 1280 && field("shadowSize").TryUInt64() == 2048 &&
@@ -69,11 +70,35 @@ namespace
                   field("p99Ms").TryDouble() == 22.3 && field("worstMs").TryDouble() == 25.4,
               "Wrong timing statistics");
 
-        run.driver = {};
+        const auto missing = field("capabilities").TryObject().value();
+        Check(missing.Find("nativeMeshShader")->IsNull() && missing.Find("graphicsTimestampPeriodNs")->IsNull() &&
+                  missing.Find("localUsageBytes")->IsNull(), "Unreported device properties should be null");
+        device.nativeMeshShader = true;
+        device.nativeTaskShader = false;
+        device.graphicsTimestampValidBits = 48;
+        device.graphicsTimestampPeriodNs = 1.25;
+        device.queues = {0, 1, 0};
+        run.budget = {0, 1ULL << 34, true};
+        const auto populated = parse();
+        const auto caps = populated.Root().TryObject()->Find("capabilities")->TryObject().value();
+        Check(caps.Find("nativeMeshShader")->TryBool() == true && caps.Find("nativeTaskShader")->TryBool() == false &&
+                  caps.Find("graphicsTimestampPeriodNs")->TryDouble() == 1.25 &&
+                  caps.Find("computeQueue")->TryUInt64() == 1 && caps.Find("localUsageBytes")->TryUInt64() == 0 &&
+                  caps.Find("localBudgetBytes")->TryUInt64() == (1ULL << 34), "Incorrect device properties");
+        device.driver.clear();
         Check(parse().Root().TryObject().value().Find("driver").value().IsNull(), "Missing driver should be null");
         ExpectFailure([&] { Forest::WriteRunRecord("", run); });
         run.stats.fps = std::numeric_limits<double>::infinity();
         ExpectFailure([&] { Forest::EncodeRunRecord(run); });
+        const Forest::HostInterval trace[]{{200, 300, 400}, {50, 0, 10000000000ULL}};
+        Forest::WriteTrace("intervals.csv", trace);
+        std::ifstream input("intervals.csv");
+        std::string line;
+        Check(std::getline(input, line) && line == "sample,pollAcquireNs,updateSubmitNs,presentNs" &&
+                  std::getline(input, line) && line == "1,200,300,400" &&
+                  std::getline(input, line) && line == "2,50,0,10000000000" && !std::getline(input, line),
+              "Trace lost sample order or duration precision");
+        ExpectFailure([&] { Forest::WriteTrace("", trace); });
     }
 }
 

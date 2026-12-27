@@ -24,6 +24,11 @@ ngin build --project Examples/Hello.Graphics/Hello.Graphics.nginproj --configura
 ngin run --project Examples/Hello.Graphics/Hello.Graphics.nginproj --configuration Debug --output build/manual/Hello.Graphics -- --vulkan --validation
 ```
 
+Startup prints the adapter, driver, queue indices, draw and texture limits,
+graphics timestamp properties, native mesh and task shader support and
+available memory budget. See the [device inventory](../../docs/guides/ngin-graphics.md#device-inventory)
+for the scope of each query.
+
 On Windows use `--d3d12` to exercise the other provider. The program defaults
 to D3D12 there. Software adapters require `--allow-software` and must pass
 the feature checks. Each failed comparison exits with a nonzero status.

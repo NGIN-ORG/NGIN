@@ -84,7 +84,7 @@ namespace NGIN::Graphics::OpenGL
             std::thread::id m_thread = std::this_thread::get_id();
             DeviceInfo m_info;
             State m_state;
-            GLint m_maxUnits{}, m_maxBuffers{}, m_maxSize{};
+            GLint m_maxUnits{}, m_maxBuffers{};
             bool m_presentation{};
             Containers::Vector<Fence> m_fences;
             std::uint64_t m_completed{};
@@ -145,7 +145,9 @@ namespace NGIN::Graphics::OpenGL
                 }
                 glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &m_maxUnits);
                 glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &m_maxBuffers);
-                glGetIntegerv(GL_MAX_TEXTURE_SIZE, &m_maxSize);
+                GLint maxSize{};
+                glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
+                m_info.maxTextureWidth = m_info.maxTextureHeight = unsigned(maxSize);
                 m_info.maxSampledTextures = unsigned(m_maxUnits);
                 m_state.drawCount = ResolveDrawCount();
                 if (!m_state.drawCount)
@@ -200,8 +202,6 @@ namespace NGIN::Graphics::OpenGL
 
             auto CreateTexture(const TextureDesc& desc) -> Result<NativePtr> override
             {
-                if (desc.width > unsigned(m_maxSize) || desc.height > unsigned(m_maxSize))
-                    return std::unexpected(Error{ErrorCode::Unsupported, "Texture exceeds OpenGL device limit"});
                 if (auto ready = Current(); !ready) return std::unexpected(ready.error());
                 auto image = std::make_unique<TextureResource>();
                 image->desc = desc;

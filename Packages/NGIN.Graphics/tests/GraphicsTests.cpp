@@ -89,6 +89,22 @@ namespace
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
 
+    void TextureLimits()
+    {
+        auto backend = std::make_unique<Provider>();
+        backend->info.maxTextureWidth = 128;
+        backend->info.maxTextureHeight = 64;
+        Device device(std::move(backend));
+        CHECK(!device.Info().nativeMeshShader.has_value());
+        const auto width = device.CreateTexture({129, 1});
+        const auto height = device.CreateTexture({1, 65});
+        CHECK(!width && width.error().code == ErrorCode::Unsupported &&
+              width.error().message.contains("maxTextureWidth 128"));
+        CHECK(!height && height.error().code == ErrorCode::Unsupported &&
+              height.error().message.contains("maxTextureHeight 64"));
+        Take(device.Destroy(Take(device.CreateTexture({128, 64}))));
+    }
+
     void Lifetime()
     {
         auto backend = std::make_unique<Provider>();
@@ -244,6 +260,7 @@ namespace
 
 int main()
 {
+    TextureLimits();
     Lifetime();
     DeviceRemoval();
     DepthOnly();

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -75,6 +76,14 @@ namespace NGIN::Graphics
         std::uint32_t maxSampledTextures = 1;
         bool cacheRestored = false;
         std::string driver{};
+        // Zero means unreported. Individual formats may impose tighter limits.
+        std::uint32_t vendorId = 0, deviceId = 0;
+        std::uint32_t maxTextureWidth = 0, maxTextureHeight = 0;
+        double graphicsTimestampPeriodNs = 0;
+        std::uint32_t graphicsTimestampValidBits = 0;
+        // Adapter inventory only. No value means the provider did not query
+        // the feature. These flags do not enable a pipeline stage.
+        std::optional<bool> nativeMeshShader{}, nativeTaskShader{};
     };
 
     struct MemoryBudget
