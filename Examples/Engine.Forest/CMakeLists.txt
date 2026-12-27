@@ -72,3 +72,5 @@ add_test(NAME Forest.RecordNeedsBenchmark COMMAND Engine.Forest --record invalid
 set_tests_properties(Forest.RecordNeedsBenchmark PROPERTIES WILL_FAIL TRUE)
 add_test(NAME Forest.TraceNeedsRecord COMMAND Engine.Forest --benchmark 4 --trace)
 set_tests_properties(Forest.TraceNeedsRecord PROPERTIES WILL_FAIL TRUE)
+add_test(NAME Forest.TrailStepNeedsCapture COMMAND Engine.Forest --trail-step 120)
+set_tests_properties(Forest.TrailStepNeedsCapture PROPERTIES WILL_FAIL TRUE)

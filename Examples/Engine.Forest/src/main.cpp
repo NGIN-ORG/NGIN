@@ -27,7 +27,7 @@ namespace Forest
     {
         struct Options
         {
-            unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0;
+            unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0, trailStep = 0;
             bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{}, trace{};
             const char *capture = nullptr, *record = nullptr;
             std::span<char *const> arguments;
@@ -75,6 +75,8 @@ namespace Forest
                     o.trace = true;
                 else if (flag == "--capture")
                     o.capture = next();
+                else if (flag == "--trail-step")
+                    o.trailStep = number(1, 100000);
                 else if (flag == "--allow-software")
                     o.software = true;
                 else if (flag == "--validation")
@@ -99,7 +101,7 @@ namespace Forest
                 {
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
                                  "  [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
-                                 "  [--frames N | --benchmark N [--record run.json [--trace]] | --capture image.ppm | --verify]\n"
+                                 "  [--frames N | --benchmark N [--record run.json [--trace]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
                 }
@@ -110,6 +112,7 @@ namespace Forest
                 throw std::runtime_error("Choose one output mode");
             if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
             if (o.trace && !o.record) throw std::runtime_error("--trace requires --record");
+            if (o.trailStep && !o.capture) throw std::runtime_error("--trail-step requires --capture");
             return o;
         }
 
@@ -372,6 +375,8 @@ namespace Forest
         settings.Set(P::Key::N, o.dusk);
         settings.Set(P::Key::G, o.stillAir);
         game.Update(settings, 0);
+        for (unsigned i = 0; i < o.trailStep; ++i)
+            game.Update(game.TrailInput(), 1.f / 60);
         Renderer renderer(*device, o.shadow);
         renderer.Load(Mesh(game.World(), game.Voxel()));
         if (o.verify)

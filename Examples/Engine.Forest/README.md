@@ -206,3 +206,9 @@ wind, motion and world selection, then places and undoes a block. Comparisons co
 pixels with a summed absolute RGB difference above 20 and tolerate up to
 0.1% differing pixels for culling and undo. Use `--frames 15` for a bounded
 window run. Normal playback does not read back the visibility counter or pixels.
+
+Use `--capture view.ppm --trail-step 195` to capture a specific point along
+the route. The player runs that many fixed 1/60 s gameplay updates using
+the benchmark inputs before the first draw. Omit the step to capture the
+opening. For repeatable art reviews, use steps 0 (opening), 68, 132, 195,
+356 and 515 at matching resolution, lighting and wind settings.
