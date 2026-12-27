@@ -23,8 +23,9 @@ namespace Forest
         {
             Row eyeTime, forwardTan, rightAspect, upGroups, sunShadow, lightRight, lightUp;
             float width, height, sunlight, wind;
+            AmberLight amber;
         };
-        static_assert(sizeof(View) == 128 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        static_assert(sizeof(View) == 144 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
 
@@ -32,7 +33,7 @@ namespace Forest
         {
             const Vec3 top{0, 1, 0};
             const auto right = Unit(Cross(frame.forward, top));
-            const auto sun = Unit(Vec3{-.55f, .32f + .44f * frame.sunlight, -.75f});
+            const auto sun = Unit(Vec3{-.39f, .37f + .36f * frame.sunlight, -.82f});
             const auto lightRight = Unit(Cross(top, sun));
             return {{frame.eye, frame.seconds},
                     {frame.forward, frame.fov},
@@ -44,7 +45,8 @@ namespace Forest
                     width,
                     height,
                     frame.sunlight,
-                    frame.wind};
+                    frame.wind,
+                    frame.amber};
         }
 
         // Destroying handles after recording is safe. Every submitted list

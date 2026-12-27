@@ -25,7 +25,8 @@ namespace Forest
         return length > 0.f ? a * (1.f / length) : Vec3{};
     }
 
-    using TriangleSink = void (*)(void* context, Vec3 a, Vec3 b, Vec3 c, Vec3 srgb, unsigned material);
+    // Growth stores one root-to-tip weight for each corner of the triangle.
+    using TriangleSink = void (*)(void* context, Vec3 a, Vec3 b, Vec3 c, Vec3 srgb, unsigned material, Vec3 growth);
 
     auto Trail(float z) -> float;
 

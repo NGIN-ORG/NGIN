@@ -15,18 +15,25 @@ namespace
 
     struct Stats
     {
-        unsigned counts[8]{}, triangles = 0, signature = 0;
+        unsigned counts[9]{}, triangles = 0, signature = 0, anchoredBlades = 0;
 
-        static void Visit(void* data, Vec3 a, Vec3 b, Vec3 c, Vec3 tint, unsigned material)
+        static void Visit(void* data, Vec3 a, Vec3 b, Vec3 c, Vec3 tint, unsigned material, Vec3 growth)
         {
             auto& stats = *static_cast<Stats*>(data);
             const auto n = Cross(b - a, c - a);
             Check(std::isfinite(n.x + n.y + n.z) && n.x * n.x + n.y * n.y + n.z * n.z > 0, "Invalid triangle");
-            Check(material < 8, "Unexpected material ID");
+            Check(material < 9, "Unexpected material ID");
             if (material == 0 || material == 6) Check(n.y > 0, "Terrain winding");
+            for (float weight : {growth.x, growth.y, growth.z})
+                Check(weight >= 0 && weight <= 1, "Growth weight range");
+            if (material == 3 && growth.x == 0 && growth.y == 1 && growth.z == 0)
+            {
+                Check(b.y > a.y && b.y > c.y, "Grass roots must be below flexible tips");
+                ++stats.anchoredBlades;
+            }
             ++stats.counts[material];
             ++stats.triangles;
-            for (const auto p : {a, b, c, tint})
+            for (const auto p : {a, b, c, tint, growth})
                 for (const float v : {p.x, p.y, p.z})
                     stats.signature = (stats.signature ^ std::bit_cast<unsigned>(v)) * 16777619u;
         }
@@ -49,6 +56,8 @@ int main()
         std::printf("Grove triangles %u, voxel triangles %u\n", woods.triangles, blocks.triangles);
         Check(woods.triangles < 260000 && blocks.triangles < 260000, "Demo triangle budget");
         for (int i = 0; i < 7; ++i) Check(woods.counts[i], "Missing material");
+        Check(woods.counts[8], "Missing cut wood");
+        Check(woods.anchoredBlades >= 54000, "Missing anchored grass");
         Check(!woods.counts[7] && blocks.counts[7] == blocks.triangles && blocks.triangles, "World isolation");
         Check(!grove.Undo() && !grove.Redo(), "New world history");
         const auto x = Trail(6), y = grove.Ground(x, 6, true);

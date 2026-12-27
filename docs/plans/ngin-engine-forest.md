@@ -180,6 +180,13 @@ vendors, a constrained reference machine and the longer adoption gates
 remain open. The portable Graphics surface retains its standard-library-only
 dependency contract. A Foundation scratch-storage trial is still pending.
 
+The [Briar woodland update](../../Examples/Engine.Forest/README.md#cost-of-the-woodland-detail)
+adds wind weights, directional leaf clusters, procedural surfaces, local
+amber lighting and filtered shafts. [Repeated 1440p runs](measurements/briar-woodland-win-4080.json)
+measure the combined host cost on the same GPU. The example still generates
+its own geometry. Replacing the demo render path with a production scene
+requires a richer mesh and material contract than the first cooked fixtures.
+
 **02 implementation.** [Engine coordinates](../guides/engine-coordinates.md)
 defines the import, transform and projection conventions. Foundation provides
 camera-relative affine transforms, mirrored and sheared bounds, reversed

@@ -12,9 +12,16 @@ float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation flo
     float core = smoothstep(.032,.014,r2);
     if (tintKind.w == 2)
     {
-        float diamond = abs(uv.x)*1.4 + abs(uv.y);
-        core = 1-smoothstep(.36,.39,diamond);
-        glow += (1-smoothstep(.012,.024,abs(diamond-.63))) * .5;
+        // A cut amber with four facets, a bright bevel and a fine outer halo.
+        float diamond = abs(uv.x)*1.68 + abs(uv.y);
+        float bevel = 1-smoothstep(.018,.04,abs(diamond-.45));
+        float ring = 1-smoothstep(.008,.025,abs(diamond-.64));
+        float3 facet = uv.y > 0 ? (uv.x < 0 ? float3(4,2.4,.74) : float3(1.7,.45,.04))
+                                : (uv.x < 0 ? float3(1.1,.22,.02) : float3(2.6,.89,.06));
+        core = 1-smoothstep(.44,.47,diamond);
+        float flare = exp(-abs(uv.x)*80-abs(uv.y)*6) + exp(-abs(uv.y)*90-abs(uv.x)*8);
+        float3 light = tintKind.rgb * ((.53*glow + .33*ring)*(1-core) + .91*bevel);
+        return float4(light + facet*core + float3(4,3.8,2.5)*flare, core);
     }
     return float4(tintKind.rgb*(glow*.52+core*3),core*.95);
 }

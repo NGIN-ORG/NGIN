@@ -5,8 +5,8 @@ float Visibility(float3 light, float bias, float size)
 {
     if (any(abs(light.xy) >= .995)) return 1;
     float2 p = (light.xy * float2(.5, -.5) + .5) * size - .5;
-    float2 f = frac(p);
-    int2 at = int2(floor(p));
+    int2 at = int2(round(p));
+    float2 f = p - at;
     float v = 0;
     [unroll] for (int y = -1; y <= 1; ++y)
         [unroll] for (int x = -1; x <= 1; ++x)
@@ -15,8 +15,52 @@ float Visibility(float3 light, float bias, float size)
             float z = shadowMap.Load(int3(clamp(at + int2(x,y),0,int(size)-1),0));
             v += weight.x * weight.y * (z >= light.z - bias ? 1 : 0);
         }
-    float2 sum = 2 - max(f - .5, 0);
-    return v / (sum.x * sum.y);
+    return v * .25;
+}
+
+// Four lattice corners in one vector. The coarser layer breaks up patches,
+// the finer one adds flecks of grit, lichen or torn bark on static geometry.
+float Grain(float2 uv)
+{
+    // Bit-cast the signed coordinates. A float-to-uint conversion would
+    // collapse negative cells to zero on some SPIR-V targets.
+    uint2 cell = asuint(int2(floor(uv)));
+    uint4 corners = cell.x + uint4(0,1,0,1) + (cell.y + uint4(0,0,1,1)) * 21701u;
+    corners = (corners ^ (corners >> 16)) * 0x7feb352du;
+    corners = (corners ^ (corners >> 15)) * 0x846ca68bu;
+    float4 values = (corners >> 16) / 65536.0;
+    float2 t = frac(uv);
+    t = t * t * (3 - 2 * t);
+    float2 row = lerp(values.xz, values.yw, t.x);
+    return lerp(row.x, row.y, t.y);
+}
+
+float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, float distance)
+{
+    if (distance > 20 || (material != 0 && material != 1 && material != 2 && material != 4 && material != 6))
+        return base;
+    float2 uv = material == 2 ? canopy * 8 : (p.xz + p.y * float2(.61,-.87)) * 5;
+    if (material == 1)
+    {
+        bool birch = base.g > .48;
+        uv = float2(p.x + p.z * .83, p.y + p.x * .09) * (birch ? float2(6,31) : float2(19,2));
+    }
+    float large = Grain(uv);
+    float fine = Grain(uv * 6.7);
+    float close = saturate(1 - distance * .065);
+    float grain = large + (fine - .5) * close;
+    float3 c = base * (.68 + .64 * grain);
+    if (material == 4 && base.b > base.r * .4)
+    {
+        // A damp green edge on sky-facing ledges, with broken lichen below.
+        float moss = smoothstep(.91, 1.11, .75 * n.y + grain);
+        c = lerp(c, float3(.21,.32,.045) * (.44 + grain), moss);
+    }
+    if (material == 1)
+        c *= .59 + .57 * smoothstep(.16, .43, grain);
+    if (material == 2)
+        c *= .84 + .39 * smoothstep(.31, .68, grain);
+    return lerp(base, c, saturate(2 - distance * .1));
 }
 
 float4 main(Surface i) : SV_Target0
@@ -35,29 +79,41 @@ float4 main(Surface i) : SV_Target0
     shadowMap.GetDimensions(w,h);
     float bias = (.45 + 1.5 * (1 - abs(diffuse))) * (68.0 / (110 * w));
     float visible = i.sunShadow.w > 0 ? Visibility(i.light, bias, w) : 1;
-    float3 sky = lerp(float3(.21,.32,.49), float3(.34,.48,.63), day);
-    float3 ambient = lerp(float3(.09,.105,.08), sky, saturate(.5 + .5*n.y));
+    float3 sky = lerp(float3(.17,.21,.46), float3(.27,.44,.61), day);
+    float3 ambient = lerp(float3(.06,.064,.043), sky, saturate(.5 + .5*n.y));
     if (leaf) ambient = lerp(ambient, sky, .46);
     float glow = pow(saturate(dot(-v,sun)), 6);
-    float3 sunlight = lerp(float3(1.65,.53,.18), float3(2.72,2.1,1.18), day);
-    float3 c = i.tint * (ambient + sunlight * visible * facing);
-    if (leaf) c += i.tint * sunlight * (.15 + glow * 1.25) * visible;
+    float3 sunlight = lerp(float3(2.04,.52,.15), float3(3.35,2.17,.92), day);
+    float3 albedo = Albedo(i.tint, i.world, i.canopy, n, i.material, distance);
+    float3 c = albedo * (ambient + sunlight * visible * facing);
+    if (leaf) c += albedo * sunlight * (.15 + glow * 1.25) * visible;
+    // Keep the pickup readable in deep shade, particularly at dusk. The
+    // soft falloff is zero at 2.5 m, and the emitter goes out on collection.
+    float3 amber = i.amber.xyz - i.world;
+    float radius2 = dot(amber, amber);
+    float att = saturate(1 - radius2 * .16);
+    float local = dot(n, amber) * rsqrt(max(.001, radius2));
+    float lit = leaf ? .39 + .61 * abs(local) : saturate(local);
+    c += albedo * float3(1,.38,.04) * (lit * i.amber.w * att * att / (.37 + radius2));
     // Sample along the light-space view ray. Occluding branches interrupt the shafts.
     float scatter = 0;
     if (i.sunShadow.w > 0 && distance > 1)
     {
         float3 delta = float3(dot(v,i.lightRight), dot(v,i.lightUp), -dot(v,sun)/110);
         float jitter = frac(52.982 * frac(dot(i.position.xy, float2(.06711, .005837))));
-        [unroll] for (int k = 0; k < 8; ++k)
+        const int steps = 12;
+        [unroll] for (int k = 0; k < steps; ++k)
         {
-            float3 samplePoint = i.light + delta * ((k + jitter) * distance * .125);
+            float3 samplePoint = i.light + delta * ((k + jitter) * distance / steps);
             int2 at = int2((samplePoint.xy * float2(.5,-.5)+.5)*w);
-            scatter += shadowMap.Load(int3(clamp(at,0,int(w)-1),0)) >= samplePoint.z ? .125 : 0;
+            scatter += shadowMap.Load(int3(clamp(at,0,int(w)-1),0)) >= samplePoint.z ? 1.0 / steps : 0;
         }
     }
-    float fog = 1 - exp(-.003*distance - .00080*distance*distance);
-    float3 mist = lerp(float3(.26,.35,.47),float3(.41,.63,.69),day);
+    float fog = 1 - exp(-.00066*distance*distance);
+    float3 mist = lerp(float3(.20,.15,.37),float3(.22,.51,.63),day);
     c = lerp(c, mist, fog);
-    c += sunlight * (.012 + glow * .25) * scatter * (1 - exp(-.145*distance));
-    return float4(c,1);
+    // Preserve the shaft contribution separately for filtering at display
+    // time. Opaque sprites write alpha one, naturally occluding the shafts.
+    float shaft = lerp(.5, 1, day) * (.009 + glow * .43) * scatter * (1 - exp(-.145*distance));
+    return float4(c, 1 - shaft);
 }

@@ -5,7 +5,7 @@ projectiles or fireflies while you play, then switch to an editable block
 world and try the same trail again. Both worlds use the same input, simulation
 plugins, camera, shaders and GPU visibility pass.
 
-![Briar's opening frame on Vulkan, with a glowing crystal above a forest path](docs/briar.jpg)
+![Briar on Vulkan. Sunbeams light a woodland path past a birch and an amber crystal.](docs/briar.jpg)
 
 ## Play
 
@@ -107,6 +107,27 @@ durations are in nanoseconds. Their sum recovers the original interval.
 The trace adds two clock reads per frame and reserves 24 bytes per sample.
 Use untraced runs for the primary comparison.
 
+### Cost of the woodland detail
+
+The grove grew from 179,861 to 251,771 triangles. The table compares the
+previous grove and the new one on the same RTX 4080, NVIDIA 617.42 and
+Windows clang-cl 22.1.8 Release build setup. Each column gives the median
+of three runs of the fixed route at 2560 × 1440 with 30 warmup frames and
+600 measured intervals per run. Both versions ran with daylight, wind,
+HUD and 2048² shadows. Validation and tracing were off.
+
+| API | Grove | Presents/s | p50 ms | p95 ms |
+| --- | --- | ---: | ---: | ---: |
+| Vulkan | Previous | 881.9 | 1.093 | 1.686 |
+| Vulkan | Updated | 804.8 | 1.171 | 1.885 |
+| D3D12 | Previous | 744.7 | 1.112 | 2.908 |
+| D3D12 | Updated | 641.1 | 1.184 | 3.434 |
+
+The [12 individual runs](../../docs/plans/measurements/briar-woodland-win-4080.json)
+are short host measurements. Presentation varied across runs,
+especially on D3D12, which ranged from 568 to 655 presents/s on the
+updated grove. GPU time for individual effects remains unmeasured.
+
 ## Controls
 
 | Control | Action |
@@ -138,15 +159,26 @@ solid collision geometry in this demo.
   rate camera and gameplay. Plugins are statically registered. A game can
   supply its own plugin and terrain callback without linking a renderer.
 - [Grove](src/Grove.cpp) generates the terrain, trees, ground cover, rocks
-  and block field. Voxel editing uses grid ray traversal and exposes only
-  faces next to air. Each successful edit rebuilds the whole mesh and waits
-  for prior frames. Large or continually changing worlds need chunk updates.
+  and block field. Walk under the maple to see folded leaf sprays, drooping
+  spruce branches, daisies and spotted mushrooms. Voxel editing uses grid
+  ray traversal and exposes only faces next to air. Each successful edit
+  rebuilds the whole mesh and waits for prior frames. Large or continually
+  changing worlds need chunk updates.
 - [Mesh](src/Mesh.hpp) spatially sorts triangles and builds conservative
   bounds for groups of up to 64 triangles. [Compute](shaders/Cull.cs.hlsl)
   rejects groups outside the camera frustum and compacts indexed indirect
   draws. The [renderer](src/Renderer.cpp) renders sun depth independently,
   reuses it when the scene and light are unchanged, then draws HDR color,
   projected particles, depth-based contact shading, tone mapping and the HUD.
+- [Wind](shaders/Inputs.hlsli) uses one byte of each vertex tint for a
+  root-to-tip weight. It pins grass and flower roots in the shadow and
+  color passes. For background on painting stiffness into vertex colors,
+  see [Tiago Sousa's vegetation chapter in GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis).
+  [Material shading](shaders/Forest.ps.hlsl) generates bark grain, moss and
+  trail grit. The canopy uses coordinates from before wind deformation.
+  Each crystal emits a pulsing local light without an additional shadow map.
+  The [display pass](shaders/Display.ps.hlsl) filters sun shafts stored
+  in HDR alpha independently of the surface colors.
   The draw path uses ordinary vertex shaders. Native mesh shaders, Hi-Z,
   streaming, a general editor and physical GPU qualification are still in
   the [engine plan in the documentation index](../../docs/README.md#work-on-ngin-itself).
@@ -170,7 +202,7 @@ ctest --test-dir build/forest --output-on-failure --no-tests=error
 
 For offscreen use, `--capture view.ppm` writes an RGB frame and `--verify`
 compares GPU-culling results with full geometry, checks changes in shadows,
-motion and world selection, then places and undoes a block. Comparisons count
+wind, motion and world selection, then places and undoes a block. Comparisons count
 pixels with a summed absolute RGB difference above 20 and tolerate up to
 0.1% differing pixels for culling and undo. Use `--frames 15` for a bounded
 window run. Normal playback does not read back the visibility counter or pixels.

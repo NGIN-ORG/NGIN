@@ -242,11 +242,13 @@ namespace Forest
         m_sprites.Clear();
         for (const auto &body : m_physics.Bodies())
             m_sprites.PushBack({FromEngine(body.position), body.radius, {1.5f, .28f, .042f}, 1});
+        AmberLight amber;
         if (m_collected < std::size(Markers))
         {
             const float z = Markers[m_collected], x = Trail(z);
             const auto y = m_world.Ground(x, z, m_voxel) + 1.1f + .12f * std::sin(m_time * 2);
-            m_sprites.PushBack({{x, y, z}, .48f, {2.8f, 1.08f, .1f}, 2});
+            amber = {{x, y, z}, 2.f + .18f * std::sin(m_time * 3)};
+            m_sprites.PushBack({amber.position, .48f, {2.8f, 1.08f, .1f}, 2});
         }
         for (const auto &item : m_particles.Items())
             m_sprites.PushBack({FromEngine(item.position), item.radius * 3.4f,
@@ -260,6 +262,7 @@ namespace Forest
                 m_wind && !m_voxel ? 1.f : 0.f,
                 m_zoom,
                 m_shadows,
+                amber,
                 {m_sprites.begin(), m_sprites.Size()},
                 {m_glyphs.begin(), m_glyphs.Size()}};
     }

@@ -27,8 +27,13 @@ namespace
         for (int i = 0; i < 900 && game.Collected() < 5; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
         Check(game.Collected() == 5, "Cannot complete the trail");
+        Check(game.Extract(640, 360).amber.intensity == 0, "Collected amber still emits light");
         game.Update(game.TrailInput(), 0);
         Check(game.Collected() == 0 && game.Ticks() == 0, "Restart did not reset the trail");
+        const auto start = game.Extract(640, 360);
+        Check(start.amber.intensity > 0 && !start.sprites.empty(), "Missing trail light");
+        const auto offset = start.amber.position - start.sprites.front().position;
+        Check(offset.x == 0 && offset.y == 0 && offset.z == 0, "Light detached from amber");
     }
 
     void Test()
@@ -63,13 +68,19 @@ namespace
         Check(!Tap(game, K::X), "Edited forest as blocks");
 
         const Mesh mesh(game.World(), false);
-        unsigned first = 0;
+        unsigned first = 0, roots = 0, tips = 0;
         for (const auto &group : mesh.groups)
         {
             Check(group.first == first && group.count && group.count <= 192 && !(group.count % 3), "Invalid cluster");
             for (unsigned i = 0; i < group.count; ++i)
             {
-                const auto p = mesh.vertices[mesh.indices[first + i]].position - group.center;
+                const auto &v = mesh.vertices[mesh.indices[first + i]];
+                const auto p = v.position - group.center;
+                if (v.material == 3)
+                {
+                    if (!(v.tint >> 24)) ++roots;
+                    if ((v.tint >> 24) == 255) ++tips;
+                }
                 Check(std::abs(p.x) <= group.halfExtent.x && std::abs(p.y) <= group.halfExtent.y &&
                           std::abs(p.z) <= group.halfExtent.z,
                       "Non-conservative cluster");
@@ -77,6 +88,7 @@ namespace
             first += group.count;
         }
         Check(first == mesh.vertices.Size() && first + 9 == mesh.indices.Size(), "Geometry was lost");
+        Check(roots && tips, "Missing packed vegetation weights");
     }
 }
 

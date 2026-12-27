@@ -44,21 +44,22 @@ namespace Forest
             struct Triangle
             {
                 Vec3 a, b, c;
-                unsigned material, tint, key;
+                unsigned material, tint, growth, key;
             };
             NGIN::Containers::Vector<Triangle> triangles;
-            triangles.Reserve(250000);
+            triangles.Reserve(voxel ? 150000 : 260000);
             grove.BuildGrove(
                 voxel,
-                [](void *data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned material) {
+                [](void *data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned material, Vec3 growth) {
                     const auto center = (a + b + c) * (1.f / 3.f);
                     const auto cell = [](float x) {
                         return Spread(unsigned(std::clamp((x + 40.f) * 12, 0.f, 1023.f)));
                     };
                     const auto channel = [](float s) { return unsigned(std::clamp(s, 0.f, 1.f) * 255 + .5f); };
                     const unsigned tint = channel(rgb.x) | channel(rgb.y) << 8 | channel(rgb.z) << 16;
+                    const unsigned weights = channel(growth.x) | channel(growth.y) << 8 | channel(growth.z) << 16;
                     const auto key = cell(center.x) | (cell(center.y) << 1) | (cell(center.z) << 2);
-                    static_cast<NGIN::Containers::Vector<Triangle> *>(data)->PushBack({a, b, c, material, tint, key});
+                    static_cast<NGIN::Containers::Vector<Triangle> *>(data)->PushBack({a, b, c, material, tint, weights, key});
                 },
                 &triangles);
             std::sort(triangles.begin(), triangles.end(), [](const auto &a, const auto &b) { return a.key < b.key; });
@@ -72,12 +73,14 @@ namespace Forest
                 {
                     const auto &tri = triangles[i];
                     const auto normal = Unit(Cross(tri.b - tri.a, tri.c - tri.a));
+                    auto growth = tri.growth;
                     for (auto v : {tri.a, tri.b, tri.c})
                     {
                         low = {std::min(low.x, v.x), std::min(low.y, v.y), std::min(low.z, v.z)};
                         high = {std::max(high.x, v.x), std::max(high.y, v.y), std::max(high.z, v.z)};
                         indices.PushBack(unsigned(vertices.Size()));
-                        vertices.PushBack({v, tri.material, normal, tri.tint});
+                        vertices.PushBack({v, tri.material, normal, tri.tint | (growth << 24)});
+                        growth >>= 8;
                     }
                 }
                 // Wind displaces vegetation in x and z, including in the shadow pass.

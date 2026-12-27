@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "date": "2026-12-27",
+  "machine": "win-4080",
+  "benchmark": "Engine.Forest.Trail",
+  "baseline": "1d4e4a6",
+  "beforeTriangles": 179861,
+  "afterTriangles": 251771,
+  "configuration": "Release",
+  "compiler": "Clang 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",
+  "adapter": "NVIDIA GeForce RTX 4080",
+  "driver": "32.0.16.1742",
+  "command": "build/briar-win/Engine.Forest.exe --<api> --width 2560 --height 1440 --shadow-size 2048 --benchmark 600 --record <file>",
+  "timing": "Host intervals between successful presents, nearest-rank percentiles",
+  "warmup": 30,
+  "samples": 600,
+  "vsyncRequested": false,
+  "validation": false,
+  "wind": true,
+  "hud": true,
+  "dusk": false,
+  "hostTrace": false,
+  "runs": [
+    {
+      "grove": "before",
+      "api": "Vulkan",
+      "run": 1,
+      "fps": 874.8903835256974,
+      "p50Ms": 1.1333,
+      "p95Ms": 1.6766,
+      "p99Ms": 1.9482,
+      "worstMs": 2.234
+    },
+    {
+      "grove": "before",
+      "api": "Vulkan",
+      "run": 2,
+      "fps": 895.7753443211133,
+      "p50Ms": 1.0635,
+      "p95Ms": 1.6949,
+      "p99Ms": 1.9365,
+      "worstMs": 2.1398
+    },
+    {
+      "grove": "before",
+      "api": "Vulkan",
+      "run": 3,
+      "fps": 881.911725927705,
+      "p50Ms": 1.0931,
+      "p95Ms": 1.6863,
+      "p99Ms": 1.9154,
+      "worstMs": 2.6712
+    },
+    {
+      "grove": "before",
+      "api": "D3D12",
+      "run": 1,
+      "fps": 746.4778376328582,
+      "p50Ms": 1.0898,
+      "p95Ms": 2.7745,
+      "p99Ms": 4.5745,
+      "worstMs": 6.6909
+    },
+    {
+      "grove": "before",
+      "api": "D3D12",
+      "run": 2,
+      "fps": 669.7858594139578,
+      "p50Ms": 1.1121,
+      "p95Ms": 3.6681,
+      "p99Ms": 4.4673,
+      "worstMs": 5.874
+    },
+    {
+      "grove": "before",
+      "api": "D3D12",
+      "run": 3,
+      "fps": 744.6970125734646,
+      "p50Ms": 1.133,
+      "p95Ms": 2.908,
+      "p99Ms": 4.0155,
+      "worstMs": 4.5854
+    },
+    {
+      "grove": "after",
+      "api": "Vulkan",
+      "run": 1,
+      "fps": 813.1606252446253,
+      "p50Ms": 1.1707,
+      "p95Ms": 1.7971,
+      "p99Ms": 1.9726,
+      "worstMs": 3.0363
+    },
+    {
+      "grove": "after",
+      "api": "Vulkan",
+      "run": 2,
+      "fps": 783.4414939602542,
+      "p50Ms": 1.2436,
+      "p95Ms": 1.8845,
+      "p99Ms": 2.1273,
+      "worstMs": 3.1695
+    },
+    {
+      "grove": "after",
+      "api": "Vulkan",
+      "run": 3,
+      "fps": 804.8195815823469,
+      "p50Ms": 1.1542,
+      "p95Ms": 1.9654,
+      "p99Ms": 2.2631,
+      "worstMs": 2.454
+    },
+    {
+      "grove": "after",
+      "api": "D3D12",
+      "run": 1,
+      "fps": 655.3331172918489,
+      "p50Ms": 1.1838,
+      "p95Ms": 3.2313,
+      "p99Ms": 4.1214,
+      "worstMs": 4.7866
+    },
+    {
+      "grove": "after",
+      "api": "D3D12",
+      "run": 2,
+      "fps": 641.1115335323774,
+      "p50Ms": 1.2507,
+      "p95Ms": 3.4341,
+      "p99Ms": 4.0886,
+      "worstMs": 4.7526
+    },
+    {
+      "grove": "after",
+      "api": "D3D12",
+      "run": 3,
+      "fps": 567.7561623544161,
+      "p50Ms": 1.1549,
+      "p95Ms": 4.1846,
+      "p99Ms": 5.3136,
+      "worstMs": 6.5736
+    }
+  ]
+}

@@ -21,11 +21,18 @@ namespace Forest
         float opacity;
     };
 
+    struct AmberLight
+    {
+        Vec3 position{};
+        float intensity{};
+    };
+
     struct Frame
     {
         Vec3 eye, forward;
         float seconds, sunlight, wind, fov;
         bool shadows;
+        AmberLight amber;
         std::span<const Sprite> sprites;
         std::span<const Glyph> hud;
         bool culling = true;

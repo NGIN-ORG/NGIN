@@ -191,6 +191,16 @@ namespace Forest
                 if (game.Update(input, 0)) renderer.Load(Mesh(game.World(), game.Voxel()));
             };
             const auto initial = render();
+            if (!game.Voxel())
+            {
+                // Change only wind. Throwing a projectile or changing HUD
+                // elements must not mask a broken foliage animation.
+                auto gust = game.Extract(o.width, o.height);
+                gust.wind = 1 - gust.wind;
+                const auto wind = Changed(initial, renderer.Capture(gust, o.width, o.height));
+                if (wind < o.width * o.height / 1000)
+                    throw std::runtime_error("Wind did not move the grove");
+            }
             auto full = game.Extract(o.width, o.height);
             full.culling = false;
             const auto cullError = Changed(initial, renderer.Capture(full, o.width, o.height));
