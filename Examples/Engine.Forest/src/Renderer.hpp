@@ -33,6 +33,7 @@ namespace Forest
         void Load(const Mesh &);
         void Present(const Frame &, const G::AcquiredImage &);
         auto Capture(const Frame &, unsigned width, unsigned height) -> Image;
+        auto Resident() const -> Residency;
         void Drain();
 
       private:

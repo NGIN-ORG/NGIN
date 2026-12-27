@@ -4,6 +4,7 @@
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Serialization" />
       <Library Name="IO" />
+      <Library Name="Execution" />
     </Package>
     <Package Name="NGIN.World" Version="0.1" />
     <Package Name="NGIN.Platform" Version="0.1" />

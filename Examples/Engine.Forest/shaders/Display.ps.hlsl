@@ -12,6 +12,11 @@ float Luma(float3 c)
     return dot(c, float3(0.299, 0.587, 0.114));
 }
 
+float LinearDepth(float d)
+{
+    return 7.2 / (.1 + d * 71.9);
+}
+
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
 {
     uint w, h;
@@ -39,14 +44,14 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
     // Reconstruct linear distances from the reversed depth projection. Limit
     // contact darkening to nearby geometry, excluding the sky and silhouettes.
     int2 at = int2(position.xy);
-    float z = 0.1 / max(0.0001, depth.Load(int3(at, 0)));
+    float z = LinearDepth(depth.Load(int3(at, 0)));
     float occ = 0;
     [unroll] for (int i = 0; i < 8; ++i)
     {
         float angle = 2.39996 * i;
         float radius = clamp(h * 0.32 / z, 2, 20) * (0.28 + i * 0.1);
         int2 location = clamp(at + int2(round(float2(cos(angle), sin(angle)) * radius)), 0, int2(w, h) - 1);
-        float other = 0.1 / max(0.0001, depth.Load(int3(location, 0)));
+        float other = LinearDepth(depth.Load(int3(location, 0)));
         float delta = z - other;
         occ += smoothstep(0.03, 0.19, delta) * saturate(1 - delta / 1.3);
     }

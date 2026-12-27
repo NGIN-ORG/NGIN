@@ -29,7 +29,7 @@ namespace Forest
         struct Options
         {
             unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0, trailStep = 0;
-            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{}, trace{};
+            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{}, trace{}, expedition{};
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
@@ -78,6 +78,8 @@ namespace Forest
                     o.capture = next();
                 else if (flag == "--trail-step")
                     o.trailStep = number(1, 100000);
+                else if (flag == "--expedition")
+                    o.expedition = true;
                 else if (flag == "--scene")
                     o.scene = next();
                 else if (flag == "--allow-software")
@@ -105,6 +107,7 @@ namespace Forest
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace]] | --capture image.ppm [--trail-step N] | --verify]\n"
+                                 "  [--expedition] fly the long forest transect during capture or benchmark.\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
                 }
@@ -116,6 +119,9 @@ namespace Forest
             if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
             if (o.trace && !o.record) throw std::runtime_error("--trace requires --record");
             if (o.trailStep && !o.capture) throw std::runtime_error("--trail-step requires --capture");
+            if (o.expedition && (o.voxel || !(o.capture || o.benchmark)))
+                throw std::runtime_error("--expedition requires forest capture or benchmark");
+            if (o.expedition) o.clean = true;
             return o;
         }
 
@@ -248,6 +254,27 @@ namespace Forest
                 throw std::runtime_error("Forest rendering verification failed");
         }
 
+        auto Expedition(Game &game, unsigned width, unsigned height, unsigned step) -> Frame
+        {
+            // A 900 m out-and-back transect. At 60 Hz the camera covers 90 m/s
+            // and changes direction abruptly at each end. Keep simulation time
+            // deterministic and omit trail-only sprites and objective lights.
+            auto frame = game.Extract(width, height);
+            const auto leg = step % 1200;
+            const auto x = -450.f + 1.5f * float(leg <= 600 ? leg : 1200 - leg);
+            const auto direction = leg < 600 ? 1.f : -1.f;
+            const auto z = -112.f + 21.f * std::sin(x * .011f);
+            const auto altitude = 20.5f + 3.f * std::sin(x * .026f);
+            frame.eye = {x, game.World().Ground(x, z) + altitude, z};
+            frame.forward = Unit({direction, -.083f - .031f * altitude, direction * .231f * std::cos(x * .011f)});
+            frame.seconds = float(step) / 60;
+            frame.amber = {};
+            frame.lamps = {};
+            frame.hud = {};
+            frame.sprites = {};
+            return frame;
+        }
+
         void Show(Renderer &renderer, Game &game, G::Device &device, const Options &o)
         {
             using Clock = std::chrono::steady_clock;
@@ -306,8 +333,9 @@ namespace Forest
                 if (o.benchmark && (image.desc.width != o.width || image.desc.height != o.height))
                     throw std::runtime_error("Benchmark requires the requested drawable extent, got " +
                                              std::to_string(image.desc.width) + "x" + std::to_string(image.desc.height));
-                if (o.benchmark) game.Update(game.TrailInput(), 1.f / 60);
-                renderer.Present(game.Extract(image.desc.width, image.desc.height), image);
+                if (o.benchmark && !o.expedition) game.Update(game.TrailInput(), 1.f / 60);
+                renderer.Present(o.expedition ? Expedition(game, width, height, frames + 1)
+                                              : game.Extract(image.desc.width, image.desc.height), image);
                 const auto beforePresent = o.trace ? nanoseconds() : 0;
                 auto presented = chain->Present();
                 if (!presented && changed(presented.error())) continue;
@@ -349,8 +377,9 @@ namespace Forest
                 if (o.record)
                     WriteRunRecord(o.record, {ApiName(info.api), info, device.Budget(),
                                               width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
-                                              o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace});
-                std::cout << "Trail benchmark | " << ApiName(info.api)
+                                              o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace,
+                                              o.expedition, renderer.Resident()});
+                std::cout << (o.expedition ? "Expedition" : "Trail") << " benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
                           << " | light " << (o.dusk ? "dusk" : "day") << (o.clean ? " | no HUD" : " | HUD")
@@ -380,16 +409,26 @@ namespace Forest
         settings.Set(P::Key::N, o.dusk);
         settings.Set(P::Key::G, o.stillAir);
         game.Update(settings, 0);
-        for (unsigned i = 0; i < o.trailStep; ++i)
+        for (unsigned i = 0; !o.expedition && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
         Renderer renderer(*device, o.shadow);
         renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
         if (o.verify)
             Verify(renderer, game, o);
         else if (o.capture)
-            Write(renderer.Capture(game.Extract(o.width, o.height), o.width, o.height), o.capture);
+            Write(renderer.Capture(o.expedition ? Expedition(game, o.width, o.height, o.trailStep)
+                                                : game.Extract(o.width, o.height), o.width, o.height), o.capture);
         else
             Show(renderer, game, *device, o);
+        const auto cells = renderer.Resident();
+        if (cells.active)
+        {
+            std::cout << "Wilderness | " << cells.active << " cells, " << cells.refined << " detailed, "
+                      << cells.trees << " trees, " << cells.clumps << " clumps, " << cells.triangles
+                      << " candidate triangles, " << cells.peakUpload << " peak update bytes, " << cells.missed
+                      << " inner cell misses\n";
+            if (cells.missed && o.benchmark) throw std::runtime_error("Forest stream fell behind the benchmark camera");
+        }
         return 0;
     }
 }

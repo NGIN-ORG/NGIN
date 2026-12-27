@@ -31,6 +31,34 @@ namespace Forest
     auto Trail(float z) -> float;
     auto River(float x) -> float;
 
+    struct Cell
+    {
+        int x{}, z{};
+        static constexpr int Side = 16, Radius = 32;
+        auto operator==(const Cell&) const -> bool = default;
+        // The middle four-by-four cells belong to the hand-authored route.
+        [[nodiscard]] auto Wild() const -> bool
+        {
+            return x >= -Radius && x < Radius && z >= -Radius && z < Radius &&
+                   (x < -2 || x >= 2 || z < -2 || z >= 2);
+        }
+    };
+
+    struct Population
+    {
+        unsigned trees{}, clumps{};
+    };
+
+    struct Residency
+    {
+        unsigned active{}, refined{}, trees{}, clumps{}, triangles{}, pending{}, stale{}, uploaded{};
+        unsigned peakActive{}, peakUpload{}, missed{};
+        unsigned long long totalBytes{}, arenaBytes{};
+    };
+
+    // Independent of the mutable voxel field. Safe to evaluate off thread.
+    auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context) -> Population;
+
     class Grove
     {
     public:

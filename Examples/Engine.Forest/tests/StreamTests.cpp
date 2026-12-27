@@ -1,0 +1,146 @@
+#include "../src/Stream.hpp"
+#include <chrono>
+#include <cstdio>
+#include <stdexcept>
+#include <string_view>
+#include <thread>
+
+namespace
+{
+    using namespace Forest;
+    void Check(bool success, const char* message)
+    {
+        if (!success) throw std::runtime_error(message);
+    }
+
+    struct Terrain
+    {
+        std::array<Vec3, 32 * 32 * 6> points{};
+        unsigned vertices{}, triangles{};
+        static void Visit(void* data, Vec3 a, Vec3 b, Vec3 c, Vec3, unsigned material, Vec3)
+        {
+            auto& out = *static_cast<Terrain*>(data);
+            ++out.triangles;
+            if (material != 0) return;
+            Check(Cross(b - a, c - a).y > 0, "Inverted terrain");
+            for (auto v : {a, b, c}) out.points.at(out.vertices++) = v;
+        }
+    };
+
+    void Borders()
+    {
+        Grove grove;
+        Terrain fine, coarse, adjacent;
+        const auto first = Grow({-3, 1}, true, Terrain::Visit, &fine);
+        const auto next = Grow({-3, 1}, false, Terrain::Visit, &coarse);
+        Grow({-4, 1}, false, Terrain::Visit, &adjacent);
+        Check(first.trees == next.trees && first.trees == 13 && first.clumps > 1000 && !next.clumps,
+              "Understorey did not refine");
+        Check(fine.vertices == fine.points.size() && coarse.vertices == fine.vertices, "Incomplete terrain");
+        unsigned border = 0;
+        for (unsigned i = 0; i < fine.vertices; ++i)
+        {
+            const auto v = fine.points[i];
+            const auto low = coarse.points[i];
+            Check(v.x == low.x && v.y == low.y && v.z == low.z && v.y == grove.Ground(v.x, v.z),
+                  "LOD boundary or collision mismatch");
+            if (v.x == -48)
+            {
+                ++border;
+                Check(std::ranges::any_of(adjacent.points, [&](Vec3 p) {
+                    return p.x == v.x && p.z == v.z && p.y == v.y;
+                }), "Unmatched seam vertex");
+            }
+        }
+        Check(border >= 33, "Missing shared border");
+        for (Cell cell : {Cell{0, 0}, Cell{-2, 1}, Cell{32, 0}, Cell{2, -33}})
+            Check(!Grow(cell, true, Terrain::Visit, &fine).trees, "Cell overwrote the route or left the world");
+    }
+
+    void Streaming()
+    {
+        Stream stream(123);
+        const auto upload = [](void*, unsigned first, std::span<const Vertex> vertices) {
+            Check(first >= 123 && first + vertices.size() <= 123 + Stream::Vertices, "Page crossed arena boundary");
+        };
+        Vec3 eye{141, 2, -110};
+        Check(stream.Update(eye, upload, nullptr), "Cold stream did not initialize");
+        const auto start = stream.Stats();
+        Check(start.active == Stream::FarPages && start.refined == Stream::NearPages &&
+              start.trees == Stream::FarPages * 13, "Missing startup cells");
+        Check(!stream.Update(eye, upload, nullptr), "Stationary view uploaded cells");
+        // Request a column and reverse before publishing any results.
+        stream.Update(eye + Vec3{16, 0, 0}, upload, nullptr);
+        stream.Update(eye, upload, nullptr);
+        const auto settle = [&] {
+            for (int attempt = 0; attempt < 3000 && stream.Stats().pending; ++attempt)
+            {
+                stream.Update(eye, upload, nullptr);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            Check(!stream.Stats().pending && !stream.Stats().missed, "Stream failed to converge or exposed a hole");
+            Check(stream.Stats().peakUpload <= Stream::ByteLimit,
+                  "Upload frame budget exceeded");
+        };
+        settle();
+        Check(stream.Stats().stale && stream.Stats().triangles == start.triangles, "Stale page reached active ring");
+        for (int i = 0; i < 13; ++i)
+        {
+            eye = eye + Vec3{16, 0, 16};
+            stream.Update(eye, upload, nullptr);
+            settle();
+            Check(stream.Stats().active == Stream::FarPages && stream.Stats().refined == Stream::NearPages,
+                  "Incomplete diagonal stream");
+            for (auto& group : stream.Batches())
+                Check(group.count && std::abs(group.center.x - eye.x) < 100 && std::abs(group.center.z - eye.z) < 100,
+                      "Aliased ring slot");
+        }
+    }
+
+    void Survey()
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto start = Clock::now();
+        unsigned cells = 0, trees = 0, clumps = 0, peak = 0, coarsePeak = 0;
+        NGIN::UInt64 triangles = 0;
+        const auto count = [](void* data, Vec3, Vec3, Vec3, Vec3, unsigned, Vec3) {
+            ++*static_cast<unsigned*>(data);
+        };
+        for (int j = -Cell::Radius; j < Cell::Radius; ++j)
+            for (int i = -Cell::Radius; i < Cell::Radius; ++i)
+            {
+                unsigned fine = 0, distant = 0;
+                const auto population = Grow({i, j}, true, count, &fine);
+                if (!fine) continue;
+                Grow({i, j}, false, count, &distant);
+                ++cells;
+                trees += population.trees;
+                clumps += population.clumps;
+                peak = std::max(peak, fine);
+                coarsePeak = std::max(coarsePeak, distant);
+                triangles += fine;
+            }
+        std::printf("%d m square, %u wilderness cells, %u trees, %u clumps, %llu detailed triangles, "
+                    "peak %u detailed and %u fallback triangles/cell, %zu arena bytes, %.3f seconds\n",
+                    2 * Cell::Side * Cell::Radius, cells, trees, clumps, static_cast<unsigned long long>(triangles),
+                    peak, coarsePeak, Stream::Vertices * (sizeof(Vertex) + sizeof(unsigned)),
+                    std::chrono::duration<double>(Clock::now() - start).count());
+        Check(cells == 4080 && trees >= 50000 && clumps >= 5000000, "World population target missed");
+        Check(3 * peak <= Stream::NearCapacity && 3 * coarsePeak <= Stream::FarCapacity, "Arena slot too small");
+    }
+}
+
+int main(int argc, char** argv)
+{
+    try
+    {
+        Borders();
+        Streaming();
+        if (argc == 2 && std::string_view(argv[1]) == "--survey") Survey();
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf(stderr, "%s\n", e.what());
+        return 1;
+    }
+}

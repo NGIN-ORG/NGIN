@@ -23,6 +23,9 @@ namespace Forest
         unsigned count;
     };
     static_assert(sizeof(Group) == 32 && sizeof(Vertex) == 32);
+    constexpr Vec3 MotionMargin{.43f, .22f, .38f};
+    inline auto Channel(float s) -> unsigned { return unsigned(std::clamp(s, 0.f, 1.f) * 255 + .5f); }
+    inline auto Pack(Vec3 rgb) -> unsigned { return Channel(rgb.x) | Channel(rgb.y) << 8 | Channel(rgb.z) << 16; }
 
     // Morton order keeps nearby triangles together across different vegetation generators.
     inline auto Spread(unsigned n) -> unsigned
@@ -38,8 +41,9 @@ namespace Forest
         NGIN::Containers::Vector<Vertex> vertices;
         NGIN::Containers::Vector<unsigned> indices;
         NGIN::Containers::Vector<Group> groups;
+        bool wilderness;
 
-        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr)
+        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr) : wilderness(!voxel)
         {
             struct Triangle
             {
@@ -54,9 +58,7 @@ namespace Forest
                     const auto cell = [](float x) {
                         return Spread(unsigned(std::clamp((x + 40.f) * 12, 0.f, 1023.f)));
                     };
-                    const auto channel = [](float s) { return unsigned(std::clamp(s, 0.f, 1.f) * 255 + .5f); };
-                    const unsigned tint = channel(rgb.x) | channel(rgb.y) << 8 | channel(rgb.z) << 16;
-                    const unsigned weights = channel(growth.x) | channel(growth.y) << 8 | channel(growth.z) << 16;
+                    const unsigned tint = Pack(rgb), weights = Pack(growth);
                     const auto key = cell(center.x) | (cell(center.y) << 1) | (cell(center.z) << 2);
                     static_cast<NGIN::Containers::Vector<Triangle> *>(data)->PushBack({a, b, c, material, tint, weights, key});
                 };
@@ -83,8 +85,7 @@ namespace Forest
                         growth >>= 8;
                     }
                 }
-                // Wind displaces vegetation in x and z, including in the shadow pass.
-                groups.PushBack({(low + high) * .5f, start, (high - low) * .5f + Vec3{.25f, .01f, .12f},
+                groups.PushBack({(low + high) * .5f, start, (high - low) * .5f + MotionMargin,
                                  unsigned(indices.Size()) - start});
             }
             for (unsigned index : {0, 1, 2, 0, 1, 2, 2, 1, 3})

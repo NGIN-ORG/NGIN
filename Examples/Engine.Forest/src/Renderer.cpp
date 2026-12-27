@@ -1,5 +1,6 @@
 #include "Renderer.hpp"
 #include "Mesh.hpp"
+#include "Stream.hpp"
 
 #include <NGIN/RenderGraph/RenderGraph.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
@@ -29,6 +30,7 @@ namespace Forest
         static_assert(sizeof(View) == 192 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
+        constexpr unsigned CellBytes = Stream::FarPages * sizeof(Group);
 
         auto MakeView(const Frame &frame, float width, float height, unsigned groups) -> View
         {
@@ -76,8 +78,9 @@ namespace Forest
 
         struct Slot
         {
-            Buffer upload, view, arguments, count, sprites, hud;
+            Buffer upload, view, arguments, count, sprites, hud, bounds;
             std::optional<QueuePoint> done;
+            QueuePoint boundsReady;
             Access countState = Access::Undefined;
         };
 
@@ -91,9 +94,9 @@ namespace Forest
     {
         Device &device;
         Storage owned, targets, scene;
-        Buffer mesh, indices, bounds;
+        Buffer mesh, indices;
+        NGIN::Memory::Scoped<Stream> stream;
         std::array<Slot, 3> slots;
-        QueuePoint uploadComplete;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
         std::uint32_t width{}, height{}, pitch{};
         bool rendered = false;
@@ -122,10 +125,11 @@ namespace Forest
             return SC::FindShader(name, shaderFormat);
         }
 
-        auto Upload(CommandRecorder &cmd, std::span<const std::byte> bytes, Access access, const char *name) -> Buffer
+        auto Upload(CommandRecorder &cmd, std::span<const std::byte> bytes, Access access, const char *name,
+                    unsigned extra = 0) -> Buffer
         {
             const auto staging = Require(device.CreateBuffer({bytes.size(), Memory::Upload, name}));
-            const auto gpu = scene.Keep(device.CreateBuffer({bytes.size(), Memory::Device, name}));
+            const auto gpu = scene.Keep(device.CreateBuffer({bytes.size() + extra, Memory::Device, name}));
             Require(device.Write(staging, 0, bytes));
             Require(cmd.Barrier(gpu, Access::Undefined, Access::CopyDest));
             Require(cmd.CopyBuffer(staging, 0, gpu, 0, bytes.size()));
@@ -136,24 +140,74 @@ namespace Forest
 
         void Load(const Mesh &data)
         {
-            if (!data.groups.Size() || data.groups.Size() > device.Info().maxDrawCount)
+            const auto total = data.groups.Size() + (data.wilderness ? Stream::FarPages : 0u);
+            if (!data.groups.Size() || total > device.Info().maxDrawCount)
                 throw std::runtime_error("Mesh exceeds the device's indirect draw capacity");
             previousShadow.reset();
             scene.Clear();
-            groupCount = unsigned(data.groups.Size());
+            groupCount = unsigned(total);
             solidCount = unsigned(data.vertices.Size());
-            std::cout << solidCount / 3 << " triangles, " << groupCount << " clusters\n";
+            std::cout << solidCount / 3 << " core triangles, " << data.groups.Size() << " core clusters\n";
             auto cmd = Require(device.Record(Queue::Graphics, "World upload"));
-            mesh = Upload(cmd, std::as_bytes(std::span(data.vertices)), Access::VertexRead, "Scene geometry");
-            indices = Upload(cmd, std::as_bytes(std::span(data.indices)), Access::IndexRead, "Scene indices");
-            bounds = Upload(cmd, std::as_bytes(std::span(data.groups)), Access::ComputeRead, "Cluster bounds");
-            uploadComplete = Require(device.Submit(Require(cmd.Close())));
+            mesh = Upload(cmd, std::as_bytes(std::span(data.vertices)), Access::VertexRead, "Scene geometry",
+                          data.wilderness ? (Stream::Vertices + 9) * sizeof(Vertex) : 0);
+            stream = {};
+            if (data.wilderness)
+            {
+                // Preserve the nine helper indices for the fullscreen triangle and
+                // sprites. Leave matching padding in the vertex arena.
+                const auto offset = unsigned(data.indices.Size());
+                stream = NGIN::Memory::MakeScoped<Stream>(offset);
+                NGIN::Containers::Vector<unsigned> expanded;
+                expanded.Reserve(offset + Stream::Vertices);
+                for (auto index : data.indices) expanded.PushBack(index);
+                for (unsigned i = 0; i < Stream::Vertices; ++i) expanded.PushBack(offset + i);
+                indices = Upload(cmd, std::as_bytes(std::span(expanded)), Access::IndexRead, "World indices");
+            }
+            else indices = Upload(cmd, std::as_bytes(std::span(data.indices)), Access::IndexRead, "Scene indices");
             for (auto &frame : slots)
             {
+                frame.bounds = Upload(cmd, std::as_bytes(std::span(data.groups)), Access::ComputeRead,
+                                      "Cluster bounds", stream ? CellBytes : 0);
                 frame.arguments = scene.Keep(device.CreateBuffer(
                     {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Compacted draws"}));
                 frame.count = scene.Keep(device.CreateBuffer({4, Memory::Device, "Visible draw count"}));
                 frame.countState = Access::Undefined;
+            }
+            const auto uploaded = Require(device.Submit(Require(cmd.Close())));
+            for (auto& frame : slots) frame.boundsReady = uploaded;
+        }
+
+        void UpdateStream(Vec3 eye)
+        {
+            // Restart or an explicit camera cut can skip the guard band.
+            // Treat it like scene load, never draw a partially filled horizon.
+            if (stream->Cut(eye)) stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9);
+            struct Transfer
+            {
+                Impl& renderer;
+                std::optional<CommandRecorder> recording;
+            } transfer{*this};
+            const auto copy = [](void* data, unsigned first, std::span<const Vertex> vertices) {
+                auto& transfer = *static_cast<Transfer*>(data);
+                auto& renderer = transfer.renderer;
+                auto& device = renderer.device;
+                if (!transfer.recording)
+                {
+                    transfer.recording.emplace(Require(device.Record(Queue::Graphics, "Forest page upload")));
+                    Require(transfer.recording->Barrier(renderer.mesh, Access::VertexRead, Access::CopyDest));
+                }
+                const auto bytes = std::as_bytes(vertices);
+                auto upload = Require(device.CreateBuffer({bytes.size(), Memory::Upload, "Forest page"}));
+                Require(device.Write(upload, 0, bytes));
+                Require(transfer.recording->CopyBuffer(upload, 0, renderer.mesh, first * sizeof(Vertex), bytes.size()));
+                Require(device.Destroy(upload));
+            };
+            if (stream->Update(eye, copy, &transfer)) previousShadow.reset();
+            if (transfer.recording)
+            {
+                Require(transfer.recording->Barrier(mesh, Access::CopyDest, Access::VertexRead));
+                Require(device.Submit(Require(transfer.recording->Close())));
             }
         }
 
@@ -163,7 +217,7 @@ namespace Forest
             for (auto &frame : slots)
             {
                 frame.upload = owned.Keep(
-                    device.CreateBuffer({sizeof(View) + 4 + SpriteBytes + HudBytes, Memory::Upload, "Frame staging"}));
+                    device.CreateBuffer({sizeof(View) + 4 + SpriteBytes + HudBytes + CellBytes, Memory::Upload, "Frame staging"}));
                 frame.view = owned.Keep(device.CreateBuffer({sizeof(View), Memory::Device, "View"}));
                 frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, Memory::Device, "Impostors"}));
                 frame.hud = owned.Keep(device.CreateBuffer({HudBytes, Memory::Device, "HUD instances"}));
@@ -252,6 +306,12 @@ namespace Forest
             const unsigned zero = 0;
             Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&zero, 1))));
             constexpr auto spritesAt = sizeof(View) + 4, hudAt = spritesAt + SpriteBytes;
+            constexpr auto cellsAt = hudAt + HudBytes;
+            if (stream)
+            {
+                UpdateStream(frame.eye);
+                Require(device.Write(slot.upload, cellsAt, std::as_bytes(stream->Batches())));
+            }
             if (!frame.sprites.empty()) Require(device.Write(slot.upload, spritesAt, std::as_bytes(frame.sprites)));
             if (!frame.hud.empty()) Require(device.Write(slot.upload, hudAt, std::as_bytes(frame.hud)));
 
@@ -264,7 +324,7 @@ namespace Forest
                                  slot.done));
             Require(graph.Import(mesh, Access::VertexRead));
             Require(graph.Import(indices, Access::IndexRead));
-            Require(graph.Import(bounds, Access::ComputeRead, uploadComplete));
+            Require(graph.Import(slot.bounds, Access::ComputeRead, slot.boundsReady));
             Require(graph.Import(output, initial));
             for (auto tex : {radiance, depth, shadowMap})
                 Require(graph.Import(tex, rendered ? Access::FragmentRead : Access::Undefined));
@@ -275,11 +335,15 @@ namespace Forest
                        Queue::Graphics,
                        {{slot.upload, Access::CopySource},
                         {slot.view, Access::CopyDest},
+                        {slot.bounds, Access::CopyDest, true},
                         {slot.count, Access::CopyDest},
                         {slot.sprites, Access::CopyDest},
                         {slot.hud, Access::CopyDest}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
                            Require(cmd.CopyBuffer(slot.upload, 0, slot.view, 0, sizeof(View)));
+                           if (stream)
+                               Require(cmd.CopyBuffer(slot.upload, cellsAt, slot.bounds,
+                                                      (groupCount - Stream::FarPages) * sizeof(Group), CellBytes));
                            if (!frame.sprites.empty())
                                Require(
                                    cmd.CopyBuffer(slot.upload, spritesAt, slot.sprites, 0, frame.sprites.size_bytes()));
@@ -290,17 +354,23 @@ namespace Forest
             graph.Add({"Cull triangle clusters",
                        Queue::Compute,
                        {{slot.view, Access::ComputeRead},
-                        {bounds, Access::ComputeRead},
+                        {slot.bounds, Access::ComputeRead},
                         {slot.arguments, Access::ComputeWrite},
                         {slot.count, Access::ComputeWrite, true}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
-                           const std::array bindings{Binding{slot.view}, Binding{bounds}, Binding{slot.arguments},
+                           const std::array bindings{Binding{slot.view}, Binding{slot.bounds}, Binding{slot.arguments},
                                                      Binding{slot.count}};
                            Require(cmd.Bind(cull, bindings));
                            return cmd.Dispatch((groupCount + 63) / 64);
                        }});
 
             const std::array vertexBindings{Binding{slot.view}, Binding{mesh}};
+            const auto drawAll = [&](CommandRecorder& cmd) {
+                Require(cmd.DrawIndexed({solidCount, 1, 0, 0, 0}));
+                if (stream)
+                    for (const auto& cell : stream->Batches())
+                        if (cell.count) Require(cmd.DrawIndexed({cell.count, 1, cell.first, 0, 0}));
+            };
             const ShadowKey key{frame.sunlight, frame.wind, frame.shadows && frame.wind ? frame.seconds : 0.f,
                                 frame.shadows};
             if (!rendered || previousShadow != key)
@@ -316,7 +386,7 @@ namespace Forest
                                {
                                    Require(cmd.Bind(shadow, vertexBindings));
                                    Require(cmd.SetIndexBuffer(indices));
-                                   Require(cmd.DrawIndexed({solidCount, 1, 0, 0, 0}));
+                                   drawAll(cmd);
                                }
                                return cmd.EndRendering();
                            }});
@@ -341,7 +411,7 @@ namespace Forest
                            if (frame.culling)
                                Require(cmd.DrawIndexedIndirectCount(slot.arguments, slot.count, groupCount));
                            else
-                               Require(cmd.DrawIndexed({solidCount, 1, 0, 0, 0}));
+                               drawAll(cmd);
                            Require(cmd.Bind(sky, std::span(vertexBindings).first(1)));
                            Require(cmd.DrawIndexed(full));
                            if (!frame.sprites.empty())
@@ -393,6 +463,10 @@ namespace Forest
 
             const auto plan = Require(graph.Compile());
             const auto points = Require(plan.Execute(device));
+            // The final graphics pass does not use cluster bounds. Carry the
+            // actual compute timeline point into this slot's next upload.
+            for (auto point : points)
+                if (point.queue == device.Info().queues[1]) slot.boundsReady = point;
             slot.done = points.back();
             slot.countState = capture.device ? Access::CopySource : Access::IndirectRead;
             previousShadow = key;
@@ -405,6 +479,11 @@ namespace Forest
     {
     }
     Renderer::~Renderer() = default;
+
+    auto Renderer::Resident() const -> Residency
+    {
+        return m_impl->stream ? m_impl->stream->Stats() : Residency{};
+    }
 
     void Renderer::Load(const Mesh &mesh)
     {

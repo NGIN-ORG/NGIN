@@ -140,8 +140,9 @@ namespace Forest
                                Vec3{0, m_fly ? axis(K::E, K::Q) : 0, 0};
         const auto speed = input.Down(K::Shift) ? 7.f : 3.2f;
         m_eye = m_eye + Unit(direction) * (speed * dt);
-        m_eye.x = std::clamp(m_eye.x, -28.f, 28.f);
-        m_eye.z = std::clamp(m_eye.z, -28.f, 28.f);
+        const float reach = m_voxel ? 28.f : float(Cell::Side * Cell::Radius) - 12.f;
+        m_eye.x = std::clamp(m_eye.x, -reach, reach);
+        m_eye.z = std::clamp(m_eye.z, -reach, reach);
         const auto floor = Floor(m_eye.x, m_eye.z) + 1.65f;
         if (!m_fly)
         {

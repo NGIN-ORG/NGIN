@@ -55,12 +55,18 @@ namespace Forest
         {
             const float edge = std::clamp((Distance(x, z) - .8f) * .18f, 0.f, 1.f);
             const float hill = .62f * std::sin(.41f * x - .23f * z) + .57f * std::cos(.55f * z + .2f * x);
-            const float ridge = .23f * std::max(0.f, std::max(std::abs(x), std::abs(z)) - 17.f);
+            const float range = std::max(std::abs(x), std::abs(z));
+            const float wilderness = std::clamp((range - 26.f) / 29.f, 0.f, 1.f);
+            const float ridge = .23f * std::clamp(range - 17.f, 0.f, 18.f);
             const auto soil = .34f * std::cos(.28f * z) - .028f * z + .05f * std::sin(x * 1.2f + z * .68f)
                 + edge * (.9f + hill + .16f * std::sin(1.7f * x + .59f * z) + .14f * std::cos(z * 1.8f)) + ridge;
             const auto bed = std::clamp((2.85f - std::abs(z - River(x))) * .77f, 0.f, 1.f);
             const auto channel = bed * bed * (3 - 2 * bed) * std::clamp((16.f - std::abs(x)) * .4f, 0.f, 1.f);
-            return soil + (-1.12f + hill * .24f - soil) * channel;
+            const float valley = soil + (-1.12f + hill * .24f - soil) * channel;
+            if (!wilderness) return valley;
+            const float hills = 4.7f * std::cos(.037f * x - .022f * z) + 3.1f * std::sin(.031f * z) +
+                                1.65f * std::sin(.092f * x + .087f * z) + .58f * hill;
+            return valley + (hills + 4.f - valley) * wilderness * wilderness * (3 - 2 * wilderness);
         }
 
         // Barycentric sample of the same 50 cm triangles that the renderer receives.
@@ -412,13 +418,6 @@ namespace Forest
                     Clump(random, foot, {.87f, .61f, .82f}, Color(0x8c8173), Stone, 6);
                 }
 
-                // A distant belt beyond the playable area closes the view down the trail.
-                for (int i = 0; i < 146; ++i)
-                {
-                    const auto d = Radial(Tau * i / 146.f);
-                    const auto p = d * (random.Next(32.7f, 39.f) / std::max(std::abs(d.x), std::abs(d.z)));
-                    Spruce(random, p, random.Next(10.f, 19.f), .42f, 0);
-                }
             }
 
             void Fern(Random& rng, Vec3 base) const
@@ -580,6 +579,109 @@ namespace Forest
         };
     }
 
+    auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context) -> Population
+    {
+        if (!cell.Wild()) return {};
+        const Model model{sink, context};
+        const auto seed = Hash(unsigned(cell.x) * 0x9e3779b9u + unsigned(cell.z) * 0x65d200cfu);
+        const float x0 = float(cell.x * Cell::Side), z0 = float(cell.z * Cell::Side);
+
+        // Keep exactly the collision tessellation at both detail levels. A halo
+        // is unnecessary because the height field uses global lattice points.
+        constexpr int edges = Cell::Side * 2;
+        float heights[edges + 1][edges + 1];
+        for (int j = 0; j <= edges; ++j)
+            for (int i = 0; i <= edges; ++i)
+                heights[j][i] = HeightAt(x0 + .5f * i, z0 + .5f * j);
+        const auto position = [&](int i, int j) { return Vec3{x0 + .5f * i, heights[j][i], z0 + .5f * j}; };
+        const auto sample = [&](float x, float z) {
+            const auto u = (x - x0) * 2, v = (z - z0) * 2;
+            const int i = std::min(int(u), edges - 1), j = std::min(int(v), edges - 1);
+            const float s = u - i, t = v - j;
+            const float b = heights[j][i + 1], c = heights[j + 1][i];
+            const float h = s + t <= 1 ? (1 - s - t) * heights[j][i] + s * b + t * c
+                                        : (s + t - 1) * heights[j + 1][i + 1] + (1 - t) * b + (1 - s) * c;
+            return Vec3{x, h, z};
+        };
+        const auto moisture = [](Vec3 p) {
+            return std::clamp(.65f - .042f * p.y + .22f * std::sin(.19f * p.x + .26f * p.z), 0.f, 1.f);
+        };
+        for (int j = 0; j < edges; ++j)
+            for (int i = 0; i < edges; ++i)
+            {
+                const auto a = position(i, j), b = position(i + 1, j), c = position(i, j + 1);
+                const float slope = std::abs(b.y - a.y) + std::abs(c.y - a.y);
+                const auto soil = Mix(Color(0x9d8a52), Color(0x4e7745), moisture(a));
+                const auto color = Mix(soil, Color(0x877566), std::clamp(3.f * slope - .76f, 0.f, 1.f));
+                model.Tri(a, c, b, color, Soil);
+                model.Tri(b, c, position(i + 1, j + 1), color, Soil);
+            }
+
+        // Leave three varying gaps per sixteen plots. Identity is (cell,
+        // plot), so refining a distant stand cannot move its neighbours.
+        Population population;
+        Vec3 trunks[13];
+        for (unsigned index = 0; index < 13; ++index)
+        {
+            const auto plot = (seed + index * 7) % 16;
+            Random layout{Hash(seed ^ (plot * 0x915c35b9u))};
+            const auto x = x0 + 4 * (plot % 4) + layout.Next(.85f, 3.15f);
+            const auto z = z0 + 4 * (plot / 4) + layout.Next(.85f, 3.15f);
+            const auto p = sample(x, z);
+            trunks[population.trees++] = p;
+            const auto damp = moisture(p);
+            const float h = layout.Next(5.1f, 12.5f) + damp * 3.5f;
+            const float radius = h * layout.Next(.014f, .033f);
+            const bool spruce = layout.Next() < .84f - .46f * damp;
+            const bool golden = layout.Next() < .13f;
+            Random shape{Hash(layout.seed)};
+            if (spruce) model.Spruce(shape, p, h, radius, detailed);
+            else model.Broadleaf(shape, p, h, radius, detailed, golden);
+        }
+        if (!detailed) return population;
+
+        // Stratified understorey. The clear radius of a trunk excludes grass.
+        // Bare scree, gaps in the canopy and wet hollows change the species mix.
+        for (unsigned patch = 0; patch < 40 * 36; ++patch)
+        {
+            Random rng{Hash(seed + patch * 0x4f1bbcddu)};
+            const auto x = x0 + (patch % 40 + rng.Next(.07f, .93f)) * (Cell::Side / 40.f);
+            const auto z = z0 + (patch / 40 + rng.Next(.07f, .93f)) * (Cell::Side / 36.f);
+            auto base = sample(x, z);
+            float radius2 = 9;
+            for (const auto tree : trunks)
+            {
+                const auto d = base - tree;
+                radius2 = std::min(radius2, d.x * d.x + d.z * d.z);
+            }
+            if (radius2 < .21f) continue;
+            const int i = int((x - x0) * 2), j = int((z - z0) * 2);
+            const float slope = std::abs(heights[j][i + 1] - heights[j][i]) +
+                                std::abs(heights[j + 1][i] - heights[j][i]);
+            if (slope > .47f) continue;
+            ++population.clumps;
+            const auto damp = moisture(base);
+            const auto sun = std::min(1.f, radius2 * .18f);
+            base.y -= .024f;
+            if (damp > .55f && sun < .6f && rng.Next() < .017f)
+            {
+                model.Fern(rng, base);
+                continue;
+            }
+            const auto tint = Mix(Color(0x407347), Color(0xc5ca4b), sun) * rng.Next(.73f, 1.13f);
+            const float size = rng.Next(.11f, .36f) * (.59f + damp) * (1 - slope);
+            for (int blade = 0; blade < 4; ++blade)
+            {
+                const auto dir = Radial(rng.Next(0, Tau));
+                const auto foot = base + dir * .068f;
+                const auto width = Cross(dir, Up) * rng.Next(.019f, .042f);
+                const auto tip = foot + (Up * rng.Next(.65f, 1.2f) + dir * rng.Next(.16f, .78f)) * size;
+                model.Tri(foot - width, tip, foot + width, tint, Grass, {0, 1, 0});
+            }
+        }
+        return population;
+    }
+
     Grove::Grove() { ResetVoxels(); }
 
     auto Grove::Index(int x, int y, int z) -> int
@@ -599,8 +701,8 @@ namespace Forest
         enum BlockType : unsigned char { Air, Earth, Turf, Track, Wood, Spruce, Maple, Brick };
         constexpr unsigned Palette[]{0, 0x9a5e3b, 0x92be4d, 0xdca969, 0x835030, 0x357653, 0xf6a32d, 0xc36a3a};
 
-        auto Cell(float position) -> int { return int(std::floor(position / BlockSize)); }
-        auto Elevation(float x, float z) -> int { return SeaLevel + Cell(HeightAt(x, z) + .5f * BlockSize); }
+        auto VoxelCell(float position) -> int { return int(std::floor(position / BlockSize)); }
+        auto Elevation(float x, float z) -> int { return SeaLevel + VoxelCell(HeightAt(x, z) + .5f * BlockSize); }
     }
 
     void Grove::ResetVoxels()
@@ -644,7 +746,7 @@ namespace Forest
     auto Grove::Ground(float x, float z, bool voxel) const -> float
     {
         if (!voxel) return SurfaceAt(x, z);
-        const int cx = Cell(x) + Width / 2, cz = Cell(z) + Width / 2;
+        const int cx = VoxelCell(x) + Width / 2, cz = VoxelCell(z) + Width / 2;
         for (int y = Height - 1; y >= 0; --y)
         {
             const auto block = Block(cx, y, cz);

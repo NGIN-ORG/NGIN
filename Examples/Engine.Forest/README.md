@@ -107,7 +107,47 @@ durations are in nanoseconds. Their sum recovers the original interval.
 The trace adds two clock reads per frame and reserves 24 bytes per sample.
 Use untraced runs for the primary comparison.
 
-### Cost of the woodland detail
+### Explore the wider forest
+
+Leave the marked trail on foot or fly with F. The 1,024 m square map has
+a central 64 m square containing the hand-composed route. A deterministic
+generator covers the other 4,080 cells. Two standalone checks exercise it.
+
+```sh
+./build/forest/ForestStreamTests --survey
+./build/forest/Engine.Forest --expedition --benchmark 600 --record expedition.json
+./build/forest/Engine.Forest --expedition --capture canopy.ppm --trail-step 195
+```
+
+The CPU survey builds every wilderness cell at **both** levels of detail.
+On the Windows Release build it generated 53,040 trees, 5,677,444 ground
+cover clumps and 55,809,402 detailed triangles. The peak cell contained
+14,835 detailed triangles. Population depends on climate, slope, soil
+and proximity to trees. These are whole-map counts. The GPU sees a small
+moving subset. `--expedition` flies a 900 m transect at a simulated 90 m/s
+above the canopy, reversing after 600 frames. It disables the HUD, amber
+and trail particles, so it has its own benchmark name in JSON.
+
+The [streamer](src/Stream.cpp) uses two rolling grids. The outer grid
+holds 11 × 11 cells, with one guard ring. A 3 × 3 inner grid adds foliage,
+roots and denser branches. Both representations use the same half-metre
+terrain lattice and tree positions. The simpler cell remains available
+while a replacement is generated. Two Base workers share at most six
+outstanding jobs. Each frame publishes up to four pages (3,456,000 bytes) on the graphics
+queue. Startup and cuts across multiple cells fill the new view synchronously.
+The [geometry clipmap technique](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry)
+informed the rolling cache. Here only vegetation changes resolution.
+
+The `wilderness` object records the fixed vertex and index allocation
+(59,313,600 bytes), peak ordinary update bytes, total geometry uploads,
+stale jobs and any missing inner cells. It also reports the final active
+tree and clump counts and triangle candidates *before* camera culling.
+It excludes the static trail and temporary staging. A benchmark fails
+on a missing cell inside the guard ring. Normal playback has no visibility
+readback. Captures print counts of camera-frustum draws, including whole
+wilderness cells. A draw can still be fully occluded.
+
+### Earlier woodland baseline
 
 The grove grew from 179,861 to 251,771 triangles. The table compares the
 previous grove and the new one on the same RTX 4080, NVIDIA 617.42 and
@@ -209,7 +249,7 @@ original to this repository.
   The [display pass](shaders/Display.ps.hlsl) filters sun shafts stored
   in HDR alpha independently of the surface colors.
   The draw path uses ordinary vertex shaders. Native mesh shaders, Hi-Z,
-  streaming, a general editor and physical GPU qualification are still in
+  streamed textures and physical GPU qualification are still in
   the [engine plan in the documentation index](../../docs/README.md#work-on-ngin-itself).
 
 ## Verify

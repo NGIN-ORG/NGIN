@@ -71,6 +71,16 @@ namespace
               "Wrong timing statistics");
 
         const auto missing = field("capabilities").TryObject().value();
+        Check(field("wilderness").IsNull(), "Voxel record included inactive terrain");
+        run.voxel = false;
+        run.expedition = true;
+        run.resident.peakActive = 121;
+        run.resident.totalBytes = 5000000000ULL;
+        const auto expedition = parse();
+        const auto terrain = expedition.Root().TryObject()->Find("wilderness")->TryObject().value();
+        Check(terrain.Find("peakCells")->TryUInt64() == 121 &&
+              terrain.Find("totalUploadedBytes")->TryUInt64() == 5000000000ULL,
+              "Expedition record lost stream counts");
         Check(missing.Find("nativeMeshShader")->IsNull() && missing.Find("graphicsTimestampPeriodNs")->IsNull() &&
                   missing.Find("localUsageBytes")->IsNull(), "Unreported device properties should be null");
         device.nativeMeshShader = true;

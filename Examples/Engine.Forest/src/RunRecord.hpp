@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Benchmark.hpp"
+#include "Grove.hpp"
 
 #include <NGIN/Graphics/Types.hpp>
 #include <NGIN/Serialization/JSON/JsonBuilder.hpp>
@@ -41,6 +42,8 @@ namespace Forest
         FrameStatistics stats;
         std::span<char *const> arguments;
         bool trace = false;
+        bool expedition = false;
+        Residency resident{};
     };
 
     // Build after timing finishes. Preserve argument boundaries even for paths containing spaces.
@@ -102,9 +105,24 @@ namespace Forest
             {"localBudgetBytes", checked(run.budget.available ? json.UInt(run.budget.budget) : json.Null())},
             {"localUsageBytes", checked(run.budget.available ? json.UInt(run.budget.usage) : json.Null())},
         };
+        const auto& r = run.resident;
+        const JSON::ObjectMember stream[] = {
+            {"arenaBytes", checked(json.UInt(r.arenaBytes))},
+            {"peakCells", checked(json.UInt(r.peakActive))},
+            {"peakUpdateBytes", checked(json.UInt(r.peakUpload))},
+            {"totalUploadedBytes", checked(json.UInt(r.totalBytes))},
+            {"staleJobs", checked(json.UInt(r.stale))},
+            {"innerCellMisses", checked(json.UInt(r.missed))},
+            {"activeCells", checked(json.UInt(r.active))},
+            {"refinedCells", checked(json.UInt(r.refined))},
+            {"activeTrees", checked(json.UInt(r.trees))},
+            {"activeClumps", checked(json.UInt(r.clumps))},
+            {"candidateTriangles", checked(json.UInt(r.triangles))},
+        };
         const JSON::ObjectMember fields[] = {
             {"version", checked(json.UInt(1))},
-            {"benchmark", checked(json.String("Engine.Forest.Trail"))},
+            {"benchmark", checked(json.String(run.expedition ? "Engine.Forest.Expedition" : "Engine.Forest.Trail"))},
+            {"wilderness", checked(run.voxel ? json.Null() : json.Object(stream))},
             {"command", checked(json.Array(command))},
             {"platform", checked(json.String(platform))},
             {"compiler", checked(json.String(compiler))},

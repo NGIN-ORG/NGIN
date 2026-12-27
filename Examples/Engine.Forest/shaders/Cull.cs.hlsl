@@ -23,11 +23,13 @@ void main(uint id : SV_DispatchThreadID)
     const uint capacity = (uint)cam.upGroups.w;
     if (id >= capacity) return;
     Group box = groups[id];
+    if (!box.count) return;
     float3 d = box.center - cam.eyeTime.xyz;
     float3 n = cam.forwardTan.xyz;
     float3 v = n * cam.forwardTan.w;
     float3 h = v * cam.rightAspect.w;
     if (Outside(n, d, box.halfExtent, 0.1) ||
+        Outside(-n, d, box.halfExtent, -72) ||
         Outside(h + cam.rightAspect.xyz, d, box.halfExtent, 0) ||
         Outside(h - cam.rightAspect.xyz, d, box.halfExtent, 0) ||
         Outside(v + cam.upGroups.xyz, d, box.halfExtent, 0) ||

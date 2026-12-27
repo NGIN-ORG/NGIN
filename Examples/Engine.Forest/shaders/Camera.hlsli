@@ -18,8 +18,8 @@ float4 Project(Camera cam, float3 world)
     float3 d = world - cam.eyeTime.xyz;
     float z = dot(cam.forwardTan.xyz, d);
     float2 xy = float2(dot(cam.rightAspect.xyz, d) / cam.rightAspect.w, dot(cam.upGroups.xyz, d));
-    // Infinite far plane and reversed depth, with a 10 cm near plane.
-    return float4(xy / cam.forwardTan.w, 0.1, z);
+    // Reversed depth from 10 cm to the fog horizon. Match LinearDepth.
+    return float4(xy / cam.forwardTan.w, .1 * (72 - z) / 71.9, z);
 }
 
 float4 ProjectLight(Camera cam, float3 world)
