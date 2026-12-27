@@ -35,6 +35,12 @@ namespace
         for (int i = 0; i < 80; ++i) test.Step({1});
         Check(test.Hero().foot.x == 6 * Tile - 6, "Wall collision");
 
+        auto branch = level;
+        branch.Set(4, 9, '=');
+        Game jump(branch);
+        for (int i = 0; i < 80; ++i) jump.Step({0, true});
+        Check(jump.Hero().grounded && jump.Hero().foot.y == 9 * Tile, "Can reach four-tile branches");
+
         Level ledge;
         ledge.Set(10, 4, 'P');
         ledge.Set(12, 8, '~');

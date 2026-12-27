@@ -33,7 +33,7 @@ namespace Moss
         // Submitted command lists and the graph must retain the page through readback.
         using Probe = std::array<UInt32, 64 * 64>;
         auto Render(G::Device& device, std::unique_ptr<R::Pipeline>& page, std::span<const R::Instance> items,
-                    Probe* pixels = nullptr) -> void
+                    Probe* pixels = nullptr) -> double
         {
             const unsigned size = pixels ? 64 : 1024;
             RG::Graph graph;
@@ -55,12 +55,19 @@ namespace Moss
                 graph.Add({"Read", G::Queue::Graphics, {{buffer, G::Access::HostRead}}, finish, true});
             }
             else graph.Add({"Finish", G::Queue::Graphics, {{color, G::Access::CopySource}}, finish, true});
-            Require(device.Wait(Require(Require(graph.Compile()).Execute(device)).back()));
+            const auto plan = Require(graph.Compile());
+            const auto points = Require(plan.Execute(device));
+            Require(device.Wait(points.back()));
             if (pixels)
             {
                 Require(device.Read(buffer, 0, std::as_writable_bytes(std::span(*pixels))));
                 Require(device.Destroy(buffer));
+                return 0;
             }
+            const auto times = Require(plan.PassTimings(points, Require(device.DrainGpuTimings())));
+            for (std::size_t i = 0; i < times.size(); ++i)
+                if (plan.Passes()[i].name == "NGIN.Renderer.2D" && times[i]) return *times[i] / 1e6;
+            throw std::runtime_error("Missing GPU sprite pass timing");
         }
 
         void Order(G::Device& device, const Assets::PackView& pack)
@@ -102,6 +109,13 @@ namespace Moss
         const auto capture = [&] { return drawing.Capture(game, screen, 512, 288); };
         const auto same = [](const Image& a, const Image& b) { return std::ranges::equal(a.pixels, b.pixels); };
         const auto start = capture();
+        screen.camera.Follow(.49, 0, false);
+        Check(same(start, capture()), "Fractional camera moved pixel edges");
+        screen.camera.Follow(.51, 0, false);
+        const auto shifted = capture();
+        screen.camera.Follow(1, 0, false);
+        Check(!same(start, shifted) && same(shifted, capture()), "Pixel snapping failed at a camera edge");
+        screen.camera.Follow(0, 0, false);
         drawing.Load(pack);
         Check(same(start, capture()), "Atlas replacement changed the frame");
         auto edited = level;
@@ -128,6 +142,7 @@ namespace Moss
         using Clock = std::chrono::steady_clock;
         constexpr unsigned count = 100000;
         auto page = Page(device, pack);
+        Require(device.SetGpuTiming(true));
         Containers::Vector<R::Instance> items;
         items.Reserve(count);
         for (const unsigned batch : {count / 2, 256u})
@@ -149,11 +164,7 @@ namespace Moss
                 const auto sorted = Clock::now();
                 draws = 1;
                 for (unsigned i = 1; i < count; ++i) draws += items[i-1].mesh != items[i].mesh;
-                const auto measure = [&] {
-                    const auto begin = Clock::now();
-                    Render(device, page, {items.data(), items.Size()});
-                    return std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
-                };
+                const auto measure = [&] { return Render(device, page, {items.data(), items.Size()}); };
                 const auto visible = measure();
                 for (auto& item : items) item.transform.Data()[3] = -64;
                 const auto hidden = measure();
@@ -166,7 +177,7 @@ namespace Moss
             }
             std::cout << count << " moving sprites, " << samples << " measured frames, " << draws
                       << " draws, " << (count + draws) * sizeof(Math::Matrix4F) << " transform upload bytes, sort "
-                      << sort / samples << " ms, render + wait " << draw / samples << " ms, clipped "
+                      << sort / samples << " ms, GPU sprites " << draw / samples << " ms, clipped "
                       << clipped / samples << " ms, raster + blend delta " << (draw - clipped) / samples << " ms\n";
         }
     }

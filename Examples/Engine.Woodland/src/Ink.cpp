@@ -107,11 +107,14 @@ namespace Moss
             constexpr std::string_view names[]{"ROCK","BRANCH","RAMP UP","RAMP DOWN","THORNS","FERRY",
                                                 "EMBER","LANTERN","FOX","SHRINE","ERASE"};
             const auto text = std::format("BRUSH  {:02}   {}", Brushes.find(view.tile) + 1, names[Brushes.find(view.tile)]);
-            Card(7, 6, 142, 20);
-            Label(14, 13, text, Gold);
             const auto pos = std::format("X {:03}  Y {:02}", view.brush.x, view.brush.y);
-            Card(m_w - 94, 6, 87, 20);
-            Label(m_w - 84, 13, pos, Paper);
+            if (!view.hidden)
+            {
+                Card(7, 6, 142, 20);
+                Label(14, 13, text, Gold);
+                Card(m_w - 94, 6, 87, 20);
+                Label(m_w - 84, 13, pos, Paper);
+            }
             const int a = view.brush.x * Tile - x, b = view.brush.y * Tile - y;
             Box(a, b, Tile, Tile, Mint, 77);
             for (int n : {0, 15})
@@ -120,7 +123,7 @@ namespace Moss
                 Box(a, b + n, Tile, 1, Paper);
             }
             if (!view.message.empty()) banner(view.message);
-            else banner(view.pad ? "LB RB BRUSH   A PAINT   B ERASE   BACK PLAY" :
+            else if (!view.hidden) banner(view.pad ? "LB RB BRUSH   A PAINT   B ERASE   BACK PLAY" :
                                    "Q E BRUSH   Z Y UNDO REDO   F5 SAVE   TAB PLAY");
             return;
         }
@@ -169,7 +172,7 @@ namespace Moss
         }
         else if (!view.message.empty()) banner(view.message);
         else if (hero.hint) banner("BRING EVERY EMBER TO THE SHRINE");
-        else if (hero.flash) banner("BACK AT THE LANTERN");
+        else if (hero.flash) banner(hero.checkpoint < 0 ? "BACK AT THE OLD OAK" : "BACK AT THE LANTERN");
         else if (game.Time() < 500 && hero.foot.x < 175)
             banner(view.pad ? "STICK MOVE    A JUMP    START PAUSE" : "A D MOVE    SPACE JUMP    P PAUSE    R RESTART");
     }

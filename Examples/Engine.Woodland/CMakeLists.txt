@@ -40,6 +40,12 @@ add_custom_command(OUTPUT "${pack}" COMMAND ngin_asset_cooker --output "${pack}"
     DEPENDS ngin_asset_cooker ${sprites} VERBATIM)
 add_custom_target(WoodlandSprites DEPENDS "${pack}")
 add_dependencies(Engine.Woodland WoodlandSprites)
+add_test(NAME Woodland.Replay COMMAND Engine.Woodland --headless --replay trail.run)
+set_tests_properties(Woodland.Replay PROPERTIES PASS_REGULAR_EXPRESSION "jumps=7 embers=10 falls=0 won=1")
+add_test(NAME Woodland.ReplayOverflow COMMAND Engine.Woodland --headless --replay trail.run --tick 9999)
+set_tests_properties(Woodland.ReplayOverflow PROPERTIES WILL_FAIL TRUE)
+add_test(NAME Woodland.InvalidReplay COMMAND Engine.Woodland --headless --replay glen.map)
+set_tests_properties(Woodland.InvalidReplay PROPERTIES WILL_FAIL TRUE)
 add_executable(DrawSprites EXCLUDE_FROM_ALL tools/DrawSprites.cpp)
 target_compile_features(DrawSprites PRIVATE cxx_std_23)
 set(flags)
@@ -54,7 +60,7 @@ foreach(api IN LISTS apis)
     set_tests_properties(Woodland.${api} PROPERTIES TIMEOUT 90
         FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     if(NGIN_WOODLAND_WINDOW)
-        add_test(NAME Woodland.${api}.Window COMMAND Engine.Woodland --${api} --frames 12 ${flags})
+        add_test(NAME Woodland.${api}.Window COMMAND Engine.Woodland --${api} --frames 12 ${flags} --edit)
         set_tests_properties(Woodland.${api}.Window PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
             PASS_REGULAR_EXPRESSION "12 frames"
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")

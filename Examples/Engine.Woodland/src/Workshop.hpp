@@ -12,12 +12,12 @@ namespace Moss
     struct Camera
     {
         int x{}, y{}, width{512}, height{288};
-        void Follow(int left, int top, bool zoom)
+        void Follow(double left, double top, bool zoom)
         {
             width = zoom ? 384 : 512;
             height = zoom ? 216 : 288;
-            x = std::clamp(left, 0, Width - width);
-            y = std::clamp(top, 0, Height - height);
+            x = std::clamp(int(std::lround(left)), 0, Width - width);
+            y = std::clamp(int(std::lround(top)), 0, Height - height);
         }
 
         auto Pick(float u, float v, int w, int h) const -> Point
@@ -36,7 +36,6 @@ namespace Moss
     public:
         explicit Workshop(const Level& level) : m_level(level) { m_history[0] = level; }
         auto Map() const -> const Level& { return m_level; }
-        auto Revision() const -> unsigned { return m_revision; }
         void Paint(Point cell, char tile)
         {
             if (cell.x < 0 || cell.y < 0 || cell.x >= Columns || cell.y >= Rows) return;
@@ -56,7 +55,6 @@ namespace Moss
                     m_level.Set(prev.x / Tile, prev.y / Tile - 1, '.');
                 }
                 m_level.Set(x, y, tile);
-                ++m_revision;
             }
             m_previous = cell;
         }
@@ -79,7 +77,6 @@ namespace Moss
             Commit();
             if ((redo && m_cursor == m_end) || (!redo && !m_cursor)) return;
             m_level = m_history[redo ? ++m_cursor : --m_cursor];
-            ++m_revision;
         }
 
     private:
@@ -87,6 +84,5 @@ namespace Moss
         std::array<Level, 33> m_history;
         UIntSize m_cursor{}, m_end{};
         Point m_previous{-1, -1};
-        unsigned m_revision{};
     };
 }

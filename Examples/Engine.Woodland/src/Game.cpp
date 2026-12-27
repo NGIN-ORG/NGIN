@@ -225,7 +225,7 @@ namespace Moss
         if (h.buffer && h.grace)
         {
             h.buffer = h.grace = 0;
-            h.vy = -987;
+            h.vy = -1005; // Clear a four-tile branch at full height.
             h.ry = 0;
             h.grounded = false;
             ++h.jumps;

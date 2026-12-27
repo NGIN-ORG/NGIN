@@ -21,7 +21,7 @@ namespace Moss
     struct Options
     {
         G::DeviceDesc device{};
-        bool d3d{}, verify{}, edit{}, hidden{}, zoom{};
+        bool d3d{}, verify{}, edit{}, hidden{}, zoom{}, headless{};
         const char* level = "glen.map";
         const char* save = "workshop.map";
         const char* capture{};
@@ -63,12 +63,18 @@ namespace Moss
             else if (flag == "--zoom") o.zoom = true;
             else if (flag == "--no-hud") o.hidden = true;
             else if (flag == "--verify") o.verify = true;
+            else if (flag == "--headless") o.headless = true;
             else if (flag == "--benchmark") o.benchmark = count();
             else throw std::runtime_error("Unknown flag " + std::string(flag));
         }
-        if (bool(o.capture) + o.verify + bool(o.benchmark) + bool(o.frames) > 1)
-            throw std::runtime_error("Choose capture, verify, benchmark or window frames");
-        o.device.presentation = !o.capture && !o.verify && !o.benchmark;
+        if (bool(o.capture) + o.verify + bool(o.benchmark) + bool(o.frames) + o.headless > 1)
+            throw std::runtime_error("Choose capture, verify, benchmark, headless or window frames");
+        if (o.headless && !o.replay) throw std::runtime_error("Headless mode requires --replay");
+        if (o.tick && (!o.replay || (!o.capture && !o.headless)))
+            throw std::runtime_error("Use --tick with --replay and --capture or --headless");
+        if (o.replay && (o.edit || o.verify || o.benchmark))
+            throw std::runtime_error("Replay requires play, capture or headless mode");
+        o.device.presentation = !o.capture && !o.verify && !o.benchmark && !o.headless;
         return o;
     }
 
@@ -93,7 +99,7 @@ namespace Moss
 
     void Play(G::Device& device, const Assets::PackView& pack, const Level& level, const Options& o, const Replay& run)
     {
-        P::Window window(1536, 864, "Mosslight  |  Twilight Glen");
+        P::Window window(1024, 576, "Mosslight  |  Twilight Glen");
         const auto native = window.Native();
         const G::NativeWindow handle{native.system == P::WindowSystem::Win32 ? G::WindowSystem::Win32
                                                                             : G::WindowSystem::Xcb,
@@ -147,6 +153,7 @@ namespace Moss
             const int dy = (down(K::Down) || down(K::S)) - (down(K::Up) || down(K::W));
             if (pressed(K::F) || input.wheel) zoom = input.wheel ? input.wheel > 0 : !zoom;
             if (pressed(K::M)) view.muted = !view.muted;
+            if (pressed(K::H)) view.hidden = !view.hidden;
             note -= dt;
             if (note <= 0) view.message = {};
             const auto tell = [&](std::string_view text) { view.message = text; note = 2.; };
@@ -194,10 +201,11 @@ namespace Moss
                 }
                 else lastPress = 0;
                 const auto mouse = view.camera.Pick(input.mouseX, input.mouseY, width, height);
-                const bool pointing = input.deltaX || input.deltaY || down(K::MouseLeft) || down(K::MouseRight);
+                const auto active = [&](K key) { return pressed(key) || down(key); };
+                const bool pointing = input.deltaX || input.deltaY || active(K::MouseLeft) || active(K::MouseRight);
                 if (pointing && mouse.x >= 0) view.brush = mouse;
-                const bool erase = down(K::Delete) || (down(K::MouseRight) && mouse.x >= 0);
-                if (erase || down(K::Space) || (down(K::MouseLeft) && mouse.x >= 0))
+                const bool erase = active(K::Delete) || (active(K::MouseRight) && mouse.x >= 0);
+                if (!pressed(K::Tab) && (erase || active(K::Space) || (active(K::MouseLeft) && mouse.x >= 0)))
                     edit.Paint(view.brush, erase ? '.' : view.tile);
                 else edit.Commit();
                 if (pressed(K::F5))
@@ -271,6 +279,17 @@ namespace Moss
         const auto level = Level::Load(IO::Path(o.level));
         Game game(level);
         const auto input = o.replay ? ReadReplay(IO::Path(o.replay)) : Replay{};
+        if (o.tick > input.Size()) throw std::runtime_error("Replay ends before requested tick");
+        if (!o.device.presentation)
+            for (UIntSize i = 0; i < (o.tick ? o.tick : input.Size()); ++i) game.Step(input[i]);
+        if (o.headless)
+        {
+            const auto& hero = game.Hero();
+            std::cout << "tick=" << game.Time() << " x=" << hero.foot.x << " y=" << hero.foot.y
+                      << " jumps=" << hero.jumps << " embers=" << game.Count() << " falls=" << hero.deaths
+                      << " won=" << hero.won << '\n';
+            return;
+        }
         IO::FileView storage;
         if (!storage.Open(IO::Path("content.ngap"))) throw std::runtime_error("Cannot open content.ngap");
         const auto pack = Assets::PackView::Open(storage.Data());
@@ -281,8 +300,6 @@ namespace Moss
         if (o.verify) return Verify(*device, *pack, level);
         if (o.benchmark) return Benchmark(*device, *pack, o.benchmark);
         Drawing drawing(*device, G::Format::RGBA8, *pack, level);
-        if (o.tick > input.Size()) throw std::runtime_error("Replay ends before requested tick");
-        for (unsigned i = 0; i < o.tick; ++i) game.Step(input[i]);
         if (o.capture) drawing.Capture(game, Shot(game, o), 1024, 576).Save(o.capture);
     }
 }
