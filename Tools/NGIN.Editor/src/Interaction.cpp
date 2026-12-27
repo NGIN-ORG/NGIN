@@ -163,6 +163,11 @@ namespace NGIN::Editor
         if (Dragging())
         {
             const bool cancel = pressed(Key::Escape) || !input.focused;
+            if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline)
+            {
+                PaintLandscape(!held, cancel);
+                return true;
+            }
             m_moved = m_moved || Math::Distance(mouse, m_grab) > 5;
             if (m_moved && !cancel && m_drag.action == Action::DividerDrag)
                 desktop.Resize(host, int(m_drag.id), x, y);
@@ -258,6 +263,8 @@ namespace NGIN::Editor
         }
         if (input.wheel && !viewport.Contains(mouse))
         {
+            if (hit.action == Action::Surface)
+                land.extent = std::clamp(land.extent * (input.wheel > 0 ? .5f : 2.f), 8.f, 1024.f);
             if (Area(Panel::Tree).Contains(x,y)) scroll = Offset(scroll, input.wheel, m_scene->rows.Size(), HierarchyCapacity());
             if (Area(Panel::Projects).Contains(x,y)) projectScroll = Offset(projectScroll, input.wheel, sources.Size(), Capacity(Panel::Projects));
             if (Area(Panel::Assets).Contains(x,y)) assetScroll = Offset(assetScroll, input.wheel, m_scene->meshes.Size(), Capacity(Panel::Assets));
@@ -265,6 +272,15 @@ namespace NGIN::Editor
             Reflow();
         }
         if (!click || !hit.enabled) return false;
+        if (hit.action == Action::Surface || hit.action == Action::Timeline)
+        {
+            land.running = false;
+            m_drag = hit;
+            if (hit.action == Action::Surface) land.preview = Document().Document().landscape;
+            m_moved = false;
+            PaintLandscape(!held, false);
+            return true;
+        }
         if (hit.action == Action::Tab || hit.action == Action::DividerDrag ||
             hit.action == Action::Select || hit.action == Action::Asset)
         {

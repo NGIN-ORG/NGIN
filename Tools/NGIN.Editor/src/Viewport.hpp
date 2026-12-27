@@ -27,6 +27,7 @@ namespace NGIN::Editor
         bool orthographic{};
         Math::Vector3D focus{};
         F64 distance{6}, yaw{.55}, pitch{.28}; // Radians, ignored for orthographic views.
+        F64 fov{1.0471975511965976};
 
         [[nodiscard]] auto Origin() const -> Math::Vector3D;
         /// Apply to positions relative to Origin(). The host places NDC in the viewport.

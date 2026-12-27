@@ -38,6 +38,23 @@ Saving writes `Examples/Engine.Forest/content/briar.scene.json`. The shipped
 game generates its detailed vegetation and lighting around the authored
 landmarks. The editor uses a lighter cooked preview of the same geometry.
 
+## Paint and preview the route
+
+Open **Window → Landscape** (Ctrl+7) in a 3D scene. The square is a top-down
+map centered on the world origin, with +X right and +Z down. White marks
+indicate mesh origins and the amber path connects camera keys. Scroll to
+change the map width from 8 m to 1024 m. Choose Raise, Lower, Grow or Clear,
+adjust radius and drag. Escape cancels. Release to record one undo step.
+The map previews the height and density field with sample dots. The forest
+player generates the final foliage. The wind multiplier is also saved.
+
+Click or drag the camera strip to choose a time. Orbit, pan and zoom the
+scene, then choose Set key. Keys snap to the playhead within five pixels.
+Replace or Delete edits the current key. Preview runs the track at 60 ticks
+per second. The strip extends beyond the last key for longer recordings.
+Save, then launch the forest player from the repository root with
+`--scene Examples/Engine.Forest/content/briar.scene.json --camera-route`.
+
 ## Arrange the workspace
 
 Drag a tab to the middle of another panel to group them, to an edge to split
@@ -48,8 +65,8 @@ back or use the return arrow. Closing a floating OS window brings its panels
 home. The × hides a tab. Use **Window** to show it again.
 
 The square button or Ctrl+Space maximizes the group under the pointer.
-Repeat to restore. Ctrl+1 through Ctrl+6 show Scene, Hierarchy, Inspector,
-Projects, Assets and Details. Ctrl+0 resets the panel layout. On normal
+Repeat to restore. Ctrl+1 through Ctrl+7 show Scene, Hierarchy, Inspector,
+Projects, Assets, Details and Landscape. Ctrl+0 resets the panel layout. On normal
 exit, interactive sessions save `.ngin-editor-layout` beside the workspace
 snapshot or in the working directory for a direct scene. Bounded and
 offscreen tests ignore saved settings. [Design notes](../../docs/guides/ngin-editor-design.md)

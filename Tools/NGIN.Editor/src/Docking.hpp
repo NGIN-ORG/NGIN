@@ -8,7 +8,7 @@
 
 namespace NGIN::Editor
 {
-    enum class Panel { View, Tree, Inspector, Projects, Assets, Details, Count };
+    enum class Panel { View, Tree, Inspector, Projects, Assets, Details, Landscape, Count };
     enum class Zone { Tab, Left, Right, Top, Bottom, Outside };
     constexpr int PanelCount = int(Panel::Count);
     constexpr int WindowCount = PanelCount + 1;

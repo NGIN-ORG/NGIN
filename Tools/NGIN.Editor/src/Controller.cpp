@@ -128,6 +128,7 @@ namespace NGIN::Editor
         m_scene = std::move(next);
         ++m_generation;
         active = index;
+        land = {};
         matrix = false;
         scroll = assetScroll = 0;
         inspectorOffset = 0;
@@ -200,6 +201,8 @@ namespace NGIN::Editor
             }
         }
 
+        if (action == Action::Play || action == Action::Undo || action == Action::Redo || action == Action::Frame)
+            land.running = false;
         if ((action >= Action::Tab && action <= Action::ResetLayout) || action == Action::DockBack ||
             action == Action::EditMenu)
         {
@@ -251,6 +254,8 @@ namespace NGIN::Editor
             case Action::Matrix: matrix = !matrix; break;
             case Action::Reset: Apply(doc.SetLocal({})); break;
             case Action::Field: StartDrag(Axis::None, int(id)); break;
+            case Action::Brush: case Action::Radius: case Action::Wind: case Action::AddKey:
+            case Action::RemoveKey: case Action::Route: LandscapeCommand(action, id); break;
             default: EditCommand(action, id); break;
             }
         }
@@ -468,6 +473,18 @@ namespace NGIN::Editor
             if (!Finish()) return;
         }
         if (Interact(input)) return;
+        if (land.running)
+        {
+            const auto& keys = Document().Document().landscape.camera;
+            if (!keys.Size() || pressed(Key::Escape) || down(Key::MouseRight) || down(Key::MouseMiddle) || input.wheel)
+                land.running = false;
+            else
+            {
+                const auto end = keys[keys.Size() - 1].tick;
+                Seek(std::min<double>(end, land.tick + 60 * dt));
+                if (land.tick >= end) land.running = false;
+            }
+        }
         if (pressed(Key::F5) || (Playing() && pressed(Key::Escape))) Invoke(Action::Play);
         else if (Playing() && pressed(Key::Space)) Invoke(Action::Pause);
         else if (Playing() && pressed(Key::F6)) Invoke(Action::Step);

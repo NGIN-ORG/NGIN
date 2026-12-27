@@ -109,6 +109,7 @@ namespace NGIN::Editor
             add(Action::Frame, v.x + v.w - 42, v.y + 4, 34, 30);
         }
         ListControls();
+        LandscapeControls();
         if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
         {
             const auto fields = Properties();

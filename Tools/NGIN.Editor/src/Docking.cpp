@@ -46,7 +46,7 @@ namespace NGIN::Editor
 
     auto TitleOf(Panel panel) -> std::string_view
     {
-        constexpr std::string_view names[]{"Scene", "Hierarchy", "Inspector", "Projects", "Assets", "Details", ""};
+        constexpr std::string_view names[]{"Scene", "Hierarchy", "Inspector", "Projects", "Assets", "Details", "Landscape", ""};
         return names[int(panel)];
     }
 
@@ -199,7 +199,7 @@ namespace NGIN::Editor
         {
         case Panel::Inspector: zone = Zone::Right; break;
         case Panel::Tree: zone = Zone::Left; break;
-        case Panel::Details: anchor = Panel::Inspector; break;
+        case Panel::Details: case Panel::Landscape: anchor = Panel::Inspector; break;
         case Panel::Projects: anchor = Panel::Assets; break;
         case Panel::Assets: anchor = Panel::Projects; break;
         default: break;
@@ -335,7 +335,7 @@ namespace NGIN::Editor
     {
         std::ostringstream stream;
         stream.imbue(std::locale::classic());
-        stream << "NGIN-DESKTOP 1\n" << std::setprecision(std::numeric_limits<float>::max_digits10);
+        stream << "NGIN-DESKTOP 2\n" << std::setprecision(std::numeric_limits<float>::max_digits10);
         for (const auto& w : windows)
         {
             const auto& b = w.bounds;
@@ -359,11 +359,13 @@ namespace NGIN::Editor
         input.imbue(std::locale::classic());
         std::string signature;
         int version;
-        if (!(input >> signature >> version) || signature != "NGIN-DESKTOP" || version != 1) return false;
+        if (!(input >> signature >> version) || signature != "NGIN-DESKTOP" || (version != 1 && version != 2)) return false;
+        const int panelSlots = version == 1 ? 6 : PanelCount;
         Desktop next;
         next.nodes = {};
-        for (auto& w : next.windows)
+        for (int i = 0; i <= panelSlots; ++i)
         {
+            auto& w = next.windows[i];
             auto& b = w.bounds;
             if (!(input >> w.root >> w.maximized >> b.x >> b.y >> b.width >> b.height >> b.maximized)) return false;
             if (w.root < -1 || w.root >= NodeCount || w.maximized < -1 || w.maximized >= NodeCount ||
@@ -371,18 +373,20 @@ namespace NGIN::Editor
                 (!b.width || !b.height))) return false;
         }
         std::array<bool, PanelCount> panels{};
-        for (auto& n : next.nodes)
+        for (int i = 0; i < 2 * panelSlots - 1; ++i)
         {
+            auto& n = next.nodes[i];
             int active, count;
             if (!(input >> n.first >> n.second >> n.vertical >> n.ratio >> active >> count)) return false;
             if (n.first < -1 || n.second < -1 || n.first >= NodeCount || n.second >= NodeCount ||
                 ((n.first < 0) != (n.second < 0)) || !std::isfinite(n.ratio) || n.ratio < Guard ||
                 n.ratio > 1 - Guard || count < 0 || count > PanelCount || (count && !n.Group())) return false;
+            if (!count && active == panelSlots) active = PanelCount;
             n.active = Panel(active);
             for (int j = 0; j < count; ++j)
             {
                 int tab;
-                if (!(input >> tab) || tab < 0 || tab >= PanelCount || panels[tab]) return false;
+                if (!(input >> tab) || tab < 0 || tab >= panelSlots || panels[tab]) return false;
                 panels[tab] = true;
                 n.tabs.PushBack(Panel(tab));
             }

@@ -15,8 +15,6 @@ namespace NGIN::Editor
         using namespace Math;
         using Utilities::Optional;
 
-        constexpr F64 Fov = std::numbers::pi / 3;
-        constexpr F64 Slope = 1.0 / std::numbers::sqrt3; // tan(Fov / 2)
         constexpr F64 MinDistance = 1e-4, MaxDistance = 1e12;
         constexpr F64 HandlePixels = 70;
         constexpr std::array Axes{Axis::X, Axis::Y, Axis::Z};
@@ -51,12 +49,12 @@ namespace NGIN::Editor
             const Matrix4D view{right.X(), right.Y(), right.Z(), 0, up.X(), up.Y(), up.Z(), 0,
                                 back.X(), back.Y(), back.Z(), 0, 0, 0, 0, 1};
             const auto aspect = v.width / v.height;
-            const auto h = Slope * c.distance;
+            const auto h = std::tan(c.fov / 2) * c.distance;
             const auto w = h * aspect;
             constexpr auto hand = Handedness::Right;
             constexpr auto depth = ClipDepthRange::OneToZero;
             return (c.orthographic ? Orthographic(-w, w, -h, h, Near(c), Far(c), hand, depth)
-                                   : Perspective(Fov, aspect, Near(c), Far(c), hand, depth)) * view;
+                                   : Perspective(c.fov, aspect, Near(c), Far(c), hand, depth)) * view;
         }
 
         auto ClipPoint(const Matrix4D& matrix, Vector3D relative) -> Vector4D
@@ -164,7 +162,7 @@ namespace NGIN::Editor
         if (!v.Contains(pixel) || !(distance > 0)) return 0;
         const auto [right, up, back] = Orientation(*this);
         const auto offset = (right * (pixel.X() - v.x - .5 * v.width) +
-                             up * (v.y + .5 * v.height - pixel.Y())) * (2 * Slope / v.height);
+                             up * (v.y + .5 * v.height - pixel.Y())) * (2 * std::tan(fov / 2) / v.height);
         const auto ray = orthographic ? Math::Ray3D{offset * distance, -back}
                                       : Math::Ray3D{Math::Vector3D{}, offset - back};
         const auto eye = Origin();
@@ -203,7 +201,7 @@ namespace NGIN::Editor
     {
         if (!Valid(v) || !std::isfinite(pixels.X()) || !std::isfinite(pixels.Y())) return;
         const auto basis = Orientation(*this);
-        focus += (basis.up * pixels.Y() - basis.right * pixels.X()) * (2 * Slope * distance / v.height);
+        focus += (basis.up * pixels.Y() - basis.right * pixels.X()) * (2 * std::tan(fov / 2) * distance / v.height);
     }
 
     auto Camera::Placement(Viewport v, Math::Vector2D point) const -> Math::Vector3D
@@ -211,7 +209,7 @@ namespace NGIN::Editor
         if (!Valid(v)) return focus;
         const auto [right, up, back] = Orientation(*this);
         const auto offset = (right * (point.X() - v.x - .5 * v.width) +
-                             up * (v.y + .5 * v.height - point.Y())) * (2 * Slope / v.height);
+                             up * (v.y + .5 * v.height - point.Y())) * (2 * std::tan(fov / 2) / v.height);
         if (!orthographic)
         {
             const auto ray = offset - back;
@@ -249,7 +247,7 @@ namespace NGIN::Editor
             return std::abs(axis.X()) * e.X() + std::abs(axis.Y()) * e.Y() + std::abs(axis.Z()) * e.Z();
         };
         const auto [right, up, back] = Orientation(*this);
-        const auto half = std::max(extent(right) * v.height / v.width, extent(up)) / Slope;
+        const auto half = std::max(extent(right) * v.height / v.width, extent(up)) / std::tan(fov / 2);
         const auto center = bounds.Center();
         double fit = 1.2 * std::max(half, extent(back));
         if (!orthographic)
@@ -267,7 +265,7 @@ namespace NGIN::Editor
                     const auto p = Math::TransformPoint(object.current, Vertex(*mesh,i)) - center;
                     const auto radius = std::max(std::abs(Math::Dot(p, right)) * v.height / v.width,
                                                  std::abs(Math::Dot(p, up)));
-                    fit = std::max(fit, Math::Dot(p, back) + radius / Slope);
+                    fit = std::max(fit, Math::Dot(p, back) + radius / std::tan(fov / 2));
                 }
             }
             fit *= 1.11;

@@ -188,6 +188,7 @@ namespace NGIN::Editor
                         break;
                     case Panel::Inspector: Inspector(p); break;
                     case Panel::Details: Details(p, api); break;
+                    case Panel::Landscape: Landscape(p); break;
                     case Panel::Assets:
                         if (!app.Scene().meshes.Size()) Label(p.x + 12, p.y + 14, p.w - 24, "No cooked meshes", Muted);
                         break;
@@ -236,6 +237,80 @@ namespace NGIN::Editor
                 {
                     const auto bar = p.h * p.h / (p.h + app.inspectorLimit);
                     Box(p.x + p.w - 4, p.y + (p.h - bar) * app.inspectorOffset / app.inspectorLimit, 3, bar, Dim);
+                }
+            }
+
+            void Landscape(Editor::Rect p)
+            {
+                const auto x = p.x + 12, w = p.w - 24;
+                if (app.camera.orthographic || p.h < 330 || p.w < 216)
+                {
+                    if (p.h > 40) Label(x, p.y + 14, w, app.camera.orthographic ?
+                        "Open a 3D scene" : "Expand to edit landscape", Muted, 13);
+                    return;
+                }
+                const auto size = std::min(w, p.h - 231), y = p.y + size + 72;
+                const auto& surface = app.SurfacePreview();
+                Label(x, y - 22, w, std::format("{:.0f} m   /   Scroll to zoom", app.land.extent), Dim, 12);
+                Label(x, y + 3, w - 66, std::format("Radius    {:.3g} m", app.land.radius), Paper, 13);
+                Label(x, y + 33, w - 66, std::format("Wind       {:.2f}×", surface.wind), Paper, 13);
+                Box(p.x, y + 62, p.w, 1, Line);
+                Label(x, y + 67, w - 78, "Camera", White, 14, true);
+                Label(x + w - 78, y + 68, 78, std::format("{:.2f} s", app.land.tick / 60), Gold, 13, false, TextAlignment::End);
+                if (y + 196 <= p.y + p.h)
+                    Label(x, y + 163, w, "Drag the map to paint", Muted, 12);
+            }
+
+            void Map(float x, float y, float side, bool over)
+            {
+                const auto& surface = app.SurfacePreview();
+                const auto extent = app.land.extent;
+                const auto unit = side / extent;
+                const auto cx = x + side / 2, cy = y + side / 2;
+                Box(x, y, side, side, Base);
+                // Stable world-space scatter samples make before/after brush comparisons repeatable.
+                constexpr int cells = 28;
+                const auto pitch = side / cells;
+                for (int j = 0; j < cells; ++j)
+                    for (int i = 0; i < cells; ++i)
+                    {
+                        const auto px = x + pitch * i, py = y + pitch * j;
+                        const auto s = surface.Sample((px + pitch / 2 - cx) / unit, (py + pitch / 2 - cy) / unit);
+                        const auto t = std::min(1.f, std::abs(s.raise));
+                        Color c = s.raise >= 0 ? Color{.125f + .38f*t, .17f + .26f*t, .15f + .08f*t, 1} :
+                                                Color{.125f, .17f + .17f*t, .15f + .28f*t, 1};
+                        Box(px, py, pitch + .15f, pitch + .15f, s.exclude ? Ink(0x482f27) : c);
+                        const auto hash = ((i + j * 373u) * 2654435761u) >> 24;
+                        if (!s.exclude && hash < 83 * s.cover)
+                            Box(px + pitch * .32f, py + pitch * .35f, 2, 2, s.cover > 1 ? Ink(0xb4e675) : Ink(0x708975), 1);
+                    }
+                Box(cx, y, 1, side, Ink(0xb8ccb4, .25f));
+                Box(x, cy, side, 1, Ink(0xb8ccb4, .25f));
+                const auto inside = [&](float u, float v) { return u > x+3 && u < x+side-3 && v > y+3 && v < y+side-3; };
+                for (const auto& item : app.Snapshot().objects)
+                {
+                    const auto p = item.current.Translation();
+                    const auto u = cx + float(p.X()) * unit, v = cy + float(p.Z()) * unit;
+                    if (inside(u,v)) Box(u-2, v-2, 4, 4, White);
+                }
+                float a{}, b{};
+                bool start = true;
+                for (const auto& key : surface.camera)
+                {
+                    const auto u = cx + key.x * unit, v = cy + key.z * unit;
+                    if (!start && inside(a,b) && inside(u,v)) Stroke(a,b,u,v,Gold,1.3f);
+                    if (inside(u,v)) Box(u-2,v-2,5,5,Gold,2);
+                    start = false;
+                    a = u; b = v;
+                }
+                if (over)
+                {
+                    const float u = float(app.mouse.X()), v = float(app.mouse.Y()), r = app.land.radius * unit;
+                    for (int i = 0; i < 80; ++i)
+                    {
+                        const auto dx = u + r * std::cos(i * .07854f), dy = v + r * std::sin(i * .07854f);
+                        if (inside(dx,dy)) Box(dx-1,dy-1,2,2,Gold);
+                    }
                 }
             }
 
@@ -301,6 +376,28 @@ namespace NGIN::Editor
                 if (over) Box(x, y, a, b, Hover, 2);
                 switch (c.action)
                 {
+                case Action::Brush:
+                {
+                    constexpr std::string_view brushes[]{"Raise", "Lower", "Grow", "Clear"};
+                    if (app.land.brush == c.id) Box(x,y,a,b,Selected,2);
+                    caption(brushes[c.id], app.land.brush == c.id ? accent : ink, 12);
+                    break;
+                }
+                case Action::Radius: case Action::Wind: caption(c.id ? "+" : "−", ink, 16); break;
+                case Action::Surface: Map(x,y,a,over); break;
+                case Action::Timeline:
+                {
+                    Box(x,y,a,b,Base,2);
+                    const auto pixels = float((a - 6) / app.TrackLength());
+                    Box(x+3,cy,a-6,1,Line);
+                    for (const auto& key : app.SurfacePreview().camera)
+                        Box(x+1+key.tick*pixels,cy-4,5,9,Paper,1);
+                    Box(x+2+float(std::min(app.TrackLength(), app.land.tick))*pixels,y,2,b,Gold);
+                    break;
+                }
+                case Action::AddKey: caption(c.id ? "Replace" : "Set key", accent, 12); break;
+                case Action::RemoveKey: caption("Delete", ink, 12); break;
+                case Action::Route: caption(app.land.running ? "Pause" : "Preview", ink, 12); break;
                 case Action::Tab:
                 {
                     const auto panel = Editor::Panel(c.id);

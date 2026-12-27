@@ -46,7 +46,7 @@ namespace NGIN::Editor
         Reset, Close, SaveFirst, Discard, Cancel,
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
-        Mode, Snap, EditMenu
+        Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -102,6 +102,16 @@ namespace NGIN::Editor
         float inspectorOffset{}, inspectorLimit{};
         UInt64 asset{}, dragRow{};
         Containers::Vector<UInt64> selection;
+        struct LandscapeTools
+        {
+            UInt64 brush{};
+            float radius{3}, extent{64};
+            F64 tick{};
+            bool running{};
+            Scene::Landscape preview;
+        } land;
+        [[nodiscard]] auto SurfacePreview() const -> const Scene::Landscape&;
+        [[nodiscard]] auto TrackLength() const -> F64;
 
         Containers::Vector<Source> sources;
         UIntSize active{}, scroll{}, projectScroll{};
@@ -117,6 +127,10 @@ namespace NGIN::Editor
         void Open(UIntSize index);
         void ListControls();
         void MenuControls();
+        void LandscapeControls();
+        void LandscapeCommand(Action action, UInt64 id);
+        void Seek(F64 tick);
+        void PaintLandscape(bool finish, bool cancel);
         void Select(UInt64 id, bool extend);
         auto Interact(const Platform::InputFrame& input) -> bool;
         auto NameInput(const Platform::InputFrame& input) -> bool;
