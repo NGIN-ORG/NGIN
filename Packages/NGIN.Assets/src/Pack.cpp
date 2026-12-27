@@ -55,6 +55,17 @@ namespace NGIN::Assets
         return PackView(bytes);
     }
 
+    auto PackView::Count() const noexcept -> UIntSize
+    {
+        return Read<Header>(m_bytes, 0).count;
+    }
+
+    auto PackView::IdAt(UIntSize index) const noexcept -> Utilities::Optional<AssetId>
+    {
+        if (index >= Count()) return {};
+        return AssetId{Read<Entry>(m_bytes, sizeof(Header) + index * sizeof(Entry)).id};
+    }
+
     auto PackView::Texture(AssetId id) const noexcept -> Utilities::Optional<TextureView>
     {
         const auto entry = Find(m_bytes, id.value);

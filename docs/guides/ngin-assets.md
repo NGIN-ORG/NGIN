@@ -120,6 +120,10 @@ auto InspectTree(std::span<const NGIN::Byte> bytes) -> bool
 }
 ```
 
+Use `Count()` and `IdAt(index)` to enumerate every cooked ID in ascending
+order, including assets the current scene does not reference. Out-of-range
+indices return an empty optional.
+
 Opening a pack validates the header, sorted table, contiguous bounds,
 checksums, texture dependencies, dimensions, finite vertices and index
 ranges. Failure returns an error string. Typed lookups use binary search

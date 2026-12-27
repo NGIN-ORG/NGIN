@@ -76,6 +76,8 @@ int main(int argc, char** argv)
         IO::FileView clean, edited;
         const auto pack = Open(clean, argv[1]);
         const auto updated = Open(edited, argv[2]);
+        Check(pack.Count() == 4 && pack.IdAt(0)->value == 101 && pack.IdAt(3)->value == 202 &&
+              !pack.IdAt(4) && !pack.IdAt(SIZE_MAX), "Pack enumeration or bounds");
         const auto quad = pack.Mesh({101}).value();
         const auto tree = pack.Mesh({102}).value();
         const auto checker = pack.Texture(quad.texture).value();

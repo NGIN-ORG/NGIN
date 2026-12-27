@@ -38,6 +38,9 @@ namespace NGIN::Assets
             -> Utilities::Expected<PackView, std::string_view>;
         [[nodiscard]] auto Texture(AssetId id) const noexcept -> Utilities::Optional<TextureView>;
         [[nodiscard]] auto Mesh(AssetId id) const noexcept -> Utilities::Optional<MeshView>;
+        [[nodiscard]] auto Count() const noexcept -> UIntSize;
+        // All cooked IDs in ascending order, including unreferenced assets.
+        [[nodiscard]] auto IdAt(UIntSize index) const noexcept -> Utilities::Optional<AssetId>;
 
     private:
         explicit PackView(std::span<const Byte> bytes) noexcept : m_bytes(bytes) {}
