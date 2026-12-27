@@ -227,6 +227,24 @@ software rendering. The first pipelines use point sampling and fixed
 lighting for opaque meshes. The players exercise full snapshots and
 per-frame uploads. No throughput target is claimed for this path.
 
+**06 implementation.** The [native editor](../../Tools/NGIN.Editor/README.md)
+opens the two sample projects through [CLI snapshots](../guides/ngin-editor-workspace.md).
+The [session library](../guides/ngin-editor-commands.md) owns selection,
+transform transactions, history and guarded saves independently of the
+runtime. A separate ECS world runs the current edits during play. The staged
+players agreed with the editor on world poses and cooked asset revisions.
+Neither player resolves the editor or UI. Windows Vulkan and D3D12 and WSL
+software Vulkan restored the original editor image after cancel and Stop.
+
+On the RTX 4080, the Release build measured p95 from inspector update to
+offscreen GPU completion over 60 samples per view after five warmups at
+1408 × 832. The three-tree grove took 5.17 ms on Vulkan and 6.37 ms on
+D3D12. The quad took 6.24 ms and 4.00 ms respectively. These measurements
+exclude input dispatch, presentation and readback. The reference grove
+latency gate remains open. M1 still needs generic reflected properties,
+the 32 m scene and the playable sprite room. This inspector edits local
+transforms and displays cooked asset metadata.
+
 For 01 follow the existing [native checks](../../Examples/Hello.Graphics/README.md#run-the-native-test-suite)
 and [Harbor verification](../../Examples/Graphics.Harbor/README.md#capture-and-test).
 Run D3D12 and Vulkan on the same Windows GPU and Vulkan on native Linux.

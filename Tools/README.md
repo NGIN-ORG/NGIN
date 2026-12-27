@@ -1,8 +1,8 @@
 # NGIN tools
 
-`Tools/` contains the native CLI, the VS Code extension, and optional bundled
-CMake and Ninja payloads. The CLI is the source of truth; editor features call
-the same commands and consume the same Composition Graph.
+`Tools/` contains the CLI, the [native scene editor](NGIN.Editor/README.md),
+the VS Code extension and optional bundled CMake and Ninja payloads. Both
+editors consume the Composition Graph through CLI commands.
 
 ## Build the CLI
 

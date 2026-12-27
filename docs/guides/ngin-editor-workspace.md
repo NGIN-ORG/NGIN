@@ -8,18 +8,22 @@ files.
 
 ## Prepare the sample
 
-Use the repository root, a current `ngin` on PATH and the
+Use the repository root, a current `ngin` and the
 [scene player toolchain](../../Examples/Engine.Scene/README.md).
 On Windows, run PowerShell 7 in an x64 Visual Studio developer shell.
 For a trusted checkout, the [launcher](../../Tools/NGIN.Editor/Open-Editor.ps1)
-prepares both players and opens the editor.
+prepares both players and opens the editor. It prefers the CLI under
+`build/dev/Tools/NGIN.CLI` and otherwise uses PATH.
 
 ```powershell
 .\Tools\NGIN.Editor\Open-Editor.ps1
 ```
 
-To run each step yourself, capture the CLI JSON as UTF-8. These inspection
-commands only describe the projects.
+Use `-NoBuild` on subsequent launches to reuse the stages and snapshots.
+See the [controls and verification steps](../../Tools/NGIN.Editor/README.md).
+
+To run each step yourself, put the current CLI on PATH and capture its JSON
+as UTF-8. These inspection commands only describe the projects.
 
 ```powershell
 New-Item -ItemType Directory -Force build/editor | Out-Null
@@ -85,22 +89,31 @@ copy. Run the following in the same shell after the manual steps above.
 Edit a transform, save, then close the editor.
 
 ```powershell
+$inputs = (Resolve-Path build/editor).Path
 $copy = Join-Path $inputs "grove-$([guid]::NewGuid()).scene.json"
 Copy-Item Examples/Engine.Scene/content/grove.scene.json $copy
 $pack = (Resolve-Path build/players/Engine.3D/actions/generated/content.ngap).Path
-ngin run @editor --no-stage -- --scene $copy --pack $pack
+Push-Location build/editor/app/stage
+try { & ./bin/NGIN.Editor --scene $copy --pack $pack }
+finally { Pop-Location }
 ```
 
 Use `--inspect-scene` in both programs to compare the saved scene. The
 player still maps its own staged pack, so a change in a referenced asset
-revision is visible in the comparison.
+revision is visible in the comparison. Run the staged programs directly so
+CLI action diagnostics stay out of the CSV.
 
 ```powershell
-$player = @('--project', 'Examples/Engine.Scene/Engine.3D.nginproj', '--configuration', 'Release', '--output', 'build/players/Engine.3D')
-$authored = ngin run @editor --no-stage -- --scene $copy --pack $pack --inspect-scene
-if ($LASTEXITCODE) { throw 'Editor inspection failed' }
-$played = ngin run @player --no-stage -- --scene $copy --inspect-scene
-if ($LASTEXITCODE) { throw 'Player inspection failed' }
+Push-Location build/editor/app/stage
+try {
+    $authored = & ./bin/NGIN.Editor --scene $copy --pack $pack --inspect-scene
+    if ($LASTEXITCODE) { throw 'Editor inspection failed' }
+} finally { Pop-Location }
+Push-Location build/players/Engine.3D/stage
+try {
+    $played = & ./bin/Engine.3D --scene $copy --inspect-scene
+    if ($LASTEXITCODE) { throw 'Player inspection failed' }
+} finally { Pop-Location }
 Compare-Object $authored $played -SyncWindow 0
 ```
 

@@ -5,6 +5,10 @@ Two projects share a window loop, two camera setups and one set of
 [grove document](content/grove.scene.json) also drives the
 [headless replay](../Engine.Replay/README.md).
 
+Use the [native scene editor](../../Tools/NGIN.Editor/README.md) to edit
+and play either sample. Saving changes the source scene. Run the player
+through the CLI again to refresh its staged copy.
+
 | Project | View | Target dependency |
 | --- | --- | --- |
 | [Engine.2D](Engine.2D.nginproj) | An amber and cream checkerboard, orthographic camera | `NGIN.Renderer.2D` |
