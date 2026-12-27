@@ -44,6 +44,20 @@ function(scene_player dimension pipeline scene)
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${pack}" "${directory}/content.ngap"
         DEPENDS ScenePack VERBATIM)
     add_dependencies(${name} ${name}.Content)
+    add_test(NAME ${name}.Inspect COMMAND ${name} --inspect-scene)
+    if(dimension STREQUAL "2D")
+        set(expected "1,101,[0-9]+,201,[0-9]+,1,0,0,0,0,1,0,0,0,0,1,0")
+    else()
+        set(expected "2,102,[0-9]+,202,[0-9]+,1,0,0,0,0,1,0,0,0,0,1,0[.]5")
+    endif()
+    set_tests_properties(${name}.Inspect PROPERTIES WORKING_DIRECTORY "${directory}"
+        PASS_REGULAR_EXPRESSION "${expected}")
+    add_test(NAME ${name}.InspectEdited COMMAND ${name} --inspect-scene
+        --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/translated.scene.json")
+    set_tests_properties(${name}.InspectEdited PROPERTIES WORKING_DIRECTORY "${directory}"
+        PASS_REGULAR_EXPRESSION "9007199254740993,101,[0-9]+,201,[0-9]+,1,0,0,5,0,1,0,-2,0,0,1,3")
+    add_test(NAME ${name}.MissingScene COMMAND ${name} --inspect-scene --scene missing.scene.json)
+    set_tests_properties(${name}.MissingScene PROPERTIES WORKING_DIRECTORY "${directory}" WILL_FAIL TRUE)
     set(flags)
     if(NGIN_SCENE_VALIDATION)
         list(APPEND flags --validation)

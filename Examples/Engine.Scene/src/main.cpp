@@ -8,6 +8,7 @@
 #include "WindowCheck.hpp"
 
 #include <charconv>
+#include <iomanip>
 #include <iostream>
 #include <thread>
 
@@ -18,8 +19,9 @@ namespace Player
     struct Options
     {
         G::DeviceDesc device{.presentation = true};
+        std::string_view scene{"scene.json"};
         unsigned frames{};
-        bool d3d12{}, verify{};
+        bool d3d12{}, verify{}, inspect{};
     };
 
     auto Parse(int argc, char** argv) -> Options
@@ -32,6 +34,13 @@ namespace Player
             else if (arg == "--allow-software") options.device.allowSoftware = true;
             else if (arg == "--verify-window") options.verify = true;
             else if (arg == "--verify-scene") options.device.presentation = false;
+            else if (arg == "--inspect-scene") options.inspect = true;
+            else if (arg == "--scene" && i + 1 < argc)
+            {
+                options.scene = argv[++i];
+                if (options.scene.empty() || options.scene.starts_with("--"))
+                    throw std::runtime_error("--scene requires a filename");
+            }
             else if (arg == "--vulkan") options.d3d12 = false;
 #ifdef _WIN32
             else if (arg == "--d3d12") options.d3d12 = true;
@@ -46,6 +55,8 @@ namespace Player
             }
             else throw std::runtime_error("Unknown or incomplete option: " + std::string(arg));
         }
+        if (options.inspect && (!options.device.presentation || options.frames || options.verify))
+            throw std::runtime_error("--inspect-scene cannot be combined with rendering checks");
         if (!options.device.presentation && (options.frames || options.verify))
             throw std::runtime_error("--verify-scene is an offscreen check");
         if (options.verify)
@@ -54,6 +65,23 @@ namespace Player
             options.frames = 12;
         }
         return options;
+    }
+
+    void Inspect(const Assets::PackView& pack, const Scene::Document& scene)
+    {
+        const auto snapshot = World::World(scene).Extract();
+        std::cout << "id,mesh,meshRevision,texture,textureRevision,m00,m01,m02,m03,m10,m11,m12,m13,m20,m21,m22,m23\n"
+                  << std::setprecision(17);
+        for (const auto& item : snapshot.objects)
+        {
+            // Scene validation and PackView::Open already checked these references.
+            const auto mesh = pack.Mesh(item.mesh);
+            const auto texture = pack.Texture(mesh->texture);
+            std::cout << item.id << ',' << item.mesh.value << ',' << mesh->revision << ','
+                      << mesh->texture.value << ',' << texture->revision;
+            for (UIntSize i = 0; i < 12; ++i) std::cout << ',' << item.current.Data()[i];
+            std::cout << '\n';
+        }
     }
 
     auto Device(const Options& options) -> std::unique_ptr<G::Device>
@@ -174,11 +202,12 @@ try
     if (!storage.Open(IO::Path("content.ngap"))) throw std::runtime_error("Cannot map content.ngap");
     const auto pack = Assets::PackView::Open(storage.Data());
     if (!pack) throw std::runtime_error(std::string(pack.error()));
-    if (!file.Open(IO::Path("scene.json"))) throw std::runtime_error("Cannot map scene.json");
+    if (!file.Open(IO::Path(options.scene))) throw std::runtime_error("Cannot map " + std::string(options.scene));
     const auto scene = Scene::Parse({reinterpret_cast<const char*>(file.Data().data()), file.Data().size()});
     if (!scene) throw std::runtime_error(scene.error().CStr());
     if (const auto valid = Scene::Validate(*scene, &*pack); !valid) throw std::runtime_error(valid.error().CStr());
-    Player::Play(options, *pack, *scene);
+    if (options.inspect) Player::Inspect(*pack, *scene);
+    else Player::Play(options, *pack, *scene);
     return 0;
 }
 catch (const std::exception& e)
