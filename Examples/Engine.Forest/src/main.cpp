@@ -212,6 +212,14 @@ namespace Forest
                 const auto wind = Changed(initial, renderer.Capture(gust, o.width, o.height));
                 if (wind < o.width * o.height / 1000)
                     throw std::runtime_error("Wind did not move the grove");
+                gust.wind = 2;
+                gust.seconds = 8.37f;
+                gust.forward = Unit({.84f, -.32f, -.68f});
+                const auto turned = renderer.Capture(gust, o.width, o.height);
+                gust.culling = false;
+                const auto difference = Changed(turned, renderer.Capture(gust, o.width, o.height));
+                if (difference > o.width * o.height / 1000)
+                    throw std::runtime_error("Caster or camera culling lost moving foliage after a cut");
             }
             auto full = game.Extract(o.width, o.height);
             full.culling = false;

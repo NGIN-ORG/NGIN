@@ -29,7 +29,7 @@ D3D12 and accepts `--vulkan`. Linux prefers Vulkan and accepts `--opengl`.
 To test software Vulkan such as llvmpipe when no hardware Vulkan adapter
 is available, use `-- --vulkan --allow-software --width 800 --height 450 --shadow-size 1024`.
 Add `--still-air` to stop vegetation movement. This allows the renderer to
-reuse sun depth while walking. Press G to restore wind. Try `--voxel`,
+reuse sun depth inside each stabilized region. Press G to restore wind. Try `--voxel`,
 `--dusk` or `--no-hud` for alternative starting views.
 
 ### Check the renderer in WSL
@@ -191,6 +191,8 @@ solid collision geometry in this demo.
 
 ## Edit the bell crossing
 
+![The Bellwater footbridge on Vulkan, with a lantern above the brook and bronze chimes visible through the trees.](docs/bellwater.jpg)
+
 The [route scene](content/briar.scene.json) places a moss gate, its two
 lanterns, a footbridge and lamp, the brook and an amber shrine. The player
 loads `briar.scene.json` beside its executable by default. Pass
@@ -236,18 +238,30 @@ original to this repository.
 - [Mesh](src/Mesh.hpp) spatially sorts triangles and builds conservative
   bounds for groups of up to 64 triangles. [Compute](shaders/Cull.cs.hlsl)
   rejects groups outside the camera frustum and compacts indexed indirect
-  draws. The [renderer](src/Renderer.cpp) renders sun depth independently,
-  reuses it when the scene and light are unchanged, then draws HDR color,
-  projected particles, depth-based contact shading, tone mapping and the HUD.
+  draws. The [renderer](src/Renderer.cpp) compacts two additional caster
+  lists independently of camera visibility so an offscreen tree can
+  shade the trail. The 18 m and 88 m square light-space regions move
+  in whole texel increments. Filtered shadow comparisons blend through
+  their overlap. Both depth maps use `--shadow-size` on each side.
+  The pair takes 32 MiB at 2048². See Microsoft's guidance on
+  [cascade transitions](https://learn.microsoft.com/en-us/windows/win32/dxtecharts/cascaded-shadow-maps)
+  and [stabilizing the projection](https://learn.microsoft.com/en-us/windows/desktop/DxTechArts/common-techniques-to-improve-shadow-depth-maps).
 - [Wind](shaders/Inputs.hlsli) uses one byte of each vertex tint for a
-  root-to-tip weight. It pins grass and flower roots in the shadow and
-  color passes. For background on painting stiffness into vertex colors,
+  root-to-tip weight. A moving gust reaches the canopy before the grass.
+  Walk into the undergrowth or throw a ball to bend nearby plants. The
+  first active projectile contributes, and the same deformation applies
+  to the shadow and color passes. For background on painting stiffness into vertex colors,
   see [Tiago Sousa's vegetation chapter in GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis).
-  [Material shading](shaders/Forest.ps.hlsl) generates bark grain, moss and
-  trail grit. The canopy uses coordinates from before wind deformation.
-  Each crystal emits a pulsing local light without an additional shadow map.
-  The [display pass](shaders/Display.ps.hlsl) filters sun shafts stored
-  in HDR alpha independently of the surface colors.
+- [Material shading](shaders/Forest.ps.hlsl) uses filtered detail normals,
+  a GGX sun reflection with correlated Smith visibility, and a diffuse
+  lobe weighted by the remaining light. See [Filament's shading equations](https://google.github.io/filament/Filament.md.html).
+  Foliage receives an artistic transmission term. Indirect light uses a
+  hemispherical sky approximation. The lanterns and active amber crystal
+  are local emitters without individual shadows. A quarter-resolution
+  separable filter spreads highlights. The [display pass](shaders/Display.ps.hlsl)
+  applies depth-based contact shading, sun shaft filtering, spatial edge
+  smoothing, bloom and tone mapping before the HUD. There is no history
+  buffer or temporal reconstruction.
   The draw path uses ordinary vertex shaders. Native mesh shaders, Hi-Z,
   streamed textures and physical GPU qualification are still in
   the [engine plan in the documentation index](../../docs/README.md#work-on-ngin-itself).

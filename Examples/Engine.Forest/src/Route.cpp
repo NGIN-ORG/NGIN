@@ -176,6 +176,36 @@ namespace Forest
                 Rod(Y * -.405f, Y * -.302f, .012f, .052f, Gold, Luminous, 6);
             }
 
+            void Bell(Vec3 crown, float scale) const
+            {
+                // Cast bell profile with a flared lip, gold bands and an
+                // amber clapper. The open lower rim is visible from below.
+                const auto point = [&](float t) { return crown - Y * (scale * t); };
+                const auto band = [&](float a, float b, float r, float end, unsigned color, unsigned material) {
+                    Rod(point(a), point(b), scale * r, scale * end, color, material, 16);
+                };
+                band(0, .08f, .04f, .21f, Brass, Bronze);
+                band(.08f, .14f, .21f, .28f, 0x97633b, Bronze);
+                band(.14f, .23f, .28f, .31f, Brass, Bronze);
+                band(.23f, .56f, .31f, .36f, 0x86614a, Bronze);
+                band(.56f, .72f, .36f, .43f, Brass, Bronze);
+                band(.72f, .79f, .43f, .51f, 0x96673b, Bronze);
+                band(.79f, .84f, .52f, .52f, Brass, Bronze);
+                band(.16f, .18f, .29f, .31f, Gold, Luminous);
+                band(.73f, .76f, .46f, .49f, Gold, Luminous);
+                band(.51f, .94f, .035f, .035f, Iron, Bronze);
+                band(.88f, .98f, .018f, .112f, Gold, Luminous);
+                band(.98f, 1.17f, .112f, .008f, Gold, Luminous);
+                for (int i = 0; i < 16; ++i)
+                {
+                    const Vec3 d{std::cos(i * Pi / 8), 0, std::sin(i * Pi / 8)};
+                    const auto anchor = point(.39f) + d * (.342f * scale);
+                    const auto u = Cross(d, Y) * (.033f * scale);
+                    Box(anchor, u + Y * (.078f * scale), u - Y * (.078f * scale), d * (.018f * scale),
+                        Paint(i % 2 ? Gold : Brass), i % 2 ? Luminous : Bronze);
+                }
+            }
+
             void Bridge() const
             {
                 for (int i = -15; i <= 15; ++i)
@@ -224,20 +254,32 @@ namespace Forest
                 const auto center = Y * 2.4f;
                 Ring(center, 1.94f, .20f, .23f, 0x837b6d, Masonry);
                 Ring(center, 1.68f, .038f, .23f, Brass, Bronze);
-                Ring(center, 1.63f, .013f, .046f, Gold, Luminous);
-                for (int i = 0; i < 12; ++i)
+                Ring(center + Z * .245f, 1.78f, .011f, .018f, Gold, Luminous);
+                const auto suspension = center + Y * 1.72f;
+                Rod(suspension, center + Y * .61f, .042f, .04f, Iron, Bronze);
+                Ring(center + Y * .86f, .215f, .029f, .052f, Brass, Bronze);
+                Bell(center + Y * .66f, 1.34f);
+                for (int i = 0; i < 23; ++i)
                 {
-                    const auto d = Circle(i * Pi / 6);
-                    const Vec3 u{-d.y, d.x, 0};
-                    Box(center + d * 1.93f, d * .16f, u * .04f, Z * .26f, Paint(Gold), Luminous);
-                    if (i >= 1 && i <= 5)
-                        Ivy(center + d * 2.16f + Z * .26f, .35f + .22f * i, i);
+                    const auto d = Circle((i + .3f) * Pi / 23);
+                    const auto origin = center + d * 2.11f + Z * .23f;
+                    Ivy(origin, .42f + .63f * std::abs(std::cos(i * .83f)), i);
+                    if (i % 3)
+                        Ivy(origin + X * .095f, .84f + .49f * std::abs(std::sin(i * .47f)), i + .7f);
                 }
                 for (float side : {-1.f, 1.f})
                 {
                     const auto post = X * (side * 1.21f);
                     Rod(post, post + Y * 1.31f, .41f, .26f, 0x898273, Masonry, 8);
                     Rod(post + Y * 1.25f, post + Y * 1.36f, .33f, .36f, Brass, Bronze, 8);
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        const auto d = Circle(.73f + .26f * k);
+                        const auto p = center + Vec3{side * d.x, d.y, 0} * 1.69f;
+                        const auto end = p - Y * (1.11f - .69f * k);
+                        Rod(p, end, .012f, .011f, Brass, Bronze);
+                        Bell(end, .31f - .062f * k);
+                    }
                 }
             }
 

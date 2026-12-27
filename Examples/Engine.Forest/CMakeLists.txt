@@ -48,8 +48,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 ngin_compile_shaders(Engine.Forest ${shader_options}
-    shaders/Cull.cs.hlsl shaders/Shadow.vs.hlsl shaders/Forest.vs.hlsl shaders/Forest.ps.hlsl
+    shaders/Cull.cs.hlsl shaders/Shadow.vs.hlsl shaders/Contact.vs.hlsl shaders/Forest.vs.hlsl shaders/Forest.ps.hlsl
     shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Display.ps.hlsl
+    shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl
     shaders/Sprite.vs.hlsl shaders/Sprite.ps.hlsl shaders/Hud.vs.hlsl shaders/Hud.ps.hlsl)
 if(WIN32)
     add_subdirectory("${packages}/NGIN.Graphics.Backend.D3D12" d3d12)

@@ -26,31 +26,43 @@ namespace Forest
             float width, height, sunlight, wind;
             AmberLight amber;
             std::array<AmberLight, 3> lamps;
+            std::array<float, 4> shadowCenters;
+            Row brush;
         };
-        static_assert(sizeof(View) == 192 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        static_assert(sizeof(View) == 224 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
         constexpr unsigned CellBytes = Stream::FarPages * sizeof(Group);
 
-        auto MakeView(const Frame &frame, float width, float height, unsigned groups) -> View
+        auto MakeView(const Frame &frame, float width, float height, unsigned groups, unsigned shadowSize) -> View
         {
             const Vec3 top{0, 1, 0};
             const auto right = Unit(Cross(frame.forward, top));
             const auto sun = Unit(Vec3{-.39f, .37f + .36f * frame.sunlight, -.82f});
             const auto lightRight = Unit(Cross(top, sun));
+            const auto lightUp = Cross(sun, lightRight);
+            const auto snap = [&](Vec3 axis, float span) {
+                const auto p = frame.eye;
+                const float along = axis.x * p.x + axis.y * p.y + axis.z * p.z;
+                const float step = span * float(shadowSize / 16) / float(shadowSize);
+                return std::round(along / step) * step;
+            };
+            const auto projectile = !frame.sprites.empty() && frame.sprites.front().kind == 1;
             return {{frame.eye, frame.seconds},
                     {frame.forward, frame.fov},
                     {right, width / height},
                     {Cross(right, frame.forward), float(groups)},
                     {sun, frame.shadows ? 1.f : 0.f},
-                    {lightRight, 1.f / 34},
-                    {Cross(sun, lightRight), 1.f / 34},
+                    {lightRight, 2.f / 88},
+                    {lightUp, 2.f / 18},
                     width,
                     height,
                     frame.sunlight,
                     frame.wind,
                     frame.amber,
-                    frame.lamps};
+                    frame.lamps,
+                    {snap(lightRight, 88), snap(lightUp, 88), snap(lightRight, 18), snap(lightUp, 18)},
+                    {projectile ? frame.sprites.front().position : Vec3{}, projectile ? 1.f : 0.f}};
         }
 
         // Destroying handles after recording is safe. Every submitted list
@@ -79,6 +91,7 @@ namespace Forest
         struct Slot
         {
             Buffer upload, view, arguments, count, sprites, hud, bounds;
+            std::array<Buffer, 2> casterArgs, casterCounts;
             std::optional<QueuePoint> done;
             QueuePoint boundsReady;
             Access countState = Access::Undefined;
@@ -100,17 +113,23 @@ namespace Forest
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
         std::uint32_t width{}, height{}, pitch{};
         bool rendered = false;
-        // The directional light covers a fixed world-space region, independent of the camera.
+        // A still-air camera can stay within one stabilized shadow volume for
+        // multiple frames. Animated foliage also depends on the viewer's feet.
         struct ShadowKey
         {
-            float sunlight, wind, phase;
-            bool enabled;
+            std::array<float, 4> centers;
+            std::array<float, 3> origin;
+            float sunlight;
+            bool enabled, culling, wind;
             auto operator==(const ShadowKey &) const -> bool = default;
         };
         std::optional<ShadowKey> previousShadow;
         Format format{};
-        Pipeline cull, shadow, lit, sky, sprite, display, hud;
-        Texture shadowMap, radiance, depth, capture;
+        Pipeline cull, lit, sky, sprite, display, hud, glow, blur;
+        Texture horizontal, bloom;
+        std::array<Pipeline, 2> shadows;
+        std::array<Texture, 2> shadowMaps;
+        Texture radiance, depth, capture;
         Buffer pixels;
 
         auto Create(PipelineDesc desc) -> Pipeline
@@ -172,6 +191,11 @@ namespace Forest
                 frame.arguments = scene.Keep(device.CreateBuffer(
                     {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Compacted draws"}));
                 frame.count = scene.Keep(device.CreateBuffer({4, Memory::Device, "Visible draw count"}));
+                for (auto& arguments : frame.casterArgs)
+                    arguments = scene.Keep(device.CreateBuffer(
+                        {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Shadow casters"}));
+                for (auto& count : frame.casterCounts)
+                    count = scene.Keep(device.CreateBuffer({4, Memory::Device, "Caster count"}));
                 frame.countState = Access::Undefined;
             }
             const auto uploaded = Require(device.Submit(Require(cmd.Close())));
@@ -224,14 +248,20 @@ namespace Forest
             }
             const std::array cullLayout{geometry[0], BindingLayout{1, BindingType::ReadBuffer, sizeof(Group)},
                                         BindingLayout{2, BindingType::WriteBuffer, 4},
-                                        BindingLayout{3, BindingType::WriteBuffer, 4}};
+                                        BindingLayout{3, BindingType::WriteBuffer, 4},
+                                        BindingLayout{4, BindingType::WriteBuffer, 4},
+                                        BindingLayout{5, BindingType::WriteBuffer, 4},
+                                        BindingLayout{6, BindingType::WriteBuffer, 4},
+                                        BindingLayout{7, BindingType::WriteBuffer, 4}};
             cull = Create({.compute = Shader("Cull.cs"), .bindings = cullLayout, .label = "Forest culling"});
-            shadow = Create({.vertex = Shader("Shadow.vs"),
-                             .bindings = geometry,
-                             .colorFormat = Format::NoColor,
-                             .label = "Sun depth",
-                             .depth = DepthMode::LessEqual});
-            const std::array materials{geometry[0], geometry[1], shadowRead};
+            for (int i = 0; i < 2; ++i)
+                shadows[i] = Create({.vertex = Shader(i ? "Contact.vs" : "Shadow.vs"),
+                                     .bindings = geometry,
+                                     .colorFormat = Format::NoColor,
+                                     .label = i ? "Local sun depth" : "Distant sun depth",
+                                     .depth = DepthMode::LessEqual});
+            const std::array materials{geometry[0], geometry[1], shadowRead,
+                                       BindingLayout{3, BindingType::SampledTexture}};
             lit = Create({.vertex = Shader("Forest.vs"),
                           .fragment = Shader("Forest.ps"),
                           .bindings = materials,
@@ -251,6 +281,18 @@ namespace Forest
                              .premultipliedAlpha = true,
                              .label = "Fireflies and projectiles",
                              .depth = DepthMode::GreaterEqual});
+            const std::array filter{BindingLayout{0, BindingType::SampledTexture},
+                                    BindingLayout{1, BindingType::Sampler}};
+            glow = Create({.vertex = Shader("Display.vs"),
+                           .fragment = Shader("Glow.ps"),
+                           .bindings = filter,
+                           .colorFormat = Format::RGBA16Float,
+                           .label = "Bloom prefilter"});
+            blur = Create({.vertex = Shader("Display.vs"),
+                           .fragment = Shader("Blur.ps"),
+                           .bindings = filter,
+                           .colorFormat = Format::RGBA16Float,
+                           .label = "Bloom vertical"});
         }
 
         void Resize(std::uint32_t w, std::uint32_t h, Format output, bool offscreen)
@@ -267,7 +309,8 @@ namespace Forest
                               .label = "Field guide"});
                 const std::array layout{BindingLayout{0, BindingType::SampledTexture},
                                         BindingLayout{1, BindingType::SampledTexture},
-                                        BindingLayout{2, BindingType::Sampler}};
+                                        BindingLayout{2, BindingType::Sampler},
+                                        BindingLayout{3, BindingType::SampledTexture}};
                 display = Create({.vertex = Shader("Display.vs"),
                                   .fragment = Shader("Display.ps"),
                                   .bindings = layout,
@@ -282,8 +325,11 @@ namespace Forest
             const auto texture = [&](std::uint32_t x, std::uint32_t y, Format type, const char *label) {
                 return targets.Keep(device.CreateTexture({x, y, type, label}));
             };
-            shadowMap = texture(shadowSize, shadowSize, Format::D32Float, "Sun shadow map");
+            shadowMaps[0] = texture(shadowSize, shadowSize, Format::D32Float, "Distant shadow map");
+            shadowMaps[1] = texture(shadowSize, shadowSize, Format::D32Float, "Local shadow map");
             radiance = texture(w, h, Format::RGBA16Float, "HDR lighting");
+            horizontal = texture((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom prefilter");
+            bloom = texture((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom");
             depth = texture(w, h, Format::D32Float, "Forest depth");
             capture = {};
             if (offscreen)
@@ -301,7 +347,7 @@ namespace Forest
             Require(device.Collect());
             if (frame.sprites.size() > SpriteCapacity || frame.hud.size() > HudCapacity)
                 throw std::runtime_error("Frame instance capacity exceeded");
-            const auto packet = MakeView(frame, float(width), float(height), groupCount);
+            const auto packet = MakeView(frame, float(width), float(height), groupCount, shadowSize);
             Require(device.Write(slot.upload, 0, std::as_bytes(std::span(&packet, 1))));
             const unsigned zero = 0;
             Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&zero, 1))));
@@ -322,11 +368,14 @@ namespace Forest
             Require(graph.Import(slot.arguments,
                                  slot.countState != Access::Undefined ? Access::IndirectRead : Access::Undefined,
                                  slot.done));
+            for (auto handle : {slot.casterCounts[0], slot.casterCounts[1], slot.casterArgs[0], slot.casterArgs[1]})
+                Require(graph.Import(handle, slot.countState != Access::Undefined ? Access::IndirectRead : Access::Undefined,
+                                     slot.done));
             Require(graph.Import(mesh, Access::VertexRead));
             Require(graph.Import(indices, Access::IndexRead));
             Require(graph.Import(slot.bounds, Access::ComputeRead, slot.boundsReady));
             Require(graph.Import(output, initial));
-            for (auto tex : {radiance, depth, shadowMap})
+            for (auto tex : {radiance, depth, shadowMaps[0], shadowMaps[1], horizontal, bloom})
                 Require(graph.Import(tex, rendered ? Access::FragmentRead : Access::Undefined));
             Require(graph.Import(slot.sprites, slot.done ? Access::VertexRead : Access::Undefined));
             Require(graph.Import(slot.hud, slot.done ? Access::VertexRead : Access::Undefined));
@@ -337,6 +386,8 @@ namespace Forest
                         {slot.view, Access::CopyDest},
                         {slot.bounds, Access::CopyDest, true},
                         {slot.count, Access::CopyDest},
+                        {slot.casterCounts[0], Access::CopyDest},
+                        {slot.casterCounts[1], Access::CopyDest},
                         {slot.sprites, Access::CopyDest},
                         {slot.hud, Access::CopyDest}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
@@ -349,6 +400,8 @@ namespace Forest
                                    cmd.CopyBuffer(slot.upload, spritesAt, slot.sprites, 0, frame.sprites.size_bytes()));
                            if (!frame.hud.empty())
                                Require(cmd.CopyBuffer(slot.upload, hudAt, slot.hud, 0, frame.hud.size_bytes()));
+                           for (auto count : slot.casterCounts)
+                               Require(cmd.CopyBuffer(slot.upload, sizeof(View), count, 0, 4));
                            return cmd.CopyBuffer(slot.upload, sizeof(View), slot.count, 0, 4);
                        }});
             graph.Add({"Cull triangle clusters",
@@ -356,10 +409,16 @@ namespace Forest
                        {{slot.view, Access::ComputeRead},
                         {slot.bounds, Access::ComputeRead},
                         {slot.arguments, Access::ComputeWrite},
+                        {slot.casterArgs[0], Access::ComputeWrite},
+                        {slot.casterCounts[0], Access::ComputeWrite, true},
+                        {slot.casterArgs[1], Access::ComputeWrite},
+                        {slot.casterCounts[1], Access::ComputeWrite, true},
                         {slot.count, Access::ComputeWrite, true}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
                            const std::array bindings{Binding{slot.view}, Binding{slot.bounds}, Binding{slot.arguments},
-                                                     Binding{slot.count}};
+                                                     Binding{slot.count}, Binding{slot.casterArgs[0]},
+                                                     Binding{slot.casterCounts[0]}, Binding{slot.casterArgs[1]},
+                                                     Binding{slot.casterCounts[1]}};
                            Require(cmd.Bind(cull, bindings));
                            return cmd.Dispatch((groupCount + 63) / 64);
                        }});
@@ -371,22 +430,30 @@ namespace Forest
                     for (const auto& cell : stream->Batches())
                         if (cell.count) Require(cmd.DrawIndexed({cell.count, 1, cell.first, 0, 0}));
             };
-            const ShadowKey key{frame.sunlight, frame.wind, frame.shadows && frame.wind ? frame.seconds : 0.f,
-                                frame.shadows};
-            if (!rendered || previousShadow != key)
-                graph.Add({"Sun shadow map",
+            const ShadowKey key{packet.shadowCenters, {std::floor(frame.eye.x / 8), std::floor(frame.eye.y / 8),
+                                                       std::floor(frame.eye.z / 8)},
+                                frame.sunlight, frame.shadows, frame.culling, bool(frame.wind)};
+            const bool refresh = !rendered || previousShadow != key || (frame.shadows && frame.wind);
+            for (int i = 0; i < 2; ++i)
+                graph.Add({i ? "Local sun shadows" : "Distant sun shadows",
                            Queue::Graphics,
                            {{slot.view, Access::VertexRead},
                             {mesh, Access::VertexRead},
                             {indices, Access::IndexRead},
-                            {shadowMap, Access::DepthWrite}},
-                           [&](CommandRecorder &cmd, const RG::Resources &) {
-                               Require(cmd.BeginRendering({}, {}, shadowMap));
+                            {slot.casterArgs[i], Access::IndirectRead},
+                            {slot.casterCounts[i], Access::IndirectRead},
+                            {shadowMaps[i], Access::DepthWrite, !refresh}},
+                           [&, i](CommandRecorder &cmd, const RG::Resources &) -> Result<void> {
+                               if (!refresh) return {};
+                               Require(cmd.BeginRendering({}, {}, shadowMaps[i]));
                                if (frame.shadows)
                                {
-                                   Require(cmd.Bind(shadow, vertexBindings));
+                                   Require(cmd.Bind(shadows[i], vertexBindings));
                                    Require(cmd.SetIndexBuffer(indices));
-                                   drawAll(cmd);
+                                   if (frame.culling)
+                                       Require(cmd.DrawIndexedIndirectCount(slot.casterArgs[i], slot.casterCounts[i],
+                                                                            groupCount));
+                                   else drawAll(cmd);
                                }
                                return cmd.EndRendering();
                            }});
@@ -397,14 +464,16 @@ namespace Forest
                        {{slot.view, Access::VertexRead},
                         {mesh, Access::VertexRead},
                         {indices, Access::IndexRead},
-                        {shadowMap, Access::FragmentRead},
+                        {shadowMaps[0], Access::FragmentRead},
+                        {shadowMaps[1], Access::FragmentRead},
                         {slot.sprites, Access::VertexRead},
                         {radiance, Access::ColorAttachment},
                         {depth, Access::DepthWrite},
                         {slot.arguments, Access::IndirectRead},
                         {slot.count, Access::IndirectRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
-                           const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMap}};
+                           const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMaps[0]},
+                                                   Binding{shadowMaps[1]}};
                            Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
                            Require(cmd.SetIndexBuffer(indices));
                            Require(cmd.Bind(lit, shaded));
@@ -422,16 +491,33 @@ namespace Forest
                            }
                            return cmd.EndRendering();
                        }});
+            const auto filter = [&](const char* name, Pipeline pipeline, Texture source, Texture destination) {
+                graph.Add({name,
+                           Queue::Graphics,
+                           {{indices, Access::IndexRead}, {source, Access::FragmentRead},
+                            {destination, Access::ColorAttachment}},
+                           [&, source, destination, pipeline](CommandRecorder& cmd, const RG::Resources&) {
+                               const std::array bindings{Binding{source}, Linear};
+                               Require(cmd.BeginRendering(destination));
+                               Require(cmd.SetIndexBuffer(indices));
+                               Require(cmd.Bind(pipeline, bindings));
+                               Require(cmd.DrawIndexed(full));
+                               return cmd.EndRendering();
+                           }});
+            };
+            filter("Bloom prefilter", glow, radiance, horizontal);
+            filter("Bloom vertical", blur, horizontal, bloom);
             graph.Add({"Display transform",
                        Queue::Graphics,
                        {{indices, Access::IndexRead},
                         {radiance, Access::FragmentRead},
+                        {bloom, Access::FragmentRead},
                         {depth, Access::FragmentRead},
                         {output, Access::ColorAttachment},
                         {slot.hud, Access::VertexRead},
                         {slot.view, Access::VertexRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
-                           const std::array bindings{Binding{radiance}, Binding{depth}, Linear};
+                           const std::array bindings{Binding{radiance}, Binding{depth}, Linear, Binding{bloom}};
                            Require(cmd.BeginRendering(output));
                            Require(cmd.SetIndexBuffer(indices));
                            Require(cmd.Bind(display, bindings));

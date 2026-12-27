@@ -14,4 +14,5 @@ struct Surface
     float2 canopy : TEXCOORD10;
     nointerpolation float4 lamps[3] : TEXCOORD11;
     nointerpolation float seconds : TEXCOORD14;
+    float2 localLight : TEXCOORD15;
 };

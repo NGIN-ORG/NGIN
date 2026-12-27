@@ -1,7 +1,8 @@
 #include "Surface.hlsli"
 Texture2D<float> shadowMap : register(t2);
+Texture2D<float> contactMap : register(t3);
 
-float Visibility(float3 light, float bias, float size)
+float Visibility(Texture2D<float> depthMap, float3 light, float bias, float size)
 {
     if (any(abs(light.xy) >= .995)) return 1;
     float2 p = (light.xy * float2(.5, -.5) + .5) * size - .5;
@@ -12,7 +13,7 @@ float Visibility(float3 light, float bias, float size)
         [unroll] for (int x = -1; x <= 1; ++x)
         {
             float2 weight = saturate(1.5 - abs(float2(x,y) - f));
-            float z = shadowMap.Load(int3(clamp(at + int2(x,y),0,int(size)-1),0));
+            float z = depthMap.Load(int3(clamp(at + int2(x,y),0,int(size)-1),0));
             v += weight.x * weight.y * (z >= light.z - bias ? 1 : 0);
         }
     return v * .25;
@@ -35,7 +36,7 @@ float Grain(float2 uv)
     return lerp(row.x, row.y, t.y);
 }
 
-float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, float distance)
+float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, float distance, float footprint)
 {
     if (distance > 25 || material == 3 || material == 5 || material == 7 || material == 11 || material == 12)
         return base;
@@ -49,20 +50,65 @@ float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, flo
     if (material == 15) uv = float2(p.x + p.z * .76, p.y - p.x * .13) * float2(8, 12);
     float large = Grain(uv);
     float fine = Grain(uv * 6.7);
-    float close = saturate(1 - distance * .065);
+    float close = saturate(1 - distance * .056) * saturate(1.6 - footprint * 42);
     float grain = large + (fine - .5) * close;
-    float3 c = base * (.68 + .64 * grain);
+    float3 c = base * (.69 + .62 * grain);
+    if (material == 0 || material == 6)
+    {
+        float pools = Grain(p.xz * 1.35 + Grain(p.xz * 2.45) * .63);
+        float loam = smoothstep(.27, .7, pools + (grain - .45) * .61);
+        float3 humus = material == 6 ? float3(.46,.29,.16) : float3(.16,.27,.11);
+        float3 gravel = material == 6 ? float3(1.26,1.31,1.43) : float3(1.34,1.07,.72);
+        c *= lerp(1, humus, loam * .68);
+        c *= lerp(1, gravel, smoothstep(.64,.87,fine) * close);
+    }
     if ((material == 4 || material == 15) && base.b > base.r * .4)
     {
         // A damp green edge on sky-facing ledges, with broken lichen below.
         float moss = smoothstep(.91, 1.11, .75 * n.y + grain + (material == 15 ? .17 : 0));
-        c = lerp(c, float3(.21,.32,.045) * (.44 + grain), moss);
+        float lichen = smoothstep(.63,.91, large + .37 * fine);
+        float3 velvet = lerp(float3(.092,.18,.031), float3(.28,.40,.085), lichen);
+        c = lerp(c, velvet * (.32 + grain), moss);
     }
     if (material == 1 || material == 9)
         c *= .59 + .57 * smoothstep(.16, .43, grain);
     if (material == 2)
         c *= .84 + .39 * smoothstep(.31, .68, grain);
     return lerp(base, c, saturate(2 - distance * .1));
+}
+
+float3 Relief(float3 n, float3 p, uint material, float footprint)
+{
+    bool bark = material == 1;
+    bool ground = material == 0 || material == 6;
+    if ((!ground && !bark && material != 9 && material != 4 && material != 15) || footprint > .084) return n;
+    float3 axis = abs(n.y) < .86 ? float3(0,1,0) : float3(0,0,1);
+    float3 tangent = normalize(cross(n, axis));
+    float3 bitangent = cross(tangent,n);
+    float2 uv = float2(dot(p,tangent), dot(p,bitangent));
+    float2 grain = bark ? float2(22,2.2) : material == 9 ? float2(3.2,31) : ground ? 18 : 8;
+    uv *= grain;
+    float base = Grain(uv);
+    float2 slope = float2(Grain(uv + float2(.33,0)), Grain(uv + float2(0,.33))) - base;
+    slope *= grain / max(grain.x,grain.y);
+    float filtered = saturate(1.45 - footprint * max(grain.x,grain.y));
+    return normalize(n - (slope.x * tangent + slope.y * bitangent) * filtered * (bark ? 1.1 : .68));
+}
+
+// GGX reflection with height-correlated Smith visibility. Sunlight is
+// expressed in diffuse-white units, so pi cancels in both lobes.
+float3 Direct(float3 n, float3 v, float3 l, float3 base, float roughness, float metal)
+{
+    float nv = max(.001, dot(n,v)), nl = saturate(dot(n,l));
+    float3 h = (l + v) * rsqrt(max(.0001,dot(l+v,l+v)));
+    float nh = saturate(dot(n,h)), vh = saturate(dot(v,h));
+    float a = roughness * roughness, a2 = a*a;
+    float f = 1 - nh*nh*(1-a2);
+    float distribution = a2 / (f*f);
+    float vis = .5 / (nl * sqrt(a2 + nv*nv*(1-a2)) + nv * sqrt(a2 + nl*nl*(1-a2)));
+    float3 reflectance = lerp(.035, base, metal);
+    float3 fresnel = lerp(reflectance, 1, pow(1-vh,5));
+    return nl * ((1-fresnel) * (1-metal) * base + fresnel * distribution * vis);
 }
 
 float4 main(Surface i) : SV_Target0
@@ -74,21 +120,42 @@ float4 main(Surface i) : SV_Target0
     float3 v = d / max(distance, .001);
     float3 sun = i.sunShadow.xyz;
     float3 n = dot(i.normal, v) < 0 ? -i.normal : i.normal;
+    float footprint = length(fwidth(i.world));
     bool leaf = i.material == 2 || i.material == 3 || i.material == 5 || i.material == 13 || i.material == 14;
     float diffuse = dot(n, sun);
-    float facing = leaf ? .48 + .52 * abs(diffuse) : saturate(diffuse);
     uint w, h;
     shadowMap.GetDimensions(w,h);
-    float bias = (.45 + 1.5 * (1 - abs(diffuse))) * (68.0 / (110 * w));
-    float visible = i.sunShadow.w > 0 ? Visibility(i.light, bias, w) : 1;
-    float3 sky = lerp(float3(.17,.21,.46), float3(.27,.44,.61), day);
+    float bias = (.58 + 1.9 * (1 - abs(diffuse))) / (192 * w);
+    float visible = 1;
+    if (i.sunShadow.w > 0)
+    {
+        float edge = max(abs(i.localLight.x), abs(i.localLight.y));
+        if (edge > .76) visible = Visibility(shadowMap, i.light, bias*88, w);
+        if (edge < .974)
+        {
+            float nearVis = Visibility(contactMap, float3(i.localLight, i.light.z), bias*18, w);
+            visible = lerp(nearVis, visible, smoothstep(.76, .974, edge));
+        }
+    }
+    n = Relief(n, i.world, i.material, footprint);
+    float3 sky = lerp(float3(.17,.21,.46), float3(.29,.44,.61), day);
     float3 ambient = lerp(float3(.06,.064,.043), sky, saturate(.5 + .5*n.y));
     if (leaf) ambient = lerp(ambient, sky, .46);
     float glow = pow(saturate(dot(-v,sun)), 6);
     float3 sunlight = lerp(float3(2.04,.52,.15), float3(3.35,2.17,.92), day);
-    float3 albedo = Albedo(i.tint, i.world, i.canopy, n, i.material, distance);
-    float3 c = albedo * (ambient + sunlight * visible * facing);
-    if (leaf) c += albedo * sunlight * (.15 + glow * 1.25) * visible;
+    float3 albedo = Albedo(i.tint, i.world, i.canopy, n, i.material, distance, footprint);
+    float rough = i.material == 10 ? .33 : leaf ? .59 : i.material == 9 ? .57 : i.material == 6 ? .73 : .84;
+    float metal = i.material == 10 ? .83 : 0;
+    float3 direct = Direct(n, v, sun, albedo, rough, metal);
+    if (leaf)
+    {
+        float rear = saturate(-diffuse);
+        float through = rear * (.69 + .95 * glow) + .17 + .13 * glow;
+        direct = direct * .79 + albedo * through * float3(1,.92,.57);
+    }
+    float rim = pow(1 - saturate(dot(n,v)), 5);
+    float3 bounced = albedo * lerp(ambient, sky, metal*.72) + sky * rim * (1-rough) * .16;
+    float3 c = bounced + direct * sunlight * visible;
     [unroll] for (int lamp = 0; lamp < 3; ++lamp)
     {
         float3 offset = i.lamps[lamp].xyz - i.world;
@@ -97,7 +164,7 @@ float4 main(Surface i) : SV_Target0
         float cosine = saturate(dot(n, offset) * rsqrt(.001 + square));
         c += albedo * float3(1,.37,.075) * (i.lamps[lamp].w * weight * weight * cosine / (.13 + square));
     }
-    if (i.material == 11) c = i.tint * float3(7,5,3);
+    if (i.material == 11) c = i.tint * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.seconds*3));
     if (i.material == 12)
     {
         float2 uv = i.world.xz * float2(3.1, 15) + float2(-1.3, .46) * i.seconds;
@@ -120,7 +187,7 @@ float4 main(Surface i) : SV_Target0
     float scatter = 0;
     if (i.sunShadow.w > 0 && distance > 1)
     {
-        float3 delta = float3(dot(v,i.lightRight), dot(v,i.lightUp), -dot(v,sun)/110);
+        float3 delta = float3(dot(v,i.lightRight), dot(v,i.lightUp), -dot(v,sun)/192);
         float jitter = frac(52.982 * frac(dot(i.position.xy, float2(.06711, .005837))));
         const int steps = 12;
         [unroll] for (int k = 0; k < steps; ++k)

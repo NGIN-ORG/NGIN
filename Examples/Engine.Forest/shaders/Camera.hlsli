@@ -11,6 +11,8 @@ struct Camera
     float4 viewport;
     float4 amber;
     float4 lamps[3];
+    float4 shadowCenters;
+    float4 brush;
 };
 
 float4 Project(Camera cam, float3 world)
@@ -22,10 +24,21 @@ float4 Project(Camera cam, float3 world)
     return float4(xy / cam.forwardTan.w, .1 * (72 - z) / 71.9, z);
 }
 
-float4 ProjectLight(Camera cam, float3 world)
+float2 LightUV(Camera cam, float3 world, bool detail)
 {
-    float3 d = world - float3(0, 5, 0);
-    return float4(dot(cam.lightRight.xyz, d) * cam.lightRight.w,
-                  dot(cam.lightUp.xyz, d) * cam.lightUp.w,
-                  0.5 - dot(cam.sunShadow.xyz, d) / 110, 1);
+    float2 center = detail ? cam.shadowCenters.zw : cam.shadowCenters.xy;
+    float scale = detail ? cam.lightUp.w : cam.lightRight.w;
+    float2 xy = float2(dot(cam.lightRight.xyz, world), dot(cam.lightUp.xyz, world));
+    return (xy - center) * scale;
+}
+
+float LightDepth(Camera cam, float3 world)
+{
+    float3 delta = world - floor(cam.eyeTime.xyz / 8) * 8;
+    return 0.5 - dot(cam.sunShadow.xyz, delta) / 192;
+}
+
+float4 ProjectLight(Camera cam, float3 world, bool detail)
+{
+    return float4(LightUV(cam, world, detail), LightDepth(cam, world), 1);
 }

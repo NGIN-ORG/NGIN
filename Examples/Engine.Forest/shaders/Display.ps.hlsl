@@ -1,6 +1,7 @@
 Texture2D<float4> hdr : register(t0);
 Texture2D<float> depth : register(t1);
 SamplerState imageSampler : register(s2);
+Texture2D<float4> glow : register(t3);
 
 float4 SampleScene(float2 uv)
 {
@@ -63,11 +64,12 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
     float2 v = pixel * float2(-.5,1.5);
     float outer = .25 * (SampleScene(uv+u).a + SampleScene(uv-u).a + SampleScene(uv+v).a + SampleScene(uv-v).a);
     c += float3(3.35,2.17,.92) * (1 - lerp(inner, outer, .72));
+    c += glow.SampleLevel(imageSampler, uv, 0).rgb * .17;
     float2 corner = uv * 2 - 1;
     c *= 0.95 - 0.075 * dot(corner, corner);
     // White-preserving shoulder plus a soft toe and sRGB display encoding.
     c = max(c - 0.008, 0);
     c = (c * (1.72 * c + 0.13)) / (c * (1.57 * c + 0.75) + 0.16);
-    c = lerp(Luma(c).xxx, c, 1.11);
+    c = lerp(Luma(c).xxx, c, 1.045);
     return float4(pow(saturate(c), 1 / 2.2), 1);
 }

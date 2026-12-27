@@ -457,12 +457,28 @@ namespace Forest
                 {
                     const auto d = Radial(i * 2.4f);
                     const auto side = Cross(d, Up);
-                    const auto root = p + axis * (.48f + i * .082f);
+                    const float t = .48f + i * .082f;
+                    const auto root = p + axis * t;
                     const auto tip = root + d * (.094f - i * .008f) + Up * (i * .012f - .048f);
-                    const auto rim = side * (.043f - i * .003f);
-                    Tri(root, tip + rim, tip + Up * .04f, tint, Flower);
-                    Tri(root, tip + Up * .04f, tip - rim, tint, Flower);
-                    Tri(root, tip - rim, tip + rim, tint * .74f, Flower);
+                    const float r = .039f - i * .003f;
+                    // A hood, a projecting lip and a pale, spotted throat.
+                    // Weight the attachment by its height on the flexible stem.
+                    const auto left = tip - side * r, right = tip + side * r;
+                    const auto lip = tip - Up * (.88f * r) + d * (.39f * r);
+                    const auto top = tip + Up * r;
+                    const auto a = Mix(root, top, .68f) - side * (.73f * r);
+                    const auto b = Mix(root, top, .68f) + side * (.73f * r);
+                    const Vec3 weight{t, t, t};
+                    Tri(root, right, b, tint, Flower, weight);
+                    Tri(root, b, a, tint * 1.15f, Flower, weight);
+                    Tri(root, a, left, tint * .92f, Flower, weight);
+                    Tri(top, b, right, tint * 1.12f, Flower, weight);
+                    Tri(top, a, b, tint * 1.21f, Flower, weight);
+                    Tri(top, left, a, tint, Flower, weight);
+                    Tri(root, left, lip, tint * .77f, Flower, weight);
+                    Tri(root, lip, right, tint * .85f, Flower, weight);
+                    Tri(Mix(lip, tip, .47f), Mix(left, tip, .47f), Mix(right, tip, .58f),
+                        Color(0xffdfaa), Flower, weight);
                 }
             }
 

@@ -13,7 +13,8 @@ Surface main(uint id : SV_VertexID)
     Surface o;
     o.world = Wind(v, cam);
     o.position = Project(cam, o.world);
-    o.light = ProjectLight(cam, o.world).xyz;
+    o.light = ProjectLight(cam, o.world, false).xyz;
+    o.localLight = LightUV(cam, o.world, true);
     o.normal = v.normal;
     float3 color = float3(v.tint & 255, (v.tint >> 8) & 255, (v.tint >> 16) & 255) / 255.0;
     o.tint = color * color;
@@ -25,7 +26,7 @@ Surface main(uint id : SV_VertexID)
     o.eyeDay = float4(cam.eyeTime.xyz, cam.viewport.z);
     o.material = v.material;
     o.lightRight = cam.lightRight.xyz * cam.lightRight.w;
-    o.lightUp = cam.lightUp.xyz * cam.lightUp.w;
+    o.lightUp = cam.lightUp.xyz * cam.lightRight.w;
     o.amber = cam.amber;
     o.lamps = cam.lamps;
     o.seconds = cam.eyeTime.w;
