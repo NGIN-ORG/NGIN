@@ -206,6 +206,24 @@ namespace NGIN::Editor
         focus += (basis.up * pixels.Y() - basis.right * pixels.X()) * (2 * Slope * distance / v.height);
     }
 
+    auto Camera::Placement(Viewport v, Math::Vector2D point) const -> Math::Vector3D
+    {
+        if (!Valid(v)) return focus;
+        const auto [right, up, back] = Orientation(*this);
+        const auto offset = (right * (point.X() - v.x - .5 * v.width) +
+                             up * (v.y + .5 * v.height - point.Y())) * (2 * Slope / v.height);
+        if (!orthographic)
+        {
+            const auto ray = offset - back;
+            if (std::abs(ray.Y()) > 1e-5)
+            {
+                const auto t = -Origin().Y() / ray.Y();
+                if (t > Near(*this) && t < distance * 10) return Origin() + ray * t;
+            }
+        }
+        return focus + offset * distance;
+    }
+
     void Camera::Zoom(F64 wheelSteps)
     {
         if (std::isfinite(wheelSteps))
@@ -232,8 +250,28 @@ namespace NGIN::Editor
         };
         const auto [right, up, back] = Orientation(*this);
         const auto half = std::max(extent(right) * v.height / v.width, extent(up)) / Slope;
-        const auto fit = 1.2 * (orthographic ? std::max(half, extent(back)) : half + extent(back));
         const auto center = bounds.Center();
+        double fit = 1.2 * std::max(half, extent(back));
+        if (!orthographic)
+        {
+            // Fit to the projected triangle vertices. The corners of a box
+            // around a grove can be far outside the occupied view.
+            fit = 0;
+            for (const auto& object : snapshot.objects)
+            {
+                if (id && id != object.id) continue;
+                const auto mesh = pack.Mesh(object.mesh);
+                if (!mesh) continue;
+                for (UInt32 i = 0; i < mesh->indexCount; ++i)
+                {
+                    const auto p = Math::TransformPoint(object.current, Vertex(*mesh,i)) - center;
+                    const auto radius = std::max(std::abs(Math::Dot(p, right)) * v.height / v.width,
+                                                 std::abs(Math::Dot(p, up)));
+                    fit = std::max(fit, Math::Dot(p, back) + radius / Slope);
+                }
+            }
+            fit *= 1.11;
+        }
         if (!std::isfinite(fit) || fit > MaxDistance || !std::isfinite(Math::LengthSquared(center))) return false;
         focus = center;
         distance = std::max(fit, MinDistance);
@@ -255,6 +293,42 @@ namespace NGIN::Editor
             handles[i] = {Axes[i], line->start, line->start + line->direction * HandlePixels, *length};
         }
         return handles;
+    }
+
+    auto Camera::Ring(Viewport v, Math::Vector3D world, Axis axis) const -> Utilities::Optional<RingPoints>
+    {
+        if (axis == Axis::None || (orthographic && axis != Axis::Z)) return {};
+        const auto center = Project(v, world);
+        if (!center || !v.Contains(*center)) return {};
+        const auto i = UIntSize(axis) - 1;
+        const auto [right, up, back] = Orientation(*this);
+        const auto project = [&](const Vector3D& d) { return Vector2D{Dot(d, right), -Dot(d, up)}; };
+        const auto a = project(Units[(i + 1) % 3]), b = project(Units[(i + 2) % 3]);
+        RingPoints points;
+        for (UIntSize j = 0; j < points.size(); ++j)
+        {
+            const auto theta = 2 * std::numbers::pi * j / (points.size() - 1);
+            points[j] = *center + (a * std::cos(theta) + b * std::sin(theta)) * HandlePixels;
+        }
+        return points;
+    }
+
+    auto Camera::HitRing(Viewport v, Vector3D world, Vector2D pixel) const -> Axis
+    {
+        auto best = Axis::None;
+        if (!v.Contains(pixel)) return best;
+        double distance = 7.;
+        for (auto axis : Axes)
+        {
+            const auto ring = Ring(v, world, axis);
+            if (!ring) continue;
+            for (const auto& p : *ring)
+            {
+                const auto d = Distance(p, pixel);
+                if (d < distance) { distance = d; best = axis; }
+            }
+        }
+        return best;
     }
 
     auto Camera::HitAxis(Viewport v, Math::Vector3D world, Math::Vector2D pixel) const -> Axis

@@ -1,7 +1,9 @@
 #include "Panels.hpp"
 #include "Guides.hpp"
 
+#include <NGIN/Editor/Inspector.hpp>
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 namespace NGIN::Editor
@@ -14,14 +16,14 @@ namespace NGIN::Editor
             return {float(rgb >> 16) / 255, float((rgb >> 8) & 255) / 255, float(rgb & 255) / 255, alpha};
         }
 
-        constexpr auto Base = Ink(0x15191f), Panel = Ink(0x1c2129), Rail = Ink(0x212730),
-                       Line = Ink(0x343b46), Dim = Ink(0x7d8b9b), Muted = Ink(0xa6b2c2), White = Ink(0xe8edf4),
-                       Mint = Ink(0x63e2c4), Selected = Ink(0x24423f), Hover = Ink(0x313a46), Gold = Ink(0xffcc66);
+        constexpr auto Base = Ink(0x161816), Pane = Ink(0x222522), Rail = Ink(0x1b1e1b),
+                       Line = Ink(0x3c413c), Dim = Ink(0x89918a), Muted = Ink(0xb4bbb3), White = Ink(0xf2f2ea),
+                       Gold = Ink(0xffb05f), Selected = Ink(0x48392b), Hover = Ink(0x323732), Paper = Ink(0xe4e9e0);
         constexpr Color Axes[]{Ink(0xff8383), Ink(0x7adc96), Ink(0x79b2ff)};
 
         struct Shape
         {
-            Rect rect;
+            UI::Rect rect;
             Color color;
             float radius{};
             float weight{}; // positive for a stroke, negative for a line segment
@@ -32,6 +34,7 @@ namespace NGIN::Editor
         struct Chrome final : ICustomElement
         {
             explicit Chrome(const Controller& app) : app(app) {}
+            bool overlay{};
             const Controller& app;
             Containers::Vector<Shape> shapes;
 
@@ -42,7 +45,7 @@ namespace NGIN::Editor
 
             auto Paint(CustomElementContext&, PaintContext& paint) -> UIResult<void> override
             {
-                Gizmo(app, paint);
+                if (!overlay) Gizmo(app, paint);
                 for (const auto& shape : shapes)
                 {
                     const auto box = shape.rect;
@@ -57,7 +60,7 @@ namespace NGIN::Editor
             }
         };
 
-        auto Bounds(Rect rect) -> NodeProperties
+        auto Bounds(UI::Rect rect) -> NodeProperties
         {
             NodeProperties properties;
             properties.canvasPlacement.offset = {rect.x, rect.y};
@@ -71,10 +74,10 @@ namespace NGIN::Editor
             const Controller& app;
             std::shared_ptr<Chrome> chrome;
             std::vector<Views::View> children;
-            const float w, h, right;
+            const float w, h;
 
             explicit Page(const Controller& state)
-                : app(state), chrome(std::make_shared<Chrome>(state)), w(state.width), h(state.height), right(w - 296)
+                : app(state), chrome(std::make_shared<Chrome>(state)), w(state.width), h(state.height)
             {
                 children.push_back(Views::Custom(chrome, Bounds({0, 0, w, h})));
             }
@@ -116,125 +119,274 @@ namespace NGIN::Editor
                 Stroke(x, y, x, y + s, color);
             }
 
-            void Header(std::string_view api)
+
+            void Layer()
             {
-                Box(0, 0, w, 60, Base);
-                Box(0, 59, w, 1, Line);
-                Stroke(22, 42, 22, 19, Mint, 4);
-                Stroke(22, 19, 40, 41, Mint, 4);
-                Stroke(40, 41, 40, 18, Mint, 4);
-                Label(53, 14, 88, "NGIN", White, 21, true);
-                Box(133, 16, 1, 28, Line);
-                Box(239, 20, 1, 20, Line);
-                Box(w - 237, 17, 1, 26, Line);
-                Box(w - 216, 27, 7, 7, app.Document().Dirty() ? Gold : Mint, 4);
-                Label(w - 200, 21, 107, app.Document().Dirty() ? "Unsaved" : "Saved", Muted, 12);
-                Label(w - 88, 21, 66, api, White, 12, true, TextAlignment::End);
+                chrome = std::make_shared<Chrome>(app);
+                chrome->overlay = true;
+                children.push_back(Views::Custom(chrome, Bounds({0, 0, w, h})));
             }
 
-            void Panels()
+            void Header()
+            {
+                Box(0, 0, w, Toolbar, Base);
+                // Folded N mark. The unpainted notch separates the two planes.
+                for (int i = 0; i < 6; ++i)
+                {
+                    Stroke(13 + i, 33, 17 + i, 14, Gold, 1.4f);
+                    Stroke(18 + i, 14, 29 + i, 33, Ink(0xe58c42), 1.4f);
+                    Stroke(29 + i, 33, 33 + i, 14, Gold, 1.4f);
+                }
+                Label(44, 11, 55, "NGIN", White, 17, true);
+                Box(226, 13, 1, 21, Line);
+                const auto title = app.Title() + (app.Document().Dirty() ? "  *" : "");
+                Label(348, 14, w - 549, title, Paper, 14, true, TextAlignment::Center);
+                Box(0, Toolbar - 1, w, 1, Line);
+                Box(0, h - Footer, w, Footer, Base);
+                Box(0, h - Footer, w, 1, Line);
+            }
+
+            void Beds(std::string_view api)
+            {
+                if (!app.host) Header();
+                if (app.desktop.windows[app.host].root < 0)
+                {
+                    Label(0, h * .5f, w, "Drop a tab here or choose Window to reopen a panel", Muted, 14,
+                          false, TextAlignment::Center);
+                }
+                for (int i = 0; i < NodeCount; ++i)
+                {
+                    const auto area = app.layout.areas[i];
+                    if (!area.w) continue;
+                    const auto& group = app.desktop.nodes[i];
+                    if (!group.Group())
+                    {
+                        const auto b = app.layout.bars[i];
+                        Box(b.x, b.y, b.w, b.h, Base);
+                        continue;
+                    }
+                    Box(area.x, area.y, area.w, TabHeight, Rail);
+                    Box(area.x, area.y + TabHeight - 1, area.w, 1, Line);
+                    const auto p = app.Area(group.active);
+                    if (group.active != Panel::View) Box(p.x, p.y, p.w, p.h, Pane);
+                    switch (group.active)
+                    {
+                    case Panel::View:
+                        Box(p.x, p.y, p.w, 38, Pane);
+                        Box(p.x + 111, p.y + 9, 1, 20, Line);
+                        if (p.w > 385)
+                        {
+                            const auto camera = app.camera.orthographic ? "Orthographic" : "Perspective";
+                            const auto text = app.Playing() ? std::format("{}   /   {}", app.paused ? "Paused" : "Play",
+                                                     app.Snapshot().tick) : std::string(camera);
+                            Label(p.x + 168, p.y + 10, p.w - 255, text, app.Playing() ? Gold : Muted, 12);
+                        }
+                        if (app.Playing()) Box(p.x, p.y + 38, p.w, p.h - 38, Gold, 0, 2);
+                        break;
+                    case Panel::Tree:
+                        Box(p.x, p.y + 38, p.w, 1, Line);
+                        break;
+                    case Panel::Inspector: Inspector(p); break;
+                    case Panel::Details: Details(p, api); break;
+                    case Panel::Assets:
+                        if (!app.Scene().meshes.Size()) Label(p.x + 12, p.y + 14, p.w - 24, "No cooked meshes", Muted);
+                        break;
+                    default: break;
+                    }
+                }
+            }
+
+            void Inspector(Editor::Rect p)
             {
                 const auto& doc = app.Document();
                 const auto* object = doc.Find(doc.Selected());
-                Box(0, 60, 232, h - 92, Panel);
-                Box(231, 60, 1, h - 92, Line);
-                Box(right, 60, 296, h - 92, Panel);
-                Box(right, 60, 1, h - 92, Line);
-                Box(232, 60, right - 232, 44, Rail);
-                Box(232, 103, right - 232, 1, Line);
-                Label(19, 76, 158, "Hierarchy", White, 15, true);
-                Box(0, h - 229, 231, 1, Line);
-                Label(19, h - 215, 160, "Projects", White, 15, true);
-                if (app.sources.Size() > Controller::ProjectCapacity)
-                    Label(150, h - 212, 60, std::format("{}–{} / {}", app.projectScroll + 1,
-                          app.projectScroll + Controller::ProjectCapacity, app.sources.Size()), Muted, 11,
-                          false, TextAlignment::End);
-                const auto objects = app.Scene().rows.Size(), meshes = app.Snapshot().objects.Size();
-                Label(19, h - 65, 200, std::format("{} object{}  /  {} mesh{}", objects, objects == 1 ? "" : "s",
-                      meshes, meshes == 1 ? "" : "es"), Muted, 12);
-                Cube(255, 82, Mint);
-                Label(273, 72, right - 405, app.Title(), White, 14, true);
-                Box(248, 121, 106, 28, Ink(0x101923, .85f), 5);
-                Label(248, 126, 106, app.camera.orthographic ? "Orthographic" : "Perspective", White, 12,
-                      false, TextAlignment::Center);
-                if (app.Playing())
-                {
-                    Box(232, 104, right - 232, h - 136, Mint, 0, 2);
-                    Label(365, 125, 220, std::format("{}  /  Tick {}", app.paused ? "Paused" : "Playing", app.Snapshot().tick),
-                          Mint, 13, true);
-                }
-                Label(right + 18, 76, 260, "Inspector", White, 15, true);
-                Box(right + 1, 107, 295, 1, Line);
                 if (!object)
                 {
-                    Label(right + 18, 132, 250, "Select an object to inspect", Muted);
+                    Label(p.x + 14, p.y + 22, p.w - 28, "Select an object to inspect", Muted, 13);
                     return;
                 }
-                Box(right + 16, 121, 36, 36, Selected, 7);
-                Cube(right + 34, 139, Mint, 9);
-                for (const auto& row : app.Scene().rows)
-                    if (row.id == object->id) Label(right + 65, 118, 212, row.name, White, 15, true);
-                Label(right + 65, 140, 212, std::format("Object  {}   /   {}", object->id,
-                      object->parent ? std::format("Parent  {}", object->parent) : "Root"), Muted, 12);
-                Box(right, 171, 296, 1, Line);
-                Label(right + 17, 182, 155, app.Playing() ? "Edit pose" : "Transform", White, 14, true);
-                const auto fields = app.Properties();
-                const char* labels[]{"Position   /   m", "Rotation   /   deg", "Scale"};
-                for (unsigned i = 0; i < (fields.matrix ? 4u : 3u); ++i)
-                    Label(right + 17, 219 + i * 70, 260,
-                          fields.matrix && i ? std::format("Basis row {}", i) : std::string(labels[i]), Muted, 12);
-                const float y = fields.matrix ? 515.f : 445.f;
-                Box(right, y, 296, 1, Line);
-                Label(right + 17, y + 15, 250, "Mesh renderer", White, 14, true);
-                if (!object->mesh.value)
+                const auto x = p.x + 14, y = p.y - app.inspectorOffset;
+                const auto inside = [&](float offset) { return y + offset >= p.y && y + offset + 22 < p.y + p.h; };
+                if (inside(85))
                 {
-                    Label(right + 17, y + 54, 260, "Transform only", Muted);
-                    return;
+                    Box(p.x, y + 78, p.w, 1, Line);
+                    Label(x, y + 86, p.w - 126, app.Playing() ? "Edit pose" : "Transform", White, 14, true);
                 }
+                const auto fields = TransformProperties(app.Properties().matrix);
+                for (UIntSize i = 0; i < fields.size(); i += 3)
+                {
+                    const float row = 116 + 65 * (i / 3);
+                    if (!inside(row)) continue;
+                    Label(x, y + row, p.w - 70, fields[i].group.View(), Paper, 13);
+                    Label(x + p.w - 65, y + row, 37, fields[i].unit.View(), Dim, 12, false, TextAlignment::End);
+                }
+                const float end = 130 + fields.size() / 3 * 65;
+                if (inside(end))
+                {
+                    Box(p.x, y + end - 9, p.w, 1, Line);
+                    Label(x, y + end, p.w - 28, "Mesh", White, 14, true);
+                }
+                if (app.inspectorLimit > 0)
+                {
+                    const auto bar = p.h * p.h / (p.h + app.inspectorLimit);
+                    Box(p.x + p.w - 4, p.y + (p.h - bar) * app.inspectorOffset / app.inspectorLimit, 3, bar, Dim);
+                }
+            }
+
+            void Details(Editor::Rect p, std::string_view api)
+            {
+                float y = p.y + 14;
+                const auto item = [&](std::string_view name, std::string_view value) {
+                    if (y + 40 > p.y + p.h) return;
+                    Label(p.x + 14, y, p.w - 28, name, Dim, 12);
+                    Label(p.x + 14, y + 17, p.w - 28, value, White, 13);
+                    y += 49;
+                };
+                item("Graphics", api);
+                item("Scene", app.sources[app.active].files.scene.filename().string());
+                item("Cooked pack", app.sources[app.active].files.pack.filename().string());
+                item("Contents", std::format("{} objects, {} instances", app.Scene().rows.Size(), app.Snapshot().objects.Size()));
+                const auto* object = app.Document().Find(app.Document().Selected());
+                if (!object) return;
+                item(ObjectProperties()[0].label.View(), std::to_string(object->id));
+                if (!object->mesh.value) return;
                 const auto mesh = *app.Scene().pack.Mesh(object->mesh);
                 const auto texture = *app.Scene().pack.Texture(mesh.texture);
-                Box(right + 16, y + 50, 264, 48, Base, 6);
-                Cube(right + 39, y + 74, Muted, 9);
-                Label(right + 63, y + 55, 190, std::format("Mesh  {}", object->mesh.value), White, 13, true);
-                Label(right + 63, y + 75, 190, std::format("{} vertices   /   {} triangles", mesh.vertexCount,
-                      mesh.indexCount / 3), Muted, 11);
-                Box(right + 16, y + 107, 264, 48, Base, 6);
-                for (UInt32 j = 0; j < 8; ++j)
-                    for (UInt32 i = 0; i < 8; ++i)
+                item("Geometry", std::format("{} vertices, {} triangles", mesh.vertexCount, mesh.indexCount / 3));
+                item("Mesh revision", std::format("{:016X}", mesh.revision));
+                item("Texture", std::format("{}  /  {} × {}", mesh.texture.value, texture.width, texture.height));
+                item("Texture revision", std::format("{:016X}", texture.revision));
+            }
+
+            void Thumbnail(float x, float y, UInt64 id)
+            {
+                if (!id) { Cube(x + 13, y + 13, Dim); return; }
+                const auto mesh = *app.Scene().pack.Mesh({id});
+                const auto texture = *app.Scene().pack.Texture(mesh.texture);
+                for (UInt32 j = 0; j < 9; ++j)
+                    for (UInt32 i = 0; i < 9; ++i)
                     {
-                        const UIntSize p = (UIntSize(j * texture.height / 8) * texture.width + i * texture.width / 8) * 4;
+                        const auto p = (UIntSize(j) * texture.height / 9 * texture.width + UIntSize(i) * texture.width / 9) * 4;
                         auto c = [&](int k) { return std::to_integer<unsigned>(texture.rgba8[p + k]) / 255.f; };
-                        Box(right + 27 + 3*i, y + 119 + 3*j, 3, 3, {c(0), c(1), c(2), 1});
+                        Box(x + 3*i, y + 3*j, 3, 3, {c(0), c(1), c(2), 1});
                     }
-                Label(right + 63, y + 112, 190, std::format("Texture  {}", mesh.texture.value), White, 13, true);
-                Label(right + 63, y + 132, 190, std::format("{} x {}   /   RGBA8", texture.width, texture.height), Muted, 11);
-                if (y + 213 < h - 32)
-                {
-                    Label(right + 17, y + 174, 260, std::format("Mesh revision      {:016X}", mesh.revision), Dim, 11);
-                    Label(right + 17, y + 194, 260, std::format("Texture revision  {:016X}", texture.revision), Dim, 11);
-                }
+            }
+
+            auto Name(UInt64 id) const -> std::string_view
+            {
+                for (const auto& row : app.Scene().rows) if (row.id == id) return row.name;
+                return {};
             }
 
             void Button(const Control& c)
             {
                 const auto x = float(c.box.x), y = float(c.box.y), a = float(c.box.width), b = float(c.box.height);
                 const auto cx = x + a / 2, cy = y + b / 2;
-                const auto over = c.enabled && c.box.Contains(app.mouse);
-                const auto ink = c.enabled ? (over ? White : Muted) : Ink(0x505966);
-                const auto accent = c.enabled ? Mint : Dim;
-                const auto caption = [&](std::string_view text, Color color) {
-                    Label(x, cy - 9, a, text, color, 12, true, TextAlignment::Center);
+                const bool over = c.enabled && app.inputHost == app.host && app.Hit(app.mouse).action == c.action &&
+                                  c.box.Contains(app.mouse) && app.menu == Action::None;
+                const auto ink = c.enabled ? (over ? White : Muted) : Ink(0x606660);
+                const auto accent = c.enabled ? Gold : Dim;
+                const auto caption = [&](std::string_view text, Color color, float size = 13) {
+                    Label(x, cy - size * .72f, a, text, color, size, true, TextAlignment::Center);
                 };
-                if (over) Box(x, y, a, b, Hover, 5);
+                const auto line = [&](float u, float v, float s, float t, Color color) {
+                    Stroke(cx + u, cy + v, cx + s, cy + t, color, 1.45f);
+                };
+                if (over) Box(x, y, a, b, Hover, 2);
                 switch (c.action)
                 {
+                case Action::Tab:
+                {
+                    const auto panel = Editor::Panel(c.id);
+                    const auto active = app.Area(panel).w > 0;
+                    if (active)
+                    {
+                        Box(x, y, a, b, Pane);
+                        Box(x, y, a, 2, Gold);
+                    }
+                    auto name = TitleOf(panel);
+                    if (a < 78 && panel == Panel::Tree) name = "Tree";
+                    if (a < 78 && panel == Panel::Inspector) name = "Inspect";
+                    caption(name, active ? White : ink, a < 78 ? 11 : 13);
+                    break;
+                }
+                case Action::Float:
+                    line(-6,-4,-1,-4,ink); line(-6,-4,-6,6,ink); line(-6,6,4,6,ink);
+                    line(4,6,4,1,ink); line(-1,1,6,-6,ink); line(1,-6,6,-6,ink); line(6,-6,6,-1,ink);
+                    break;
+                case Action::DockBack:
+                    line(-6,-5,-6,5,ink); line(-3,0,6,0,ink); line(-3,0,1,-4,ink); line(-3,0,1,4,ink);
+                    break;
+                case Action::Maximize:
+                    Box(cx - 5, cy - 5, 10, 10, ink, 0, 1.4f);
+                    if (app.desktop.windows[app.host].maximized >= 0) Box(cx - 2, cy - 2, 4, 4, ink);
+                    break;
+                case Action::Hide: case Action::ClearMesh: line(-4,-4,4,4,ink); line(4,-4,-4,4,ink); break;
+                case Action::DividerDrag: if (over) Box(x, y, a, b, Gold); break;
+                case Action::WindowMenu: caption("Window", ink); break;
+                case Action::EditMenu: caption("Edit", ink); break;
+                case Action::Create:
+                    Stroke(x+10,cy,x+22,cy,Gold); Stroke(x+16,cy-6,x+16,cy+6,Gold);
+                    Label(x + 31, cy - 10, a - 31, "New", ink, 13, true);
+                    break;
+                case Action::Delete:
+                    line(-7,-5,7,-5,ink); line(-2,-8,2,-8,ink); line(-5,-3,-4,6,ink);
+                    line(-4,6,4,6,ink); line(5,-3,4,6,ink); line(0,-2,0,3,ink);
+                    break;
+                case Action::Duplicate:
+                    Box(cx - 6, cy - 6, 9, 9, ink, 1, 1.4f);
+                    Box(cx - 2, cy - 2, 9, 9, Pane, 1);
+                    Box(cx - 2, cy - 2, 9, 9, ink, 1, 1.4f);
+                    break;
+                case Action::Mode:
+                {
+                    const bool active = c.id == UInt64(app.tool);
+                    if (active) Box(x, y, a, b, Selected, 3);
+                    const auto color = active ? accent : ink;
+                    if (c.id == 0)
+                    {
+                        for (const auto s : {-1.f,1.f})
+                        {
+                            line(0,0,s*8,0,color); line(0,0,0,s*8,color);
+                            for (const auto t : {-3.f,3.f})
+                            {
+                                line(0,s*8,t,s*5,color); line(s*8,0,s*5,t,color);
+                            }
+                        }
+                    }
+                    else if (c.id == 1)
+                    {
+                        Box(cx-7,cy-7,14,14,color,7,1.5f);
+                        line(1,-7,7,-7,color); line(7,-7,5,-2,color);
+                    }
+                    else
+                    {
+                        Box(cx-7,cy+1,6,6,color,0,1.4f); Box(cx+2,cy-7,5,5,color,0,1.4f);
+                        line(-1,1,2,-2,color); line(-7,-6,-7,-2,color); line(6,2,6,6,color);
+                        line(-7,-6,-3,-6,color); line(6,6,2,6,color);
+                    }
+                    break;
+                }
+                case Action::Snap:
+                {
+                    const auto color = app.snap ? Gold : ink;
+                    Box(cx-6,cy-7,12,14,color,6,2);
+                    Box(cx-8,cy-8,16,8,over ? Hover : Pane);
+                    for (int i : {-6,6}) { line(i,0,i,-4,color); line(i,-7,i,-6,color); }
+                    break;
+                }
+                case Action::Frame:
+                    for (int i : {-1,1}) for (int j : {-1,1})
+                    {
+                        line(i*7,j*7,i*3,j*7,ink); line(i*7,j*7,i*7,j*3,ink);
+                    }
+                    Box(cx-2,cy-2,4,4,ink,2);
+                    break;
                 case Action::Save:
-                    Box(x, y, a, b, over ? Hover : Rail, 5);
-                    Box(x, y, a, b, Line, 5, 1);
-                    Box(x + 13, cy - 7, 14, 14, ink, 2, 1.5f);
-                    Box(x + 16, cy + 1, 8, 6, ink, 1, 1);
-                    Box(x + 17, cy - 6, 6, 4, ink);
-                    Label(x + 36, cy - 9, 44, "Save", c.enabled ? White : Dim, 13, true);
+                    Box(cx - 7, cy - 7, 14, 14, ink, 1, 1.5f);
+                    Box(cx - 4, cy + 1, 8, 6, ink, 1, 1);
+                    Box(cx - 3, cy - 6, 6, 4, ink);
+                    if (app.Document().Dirty()) Box(cx+5,cy-9,6,6,Gold,3);
                     break;
                 case Action::Undo:
                 case Action::Redo:
@@ -249,7 +401,7 @@ namespace NGIN::Editor
                 }
                 case Action::Play:
                 {
-                    Box(x, y, a, b, app.Playing() ? Ink(0xff9c8b) : (over ? Ink(0x87efd6) : Mint), 6);
+                    Box(x, y, a, b, app.Playing() ? Ink(0xff9c8b) : (over ? Ink(0xffca8a) : Gold), 3);
                     if (app.Playing()) Box(x + 18, cy - 5, 11, 11, Base, 1);
                     else Triangle(x + 19, cy, Base);
                     Label(x + 38, cy - 10, 48, app.Playing() ? "Stop" : "Play", Base, 14, true);
@@ -260,18 +412,17 @@ namespace NGIN::Editor
                     Box(cx + 6, cy - 6, 2, 12, ink);
                     break;
                 case Action::Pause:
-                    if (app.paused) Triangle(cx - 4, cy, Mint);
+                    if (app.paused) Triangle(cx - 4, cy, Gold);
                     else for (int i : {-5, 2}) Box(cx + i, cy - 6, 3, 12, ink, 1);
                     break;
                 case Action::Grid:
                     if (app.grid) Box(x, y, a, b, Selected, 5);
                     for (int i : {-6, 0, 6})
                     {
-                        Box(cx + i, cy - 6, 1, 13, app.grid ? Mint : ink);
-                        Box(cx - 6, cy + i, 13, 1, app.grid ? Mint : ink);
+                        Box(cx + i, cy - 6, 1, 13, app.grid ? Gold : ink);
+                        Box(cx - 6, cy + i, 13, 1, app.grid ? Gold : ink);
                     }
                     break;
-                case Action::Frame: caption("Focus", ink); break;
                 case Action::Reload:
                 case Action::Reset:
                     for (int i = 0; i < 13; ++i)
@@ -287,44 +438,78 @@ namespace NGIN::Editor
                     Box(x, y, a, b, over ? Hover : Rail, 4);
                     caption(app.Properties().matrix ? "TRS" : "Matrix", ink);
                     break;
+
                 case Action::Select:
                 {
-                    const auto& row = app.Scene().rows[app.scroll + UIntSize((y - 112) / 34)];
-                    const bool selected = c.id == app.Document().Selected();
-                    if (selected) Box(x, y, a, b, Selected, 5);
-                    const auto color = selected ? Mint : Muted;
-                    const float offset = 33 + 16.f * std::min<UIntSize>(row.depth, 6);
+                    const auto tree = app.Area(Panel::Tree);
+                    const auto index = app.scroll + UIntSize(std::round((y - tree.y - 41) / 28));
+                    const auto& row = app.Scene().rows[index];
+                    const bool selected = app.Selected(c.id);
+                    if (selected) Box(x, y, a, b, Selected, 2);
+                    if (app.dragRow == c.id) Box(x, y, a, b, Gold, 2, 1.5f);
+                    if (app.Document().Selected() == c.id) Box(x, y, 2, b, Gold);
+                    const auto color = selected ? Gold : Dim;
+                    const float offset = x + 17 + 15.f * std::min<UIntSize>(row.depth, 6);
                     if (row.depth)
                     {
-                        Stroke(offset - 18, cy - 17, offset - 18, cy + 1, Line, 1);
-                        Stroke(offset - 18, cy, offset - 11, cy, Line, 1);
+                        Stroke(offset - 15, cy - 14, offset - 15, cy, Line, 1);
+                        Stroke(offset - 15, cy, offset - 9, cy, Line, 1);
                     }
                     if (app.Document().Find(c.id)->mesh.value) Cube(offset, cy, color, 6);
                     else
                     {
-                        Box(offset - 6, cy - 6, 7, 7, color, 1, 1);
-                        Box(offset - 1, cy - 1, 7, 7, color, 1, 1);
+                        Box(offset - 6, cy - 5, 6, 6, color, 1, 1);
+                        Box(offset, cy + 1, 6, 6, color, 1, 1);
                     }
-                    Label(offset + 17, cy - 9, 186 - offset, row.name, selected ? White : Muted, 13, selected);
+                    Label(offset + 14, cy - 9, x + a - offset - 18, row.name, selected ? White : Paper, 13, selected);
                     break;
                 }
                 case Action::Project:
                 {
                     const auto& project = app.sources[c.id];
                     const auto current = app.active == c.id;
-                    if (current) Box(x, y, a, b, Rail, 5);
-                    Label(x + 12, cy - 9, 145, project.name, current ? White : Muted, 13, current);
-                    Box(x + 169, cy - 10, 34, 20, current ? Selected : Base, 4);
-                    Label(x + 169, cy - 8, 34, project.pipeline == Pipeline::TwoD ? "2D" : "3D",
-                          current ? Mint : Muted, 11, true, TextAlignment::Center);
+                    if (current) Box(x, y, 2, b, Gold);
+                    Label(x + 12, cy - 9, a - 57, project.name, current ? White : Muted, 13, current);
+                    Label(x + a - 44, cy - 9, 33, project.pipeline == Pipeline::TwoD ? "2D" : "3D",
+                          current ? Gold : Dim, 12, true, TextAlignment::End);
+                    break;
+                }
+                case Action::Asset:
+                {
+                    if (app.asset == c.id) Box(x, y, a, b, Selected, 2);
+                    Thumbnail(x+9,cy-13,c.id);
+                    const auto mesh = *app.Scene().pack.Mesh({c.id});
+                    Label(x+48, cy-16, a-56, std::format("Mesh {}", c.id), White, 13, true);
+                    Label(x+48, cy+1, a-56, std::format("{} triangles", mesh.indexCount/3), Dim, 11);
+                    break;
+                }
+                case Action::Rename:
+                {
+                    if (app.Naming()) Box(x,y,a,b,Selected,2,1.5f);
+                    Cube(x+10,cy,Gold,7);
+                    Label(x+28, cy-11, a-34, app.Naming() ? std::string(app.Typed()) + "|" :
+                          std::string(Name(app.Document().Selected())), White, 16, true);
+                    break;
+                }
+                case Action::Parent:
+                {
+                    const auto parent = app.Document().Find(app.Document().Selected())->parent;
+                    Label(x, cy-9, a-4, parent ? std::format("Parent    /    {}", Name(parent)) : "Scene root", Dim, 12);
+                    break;
+                }
+                case Action::Assign:
+                {
+                    const auto mesh = app.Document().Find(app.Document().Selected())->mesh.value;
+                    Thumbnail(x,cy-13,mesh);
+                    Label(x+37,cy-10,a-43,mesh ? std::format("Mesh {}", mesh) : "Choose mesh", Paper, 13);
                     break;
                 }
                 case Action::Field:
                 {
                     const auto focus = int(c.id) == app.ActiveField();
-                    Box(x, y, a, b, Base, 5);
-                    Box(x, y, a, b, focus ? accent : over ? Dim : Line, 5, 1);
-                    Label(x + 8, cy - 9, 14, std::string_view("XYZ").substr(c.id % 3, 1), Axes[c.id % 3], 12, true);
+                    Box(x, y, a, b, Base, 2);
+                    Box(x, y, a, b, focus ? accent : over ? Dim : Line, 2, 1);
+                    Label(x + 8, cy - 9, 14, TransformProperties(app.Properties().matrix)[c.id].label.View(), Axes[c.id % 3], 12, true);
                     const auto value = app.Properties().values[c.id];
                     auto number = std::format("{:.3f}", value);
                     if (number == "-0.000") number = "0.000";
@@ -334,7 +519,7 @@ namespace NGIN::Editor
                     Label(x + 22, cy - 9, a - 30, number, c.enabled ? White : Muted, 12, false, TextAlignment::End);
                     break;
                 }
-                case Action::SaveFirst: Box(x, y, a, b, Mint, 5); caption("Save", Base); break;
+                case Action::SaveFirst: Box(x, y, a, b, Gold, 5); caption("Save", Base); break;
                 case Action::Cancel: caption("Cancel", White); break;
                 case Action::Discard: caption("Discard", Ink(0xff9989)); break;
                 default: break;
@@ -350,30 +535,90 @@ namespace NGIN::Editor
                 }
             }
 
-            void Footer()
+
+            void FooterInfo()
             {
-                Box(0, h - 32, w, 32, Base);
-                Box(0, h - 32, w, 1, Line);
                 const auto hover = app.Hit(app.mouse);
-                std::string_view tip = app.camera.orthographic ? "Right drag   Pan     /     Wheel   Zoom     /     F   Focus"
-                    : "Right drag   Orbit     /     Middle drag   Pan     /     Wheel   Zoom     /     F   Focus";
-                if (hover.action == Action::Reload) tip = "Reload scene from disk";
-                if (hover.action == Action::Reset) tip = "Reset the local transform";
-                if (hover.action == Action::Undo) tip = "Undo    Ctrl + Z";
-                if (hover.action == Action::Redo) tip = "Redo    Ctrl + Y";
+                std::string_view tip = app.camera.orthographic ? "Pan   Right drag      Zoom   Wheel      Focus   F" :
+                    "Orbit   Right drag      Pan   Middle drag      Zoom   Wheel      Focus   F";
+                switch (hover.action)
+                {
+                case Action::Undo: tip = "Undo   Ctrl Z"; break;
+                case Action::Redo: tip = "Redo   Ctrl Y"; break;
+                case Action::Save: tip = "Save to the source scene   Ctrl S"; break;
+                case Action::Reload: tip = "Reload scene from disk"; break;
+                case Action::Duplicate: tip = "Duplicate selected subtree   Ctrl D"; break;
+                case Action::Delete: tip = "Delete selected subtree   Delete"; break;
+                case Action::Create: tip = "Create a root object   Ctrl N"; break;
+                case Action::Asset: tip = "Drag into the scene to place a mesh or select one to assign it"; break;
+                case Action::Assign: tip = "Assign the mesh selected in Assets"; break;
+                case Action::ClearMesh: tip = "Remove the mesh from this object"; break;
+                case Action::Rename: tip = "Rename   F2"; break;
+                case Action::Parent: if (hover.enabled) tip = "Detach from parent and keep world pose"; break;
+                case Action::Select: tip = "Ctrl click   Multiple selection      Drag onto a parent to reparent"; break;
+                case Action::Tab: tip = "Drag to rearrange      Drop on an edge to split      Ctrl drag to float"; break;
+                case Action::Hide: tip = "Close tab      Reopen from Window"; break;
+                case Action::Float: tip = "Open in a separate window"; break;
+                case Action::Maximize: tip = "Maximize or restore this group   Ctrl Space"; break;
+                case Action::Snap: tip = "Snap   X      0.25 m      15°      10%"; break;
+                case Action::Mode: tip = hover.id == 0 ? "Move   W" : hover.id == 1 ? "Rotate   E" : "Scale   R"; break;
+                case Action::Reset: tip = "Reset the local transform"; break;
+                case Action::Grid: tip = "Toggle work grid   G"; break;
+                case Action::Frame: tip = "Focus on selection   F"; break;
+                case Action::Play: tip = "Start or stop play   F5"; break;
+                default: break;
+                }
                 if (hover.action == Action::Field || app.ActiveField() >= 0)
-                    tip = "Drag to adjust     /     Type a value     /     Enter   Apply     /     Esc   Cancel";
-                if (app.Playing()) tip = "Arrows   Move     /     W S   Depth     /     Space   Pause     /     F6   Step     /     Esc   Stop";
-                Label(18, h - 25, 207, app.sources[app.active].files.scene.filename().string(), Muted, 12);
-                Label(248, h - 25, w - 385, app.message.empty() ? tip : std::string_view(app.message),
+                    tip = "Drag to adjust      Type a value      Enter   Apply      Esc   Cancel";
+                if (app.Naming()) tip = "Type a name      Enter   Apply      Esc   Cancel";
+                if (app.Playing()) tip = "Arrows   Move      W S   Depth      Space   Pause      F6   Step      Esc   Stop";
+                Label(15, h - 21, w - 260, app.message.empty() ? tip : std::string_view(app.message),
                       app.message.empty() ? Muted : Gold, 12);
-                Label(w - 118, h - 25, 99, app.Playing() ? "PLAY MODE" : "EDIT MODE", Mint, 11, true, TextAlignment::End);
+                const auto count = app.selection.Size();
+                const auto text = count > 1 ? std::format("{} selected", count) :
+                    (app.Document().Dirty() ? "Unsaved changes" : app.sources[app.active].files.scene.filename().string());
+                Label(w - 234, h - 21, 220, text, app.Document().Dirty() ? Gold : Dim, 12, false, TextAlignment::End);
+            }
+
+            void Popup()
+            {
+                Layer();
+                const bool windows = app.menu == Action::WindowMenu;
+                const auto x = windows ? 144.f : 94.f;
+                const auto length = 31.f * (windows ? PanelCount+1 : 6);
+                Box(x-3, 44, 230, length+7, Ink(0x0d0e0d), 3);
+                Box(x-2, 45, 228, length+4, Pane, 2);
+                for (const auto& c : app.controls)
+                {
+                    if (!c.popup) continue;
+                    const auto y = float(c.box.y);
+                    if (c.enabled && c.box.Contains(app.mouse)) Box(x,y,224,31,Hover);
+                    std::string name, key;
+                    switch (c.action)
+                    {
+                    case Action::Show:
+                        name = TitleOf(Panel(c.id));
+                        if (app.desktop.HostOf(Panel(c.id)) >= 0) Box(x+8,y+13,5,5,Gold,3);
+                        key = std::format("Ctrl {}", c.id+1);
+                        break;
+                    case Action::ResetLayout: name = "Reset layout"; key = "Ctrl 0"; break;
+                    case Action::Create: name = "New object"; key = "Ctrl N"; break;
+                    case Action::Rename: name = "Rename"; key = "F2"; break;
+                    case Action::Duplicate: name = "Duplicate"; key = "Ctrl D"; break;
+                    case Action::Delete: name = "Delete"; key = "Del"; break;
+                    case Action::Parent: name = "Detach from parent"; break;
+                    case Action::Reload: name = "Reload scene"; break;
+                    default: break;
+                    }
+                    Label(x+21,y+6,150,name,c.enabled ? White : Dim,13);
+                    Label(x+157,y+7,54,key,Dim,12,false,TextAlignment::End);
+                }
             }
 
             void Confirmation()
             {
                 Box(0, 0, w, h, Ink(0x080c11, .75f));
-                Box(w/2 - 210, h/2 - 90, 420, 180, Panel, 10);
+                Box(w/2 - 210, h/2 - 90, 420, 180, Pane, 5);
                 Box(w/2 - 210, h/2 - 90, 420, 180, Line, 10, 1);
                 Label(w/2 - 184, h/2 - 66, 368, "Save changes?", White, 19, true);
                 Label(w/2 - 184, h/2 - 24, 368, app.message.empty() ? app.Title() : app.message,
@@ -385,14 +630,25 @@ namespace NGIN::Editor
     auto Panels(const Controller& app, std::string_view api) -> UI::Views::View
     {
         Page page(app);
-        if (app.Prompt()) page.Confirmation();
+        if (app.Prompt())
+        {
+            if (!app.host) page.Confirmation();
+        }
         else
         {
-            page.Header(api);
-            page.Panels();
-            page.Footer();
+            page.Beds(api);
+            if (!app.host) page.FooterInfo();
         }
-        for (const auto& c : app.controls) page.Button(c);
+        for (const auto& c : app.controls)
+            if (!c.popup) page.Button(c);
+        if (app.menu != Action::None && app.menuHost == app.host) page.Popup();
+        if (app.draggingTab && app.drop.host == app.host)
+        {
+            page.Layer();
+            const auto r = app.drop.preview;
+            page.Box(r.x,r.y,r.w,r.h,Ink(0xffad5c,.19f));
+            page.Box(r.x,r.y,r.w,r.h,Gold,0,2);
+        }
         return UI::Views::Canvas(std::move(page.children));
     }
 }

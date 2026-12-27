@@ -38,11 +38,15 @@ namespace NGIN::Editor
         void Orbit(Math::Vector2D pixels);
         void Pan(Viewport, Math::Vector2D pixels);
         void Zoom(F64 wheelSteps);
+        [[nodiscard]] auto Placement(Viewport v, Math::Vector2D point) const -> Math::Vector3D;
         /// Frame one mesh, or all visible instances for id zero. Unchanged on failure.
         auto Frame(Viewport, const World::Snapshot&, const Assets::PackView&, UInt64 id = 0) -> bool;
 
         [[nodiscard]] auto Handles(Viewport, Math::Vector3D world) const -> std::array<Handle, 3>;
         [[nodiscard]] auto HitAxis(Viewport, Math::Vector3D world, Math::Vector2D pixel) const -> Axis;
+        using RingPoints = std::array<Math::Vector2D, 65>;
+        [[nodiscard]] auto Ring(Viewport, Math::Vector3D world, Axis) const -> Utilities::Optional<RingPoints>;
+        [[nodiscard]] auto HitRing(Viewport, Math::Vector3D world, Math::Vector2D pixel) const -> Axis;
         /// Parent-local translation delta. Supply the original world pivot and
         /// mouse-down pixel on every update. Singular parents have no solution.
         [[nodiscard]] auto Drag(Viewport, Math::Vector3D world, Axis, Math::Vector2D from, Math::Vector2D to,

@@ -1,0 +1,187 @@
+#include "Controller.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace NGIN::Editor
+{
+    namespace
+    {
+        auto Room(float size, float stride) -> UIntSize
+        {
+            return UIntSize(std::max(0.f, std::floor(size / stride)));
+        }
+    }
+
+    void Controller::Resize(UInt32 w, UInt32 h)
+    {
+        if (!w || !h) return;
+        auto& b = desktop.windows[host].bounds;
+        b.width = w;
+        b.height = h;
+        Reflow();
+    }
+
+    void Controller::UseWindow(int index)
+    {
+        host = index;
+        Reflow();
+    }
+
+    auto Controller::Capacity(Panel panel) const -> UIntSize
+    {
+        const auto h = Area(panel).h;
+        if (panel == Panel::Tree) return Room(h - 46, 28);
+        if (panel == Panel::Projects) return Room(h - 9, 33);
+        return Room(h - 9, 43);
+    }
+
+    auto Controller::HierarchyCapacity() const -> UIntSize { return Capacity(Panel::Tree); }
+
+    void Controller::Reflow()
+    {
+        layout = desktop.Arrange(host);
+        scale = layout.scale;
+        width = layout.width;
+        height = layout.height;
+        controls.Clear();
+        for (auto& panel : panels) panel = {};
+        viewport = {};
+        const auto add = [&](Action action, float x, float y, float w, float h, bool enabled = true, UInt64 id = 0) {
+            controls.PushBack({action, id, {x, y, w, h}, enabled});
+        };
+        for (int i = 0; i < NodeCount; ++i)
+        {
+            const auto r = layout.areas[i];
+            if (r.w <= 0) continue;
+            const auto& group = desktop.nodes[i];
+            if (!group.Group())
+            {
+                const auto bar = layout.bars[i];
+                add(Action::DividerDrag, bar.x, bar.y, bar.w, bar.h, true, i);
+                continue;
+            }
+            const auto tab = std::min(124.f, (r.w - 58) / float(group.tabs.Size()));
+            for (UIntSize j = 0; j < group.tabs.Size(); ++j)
+                add(Action::Tab, r.x + j * tab, r.y, tab, TabHeight, true, UInt64(group.tabs[j]));
+            const auto activeTab = UInt64(group.active);
+            add(host ? Action::DockBack : Action::Float, r.x + r.w - 58, r.y, 20, TabHeight, true, activeTab);
+            add(Action::Maximize, r.x + r.w - 38, r.y, 19, TabHeight, true, activeTab);
+            add(Action::Hide, r.x + r.w - 19, r.y, 19, TabHeight, true, activeTab);
+            panels[int(group.active)] = {r.x, r.y + TabHeight, r.w, r.h - TabHeight};
+        }
+
+        const auto v = Area(Panel::View);
+        if (v.w > 0) viewport = m_sceneViewport = {v.x, v.y + 38., v.w, v.h - 38.};
+        if (!m_scene) return;
+        const auto center = width * .5f;
+        if (Prompt())
+        {
+            controls.Clear();
+            if (host) return;
+            const float y = height * .5f + 29;
+            add(Action::Cancel, center - 183, y, 88, 34);
+            add(Action::Discard, center - 4, y, 86, 34);
+            add(Action::SaveFirst, center + 92, y, 92, 34);
+            return;
+        }
+        const auto& doc = Document();
+        const bool edit = !Playing();
+        if (!host)
+        {
+            add(Action::EditMenu, 98, 7, 45, 34);
+            add(Action::WindowMenu, 144, 7, 76, 34);
+            add(Action::Save, 234, 8, 34, 32, edit);
+            add(Action::Undo, 272, 8, 31, 32, edit && doc.CanUndo());
+            add(Action::Redo, 304, 8, 31, 32, edit && doc.CanRedo());
+            add(Action::Play, width - (Playing() ? 175 : 98), 8, 84, 32);
+            if (Playing())
+            {
+                add(Action::Pause, width - 84, 8, 33, 32);
+                add(Action::Step, width - 47, 8, 33, 32);
+            }
+        }
+        if (v.w)
+        {
+            for (int i = 0; i < 3; ++i) add(Action::Mode, v.x + 6 + 34*i, v.y + 4, 32, 30, edit, i);
+            add(Action::Snap, v.x + 117, v.y + 4, 34, 30, edit);
+            add(Action::Grid, v.x + v.w - 79, v.y + 4, 34, 30);
+            add(Action::Frame, v.x + v.w - 42, v.y + 4, 34, 30);
+        }
+        ListControls();
+        if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
+        {
+            const auto fields = Properties();
+            const auto rows = fields.matrix ? 4u : 3u;
+            inspectorLimit = std::max(0.f, 230.f + rows * 65 - p.h);
+            inspectorOffset = std::clamp(inspectorOffset, 0.f, inspectorLimit);
+            const auto x = p.x + 14, y = p.y - inspectorOffset;
+            const auto field = [&](Action action, float a, float b, float w, float h, bool enabled, UInt64 id = 0) {
+                if (b >= p.y && b + h <= p.y + p.h) add(action, a, b, w, h, enabled, id);
+            };
+            field(Action::Rename, x, y + 10, p.w - 28, 32, edit);
+            field(Action::Parent, x, y + 46, p.w - 28, 24, edit && doc.Find(doc.Selected())->parent);
+            field(Action::Matrix, x + p.w - 120, y + 83, 58, 25, edit);
+            field(Action::Reset, x + p.w - 58, y + 83, 30, 25, edit);
+            const auto stride = (p.w - 24) / 3;
+            for (unsigned i = 0; i < rows * 3; ++i)
+                field(Action::Field, x + (i % 3) * stride, y + 140 + (i / 3) * 65,
+                      stride - 4, 30, edit, i);
+            const auto base = y + 160 + rows * 65;
+            field(Action::Assign, x, base, p.w - 66, 42, edit);
+            field(Action::ClearMesh, x + p.w - 58, base, 30, 42, edit && doc.Find(doc.Selected())->mesh.value);
+        }
+        if (menu != Action::None && menuHost == host) MenuControls();
+    }
+
+    void Controller::ListControls()
+    {
+        const bool edit = !Playing();
+        const auto list = [&](Panel panel, Action action, UIntSize& offset, UIntSize count, float top, float step,
+                              const auto& value, bool enabled) {
+            const auto r = Area(panel);
+            if (!r.w) return;
+            const auto capacity = Capacity(panel);
+            offset = std::min(offset, count > capacity ? count - capacity : 0);
+            for (UIntSize i = offset; i < std::min(offset + capacity, count); ++i)
+                controls.PushBack({action, value(i), {r.x + 6., r.y + top + (i - offset) * step, r.w - 12., step - 1.}, enabled});
+        };
+        if (const auto r = Area(Panel::Tree); r.w)
+        {
+            controls.PushBack({Action::Create, 0, {r.x + 8., r.y + 6., 78, 28}, edit});
+            controls.PushBack({Action::Duplicate, 0, {r.x + r.w - 103., r.y + 6., 30, 28}, edit && Document().Selected()});
+            controls.PushBack({Action::Delete, 0, {r.x + r.w - 71., r.y + 6., 30, 28}, edit && Document().Selected()});
+            controls.PushBack({Action::Reload, 0, {r.x + r.w - 39., r.y + 6., 30, 28}, edit});
+        }
+        list(Panel::Tree, Action::Select, scroll, m_scene->rows.Size(), 41, 28,
+             [&](UIntSize i) { return m_scene->rows[i].id; }, edit);
+        list(Panel::Projects, Action::Project, projectScroll, sources.Size(), 5, 33,
+             [](UIntSize i) { return i; }, edit);
+        list(Panel::Assets, Action::Asset, assetScroll, m_scene->meshes.Size(), 5, 43,
+             [&](UIntSize i) { return m_scene->meshes[i]; }, edit);
+    }
+
+    void Controller::MenuControls()
+    {
+        float y = 46;
+        const auto append = [&](Action action, bool enabled, UInt64 id = 0) {
+            controls.PushBack({action, id, {menu == Action::WindowMenu ? 144. : 94., y, 224, 31}, enabled, true});
+            y += 31;
+        };
+        if (menu == Action::WindowMenu)
+        {
+            for (int i = 0; i < PanelCount; ++i) append(Action::Show, true, i);
+            append(Action::ResetLayout, true);
+        }
+        else
+        {
+            const bool edit = !Playing(), selected = edit && Document().Selected();
+            append(Action::Create, edit);
+            append(Action::Rename, selected);
+            append(Action::Duplicate, selected);
+            append(Action::Delete, selected);
+            append(Action::Parent, selected && Document().Find(Document().Selected())->parent);
+            append(Action::Reload, edit);
+        }
+    }
+}

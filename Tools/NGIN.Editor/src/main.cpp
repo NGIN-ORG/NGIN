@@ -2,6 +2,7 @@
 
 #include <NGIN/IO/FileSystemUtilities.hpp>
 #include <NGIN/IO/LocalFileSystem.hpp>
+#include <algorithm>
 #include <charconv>
 #include <iomanip>
 #include <iostream>
@@ -24,9 +25,9 @@ namespace
 
     auto Sources(int argc, char** argv, Options& options, bool& inspect) -> Containers::Vector<Source>
     {
-        fs::path scene, pack, workspace;
+        fs::path scene, pack, workspace, extra, extraPack;
         Containers::Vector<fs::path> snapshots;
-        bool flat = false;
+        bool flat = false, openExtra = false;
         for (int i = 1; i < argc; ++i)
         {
             const std::string_view arg = argv[i];
@@ -38,6 +39,8 @@ namespace
             else if (arg == "--pack") pack = next();
             else if (arg == "--workspace") workspace = next();
             else if (arg == "--product") snapshots.EmplaceBack(next());
+            else if (arg == "--extra-3d") { extra = next(); extraPack = next(); }
+            else if (arg == "--open-extra") openExtra = true;
             else if (arg == "--2d") flat = true;
             else if (arg == "--vulkan") options.d3d12 = false;
 #ifdef _WIN32
@@ -47,6 +50,7 @@ namespace
             else if (arg == "--allow-software") options.device.allowSoftware = true;
             else if (arg == "--inspect-scene") inspect = true;
             else if (arg == "--verify") options.verify = true;
+            else if (arg == "--verify-docking") options.verifyDocking = true;
             else if (arg == "--capture") options.capture = next();
             else if (arg == "--frames")
             {
@@ -58,9 +62,22 @@ namespace
             else throw std::runtime_error("Unknown editor option " + std::string(arg));
         }
         options.device.presentation = !options.verify && options.capture.empty() && !inspect;
+        if (options.verifyDocking)
+        {
+            if (!options.device.presentation || options.frames)
+                throw std::runtime_error("--verify-docking is a standalone window test");
+            options.frames = 24;
+        }
+        if (options.device.presentation && !options.frames)
+        {
+            const auto directory = workspace.empty() ? fs::current_path() : fs::absolute(workspace).parent_path();
+            options.layout = directory / ".ngin-editor-layout";
+        }
         if ((options.frames && !options.device.presentation) || (inspect && (options.verify || !options.capture.empty())))
             throw std::runtime_error("Choose one of inspection, offscreen verification/capture or windowed playback");
 
+        if ((!extra.empty() && workspace.empty()) || (openExtra && (extra.empty() || flat)))
+            throw std::runtime_error("--extra-3d takes a scene and pack beside workspace products");
         Containers::Vector<Source> sources;
         if (!workspace.empty() && snapshots.Size() && scene.empty() && pack.empty())
         {
@@ -73,6 +90,11 @@ namespace
                 sources.PushBack({project.name.CStr(), files, project.pipeline});
                 if (flat && project.pipeline == Pipeline::TwoD && sources.Size() > 1)
                     std::swap(sources[0], sources[sources.Size() - 1]);
+            }
+            if (!extra.empty())
+            {
+                sources.PushBack({extra.stem().stem().string(), {extra, extraPack}, Pipeline::ThreeD});
+                if (openExtra) std::rotate(sources.begin(), sources.end() - 1, sources.end());
             }
         }
         else if (!scene.empty() && !pack.empty() && workspace.empty() && !snapshots.Size())

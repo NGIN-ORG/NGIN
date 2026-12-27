@@ -1,0 +1,283 @@
+#include "Controller.hpp"
+#include <NGIN/Text/Unicode/Utf8.hpp>
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace NGIN::Editor
+{
+    namespace
+    {
+        using Key = Platform::Key;
+        using Math::Vector2D;
+
+        auto Offset(UIntSize index, float wheel, UIntSize total, UIntSize capacity) -> UIntSize
+        {
+            return UIntSize(std::clamp(int(index) - int(std::round(wheel)), 0, std::max(0, int(total) - int(capacity))));
+        }
+    }
+
+    auto Controller::Selected(UInt64 id) const -> bool
+    {
+        return std::ranges::find(selection, id) != selection.end();
+    }
+
+    void Controller::Select(UInt64 id, bool extend)
+    {
+        if (id && !Document().Find(id)) return;
+        if (!extend || !id) selection.Clear();
+        if (id)
+        {
+            if (const auto i = std::ranges::find(selection, id); i != selection.end())
+                selection.Erase(UIntSize(i - selection.begin()));
+            else selection.PushBack(id);
+        }
+        Apply(m_scene->session.Select(selection.Size() ? selection[selection.Size() - 1] : 0));
+        inspectorOffset = 0;
+        Reflow();
+    }
+
+    auto Controller::CursorShape() const -> Platform::Cursor
+    {
+        using Platform::Cursor;
+        if (host != inputHost) return Cursor::Arrow;
+        const auto control = Dragging() ? m_drag : Hit(mouse);
+        if (!control.enabled) return Cursor::Arrow;
+        if (control.action == Action::DividerDrag)
+            return desktop.nodes[control.id].vertical ? Cursor::ResizeVertical : Cursor::ResizeHorizontal;
+        if (Dragging() && m_moved) return Cursor::Move;
+        if (control.action == Action::Field) return ActiveField() < 0 ? Cursor::ResizeHorizontal : Cursor::Text;
+        if (control.action == Action::Rename) return Cursor::Text;
+        return control.action == Action::None ? Cursor::Arrow : Cursor::Hand;
+    }
+
+    void Controller::EditCommand(Action action, UInt64 id)
+    {
+        auto& doc = m_scene->session;
+        const auto panel = Panel(id);
+        const auto& bounds = desktop.windows[host].bounds;
+        switch (action)
+        {
+        case Action::Tab: desktop.Activate(panel); break;
+        case Action::Maximize: desktop.Maximize(panel); break;
+        case Action::Hide: desktop.Hide(panel); break;
+        case Action::Float:
+        {
+            const auto group = desktop.GroupOf(panel);
+            if (group < 0) break;
+            const auto r = layout.areas[group];
+            desktop.Float(panel, {bounds.x + int(r.x * scale) + 32, bounds.y + int(r.y * scale) + 20,
+                          UInt32(std::max(330.f, r.w) * scale), UInt32(std::max(330.f, r.h) * scale), scale});
+            break;
+        }
+        case Action::DockBack: desktop.Hide(panel); desktop.Show(panel); break;
+        case Action::WindowMenu: case Action::EditMenu: menu = action; menuHost = host; break;
+        case Action::Show: desktop.Show(panel); break;
+        case Action::ResetLayout:
+        {
+            const auto b = desktop.windows[0].bounds;
+            desktop = {};
+            desktop.windows[0].bounds = b;
+            break;
+        }
+        case Action::Create: Apply(doc.Create()); break;
+        case Action::Duplicate: if (doc.Selected()) Apply(doc.Duplicate()); break;
+        case Action::Delete: if (doc.Selected()) Apply(doc.Delete()); break;
+        case Action::Parent: if (doc.Selected()) Apply(doc.Reparent(0)); break;
+        case Action::Rename:
+            if (doc.Selected())
+            {
+                desktop.Show(Panel::Inspector);
+                inspectorOffset = 0;
+                m_naming = m_replace = true;
+                m_typed = doc.Find(doc.Selected())->Name();
+            }
+            break;
+        case Action::Asset: asset = id; break;
+        case Action::Assign:
+            if (asset) Apply(doc.SetMesh({asset}, m_scene->pack));
+            else { desktop.Show(Panel::Assets); message = "Select a mesh in Assets, then click the mesh field to assign it"; }
+            break;
+        case Action::ClearMesh: Apply(doc.SetMesh({}, m_scene->pack)); break;
+        case Action::Snap: snap = !snap; break;
+        case Action::Mode: tool = Tool(id); break;
+        default: break;
+        }
+    }
+
+    auto Controller::NameInput(const Platform::InputFrame& input) -> bool
+    {
+        if (input.Pressed(Key::Escape) || input.PressesOverflowed())
+        {
+            m_typed.clear();
+            m_naming = false;
+            message.clear();
+            return true;
+        }
+        if (input.Pressed(Key::Backspace) && !m_typed.empty())
+        {
+            if (m_replace) m_typed.clear();
+            else
+            {
+                auto i = m_typed.size() - 1;
+                while (i && (m_typed[i] & 0xc0) == 0x80) --i;
+                m_typed.resize(i);
+            }
+            m_replace = false;
+        }
+        for (auto c : input.TextInput())
+        {
+            if (m_replace) m_typed.clear();
+            m_replace = false;
+            char bytes[4];
+            const auto n = Text::Unicode::EncodeUtf8(c, bytes);
+            if (m_typed.size() + n <= 120) m_typed.append(bytes, n);
+        }
+        const bool click = input.Pressed(Key::MouseLeft);
+        const bool save = input.Down(Key::Control) && input.Pressed(Key::S);
+        if (!(input.quit || click || save || input.Pressed(Key::Enter) || input.Pressed(Key::Tab))) return true;
+        if (!Apply(m_scene->session.Rename(m_typed))) return true;
+        m_typed.clear();
+        m_naming = false;
+        Reflow();
+        return !input.quit && !click && !save;
+    }
+
+    void Controller::PlaceAsset(UInt64 mesh, Vector2D point)
+    {
+        if (!viewport.Contains(point) || !mesh) return;
+        auto at = camera.Placement(viewport, point);
+        if (snap) for (UIntSize i = 0; i < 3; ++i) at[i] = std::round(at[i] * 4) / 4;
+        Math::AffineMatrix3D local;
+        local.SetTranslation(at);
+        Apply(m_scene->session.CreateMesh(m_scene->pack, {mesh}, std::format("Mesh {}", mesh), 0, local));
+    }
+
+    auto Controller::Interact(const Platform::InputFrame& input) -> bool
+    {
+        const auto pressed = [&](Key k) { return input.Pressed(k); };
+        const bool click = pressed(Key::MouseLeft), held = input.Down(Key::MouseLeft);
+        const bool ctrl = input.Down(Key::Control);
+        const auto hit = Hit(mouse);
+        const auto x = float(mouse.X()), y = float(mouse.Y());
+        if (Dragging())
+        {
+            const bool cancel = pressed(Key::Escape) || !input.focused;
+            m_moved = m_moved || Math::Distance(mouse, m_grab) > 5;
+            if (m_moved && !cancel && m_drag.action == Action::DividerDrag)
+                desktop.Resize(host, int(m_drag.id), x, y);
+            else if (m_moved && !cancel)
+            {
+                const auto b = desktop.windows[host].bounds;
+                const auto px = b.x + input.mouseX, py = b.y + input.mouseY;
+                drop = {};
+                Vector2D point;
+                for (int j = 0; j <= WindowCount; ++j)
+                {
+                    const int index = j == 0 ? host : WindowCount - j;
+                    if ((j && index == host) || (index && desktop.windows[index].root < 0)) continue;
+                    const auto& dest = desktop.windows[index].bounds;
+                    if (px < dest.x || px >= dest.x + float(dest.width) ||
+                        py < dest.y || py >= dest.y + float(dest.height)) continue;
+                    const auto factor = desktop.Arrange(index).scale;
+                    const auto u = (px - dest.x) / factor, v = (py - dest.y) / factor;
+                    point = Vector2D{u,v};
+                    drop = desktop.Target(index, u, v);
+                    break;
+                }
+                if (m_drag.action == Action::Tab)
+                {
+                    draggingTab = true;
+                    if (ctrl) drop = {};
+                    if (!held)
+                    {
+                        const auto panel = Panel(m_drag.id);
+                        if (drop.host >= 0) desktop.Dock(panel, drop);
+                        else desktop.Float(panel, {int(px) - 48, int(py) - 12,
+                                    UInt32((panel == Panel::View ? 800 : 354) * b.scale), UInt32(554 * b.scale), b.scale});
+                    }
+                }
+                else if (drop.host >= 0)
+                {
+                    const int from = host;
+                    UseWindow(drop.host);
+                    if (m_drag.action == Action::Asset && !held) PlaceAsset(m_drag.id, point);
+                    if (m_drag.action == Action::Select)
+                    {
+                        const auto row = Hit(point);
+                        dragRow = row.action == Action::Select ? row.id : 0;
+                        if (!held && Area(Panel::Tree).Contains(float(point.X()), float(point.Y())))
+                            Apply(m_scene->session.Reparent(dragRow));
+                    }
+                    UseWindow(from);
+                }
+            }
+            if (!held || cancel)
+            {
+                m_drag = {};
+                draggingTab = m_moved = false;
+                drop = {};
+                dragRow = 0;
+            }
+            Reflow();
+            return true;
+        }
+        if (menu != Action::None)
+        {
+            const bool inside = menuHost == host && hit.popup;
+            if (pressed(Key::Escape) || click || !input.focused)
+            {
+                menu = Action::None;
+                if (inside && click && hit.enabled) Invoke(hit.action, hit.id);
+                Reflow();
+            }
+            return true;
+        }
+        if (ctrl)
+        {
+            if (pressed(Key::Digit0)) { Invoke(Action::ResetLayout); return true; }
+            for (int i = 0; i < PanelCount; ++i)
+                if (pressed(Key(int(Key::Digit1) + i))) { Invoke(Action::Show, i); return true; }
+            if (pressed(Key::Space))
+            {
+                const auto at = desktop.Target(host, x, y);
+                if (at.index >= 0) Invoke(Action::Maximize, UInt64(desktop.nodes[at.index].active));
+                return true;
+            }
+        }
+        if (!Playing())
+        {
+            if (ctrl && pressed(Key::D)) { Invoke(Action::Duplicate); return true; }
+            if (ctrl && pressed(Key::N)) { Invoke(Action::Create); return true; }
+            if (pressed(Key::Delete)) { Invoke(Action::Delete); return true; }
+            if (pressed(Key::F2)) { Invoke(Action::Rename); return true; }
+            if (!ctrl && pressed(Key::W)) tool = Tool::Move;
+            if (!ctrl && pressed(Key::E)) tool = Tool::Rotate;
+            if (!ctrl && pressed(Key::R)) tool = Tool::Scale;
+            if (!ctrl && pressed(Key::X)) snap = !snap;
+        }
+        if (input.wheel && !viewport.Contains(mouse))
+        {
+            if (Area(Panel::Tree).Contains(x,y)) scroll = Offset(scroll, input.wheel, m_scene->rows.Size(), HierarchyCapacity());
+            if (Area(Panel::Projects).Contains(x,y)) projectScroll = Offset(projectScroll, input.wheel, sources.Size(), Capacity(Panel::Projects));
+            if (Area(Panel::Assets).Contains(x,y)) assetScroll = Offset(assetScroll, input.wheel, m_scene->meshes.Size(), Capacity(Panel::Assets));
+            if (Area(Panel::Inspector).Contains(x,y)) inspectorOffset += -input.wheel * 34;
+            Reflow();
+        }
+        if (!click || !hit.enabled) return false;
+        if (hit.action == Action::Tab || hit.action == Action::DividerDrag ||
+            hit.action == Action::Select || hit.action == Action::Asset)
+        {
+            if (hit.action == Action::Select) Select(hit.id, ctrl);
+            else if (hit.action != Action::DividerDrag) Invoke(hit.action, hit.id);
+            if (held && !(ctrl && hit.action == Action::Select))
+            {
+                m_drag = hit;
+                m_grab = mouse;
+                m_moved = false;
+            }
+            return true;
+        }
+        return false;
+    }
+}

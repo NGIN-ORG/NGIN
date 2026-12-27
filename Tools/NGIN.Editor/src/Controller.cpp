@@ -1,5 +1,8 @@
 #include "Controller.hpp"
 
+#include <NGIN/Editor/Inspector.hpp>
+#include <NGIN/Math/Decomposition.hpp>
+#include <numbers>
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -59,13 +62,25 @@ namespace NGIN::Editor
     OpenScene::OpenScene(const Source& source) : pack(Load(storage, source.files.pack))
     {
         if (auto r = session.Open(Path(source.files.scene), pack); !r) throw std::runtime_error(r.error().CStr());
+        for (UIntSize i = 0; i < pack.Count(); ++i)
+        {
+            const auto id = *pack.IdAt(i);
+            if (pack.Mesh(id)) meshes.PushBack(id.value);
+        }
+        Rebuild();
+        Refresh();
+        if (edit.objects.Size()) (void)session.Select(edit.objects[0].id);
+    }
+
+    void OpenScene::Rebuild()
+    {
         rows = Hierarchy(session.Document());
+        structure = session.StructureRevision();
+        edit.objects.Clear();
         // Transform commands never change membership or draw order.
         for (const auto& object : session.Document().objects)
             if (object.mesh.value) edit.objects.PushBack({object.id, object.mesh, {}, {}});
         std::ranges::sort(edit.objects, {}, &World::Instance::id);
-        Refresh();
-        if (edit.objects.Size()) (void)session.Select(edit.objects[0].id);
     }
 
     void OpenScene::Refresh()
@@ -111,71 +126,20 @@ namespace NGIN::Editor
         ++m_generation;
         active = index;
         matrix = false;
-        scroll = 0;
-        camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD, .yaw = .17, .pitch = .24};
-        camera.Frame(viewport, Snapshot(), m_scene->pack);
-        Layout();
-    }
-
-    void Controller::Resize(UInt32 w, UInt32 h)
-    {
-        if (!w || !h) return;
-        scale = std::min({1.f, w / 1030.f, h / 720.f});
-        width = w / scale;
-        height = h / scale;
-        viewport = {232, 104, width - 528., height - 136.};
-        if (m_scene) Layout();
-    }
-
-    auto Controller::HierarchyCapacity() const -> UIntSize
-    {
-        return static_cast<UIntSize>((height - 332) / 34);
-    }
-
-    void Controller::Layout()
-    {
-        controls.Clear();
-        const auto add = [&](Action action, F64 x, F64 y, F64 w, F64 h, bool enabled = true, UInt64 id = 0) {
-            controls.PushBack({action, id, {x, y, w, h}, enabled});
-        };
-        const double center = width * .5, right = width - 296.;
-        if (Prompt())
-        {
-            const double y = height * .5 + 29;
-            add(Action::Cancel, center - 183, y, 88, 34);
-            add(Action::Discard, center - 4, y, 86, 34);
-            add(Action::SaveFirst, center + 92, y, 92, 34);
-            return;
-        }
-        const auto& doc = Document();
-        const bool edit = !Playing();
-        add(Action::Save, 148, 13, 80, 34, edit);
-        add(Action::Undo, 250, 13, 34, 34, edit && doc.CanUndo());
-        add(Action::Redo, 288, 13, 34, 34, edit && doc.CanRedo());
-        add(Action::Play, center - 89, 13, 88, 34);
-        add(Action::Pause, center + 5, 13, 36, 34, Playing());
-        add(Action::Step, center + 47, 13, 36, 34, Playing());
-        add(Action::Reload, 186, 72, 26, 26, edit);
-        const auto& rows = m_scene->rows;
-        for (UIntSize i = scroll; i < std::min(scroll + HierarchyCapacity(), rows.Size()); ++i)
-            add(Action::Select, 9, 112 + (i - scroll) * 34, 214, 32, edit, rows[i].id);
-        for (UIntSize i = projectScroll; i < std::min(projectScroll + ProjectCapacity, sources.Size()); ++i)
-            add(Action::Project, 9, height - 177 + (i - projectScroll) * 36, 214, 34, edit, i);
-        add(Action::Grid, right - 116, 68, 34, 28);
-        add(Action::Frame, right - 76, 68, 58, 28);
-        if (!doc.Selected()) return;
-        const auto properties = Properties();
-        add(Action::Matrix, right + 179, 179, 58, 26, edit);
-        add(Action::Reset, right + 244, 179, 34, 26, edit);
-        const unsigned count = properties.matrix ? 12 : 9;
-        for (unsigned i = 0; i < count; ++i)
-            add(Action::Field, right + 16 + (i % 3) * 90, 244 + (i / 3) * 70, 84, 32, edit, i);
+        scroll = assetScroll = 0;
+        inspectorOffset = 0;
+        asset = 0;
+        selection.Clear();
+        if (Document().Selected()) selection.PushBack(Document().Selected());
+        camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD, .yaw = .18, .pitch = .38};
+        camera.Frame(m_sceneViewport, Snapshot(), m_scene->pack);
+        Reflow();
     }
 
     auto Controller::Hit(Vector2D point) const -> Control
     {
-        for (const auto& control : controls)
-            if (control.box.Contains(point)) return control;
+        for (auto i = controls.Size(); i > 0; --i)
+            if (controls[i - 1].box.Contains(point)) return controls[i - 1];
         return {};
     }
 
@@ -186,6 +150,13 @@ namespace NGIN::Editor
             message = result.error().CStr();
             return false;
         }
+        if (m_scene->structure != Document().StructureRevision())
+        {
+            m_scene->Rebuild();
+            selection.Clear();
+            if (Document().Selected()) selection.PushBack(Document().Selected());
+            ++m_generation;
+        }
         m_scene->Refresh();
         message.clear();
         return true;
@@ -194,7 +165,7 @@ namespace NGIN::Editor
     void Controller::Focus()
     {
         const auto* item = Document().Find(Document().Selected());
-        camera.Frame(viewport, Snapshot(), m_scene->pack, item && item->mesh.value ? item->id : 0);
+        camera.Frame(m_sceneViewport, Snapshot(), m_scene->pack, item && item->mesh.value ? item->id : 0);
     }
 
     void Controller::Invoke(Action action, UInt64 id)
@@ -202,7 +173,7 @@ namespace NGIN::Editor
         auto& doc = m_scene->session;
         if (Prompt())
         {
-            if (action == Action::Cancel) { m_pending = {}; Layout(); return; }
+            if (action == Action::Cancel) { m_pending = {}; Reflow(); return; }
             if (action != Action::Discard && action != Action::SaveFirst) return;
             if (action == Action::SaveFirst && !Apply(doc.Save())) return;
             action = m_pending;
@@ -219,12 +190,17 @@ namespace NGIN::Editor
                 m_pending = action;
                 m_target = id;
                 message.clear();
-                Layout();
+                Reflow();
                 return;
             }
         }
 
-        if (action == Action::Play)
+        if ((action >= Action::Tab && action <= Action::ResetLayout) || action == Action::DockBack ||
+            action == Action::EditMenu)
+        {
+            EditCommand(action, id);
+        }
+        else if (action == Action::Play)
         {
             if (m_play)
             {
@@ -266,14 +242,14 @@ namespace NGIN::Editor
             case Action::Save: Apply(doc.Save()); break;
             case Action::Undo: if (doc.CanUndo()) Apply(doc.Undo()); break;
             case Action::Redo: if (doc.CanRedo()) Apply(doc.Redo()); break;
-            case Action::Select: Apply(doc.Select(id)); break;
+            case Action::Select: Select(id, false); break;
             case Action::Matrix: matrix = !matrix; break;
             case Action::Reset: Apply(doc.SetLocal({})); break;
             case Action::Field: StartDrag(Axis::None, int(id)); break;
-            default: break;
+            default: EditCommand(action, id); break;
             }
         }
-        Layout();
+        Reflow();
     }
 
     void Controller::Abort()
@@ -283,20 +259,20 @@ namespace NGIN::Editor
         m_field = -1;
         m_typed.clear();
         m_held = m_scrub = false;
-        Layout();
+        Reflow();
     }
 
     void Controller::StartDrag(Axis axis, int field)
     {
         auto& doc = m_scene->session;
         if (!doc.Selected() || !Apply(doc.BeginEdit())) return;
-        const auto& object = *doc.Find(doc.Selected());
         m_axis = axis;
         m_field = field;
         m_pivot = Pivot();
-        m_parent = object.parent ? *doc.WorldTransform(object.parent) : Math::AffineMatrix3D{};
         m_from = mouse;
-        m_local = object.local;
+        m_rotation = 0;
+        m_last = mouse;
+        m_local = doc.Find(doc.Selected())->local;
         m_fields = Properties();
         m_scrub = false;
         m_held = true;
@@ -308,18 +284,50 @@ namespace NGIN::Editor
         auto& doc = m_scene->session;
         if (m_axis != Axis::None)
         {
-            const auto delta = camera.Drag(viewport, m_pivot, m_axis, m_from, mouse, m_parent);
-            if (!delta) { message = "Cannot move this axis under a singular parent"; return; }
-            auto local = m_local;
-            local.SetTranslation(local.Translation() + *delta);
-            Apply(doc.Preview(local));
+            Math::AffineMatrix3D change;
+            const auto index = UIntSize(m_axis) - 1;
+            const auto quantize = [&](double value, double unit) { return snap ? std::round(value / unit) * unit : value; };
+            if (tool == Tool::Move)
+            {
+                auto delta = camera.Drag(viewport, m_pivot, m_axis, m_from, mouse);
+                if (!delta) { message = "This axis is aligned with the view"; return; }
+                (*delta)[index] = quantize((*delta)[index], .25);
+                change.SetTranslation(*delta);
+            }
+            else
+            {
+                if (tool == Tool::Rotate)
+                {
+                    Vector3D unit{};
+                    unit[index] = 1.;
+                    const auto center = camera.Project(viewport, m_pivot);
+                    if (!center) return;
+                    const auto a = m_last - *center, b = mouse - *center;
+                    if (Math::Length(b) < 4.) return;
+                    const auto sense = camera.Origin()[index] < m_pivot[index] ? -1. : 1.;
+                    m_rotation += sense * std::atan2(a.Y() * b.X() - a.X() * b.Y(), Math::Dot(a, b));
+                    m_last = mouse;
+                    const auto angle = quantize(m_rotation, std::numbers::pi / 12.);
+                    const auto q = Math::QuaternionFromAxisAngle(unit, angle);
+                    change = Math::ToAffineMatrix3(Math::Transform3D{Vector3D{}, q, Vector3D{1,1,1}});
+                }
+                else
+                {
+                    const auto axis = camera.Handles(viewport, m_pivot)[index];
+                    if (axis.axis == Axis::None) return;
+                    const auto distance = Math::Dot(mouse - m_from, Math::Normalize(axis.end - axis.start));
+                    change(index, index) = std::max(.01, 1 + quantize(distance * .01, .1));
+                }
+                change.SetTranslation(m_pivot - Math::TransformPoint(change, m_pivot));
+            }
+            Apply(doc.PreviewGroup({selection.data(), selection.Size()}, change));
         }
         else
         {
             const double dx = mouse.X() - m_from.X();
             if (std::abs(dx) < 3 && !m_scrub) return;
             m_scrub = true;
-            const auto speed = !m_fields.matrix && m_field >= 3 && m_field < 6 ? .5 : .01;
+            const auto speed = TransformProperties(m_fields.matrix)[m_field].step;
             auto next = Replace(m_local, m_fields, m_field, m_fields.values[m_field] + dx * speed);
             if (next) Apply(doc.Preview(*next));
             else message = next.error().CStr();
@@ -348,7 +356,7 @@ namespace NGIN::Editor
         m_field = -1;
         m_held = m_scrub = false;
         m_typed.clear();
-        Layout();
+        Reflow();
         return true;
     }
 
@@ -397,8 +405,16 @@ namespace NGIN::Editor
     {
         const auto pressed = [&](Key k) { return input.Pressed(k); };
         const auto down = [&](Key k) { return input.Down(k); };
+        if (inputHost != host && Document().Editing()) Abort();
+        inputHost = host;
         mouse = Vector2D{input.mouseX / scale, input.mouseY / scale};
-        if (input.quit && !Prompt()) { Invoke(Action::Close); return; }
+        if (m_naming && NameInput(input)) return;
+        if (input.quit && !Prompt())
+        {
+            if (host) { desktop.ReturnWindow(host); UseWindow(0); }
+            else Invoke(Action::Close);
+            return;
+        }
         if (!input.focused && Document().Editing()) { Abort(); return; }
         if (Prompt())
         {
@@ -427,6 +443,7 @@ namespace NGIN::Editor
             }
             if (!Finish()) return;
         }
+        if (Interact(input)) return;
         if (pressed(Key::F5) || (Playing() && pressed(Key::Escape))) Invoke(Action::Play);
         else if (Playing() && pressed(Key::Space)) Invoke(Action::Pause);
         else if (Playing() && pressed(Key::F6)) Invoke(Action::Step);
@@ -451,9 +468,10 @@ namespace NGIN::Editor
             }
             if (viewport.Contains(mouse) && !Playing())
             {
-                const auto axis = Document().Selected() ? camera.HitAxis(viewport, Pivot(), mouse) : Axis::None;
+                const auto axis = !Document().Selected() ? Axis::None : tool == Tool::Rotate ?
+                    camera.HitRing(viewport, Pivot(), mouse) : camera.HitAxis(viewport, Pivot(), mouse);
                 if (axis != Axis::None && down(Key::MouseLeft)) StartDrag(axis, -1);
-                else Invoke(Action::Select, camera.Pick(viewport, mouse, Snapshot(), m_scene->pack));
+                else Select(camera.Pick(viewport, mouse, Snapshot(), m_scene->pack), down(Key::Control));
             }
         }
         if (viewport.Contains(mouse))
@@ -462,15 +480,6 @@ namespace NGIN::Editor
             const auto delta = Vector2D{input.deltaX / scale, input.deltaY / scale};
             if (down(Key::MouseMiddle) || (camera.orthographic && down(Key::MouseRight))) camera.Pan(viewport, delta);
             else if (down(Key::MouseRight)) camera.Orbit(delta);
-        }
-        else if (mouse.X() < 232 && input.wheel)
-        {
-            const bool projects = mouse.Y() >= height - 229;
-            auto& first = projects ? projectScroll : scroll;
-            const auto count = projects ? int(sources.Size()) - int(ProjectCapacity)
-                                        : int(m_scene->rows.Size()) - int(HierarchyCapacity());
-            first = std::clamp(int(first) - int(input.wheel), 0, std::max(0, count));
-            Layout();
         }
     }
 }

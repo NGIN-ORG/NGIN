@@ -231,7 +231,7 @@ namespace NGIN::Editor
                               UI::CornerRadius::Uniform(UI::Dp{radius}), color);
         }
 
-        void Arrow(UI::PaintContext& paint, const Handle& handle, bool hovered)
+        void Arrow(UI::PaintContext& paint, const Handle& handle, bool hovered, bool scale)
         {
             const auto direction = Math::Normalize(handle.end - handle.start);
             const auto normal = Vector2D{-direction.Y(), direction.X()};
@@ -246,6 +246,12 @@ namespace NGIN::Editor
             }
             paint.Line(Point(start), Point(handle.end), 5, shade);
             paint.Line(Point(start), Point(handle.end), hovered ? 3.8f : 2.7f, ink);
+            if (scale)
+            {
+                paint.Fill({F32(handle.end.X()-6), F32(handle.end.Y()-6), 12, 12}, shade);
+                paint.Fill({F32(handle.end.X()-5), F32(handle.end.Y()-5), 10, 10}, ink);
+                return;
+            }
             const auto half = hovered ? 6.5 : 5.;
             for (auto edge : {base - normal * half, base + normal * half})
             {
@@ -260,24 +266,27 @@ namespace NGIN::Editor
     auto Grid(const Controller& app) -> PreparedRenderPacket
     {
         const auto v = app.viewport;
-        const UI::Rect area{F32(v.x), F32(v.y), F32(v.width), F32(v.height)};
+        const UI::Rect area = v.width ? UI::Rect{F32(v.x), F32(v.y), F32(v.width), F32(v.height)}
+                                      : UI::Rect{0, 0, app.width, app.height};
         const UI::PixelSize size{UInt32(std::lround(app.width * app.scale)), UInt32(std::lround(app.height * app.scale))};
         UI::DisplayListBuilder builder;
         builder.PushClip(area);
-        if (app.camera.orthographic)
+        if (!v.width)
+            builder.Fill(area, Ink(0x171916));
+        else if (app.camera.orthographic)
             builder.Fill(area, Ink(0x1b2533));
         else
         {
             const auto horizon = F32(std::clamp(.5 - .5 * std::numbers::sqrt3 * std::tan(app.camera.pitch), .10, .88));
             const auto sky = area.height * horizon;
-            builder.FillGradient({area.x, area.y, area.width, sky + 1}, {}, {Ink(0x25354a), Ink(0x384b5c)});
-            builder.FillGradient({area.x, area.y + sky, area.width, area.height - sky}, {}, {Ink(0x384b5c), Ink(0x1d2736)});
+            builder.FillGradient({area.x, area.y, area.width, sky + 1}, {}, {Ink(0x303f43), Ink(0x566367)});
+            builder.FillGradient({area.x, area.y + sky, area.width, area.height - sky}, {}, {Ink(0x566367), Ink(0x222b30)});
         }
         if (auto result = builder.PopClip(); !result) throw std::runtime_error(result.error().message.CStr());
         auto list = std::move(builder).Finish();
         if (!list) throw std::runtime_error(list.error().message.CStr());
         auto packet = UI::UIRenderer{}.Build(*list, size, app.scale, Ink(0x1d2736));
-        if (packet.batches.empty()) return packet;
+        if (!v.width || packet.batches.empty()) return packet;
 
         const auto first = packet.indices.size();
         const auto view = Math::Matrix4D{app.camera.ViewProjection(v)};
@@ -289,12 +298,25 @@ namespace NGIN::Editor
 
     void Gizmo(const Controller& app, UI::PaintContext& paint)
     {
-        if (app.Playing() || !app.Document().Selected()) return;
-        Selection(app, paint, app.Document().Selected());
+        if (!app.viewport.width || app.Playing() || !app.Document().Selected()) return;
+        for (auto id : app.selection) Selection(app, paint, id);
         const auto pivot = app.Pivot();
+        if (app.tool == Tool::Rotate)
+        {
+            const auto active = app.camera.HitRing(app.viewport, pivot, app.mouse);
+            for (auto axis : {Axis::X, Axis::Y, Axis::Z})
+            {
+                const auto ring = app.camera.Ring(app.viewport, pivot, axis);
+                if (!ring) continue;
+                for (UIntSize i = 1; i < ring->size(); ++i)
+                    paint.Line(Point((*ring)[i-1]), Point((*ring)[i]), axis == active ? 4.5f : 2.1f,
+                               AxisColors[UIntSize(axis)-1]);
+            }
+            return;
+        }
         const auto hover = app.camera.HitAxis(app.viewport, pivot, app.mouse);
         for (const auto& handle : app.camera.Handles(app.viewport, pivot))
-            if (handle.axis != Axis::None) Arrow(paint, handle, hover == handle.axis);
+            if (handle.axis != Axis::None) Arrow(paint, handle, hover == handle.axis, app.tool == Tool::Scale);
         const auto center = app.camera.Project(app.viewport, pivot);
         if (!center || !app.viewport.Contains(*center)) return;
         Disc(paint, *center, 6, Ink(0x0b121f));

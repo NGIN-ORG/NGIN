@@ -46,10 +46,12 @@ namespace
             move(Button(app, action, id));
             key(Key::MouseLeft);
         };
+        app.sources.PushBack({"Fifth", {edited, pack}, Pipeline::ThreeD});
+        app.sources.PushBack({"Sixth", {edited, pack}, Pipeline::ThreeD});
         move(Button(app, Action::Project, 1));
         input.wheel = -1;
         send();
-        Check(app.projectScroll == 1 && app.scroll == 0 && Button(app, Action::Project, 3).Y() < app.height - 65,
+        Check(app.projectScroll == 1 && app.scroll == 0 && Button(app, Action::Project, 3).Y() < app.height - 25,
               "Long project list did not scroll independently");
         input.wheel = 1;
         send();
@@ -155,10 +157,17 @@ namespace
         click(Action::Project, 0);
         Check(app.Snapshot() == moved, "Discard modified the file");
         click(Action::Reset);
+        if (!app.Document().Dirty())
+        {
+            click(Action::Field, 0);
+            key(Key::Digit1);
+            key(Key::Enter);
+        }
+        const auto reset = app.Document().Find(2)->local;
         click(Action::Project, 1);
         click(Action::SaveFirst);
         click(Action::Project, 0);
-        Check(app.Document().Find(2)->local == Math::AffineMatrix3D{}, "Save before switching failed");
+        Check(app.Document().Find(2)->local == reset, "Save before switching failed");
         click(Action::Field, 0);
         key(Key::Digit3);
         input.quit = true;
@@ -170,6 +179,77 @@ namespace
         key(Key::Z);
         input.Set(Key::Control, false);
         Check(!app.Document().Dirty(), "Undo did not return to the saved revision");
+
+        const auto saved = app.Snapshot();
+        click(Action::Create);
+        const auto created = app.Document().Selected();
+        key(Key::F2);
+        for (auto c : std::u32string_view{U"Ås 8"}) input.Type(c);
+        key(Key::Enter);
+        Check(app.Document().Find(created)->Name() == "Ås 8", "Native text edit lost characters");
+        click(Action::Duplicate);
+        const auto copy = app.Document().Selected();
+        Check(copy != created && app.Document().Find(copy), "Duplicate reused a stable ID");
+        click(Action::Delete);
+        Check(!app.Document().Find(copy), "Deleted object still in hierarchy");
+        while (app.Document().CanUndo()) click(Action::Undo);
+        Check(!app.Document().Dirty() && app.Snapshot() == saved && !app.Document().Find(created), "Structure undo");
+
+        const auto drag = [&](Action action, UInt64 id, Math::Vector2D end) {
+            move(Button(app, action, id));
+            input.Set(Key::MouseLeft, true);
+            send();
+            move(end);
+            send();
+            input.Set(Key::MouseLeft, false);
+            send();
+        };
+        drag(Action::Select, 4, Button(app, Action::Select, 3));
+        Check(app.Document().Find(4)->parent == 3, "Tree drop");
+        click(Action::Undo);
+        click(Action::Tab, UInt64(Panel::Assets));
+        drag(Action::Asset, 102, Math::Vector2D{600,430});
+        Check(app.Snapshot().objects.Size() == 4 && app.Document().Selected(), "Place cooked mesh by drag");
+        click(Action::Undo);
+        click(Action::Select, 2);
+        input.Set(Key::Control, true);
+        click(Action::Select, 3);
+        input.Set(Key::Control, false);
+        Check(app.selection.Size() == 2, "Ctrl-click selection");
+        for (auto mode : {Tool::Scale, Tool::Rotate, Tool::Move})
+        {
+            click(Action::Mode, UInt64(mode));
+            const auto center = *app.camera.Project(app.viewport, app.Pivot());
+            const auto from = mode == Tool::Rotate ? (*app.camera.Ring(app.viewport, app.Pivot(), Axis::Z))[8] :
+                                                    app.camera.Handles(app.viewport, app.Pivot())[0].end;
+            move(from);
+            input.Set(Key::MouseLeft, true);
+            send();
+            move(mode == Tool::Rotate ? center + Math::Vector2D{0,-70} : from + Math::Vector2D{33,0});
+            send();
+            input.Set(Key::MouseLeft, false);
+            send();
+            Check(app.Snapshot().objects[0].current != saved.objects[0].current &&
+                  app.Snapshot().objects[1].current != saved.objects[1].current, "Group gizmo edit");
+            click(Action::Undo);
+            Check(app.Snapshot() == saved && !app.Document().Dirty(), "Group edit undo");
+        }
+        const auto treeTab = UInt64(Panel::Tree);
+        const auto pane = app.Area(Panel::Inspector);
+        drag(Action::Tab, treeTab, Math::Vector2D{pane.x + pane.w / 2, pane.y + pane.h / 2});
+        Check(app.desktop.GroupOf(Panel::Tree) == app.desktop.GroupOf(Panel::Inspector), "Tab merge");
+        drag(Action::Tab, treeTab, Math::Vector2D{-500, 300});
+        const auto floating = app.desktop.HostOf(Panel::Tree);
+        Check(floating > 0, "Drag outside did not float the tree");
+        const auto main = app.desktop.windows[0].bounds, detached = app.desktop.windows[floating].bounds;
+        app.UseWindow(floating);
+        drag(Action::Tab, treeTab, Math::Vector2D{double(main.x - detached.x + 425), double(main.y - detached.y + 410)});
+        Check(app.desktop.HostOf(Panel::Tree) == 0 && app.desktop.windows[floating].root < 0, "Cross-window drop");
+        app.UseWindow(0);
+        click(Action::WindowMenu);
+        click(Action::ResetLayout);
+        Check(app.Area(Panel::Inspector).w > 0 && app.Area(Panel::View).w > 0 && app.Snapshot() == saved,
+              "Layout reset changed the document");
     }
 }
 

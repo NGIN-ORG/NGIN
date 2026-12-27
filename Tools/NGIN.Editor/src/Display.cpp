@@ -80,7 +80,7 @@ namespace NGIN::Editor
 
                 const auto grid = Grid(app);
                 auto begin = Require(m_device.Record());
-                if (m_generation != app.Generation())
+                if (app.viewport.width && m_generation != app.Generation())
                 {
                     Containers::Vector<Assets::AssetId> meshes;
                     for (const auto& item : app.Scene().edit.objects) meshes.PushBack(item.mesh);
@@ -94,29 +94,32 @@ namespace NGIN::Editor
                 Require(m_device.Submit(Require(begin.Close())));
                 m_ui->OnSubmitted();
 
-                // Place camera NDC in the client viewport. Opaque native panels
-                // cover the margins. Projection and picking use the same rectangle.
-                const auto& v = app.viewport;
-                const auto sx = float(v.width / app.width), sy = float(v.height / app.height);
-                const auto x = float(2 * v.x / app.width + sx - 1);
-                const auto y = float(1 - 2 * v.y / app.height - sy);
-                const Math::Matrix4F place{sx,0,0,x, 0,sy,0,y, 0,0,1,0, 0,0,0,1};
-                const auto origin = app.camera.Origin();
-                m_instances.Clear();
-                for (const auto& object : app.Snapshot().objects)
-                    m_instances.PushBack({object.id, object.mesh, Math::RelativeToOrigin<float>(object.current, origin)});
-                RenderGraph::Graph graph;
-                Require(graph.Import(image.texture, G::Access::ColorAttachment));
-                const R::Target target{image.texture, image.desc.width, image.desc.height, true};
-                Require(m_pipeline->AddPasses(graph, target, place * app.camera.ViewProjection(v),
-                                               {m_instances.data(), m_instances.Size()}));
-                const G::ResourceHandle output = image.texture;
-                auto plan = Require(graph.Compile({&output, 1}));
-                Require(plan.Execute(m_device));
+                if (app.viewport.width && app.Snapshot().objects.Size())
+                {
+                    // Place camera NDC in the client viewport. Opaque native panels
+                    // cover the margins. Projection and picking use the same rectangle.
+                    const auto& v = app.viewport;
+                    const auto sx = float(v.width / app.width), sy = float(v.height / app.height);
+                    const auto x = float(2 * v.x / app.width + sx - 1);
+                    const auto y = float(1 - 2 * v.y / app.height - sy);
+                    const Math::Matrix4F place{sx,0,0,x, 0,sy,0,y, 0,0,1,0, 0,0,0,1};
+                    const auto origin = app.camera.Origin();
+                    m_instances.Clear();
+                    for (const auto& object : app.Snapshot().objects)
+                        m_instances.PushBack({object.id, object.mesh, Math::RelativeToOrigin<float>(object.current, origin)});
+                    RenderGraph::Graph graph;
+                    Require(graph.Import(image.texture, G::Access::ColorAttachment));
+                    const R::Target target{image.texture, image.desc.width, image.desc.height, true};
+                    Require(m_pipeline->AddPasses(graph, target, place * app.camera.ViewProjection(v),
+                                                   {m_instances.data(), m_instances.Size()}));
+                    const G::ResourceHandle output = image.texture;
+                    auto plan = Require(graph.Compile({&output, 1}));
+                    Require(plan.Execute(m_device));
+                }
 
                 const auto api = m_device.Info().api == G::Api::D3D12 ? "D3D12" : "Vulkan";
                 m_surface.SetContent(Panels(app, api), UI::Views::ViewEnvironment{*m_text});
-                const auto frame = Check(m_surface.Update({target.width, target.height}, app.scale));
+                const auto frame = Check(m_surface.Update({image.desc.width, image.desc.height}, app.scale));
                 auto end = Require(m_device.Record());
                 Check(m_ui->Record(end, image.texture, frame->View()));
                 if (finalAccess != G::Access::ColorAttachment)
@@ -253,78 +256,205 @@ namespace NGIN::Editor
             }
         }
 
-        void Window(Controller& app, G::Device& device, const Options& options)
+        struct NativeFrame
         {
-            Platform::Window window(Width, Height, "NGIN Editor");
-            const auto native = window.Native();
-            const G::NativeWindow handle{native.system == Platform::WindowSystem::Win32 ? G::WindowSystem::Win32
-                                                                                      : G::WindowSystem::Xcb,
-                                         native.display, native.window};
+            Platform::Window window;
             std::unique_ptr<G::Swapchain> chain;
             std::unique_ptr<Display> display;
-            UInt32 width{}, height{}, frames{}, retries{};
-            auto last = Clock::now();
-            auto lastPresent = last;
+            Platform::InputFrame input;
+            UInt32 width{}, height{}, retries{}, presented{};
             std::string title;
-            const auto retire = [&] {
+
+            NativeFrame(Platform::WindowBounds bounds, const char* name, bool place)
+                : window(bounds.width, bounds.height, name)
+            {
+                if (place) window.Place(bounds);
+            }
+
+            void Retire()
+            {
                 if (display) display->Drain();
                 chain.reset();
-            };
-            const auto changed = [&](const G::Error& error) {
+            }
+
+            auto SurfaceChanged(const G::Error& error) -> bool
+            {
                 if (error.code != G::ErrorCode::SurfaceChanged) return false;
                 if (++retries > 12) throw std::runtime_error("Editor surface failed to stabilize");
-                retire();
+                Retire();
                 return true;
-            };
-            while (!options.frames || frames < options.frames)
+            }
+
+            auto Poll(Platform::WindowBounds& placement) -> bool
             {
-                const auto input = window.Poll();
-                const auto now = Clock::now();
-                const auto dt = std::chrono::duration<double>(now - last).count();
-                last = now;
+                input = window.Poll();
                 if (input.quit) window.CancelClose();
+                bool repaint = false;
                 if (input.width != width || input.height != height)
                 {
-                    retire();
+                    Retire();
                     width = input.width;
                     height = input.height;
-                    app.Resize(width, height);
+                    repaint = true;
                 }
-                // Keep polling input while idle, including occasional repaints
-                // for uncover events. A drag and a running simulation stay live.
-                if (!options.frames && chain && !app.Playing() && !app.Document().Editing() &&
-                    !input.quit && !input.deltaX && !input.deltaY && !input.wheel && input.Presses().empty() &&
-                    now - lastPresent < std::chrono::milliseconds(250))
+                if (width && height)
                 {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(8));
-                    continue;
+                    const auto next = window.Bounds();
+                    repaint |= placement.scale != next.scale;
+                    placement = next;
                 }
-                app.Update(input, width && height ? dt : 0.);
-                if (app.quit) break;
-                if (!width || !height)
+                return repaint || input.quit || input.wheel || input.deltaX || input.deltaY ||
+                       !input.Presses().empty() || !input.TextInput().empty() || input.Released(Platform::Key::MouseLeft);
+            }
+
+            void Present(Controller& app, G::Device& device)
+            {
+                if (!width || !height) return;
+                const auto& frame = app.desktop.windows[app.host];
+                int group = frame.maximized >= 0 ? frame.maximized : frame.root;
+                while (group >= 0 && !app.desktop.nodes[group].Group()) group = app.desktop.nodes[group].first;
+                const auto nextTitle = app.host && group >= 0 ?
+                    std::string(TitleOf(app.desktop.nodes[group].active)) + "  |  NGIN" :
+                    std::string(app.Document().Dirty() ? "* " : "") + app.Title() + "  |  NGIN";
+                if (title != nextTitle) window.SetTitle((title = nextTitle).c_str());
+                window.SetCursorShape(app.CursorShape());
+                if (!chain)
                 {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-                    continue;
+                    const auto native = window.Native();
+                    const G::NativeWindow handle{native.system == Platform::WindowSystem::Win32 ? G::WindowSystem::Win32
+                                                                                               : G::WindowSystem::Xcb,
+                                                 native.display, native.window};
+                    chain = Require(device.CreateSwapchain({handle, width, height, true}));
                 }
-                const auto nextTitle = std::string(app.Document().Dirty() ? "* " : "") + app.Title() + "  |  NGIN Editor";
-                if (nextTitle != title) window.SetTitle((title = nextTitle).c_str());
-                if (!chain) chain = Require(device.CreateSwapchain({handle, width, height, true}));
                 auto acquired = chain->Acquire();
-                if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || changed(acquired.error()))) continue;
+                if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || SurfaceChanged(acquired.error()))) return;
                 const auto image = Require(std::move(acquired));
                 if (!display) display = std::make_unique<Display>(device, image.desc.format);
                 if (image.desc.width != width || image.desc.height != height)
                     app.Resize(image.desc.width, image.desc.height);
                 display->Draw(app, image, G::Access::Present);
                 auto present = chain->Present();
-                if (!present && changed(present.error())) continue;
+                if (!present && SurfaceChanged(present.error())) return;
                 Require(present);
                 retries = 0;
-                lastPresent = Clock::now();
-                ++frames;
+                ++presented;
             }
-            retire();
-            std::cout << frames << " editor frames presented\n";
+        };
+
+        // Each OS window owns its swapchain, retained UI, fonts and submission
+        // fences. All of them share one document and a single simulation clock.
+        void Window(Controller& app, G::Device& device, const Options& options)
+        {
+            Platform::Window::UseMonitorScale();
+            std::array<std::unique_ptr<NativeFrame>, WindowCount> frames;
+            bool restored = false;
+            if (!options.layout.empty())
+            {
+                std::ifstream file(options.layout, std::ios::binary);
+                if (file)
+                {
+                    std::array<char, 8193> data{};
+                    file.read(data.data(), data.size());
+                    restored = app.desktop.Restore({data.data(), UIntSize(file.gcount())});
+                    if (!restored) app.message = "Saved layout is invalid. The default layout has been restored.";
+                }
+            }
+
+            auto last = Clock::now();
+            auto lastPresent = last;
+            auto& windows = app.desktop.windows;
+            const auto open = [&](int i) {
+                frames[i] = std::make_unique<NativeFrame>(windows[i].bounds, "NGIN", i || restored);
+            };
+            open(0);
+            const auto close = [&](int i) {
+                frames[i]->Retire();
+                frames[i].reset();
+            };
+            UInt32 auxiliaryPresents{};
+            int check{};
+            while (!options.frames || frames[0]->presented < options.frames)
+            {
+                // Exercise multiple simultaneous native targets in the bounded
+                // desktop test, including moving the scene to a different target.
+                if (options.verifyDocking)
+                {
+                    app.UseWindow(0);
+                    const auto count = frames[0]->presented;
+                    if (check == 0 && count >= 1)
+                    {
+                        app.Invoke(Action::Float, UInt64(Panel::Inspector));
+                        ++check;
+                    }
+                    else if (check == 1 && count >= 4 && frames[1] && frames[1]->presented)
+                    {
+                        app.desktop.Dock(Panel::View, {1, app.desktop.GroupOf(Panel::Inspector), Zone::Top});
+                        ++check;
+                    }
+                    else if (check == 2 && count >= 8 && frames[1]->presented >= 3)
+                    {
+                        auxiliaryPresents = frames[1]->presented;
+                        app.desktop.ReturnWindow(1);
+                        ++check;
+                    }
+                }
+                int focused = 0, closed = -1;
+                bool repaint = false;
+                for (int i = 0; i < WindowCount; ++i)
+                {
+                    if (i && windows[i].root < 0)
+                    {
+                        if (frames[i]) close(i);
+                        continue;
+                    }
+                    if (!frames[i]) open(i);
+                    auto& frame = *frames[i];
+                    repaint |= frame.Poll(windows[i].bounds);
+                    if (frame.input.focused) focused = i;
+                    if (frame.input.quit && closed < 0) closed = i;
+                }
+                const auto now = Clock::now();
+                const auto dt = std::chrono::duration<double>(now - last).count();
+                last = now;
+                if (!options.frames && !repaint && !app.Playing() && !app.Document().Editing() && !app.Dragging() &&
+                    now - lastPresent < std::chrono::milliseconds(250))
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(8));
+                    continue;
+                }
+                if (app.Dragging() && frames[app.inputHost]) focused = app.inputHost;
+                if (closed >= 0) focused = closed;
+                app.UseWindow(focused);
+                const auto& input = frames[focused]->input;
+                app.Update(input, frames[0]->width && frames[0]->height ? dt : 0.);
+                if (app.quit) break;
+                bool drawable = false;
+                for (int i = 0; i < WindowCount; ++i)
+                {
+                    if (!frames[i] || (i && windows[i].root < 0)) continue;
+                    app.UseWindow(i);
+                    frames[i]->Present(app, device);
+                    drawable |= frames[i]->width && frames[i]->height;
+                }
+                lastPresent = now;
+                if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            }
+            const auto total = frames[0]->presented;
+            for (int i = WindowCount - 1; i >= 0; --i) if (frames[i]) close(i);
+            if (options.verifyDocking)
+            {
+                if (check != 3 || app.desktop.HostOf(Panel::Inspector) || app.desktop.HostOf(Panel::View))
+                    throw std::runtime_error("Native dock round trip failed");
+                std::cout << auxiliaryPresents << " floating window presents, panels returned to main frame\n";
+            }
+            if (!options.layout.empty())
+            {
+                std::ofstream file(options.layout, std::ios::binary | std::ios::trunc);
+                file << app.desktop.Save();
+                file.close();
+                if (!file) std::cerr << "Could not persist editor layout\n";
+            }
+            std::cout << total << " editor frames presented\n";
         }
     }
 

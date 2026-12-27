@@ -5,12 +5,12 @@ option(NGIN_EDITOR_VALIDATION "Validate graphics API calls" OFF)
 option(NGIN_EDITOR_SOFTWARE "Allow software devices" OFF)
 enable_testing()
 set(packages "${CMAKE_CURRENT_SOURCE_DIR}/../../Packages")
-foreach(package Editor World Platform ShaderCompiler Graphics.Backend.Vulkan Renderer.2D Renderer.3D UI.Renderer.Graphics)
+foreach(package Reflection Editor World Platform ShaderCompiler Graphics.Backend.Vulkan Renderer.2D Renderer.3D UI.Renderer.Graphics)
     add_subdirectory("${packages}/NGIN.${package}" "${package}")
 endforeach()
 
-add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp)
-target_link_libraries(EditorModel PUBLIC NGIN::Editor NGIN::World NGIN::Platform::Input NGIN::Base::Serialization)
+add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Layout.cpp src/Interaction.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp)
+target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGIN::Platform::Input NGIN::Base::Serialization)
 add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp)
 target_link_libraries(NGIN.Editor PRIVATE EditorModel NGIN::Platform NGIN::Renderer::TwoD NGIN::Renderer::ThreeD
     NGIN::UI::Renderer::Graphics NGIN::Graphics::Vulkan)
@@ -65,6 +65,10 @@ foreach(api IN LISTS apis)
         add_test(NAME Editor.${api}.Window COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
             --pack "${pack}" --frames 12 ${flags})
         set_tests_properties(Editor.${api}.Window PROPERTIES RUN_SERIAL TRUE TIMEOUT 90
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
+        add_test(NAME Editor.${api}.Docking COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
+            --pack "${pack}" --verify-docking ${flags})
+        set_tests_properties(Editor.${api}.Docking PROPERTIES RUN_SERIAL TRUE TIMEOUT 90
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     endif()
 endforeach()

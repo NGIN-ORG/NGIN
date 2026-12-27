@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Transform.hpp"
+#include "Docking.hpp"
 #include "Viewport.hpp"
 #include "Workspace.hpp"
 #include <NGIN/Editor/Session.hpp>
@@ -33,14 +34,22 @@ namespace NGIN::Editor
         Session session;
         Containers::Vector<Row> rows;
         World::Snapshot edit;
+        Containers::Vector<UInt64> meshes;
+        UInt64 structure{};
         void Refresh();
+        void Rebuild();
     };
 
     enum class Action
     {
         None, Select, Project, Save, Reload, Undo, Redo, Play, Pause, Step, Grid, Frame, Matrix, Field,
-        Reset, Close, SaveFirst, Discard, Cancel
+        Reset, Close, SaveFirst, Discard, Cancel,
+        Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, ResetLayout, DockBack,
+        Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
+        Mode, Snap, EditMenu
     };
+
+    enum class Tool { Move, Rotate, Scale };
 
     struct Control
     {
@@ -48,6 +57,7 @@ namespace NGIN::Editor
         UInt64 id{};
         Viewport box{};
         bool enabled{true};
+        bool popup{};
     };
 
     // The host owns the lifetime of the authoring session. Only Play constructs
@@ -57,6 +67,8 @@ namespace NGIN::Editor
     public:
         explicit Controller(Containers::Vector<Source> projects);
         void Resize(UInt32 width, UInt32 height);
+        void UseWindow(int index);
+        void Reflow();
         void Update(const Platform::InputFrame& input, F64 dt);
         void Invoke(Action action, UInt64 id = 0);
         [[nodiscard]] auto Snapshot() const -> const World::Snapshot&;
@@ -72,7 +84,24 @@ namespace NGIN::Editor
         [[nodiscard]] auto Prompt() const -> bool { return m_pending != Action::None; }
         [[nodiscard]] auto Generation() const -> UInt64 { return m_generation; }
         [[nodiscard]] auto HierarchyCapacity() const -> UIntSize;
-        static constexpr UIntSize ProjectCapacity = 3;
+        [[nodiscard]] auto Capacity(Panel panel) const -> UIntSize;
+        [[nodiscard]] auto Selected(UInt64 id) const -> bool;
+        [[nodiscard]] auto CursorShape() const -> Platform::Cursor;
+        [[nodiscard]] auto Dragging() const -> bool { return m_drag.action != Action::None; }
+        [[nodiscard]] auto Naming() const -> bool { return m_naming; }
+        [[nodiscard]] auto Area(Panel panel) const -> Rect { return panels[int(panel)]; }
+        Desktop desktop;
+        Editor::Layout layout;
+        Rect panels[PanelCount]{};
+        int host{}, inputHost{}, menuHost{};
+        Action menu{};
+        Drop drop;
+        Tool tool{};
+        bool snap{}, draggingTab{};
+        UIntSize assetScroll{};
+        float inspectorOffset{}, inspectorLimit{};
+        UInt64 asset{}, dragRow{};
+        Containers::Vector<UInt64> selection;
 
         Containers::Vector<Source> sources;
         UIntSize active{}, scroll{}, projectScroll{};
@@ -86,7 +115,17 @@ namespace NGIN::Editor
 
     private:
         void Open(UIntSize index);
-        void Layout();
+        void ListControls();
+        void MenuControls();
+        void Select(UInt64 id, bool extend);
+        auto Interact(const Platform::InputFrame& input) -> bool;
+        auto NameInput(const Platform::InputFrame& input) -> bool;
+        void PlaceAsset(UInt64 mesh, Math::Vector2D point);
+        void EditCommand(Action action, UInt64 id);
+        Control m_drag;
+        Math::Vector2D m_grab{};
+        bool m_moved{}, m_naming{}, m_replace{};
+        Viewport m_sceneViewport{};
         void Focus();
         void Abort();
         void StartDrag(Axis axis, int field);
@@ -107,7 +146,9 @@ namespace NGIN::Editor
         UIntSize m_target{};
         Math::Vector2D m_from{};
         Math::Vector3D m_pivot{};
-        Math::AffineMatrix3D m_parent{}, m_local{};
+        Math::AffineMatrix3D m_local{};
+        F64 m_rotation{};
+        Math::Vector2D m_last{};
         Fields m_fields{};
         Axis m_axis{};
         int m_field{-1};

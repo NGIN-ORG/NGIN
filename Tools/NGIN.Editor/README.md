@@ -5,7 +5,7 @@ result in a temporary ECS world. The [editor executable](NGIN.Editor.nginproj)
 is optional. Both [standalone players](../../Examples/Engine.Scene/README.md)
 can open the same saved document without linking the editor or its UI.
 
-![The center pine selected in the native 3D editor](docs/viewport.png)
+![The Bell Crossing route in the native scene editor](docs/viewport.png)
 
 ## Open the sample projects
 
@@ -29,6 +29,31 @@ checkout without the developer shell or a build, use one of these commands.
 .\Tools\NGIN.Editor\Open-Editor.ps1 -NoBuild -Scene 2D
 .\Tools\NGIN.Editor\Open-Editor.ps1 -NoBuild -Api d3d12
 ```
+
+To edit the [Bell Crossing route](../../Examples/Engine.Forest/README.md),
+run `Open-Editor.ps1 -Scene Briar` once from the developer shell. This also
+builds the forest's preview pack in `build/editor/briar`. Launch it again with
+`-NoBuild -Scene Briar`. Once cooked, it is listed with the other projects.
+Saving writes `Examples/Engine.Forest/content/briar.scene.json`. The shipped
+game generates its detailed vegetation and lighting around the authored
+landmarks. The editor uses a lighter cooked preview of the same geometry.
+
+## Arrange the workspace
+
+Drag a tab to the middle of another panel to group them, to an edge to split
+or to the tab strip to reorder. A highlight previews the drop. Drag the gap
+between panels to resize. Drag outside the window, hold Ctrl on release, or
+use the outward arrow to create an independent native window. Drag a tab
+back or use the return arrow. Closing a floating OS window brings its panels
+home. The × hides a tab. Use **Window** to show it again.
+
+The square button or Ctrl+Space maximizes the group under the pointer.
+Repeat to restore. Ctrl+1 through Ctrl+6 show Scene, Hierarchy, Inspector,
+Projects, Assets and Details. Ctrl+0 resets the panel layout. On normal
+exit, interactive sessions save `.ngin-editor-layout` beside the workspace
+snapshot or in the working directory for a direct scene. Bounded and
+offscreen tests ignore saved settings. [Design notes](../../docs/guides/ngin-editor-design.md)
+explain the decisions and research.
 
 D3D12 is available on Windows. Omit `-NoBuild` after changing code, assets,
 project manifests or the checkout location. **Save writes the source
@@ -54,8 +79,12 @@ The same guide explains how to pass other CLI snapshots or use
 
 | Input | Effect |
 | --- | --- |
-| Click a hierarchy row or mesh | Select by stable object ID. Empty space clears selection. |
-| Drag a colored arrow | Translate on a world axis. The editor converts movement to parent space. |
+| Click a hierarchy row or mesh | Select by stable object ID. Ctrl-click adds or removes a member. Empty space clears selection. |
+| Ctrl+N, F2, Ctrl+D, Delete | Create, rename, duplicate or remove an object and its descendants. |
+| Drag a hierarchy row | Drop on a parent or on empty hierarchy space to keep world pose while changing parent. |
+| W, E, R | Move, rotate or scale the selection about the active pivot in world axes. |
+| X | Toggle 0.25 m, 15 degree and 10 percent snapping for the gizmo. |
+| Drag an Assets row into Scene | Place a mesh. Select an asset and click the inspector mesh field to replace the current one. |
 | Click a field, type, Enter or Tab | Apply a local value. Tab advances to the next field. |
 | Drag a field horizontally | Preview values and commit one command on release. Escape cancels. |
 | Matrix / reset arrow | Edit the affine entries directly or restore the identity transform. |
@@ -84,7 +113,7 @@ world-axis drags. Picking tests the indexed triangles in painter order for
   [renderer](../../docs/guides/ngin-renderer.md) and NGIN.UI on the same
   GPU target. Each window frame presents once. Only explicit verification
   and capture read pixels back. The inspector currently understands
-  transforms and cooked mesh and texture metadata.
+  reflected transform fields. Details exposes asset revisions separately.
 
 ## Verify the editor
 

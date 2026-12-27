@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar')] [string] $Scene = '3D',
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
     [switch] $Verify,
@@ -30,6 +30,20 @@ try {
         $data | Set-Content -LiteralPath $workspace -Encoding utf8NoBOM
     }
     $flags = @('--workspace', $workspace, "--$Api")
+    $grove = Join-Path $output 'briar'
+    $route = Join-Path (Get-Location).Path 'Examples/Engine.Forest/content/briar.scene.json'
+    if ($Scene -eq 'Briar' -and !$NoBuild) {
+        cmake -S Examples/Engine.Forest -B $grove -G Ninja -DCMAKE_BUILD_TYPE=Release
+        if ($LASTEXITCODE) { throw 'Cannot configure the Briar preview cooker' }
+        cmake --build $grove --target ForestRoutePack
+        if ($LASTEXITCODE) { throw 'Cannot cook the Briar route' }
+    }
+    if (Test-Path -LiteralPath "$grove/briar.ngap") {
+        $flags += @('--extra-3d', $route, "$grove/briar.ngap")
+        if ($Scene -eq 'Briar') { $flags += '--open-extra' }
+    } elseif ($Scene -eq 'Briar') {
+        throw 'Run Open-Editor.ps1 -Scene Briar to cook the route first.'
+    }
     foreach ($name in 'Engine.3D', 'Engine.2D') {
         $file = Join-Path $output "$name.json"
         if (!$NoBuild) {

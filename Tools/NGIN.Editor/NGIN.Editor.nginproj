@@ -2,7 +2,9 @@
 
 <Executable Name="NGIN.Editor" Version="0.1.0">
   <Uses>
-    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.Editor" Version="0.1">
+      <Library Name="Inspector" />
+    </Package>
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Serialization" />
     </Package>
