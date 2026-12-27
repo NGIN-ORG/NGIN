@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Executable Name="Engine.Replay">
+  <Uses>
+    <Package Name="NGIN.Core" Version="0.1" />
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="IO" />
+    </Package>
+  </Uses>
+  <Build>
+    <Source Include="src/**/*.cpp" />
+  </Build>
+  <Stage>
+    <File From="../Engine.Scene/content/grove.scene.json" To="content/grove.scene.json" />
+    <File From="content/route.txt" To="content/route.txt" />
+  </Stage>
+  <Test Name="replay" Timeout="60" />
+</Executable>

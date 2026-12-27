@@ -50,6 +50,9 @@ Play [Briar](../Examples/Engine.Forest/README.md) to try the forest and voxel wo
 See [engine coordinates](guides/engine-coordinates.md) for cameras,
 transforms and depth. [Cook an asset pack](guides/ngin-assets.md)
 and [author a scene](guides/ngin-scene.md) with a textured quad and tree.
+[NGIN.World](guides/ngin-world.md) runs a scene at 60 Hz. The
+[headless replay](../Examples/Engine.Replay/README.md) compares two worlds
+on every tick.
 
 For native rendering, see [NGIN.Graphics](guides/ngin-graphics.md), the
 [graphics checks](../Examples/Hello.Graphics/README.md) and the

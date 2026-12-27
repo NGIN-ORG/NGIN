@@ -202,6 +202,14 @@ affine transforms. Its checks cover a 50,000-object hierarchy, unknown
 authoring data, invalid references and both cooked fixtures. The larger
 art reference and output-independent staging remain open.
 
+**04 implementation.** [NGIN.World](../guides/ngin-world.md) uses an
+independent ECS simulation per world. The [Core replay](../../Examples/Engine.Replay/README.md)
+compares 600 successive fixed ticks from two instances of the grove on
+the same build without a graphics backend. Tests cover owned snapshots,
+pause, single stepping with a backlog, subtree deletion and preserving
+world transforms during reparenting. Extraction currently copies the full
+mesh set. Measure larger scenes before adding incremental extraction.
+
 For 01 follow the existing [native checks](../../Examples/Hello.Graphics/README.md#run-the-native-test-suite)
 and [Harbor verification](../../Examples/Graphics.Harbor/README.md#capture-and-test).
 Run D3D12 and Vulkan on the same Windows GPU and Vulkan on native Linux.

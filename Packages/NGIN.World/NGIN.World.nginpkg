@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.World" Version="0.1.0">
+  <Metadata>
+    <Description>Fixed-step ECS worlds and owned transform snapshots.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Library Name="World" Default="true">
+    <Uses>
+      <Package Name="NGIN.Scene" Version="0.1" Public="true" />
+      <Package Name="NGIN.ECS" Version="0.4" />
+    </Uses>
+  </Library>
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="World" Name="NGIN::World" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>
