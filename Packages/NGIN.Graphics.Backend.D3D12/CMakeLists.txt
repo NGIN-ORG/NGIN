@@ -26,7 +26,7 @@ target_include_directories(NGIN.Graphics.Backend.D3D12 PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(NGIN.Graphics.Backend.D3D12 PUBLIC NGIN::Graphics PRIVATE d3d12 dxgi dxguid)
+target_link_libraries(NGIN.Graphics.Backend.D3D12 PUBLIC NGIN::Graphics PRIVATE d3d12 dxgi dxguid user32)
 target_compile_definitions(NGIN.Graphics.Backend.D3D12 PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 if(MSVC)
     target_compile_options(NGIN.Graphics.Backend.D3D12 PRIVATE /W4 /permissive-)

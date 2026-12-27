@@ -75,8 +75,10 @@ access to `ColorAttachment`, then transition to `Present` and submit before
 calling `Present()`. A binary semaphore and present fence per image track
 presentation separately from rendering completion. Recreate the chain
 after a resize or `SurfaceChanged`. Skip minimized windows with zero extent.
-Presentation currently uses 8-bit RGBA or BGRA surfaces with sRGB nonlinear
-color space. Disabling vsync prefers mailbox, then immediate, then FIFO.
+Presentation defaults to 8-bit RGBA or BGRA surfaces with sRGB nonlinear
+color space. The [Windows HDR experiment](../../docs/guides/ngin-graphics.md#windows-hdr-experiment)
+requires an active HDR monitor and a linear extended sRGB FP16 surface.
+Disabling vsync prefers mailbox, then immediate, then FIFO.
 
 ## Native checks
 

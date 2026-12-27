@@ -1,4 +1,5 @@
 #include "D3D12Internal.hpp"
+#include <NGIN/Graphics/Backend/Win32Hdr.hpp>
 
 namespace NGIN::Graphics::D3D12::Detail
 {
@@ -35,6 +36,8 @@ namespace NGIN::Graphics::D3D12::Detail
                 if (desc.window.system != WindowSystem::Win32 || !desc.window.window || !desc.width || !desc.height)
                     return Failure(E_INVALIDARG, "presentation requires a Win32 HWND and nonzero extent");
                 auto window = reinterpret_cast<HWND>(desc.window.window);
+                if (desc.scRgb)
+                    if (auto result = Graphics::Detail::CheckHdrOutput(window); !result) return result;
                 m_queue = &queue;
                 HRESULT hr = queue.GetDevice(IID_PPV_ARGS(&m_device));
                 if (FAILED(hr))
@@ -42,7 +45,7 @@ namespace NGIN::Graphics::D3D12::Detail
                 hr = m_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_retired));
                 if (FAILED(hr))
                     return Failure(hr, "CreateFence for swapchain retirement");
-                m_image = {desc.width, desc.height, Format::RGBA8, "DXGI swapchain image"};
+                m_image = {desc.width, desc.height, desc.scRgb ? Format::RGBA16Float : Format::RGBA8, "DXGI swapchain image"};
                 m_interval = desc.vsync ? 1u : 0u;
                 BOOL tearing = FALSE;
                 if (!desc.vsync && SUCCEEDED(factory.CheckFeatureSupport(
@@ -66,6 +69,17 @@ namespace NGIN::Graphics::D3D12::Detail
                     return Failure(hr, "MakeWindowAssociation");
                 if (FAILED(hr = swapchain.As(&m_chain)))
                     return Failure(hr, "query IDXGISwapChain3");
+                if (desc.scRgb)
+                {
+                    constexpr auto space = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+                    UINT support{};
+                    if (FAILED(hr = m_chain->CheckColorSpaceSupport(space, &support)))
+                        return Failure(hr, "CheckColorSpaceSupport for scRGB");
+                    if (!(support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT))
+                        return Failure(DXGI_ERROR_UNSUPPORTED, "Output cannot present scRGB");
+                    if (FAILED(hr = m_chain->SetColorSpace1(space)))
+                        return Failure(hr, "SetColorSpace1 for scRGB");
+                }
 
                 for (UINT i = 0; i < m_images.size(); ++i)
                 {

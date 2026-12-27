@@ -277,11 +277,28 @@ internally, so use a separate unrestricted recorder after graph work. Call
 [frame contract](../../Packages/NGIN.UI.Renderer.Graphics/README.md#frame-contract)
 for packet ownership and upload retries.
 
+## Windows HDR experiment
+
+The default swapchain uses 8-bit SDR. On Windows, request
+`SwapchainDesc::scRgb = true` on Vulkan or D3D12 for an FP16 linear surface.
+Each creation checks the current monitor's DXGI color space and the native
+surface's support for linear extended sRGB. No display settings are changed.
+On `ErrorCode::Unsupported`, retry with `scRgb = false` and the SDR shader.
+Recreate and recheck when the window moves between displays.
+
+An accepted request returns `Format::RGBA16Float`. Output linear Rec. 709
+values. A channel value of 1 represents 80 nits on the Windows HDR desktop.
+Treat tone mapping and UI reference white as part of the output transform.
+[Microsoft Advanced Color guidance](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range).
+The [desktop test](../../Examples/Hello.Graphics/tests/Hdr.cpp) verifies
+unclamped offscreen values and presents on a hidden window. Optical output
+still requires an active HDR monitor and a calibrated comparison.
+
 ## Qualification boundary
 
 The current surface has single-sample 2D views over individual mips and layers, up to one
-color attachment and optional D32 depth. HDR color is supported offscreen.
-Swapchains are 8-bit. Vulkan uses a single queue family and requires
+color attachment and optional D32 depth. HDR color is supported offscreen,
+with experimental Windows presentation. Vulkan uses a single queue family and requires
 swapchain maintenance extensions for presentation. D3D12 uses three direct
 queues. Identical-texture reuse does not cover aliasing distinct native
 objects in overlapping heap ranges. The graph has no overlapping view scheduler,

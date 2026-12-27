@@ -63,6 +63,8 @@ namespace NGIN::Graphics
         NativeWindow window;
         std::uint32_t width, height;
         bool vsync = true;
+        // Explicit Windows HDR experiment. A successful request supplies linear RGBA16Float scRGB.
+        bool scRgb = false;
     };
 
     // Workgroup counts apply to a dispatch. Local sizes apply to one shader group.

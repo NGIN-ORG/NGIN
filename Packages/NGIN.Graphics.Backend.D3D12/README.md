@@ -30,6 +30,8 @@ graphics and render graph APIs with the `--d3d12` switch.
   the HWND and supplies it in `NativeWindow::window`. Use the graphics
   queue, transition the acquired texture to `ColorAttachment` and finish in
   `Present`. Release the chain before recreating it with a new extent.
+  The [Windows HDR experiment](../../docs/guides/ngin-graphics.md#windows-hdr-experiment)
+  opts in to linear scRGB using an FP16 swapchain.
 - Supply DXIL shaders with explicit HLSL register numbers in space 0.
   Structured buffers are root SRVs and UAVs. Pixel shader textures and
   samplers use descriptor tables. The backend caps the total sampled

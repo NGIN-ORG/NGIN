@@ -24,6 +24,9 @@ target_include_directories(NGIN.Graphics.Backend.Vulkan PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 target_link_libraries(NGIN.Graphics.Backend.Vulkan PUBLIC NGIN::Graphics PRIVATE Vulkan::Vulkan)
+if(WIN32)
+    target_link_libraries(NGIN.Graphics.Backend.Vulkan PRIVATE dxgi user32)
+endif()
 if(MSVC)
     target_compile_options(NGIN.Graphics.Backend.Vulkan PRIVATE /W4 /permissive-)
 else()

@@ -185,6 +185,7 @@ namespace NGIN::Graphics::OpenGL
 
             auto CreateSwapchain(const SwapchainDesc& desc) -> Result<std::unique_ptr<NativeSwapchain>> override
             {
+                if (desc.scRgb) return std::unexpected(Error{ErrorCode::Unsupported, "OpenGL output is SDR only"});
                 if (!m_presentation)
                     return std::unexpected(Error{ErrorCode::Unsupported, "OpenGL presentation was not enabled"});
                 if (auto ready = Current(); !ready) return std::unexpected(ready.error());

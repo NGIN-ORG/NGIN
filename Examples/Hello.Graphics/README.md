@@ -105,6 +105,11 @@ ctest --test-dir build/graphics --output-on-failure --no-tests=error
   `-DNGIN_GRAPHICS_D3D12_BUILD_TESTS=ON` for the provider's additional
   descriptor and HWND checks. Use `clang-cl` in a Visual Studio developer
   shell if MSVC rejects the existing NGIN.Base SIMD constexpr functions.
+- On a Windows desktop add `-DNGIN_GRAPHICS_EXAMPLE_HDR=ON` to test
+  [linear FP16 output](tests/Hdr.cpp). The check reads back values above
+  one and below zero and requests scRGB on a hidden window. It retries SDR
+  on unsupported outputs and prints the actual mode. It leaves display
+  settings unchanged.
 - The window switch adds the UI adapter only to this test harness. An
   application using the project system can select the
   [renderer package](../../Packages/NGIN.UI.Renderer.Graphics/) directly.

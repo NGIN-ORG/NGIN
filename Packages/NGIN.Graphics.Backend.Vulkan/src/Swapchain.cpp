@@ -5,6 +5,7 @@
 #        define NOMINMAX
 #    endif
 #    include <windows.h>
+#    include <NGIN/Graphics/Backend/Win32Hdr.hpp>
 #    include <vulkan/vulkan_win32.h>
 #elif defined(__linux__)
 #    include <vulkan/vulkan_wayland.h>
@@ -48,6 +49,10 @@ namespace NGIN::Graphics::Vulkan::Detail
         extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
         extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
         extensions.push_back(VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME);
+        if (std::ranges::any_of(available, [](const auto& ext) {
+            return std::strcmp(ext.extensionName, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME) == 0;
+        }))
+            extensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
         return {};
     }
 
@@ -148,6 +153,17 @@ namespace NGIN::Graphics::Vulkan::Detail
                 const auto& context = *chain.context;
                 const auto physical = context.physical;
                 const auto device = context.device;
+                if (desc.scRgb)
+                {
+#if defined(_WIN32)
+                    if (desc.window.system != WindowSystem::Win32)
+                        return std::unexpected(Error{ErrorCode::Unsupported, "scRGB requires a Windows display"});
+                    if (auto result = Graphics::Detail::CheckHdrOutput(reinterpret_cast<HWND>(desc.window.window)); !result)
+                        return result;
+#else
+                    return std::unexpected(Error{ErrorCode::Unsupported, "scRGB requires a Windows display"});
+#endif
+                }
                 if (auto result = CreateSurface(context, desc.window, chain.surface); !result)
                     return result;
                 VkBool32 supported{};
@@ -175,8 +191,11 @@ namespace NGIN::Graphics::Vulkan::Detail
                 std::vector<VkSurfaceFormatKHR> formats(count);
                 if (auto status = vkGetPhysicalDeviceSurfaceFormatsKHR(physical, chain.surface, &count, formats.data()); status != VK_SUCCESS)
                     return Failure("vkGetPhysicalDeviceSurfaceFormatsKHR", status);
-                const auto format = std::ranges::find_if(formats, [](const auto& candidate)
+                const auto format = std::ranges::find_if(formats, [&](const auto& candidate)
                 {
+                    if (desc.scRgb)
+                        return candidate.colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT &&
+                               candidate.format == VK_FORMAT_R16G16B16A16_SFLOAT;
                     return candidate.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR &&
                            (candidate.format == VK_FORMAT_B8G8R8A8_UNORM || candidate.format == VK_FORMAT_R8G8B8A8_UNORM);
                 });
@@ -214,7 +233,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                 info.clipped = VK_TRUE;
                 if (auto status = CreateHandle(chain.chain, vkCreateSwapchainKHR, device, &info, nullptr); status != VK_SUCCESS)
                     return Failure("vkCreateSwapchainKHR", status);
-                chain.desc = {size.width, size.height, format->format == VK_FORMAT_B8G8R8A8_UNORM ? Format::BGRA8 : Format::RGBA8,
+                chain.desc = {size.width, size.height, desc.scRgb ? Format::RGBA16Float :
+                              format->format == VK_FORMAT_B8G8R8A8_UNORM ? Format::BGRA8 : Format::RGBA8,
                               "Vulkan swapchain image"};
 
                 if (auto status = vkGetSwapchainImagesKHR(device, chain.chain, &count, nullptr); status != VK_SUCCESS)
