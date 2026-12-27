@@ -19,13 +19,13 @@ namespace Forest
         void Build(const Grove& grove, TriangleSink sink, void* context) const;
         static void BuildSite(Site site, const Grove& grove, TriangleSink sink, void* context);
         [[nodiscard]] auto Floor(float x, float z, float terrain) const -> float;
-        [[nodiscard]] auto Lights() const -> const std::array<AmberLight, 3>& { return m_lights; }
+        [[nodiscard]] auto Lights() const -> const std::array<LanternLight, 3>& { return m_lights; }
         [[nodiscard]] auto Landscape() const -> const NGIN::Scene::Landscape& { return m_landscape; }
 
     private:
         NGIN::World::Snapshot m_sites;
         NGIN::Scene::Landscape m_landscape;
-        std::array<AmberLight, 3> m_lights{};
+        std::array<LanternLight, 3> m_lights{};
         struct Walkway
         {
             NGIN::Math::AffineMatrix3D inverse;

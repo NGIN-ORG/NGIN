@@ -36,6 +36,35 @@ namespace
         Check(offset.x == 0 && offset.y == 0 && offset.z == 0, "Light detached from amber");
     }
 
+    void CheckLandmarkTint()
+    {
+        const Route route("tint.scene.json");
+        const Game game(false, &route);
+        const auto& lamps = route.Lights();
+        Check(lamps[0].position.x == -4 && lamps[0].tint.x == 0 && lamps[0].tint.y == 1 &&
+              lamps[0].tint.z == .25f && !Pack(lamps[1].tint), "Visible or hidden lantern emitted the wrong color");
+        const Mesh mesh(game.World(), false, &route);
+        bool gate = false, lantern = false;
+        for (const auto& v : mesh.vertices)
+        {
+            Check(v.material != Water, "Zero-opacity brook is still present");
+            if (v.material != Luminous) continue;
+            if (v.position.x < -3)
+            {
+                Check(!(v.tint & 255) && (v.tint & 0xff00), "Child lantern inherited its parent tint");
+                lantern = true;
+            }
+            else
+            {
+                Check(v.position.x < 3, "Hidden lantern still has geometry");
+                // Linear 25% red is encoded at half amplitude before squaring.
+                Check((v.tint & 0xffffff) == 0x470080, "Incorrect gate color or cutout boundary");
+                gate = true;
+            }
+        }
+        Check(gate && lantern, "Tinted landmark geometry missing");
+    }
+
     void Test()
     {
         NGIN::Containers::Vector<double> intervals;
@@ -60,7 +89,8 @@ namespace
         const auto tween = game.Camera(640, 360, 311);
         Check(std::abs(tween.eye.y - 2.24f) < .001f && std::abs(tween.seconds - 311.f / 60) < .0001f,
               "Incorrect camera interpolation");
-        Check(game.Extract(640, 360).lamps[2].intensity > 0, "Missing lantern lights");
+        Check(Pack(game.Extract(640, 360).lamps[2].tint) == 0xffffff, "Default lantern tint changed");
+        CheckLandmarkTint();
         Traverse(game);
         Tap(game, K::Digit2);
         Check(game.Extract(640, 360).sprites.size() == 1, "Particles stayed active");
@@ -76,7 +106,7 @@ namespace
         try { game.Camera(640, 360, 10); }
         catch (const std::runtime_error&) { rejected = true; }
         Check(rejected, "Camera track was applied to the voxel world");
-        Check(!game.Extract(640, 360).lamps[0].intensity, "Lanterns leaked into block world");
+        Check(!Pack(game.Extract(640, 360).lamps[0].tint), "Lanterns leaked into block world");
         Traverse(game);
         P::InputFrame look;
         look.Set(K::MouseLeft, true);

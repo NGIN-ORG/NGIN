@@ -166,7 +166,9 @@ float4 main(Surface i) : SV_Target0
         float square = dot(offset, offset);
         float weight = saturate(1 - square * .19);
         float cosine = saturate(dot(n, offset) * rsqrt(.001 + square));
-        c += albedo * float3(1,.37,.075) * (i.lamps[lamp].w * weight * weight * cosine / (.13 + square));
+        uint packedTint = uint(i.lamps[lamp].w);
+        float3 tint = float3(packedTint & 255, (packedTint >> 8) & 255, packedTint >> 16) / 255.0;
+        c += albedo * float3(1,.37,.075) * tint * (1.2 * weight * weight * cosine / (.13 + square));
     }
     if (i.material == 11) c = i.tint.rgb * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.seconds*3));
     if (i.material == 12)
@@ -178,6 +180,10 @@ float4 main(Surface i) : SV_Target0
         float glint = pow(saturate(dot(reflect(-v, waterNormal), sun)), 125);
         c = lerp(float3(.012,.13,.115) * (.44 + visible), sky * 1.5, fresnel);
         c += sunlight * visible * glint * 4 + float3(.17,.48,.41) * smoothstep(1.09,1.31,ripple);
+        // Water shades a procedural reflection in place of its base albedo.
+        // Recover the authored multiplier relative to the brook's rest color.
+        const float3 water = float3(63,145,142) / 255;
+        c *= saturate(i.tint.rgb / (water * water));
     }
     // Keep the pickup readable in deep shade, particularly at dusk. The
     // soft falloff is zero at 2.5 m, and the emitter goes out on collection.

@@ -28,7 +28,7 @@ namespace Forest
             Row eyeTime, forwardTan, rightAspect, upGroups, sunShadow, lightRight, lightUp;
             float width, height, sunlight, wind;
             AmberLight amber;
-            std::array<AmberLight, 3> lamps;
+            std::array<Row, 3> lamps;
             std::array<float, 4> shadowCenters;
             Row brush;
             std::array<float, 4> temporal{};
@@ -68,6 +68,11 @@ namespace Forest
                 return std::round(along / step) * step;
             };
             const auto projectile = !frame.sprites.empty() && frame.sprites.front().kind == 1;
+            // RGB8 is exactly representable in a float. Keep the existing
+            // three float4 interpolators for all lantern positions and tints.
+            std::array<Row, 3> lamps;
+            for (unsigned i = 0; i < lamps.size(); ++i)
+                lamps[i] = {frame.lamps[i].position, float(Pack(frame.lamps[i].tint))};
             return {{frame.eye, frame.seconds},
                     {frame.forward, frame.fov},
                     {right, width / height},
@@ -80,7 +85,7 @@ namespace Forest
                     frame.sunlight,
                     frame.wind,
                     frame.amber,
-                    frame.lamps,
+                    lamps,
                     {snap(lightRight, 88), snap(lightUp, 88), snap(lightRight, 18), snap(lightUp, 18)},
                     {projectile ? frame.sprites.front().position : Vec3{}, projectile ? 1.f : 0.f}};
         }

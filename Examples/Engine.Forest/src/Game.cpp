@@ -275,7 +275,7 @@ namespace Forest
                 {m_sprites.begin(), m_sprites.Size()},
                 {m_glyphs.begin(), m_glyphs.Size()},
                 true,
-                m_route && !m_voxel ? m_route->Lights() : std::array<AmberLight, 3>{}};
+                m_route && !m_voxel ? m_route->Lights() : std::array<LanternLight, 3>{}};
     }
 
     auto Game::Camera(unsigned width, unsigned height, double tick) -> Frame

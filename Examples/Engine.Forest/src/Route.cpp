@@ -16,6 +16,10 @@ namespace Forest
         constexpr unsigned Bark = 1, Leaf = 2, Stone = 4;
         constexpr unsigned Iron = 0x392d29, Brass = 0xb88240, Gold = 0xffb747;
 
+        // All landmark passes use the same opaque triangle stream, including
+        // the depth-only shadow maps and visibility seed.
+        auto Visible(const NGIN::Scene::Tint& tint) -> bool { return tint.channels[3] >= .5f; }
+
         auto Paint(unsigned rgb, float scale = 1) -> Vec3
         {
             return Vec3{float(rgb >> 16), float((rgb >> 8) & 255), float(rgb & 255)} * (scale / 255);
@@ -317,11 +321,12 @@ namespace Forest
             const auto pose = NGIN::Math::RelativeToOrigin<float>(site.current, {});
             for (float value : pose.MatrixValue())
                 if (!std::isfinite(value)) throw std::runtime_error("Route transform exceeds renderer range");
-            if (site.mesh.value == Lantern)
+            if (site.mesh.value == Lantern && Visible(site.tint))
             {
                 if (lights == m_lights.size()) throw std::runtime_error("Briar supports three lantern lights");
                 const auto p = pose.Translation();
-                m_lights[lights++] = {{p.X(), p.Y(), p.Z()}, 1.2f};
+                const auto& tint = site.tint.channels;
+                m_lights[lights++] = {{p.X(), p.Y(), p.Z()}, {tint[0], tint[1], tint[2]}};
             }
             if (site.mesh.value == Crossing)
             {
@@ -358,6 +363,7 @@ namespace Forest
         struct Placement
         {
             NGIN::Math::AffineMatrix3F pose;
+            Vec3 multiplier;
             TriangleSink sink;
             void* context;
         };
@@ -368,7 +374,12 @@ namespace Forest
                 grove.BuildGrove(false, sink, context);
                 continue;
             }
-            Placement place{NGIN::Math::RelativeToOrigin<float>(site.current, {}), sink, context};
+            if (!Visible(site.tint)) continue;
+            // Canopy decodes each packed channel by squaring it. Apply the
+            // square root here to preserve the scene's linear multiplier.
+            const auto& tint = site.tint.channels;
+            Placement place{NGIN::Math::RelativeToOrigin<float>(site.current, {}),
+                            {std::sqrt(tint[0]), std::sqrt(tint[1]), std::sqrt(tint[2])}, sink, context};
             BuildSite(Site(site.mesh.value), grove,
                 [](void* data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned mat, Vec3 growth)
                 {
@@ -378,7 +389,9 @@ namespace Forest
                         const auto v = NGIN::Math::TransformPoint(placement.pose, NGIN::Math::Vector3F{p.x, p.y, p.z});
                         return Vec3{v[0], v[1], v[2]};
                     };
-                    placement.sink(placement.context, point(a), point(b), point(c), rgb, mat, growth);
+                    const auto m = placement.multiplier;
+                    const Vec3 color{rgb.x * m.x, rgb.y * m.y, rgb.z * m.z};
+                    placement.sink(placement.context, point(a), point(b), point(c), color, mat, growth);
                 }, &place);
         }
     }

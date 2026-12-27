@@ -419,6 +419,16 @@ the camera, particles and projectiles. Lanterns follow parent transforms
 and this scene supports three lantern lights. All meshes and colors are
 original to this repository.
 
+Landmark `tint` uses four linear RGBA multipliers. Each lantern's RGB
+affects its light as well as the visible glass. A child's tint is
+independent of its parent's. The player uses an opaque cutout for the
+gate, lanterns, bridge, shrine and brook. An opacity below 0.5 removes
+the landmark from geometry, shadow casting, probe baking and lighting.
+At 0.5 or higher the surface is opaque. This keeps the depth-only shadow
+and occlusion passes consistent with the color pass. The editor preview
+can show intermediate coverage. Tint leaves bridge collision unchanged
+and does not recolor the procedural landscape through its terrain reference.
+
 ### Play a camera track
 
 The scene's `landscape` member stores wind, terrain brush strokes and

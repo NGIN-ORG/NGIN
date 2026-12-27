@@ -28,6 +28,12 @@ namespace Forest
         float intensity{};
     };
 
+    struct LanternLight
+    {
+        Vec3 position{};
+        Vec3 tint{}; // Linear RGB. Empty slots emit no light.
+    };
+
     struct Frame
     {
         Vec3 eye, forward;
@@ -37,7 +43,7 @@ namespace Forest
         std::span<const Sprite> sprites;
         std::span<const Glyph> hud;
         bool culling = true;
-        std::array<AmberLight, 3> lamps{};
+        std::array<LanternLight, 3> lamps{};
         bool indirect = true;
     };
 }
