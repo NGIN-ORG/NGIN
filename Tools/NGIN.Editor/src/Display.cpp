@@ -540,7 +540,7 @@ namespace NGIN::Editor
                     }
                 }
                 int focused = 0, closed = -1;
-                bool repaint = false;
+                bool repaint = false, drawable = false;
                 for (int i = 0; i < WindowCount; ++i)
                 {
                     if (i && windows[i].root < 0)
@@ -551,13 +551,14 @@ namespace NGIN::Editor
                     if (!frames[i]) open(i);
                     auto& frame = *frames[i];
                     repaint |= frame.Poll(windows[i].bounds);
+                    drawable |= frame.width && frame.height;
                     if (frame.input.focused) focused = i;
                     if (frame.input.quit && closed < 0) closed = i;
                 }
                 const auto now = Clock::now();
                 const auto dt = std::chrono::duration<double>(now - last).count();
                 last = now;
-                if (!options.frames && !repaint && !app.Playing() && !app.Document().Editing() && !app.Dragging() &&
+                if (!options.frames && !repaint && !app.NeedsContinuousFrames() &&
                     now - lastPresent < std::chrono::milliseconds(250))
                 {
                     std::this_thread::sleep_for(std::chrono::milliseconds(8));
@@ -567,15 +568,14 @@ namespace NGIN::Editor
                 if (closed >= 0) focused = closed;
                 app.UseWindow(focused);
                 const auto& input = frames[focused]->input;
-                app.Update(input, frames[0]->width && frames[0]->height ? dt : 0.);
+                // A detached viewport can still be visible with the main frame minimized.
+                app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
-                bool drawable = false;
                 for (int i = 0; i < WindowCount; ++i)
                 {
                     if (!frames[i] || (i && windows[i].root < 0)) continue;
                     app.UseWindow(i);
                     frames[i]->Present(app, device);
-                    drawable |= frames[i]->width && frames[i]->height;
                 }
                 lastPresent = now;
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));

@@ -78,6 +78,10 @@ namespace NGIN::Editor
         [[nodiscard]] auto Properties() const -> Fields;
         [[nodiscard]] auto Title() const -> std::string;
         [[nodiscard]] auto Playing() const -> bool { return bool(m_play); }
+        [[nodiscard]] auto NeedsContinuousFrames() const -> bool
+        {
+            return Playing() || land.running || Document().Editing() || Dragging();
+        }
         [[nodiscard]] auto Hit(Math::Vector2D point) const -> Control;
         [[nodiscard]] auto Scene() const -> const OpenScene& { return *m_scene; }
         [[nodiscard]] auto Document() const -> const Session& { return m_scene->session; }

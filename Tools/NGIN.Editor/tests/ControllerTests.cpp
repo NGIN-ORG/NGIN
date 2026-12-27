@@ -69,10 +69,27 @@ namespace
         const auto eye = app.camera.Origin();
         app.camera.focus += Math::Vector3D{5, 0, 0};
         click(Action::AddKey);
+        const auto docked = app.desktop.Save();
+        app.Invoke(Action::Float, UInt64(Panel::View));
+        Check(app.desktop.HostOf(Panel::View) == 1, "Detach scene during camera preview");
         click(Action::Route);
-        for (int i = 0; i < 150; ++i) send();
+        for (int i = 0; i < 150; ++i)
+        {
+            Check(app.NeedsContinuousFrames(), "Idle desktop throttled the camera preview");
+            send();
+            app.UseWindow(1);
+            Check(app.viewport.width && app.NeedsContinuousFrames(), "Detached scene lost playback");
+            app.UseWindow(0);
+        }
         Check(std::abs(app.camera.Origin().X() - eye.X() - 2.5) < .02, "Camera track playback");
         click(Action::Route);
+        Check(!app.NeedsContinuousFrames(), "Paused camera prevented idle throttling");
+        click(Action::Route);
+        for (int i = 0; i < 150; ++i) send();
+        Check(!app.NeedsContinuousFrames() && std::abs(app.camera.Origin().X() - eye.X() - 5) < .02,
+              "End of track did not return the desktop to idle");
+        Check(app.desktop.Restore(docked), "Restore scene layout after playback");
+        app.UseWindow(0);
         click(Action::Undo);
         click(Action::Undo);
         click(Action::Undo);
