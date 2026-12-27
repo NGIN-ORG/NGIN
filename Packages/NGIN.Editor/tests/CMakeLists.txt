@@ -8,3 +8,7 @@ add_test(NAME Editor.Cook COMMAND ngin_asset_cooker --output "${pack}"
 set_tests_properties(Editor.Cook PROPERTIES FIXTURES_SETUP EditorPack)
 add_test(NAME Editor.Session COMMAND NGINEditorTests "${pack}")
 set_tests_properties(Editor.Session PROPERTIES FIXTURES_REQUIRED EditorPack)
+
+add_executable(NGINInspectorTests InspectorTests.cpp)
+target_link_libraries(NGINInspectorTests PRIVATE NGIN::Editor::Inspector)
+add_test(NAME Editor.Inspector COMMAND NGINInspectorTests)

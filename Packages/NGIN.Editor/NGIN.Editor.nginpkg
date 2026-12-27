@@ -13,9 +13,16 @@
       </Package>
     </Uses>
   </Library>
+  <Library Name="Inspector">
+    <Uses>
+      <Library Name="Editor" Public="true" />
+      <Package Name="NGIN.Reflection" Version="0.1" Public="true" />
+    </Uses>
+  </Library>
   <Adapters>
     <cmake:AddSubdirectory Source=".">
       <cmake:Target Export="Editor" Name="NGIN::Editor" />
+      <cmake:Target Export="Inspector" Name="NGIN::Editor::Inspector" />
     </cmake:AddSubdirectory>
   </Adapters>
 </Package>

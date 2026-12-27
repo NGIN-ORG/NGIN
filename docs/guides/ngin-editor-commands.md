@@ -92,6 +92,44 @@ The session reserves issued IDs across deletes and discarded redo branches.
 Opening a document starts a new ID history. Discard delayed picks from
 the previous document.
 
+## Build a reflected inspector
+
+Select the optional `Inspector` library to use
+[reflected property metadata](../../Packages/NGIN.Editor/include/NGIN/Editor/Inspector.hpp).
+This adds NGIN.Reflection to the inspector application. The default commands
+library and the scene player remain independent of it.
+
+```xml
+<Package Name="NGIN.Editor" Version="0.1">
+  <Library Name="Inspector" />
+</Package>
+```
+
+In direct CMake builds add the Reflection package before Editor and link
+`NGIN::Editor::Inspector`. Call `ObjectProperties()` or
+`TransformProperties(matrixMode)` during startup to register the built-in
+inspector types and cache their layouts. Do this before retaining other
+registry handles, since registration publishes a new generation.
+
+`DescribeProperties(type)` visits reflected fields followed by properties
+in declaration order. The returned array owns the name, label, type, group
+and unit strings. Rebuild a layout after replacing its module. A missing
+or stale type returns a diagnostic. Use the member key and the `property`
+flag to look up a fresh field or property before accessing an instance.
+
+| Member attribute | Value | Default |
+| --- | --- | --- |
+| `label` | Display text | Reflected name |
+| `group` | Section heading | Empty |
+| `unit` | Display unit | Empty |
+| `step` | Positive finite double per scrub increment | Zero, host decides |
+| `readOnly` | Boolean | False for writable members, always true for getter-only properties |
+
+Object fields represent the ID, name, parent and mesh. Transform values
+start with XYZ position in metres, followed by either rotation in degrees
+and scale or the three rows of the local basis. These are inspector values.
+Send changes through the session commands to enforce validation and undo.
+
 ## Save and recover
 
 `Dirty()` compares the current history position with the last open or save
