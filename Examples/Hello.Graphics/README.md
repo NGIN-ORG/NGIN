@@ -168,6 +168,91 @@ Keep the experiment disabled by default. These timings exclude deformation,
 uploads and readback. The fixture leaves masked foliage, streaming changes,
 long refit sequences and full forest frame costs unqualified.
 
+## Measure virtual terrain and paged shadows
+
+Enable the [paging trial](tests/Paging.cpp) in the native harness. It runs
+on Vulkan and D3D12. CTest skips adapters without 34 sampled descriptors,
+17 array layers, 2048-square textures or GPU timestamps. It also skips when
+the reported remaining device budget is below 128 MiB for the combined
+test resources. The forest reference profile stays unchanged.
+
+```sh
+cmake -S Examples/Hello.Graphics -B build/pages -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_GRAPHICS_EXAMPLE_PAGING=ON -DNGIN_GRAPHICS_EXAMPLE_VALIDATION=ON
+cmake --build build/pages --target NGINPagingTests
+ctest --test-dir build/pages -R Paging --output-on-failure -V
+cd build/pages
+./NGINPagingTests Vulkan --capture
+```
+
+On Windows use `D3D12` to select the second provider. Use
+`-DNGIN_GRAPHICS_EXAMPLE_SOFTWARE=ON` for software CTests and
+`--allow-software` for direct runs. Direct invocation leaves validation off
+unless given `--validation`. Capture writes shaded PPMs and shadow PGM masks
+for ticks 0, 277 (gust) and 690 (flight). White mask pixels are fully
+occluded. Each view has resident, pinned coarse and paged results.
+
+The [cache](tests/PageCache.hpp) follows the ten XZ key positions of the
+[Briar route](../Engine.Forest/content/briar.scene.json) on the 128 m Timber
+stand. Fifteen views include a stationary repeat, a wind-only update, a wide
+flight, a distant cut and a return. Each resolves 256 × 256 orthographic
+ground receivers. The CPU knows the exact footprint and requests pages
+including the second filter tap. General perspective scenes would need
+visibility feedback. [Streaming virtual texturing](https://dev.epicgames.com/documentation/en-us/unreal-engine/streaming-virtual-texturing-in-unreal-engine).
+
+One table maps two 2048 × 2048 virtual fields, RGBA8 terrain and D32 sunlight
+depth, to 16 pairs of 128 × 128 tiles. Screen-center pages take priority.
+Hits are pinned for the current view before least recently used slots
+are replaced. A gust invalidates shadows independently of terrain, including
+off-screen pages when reused. [Virtual shadow map cache invalidation](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine).
+The graph uploads terrain misses and rasterizes conservative triangle bins
+into dirty shadow layers. The [resolve](tests/ResolvePages.cs.hlsl) maps
+all four taps separately for equal-weight bilinear color and 2 × 2 PCF at
+half-texel positions. If any tap misses, all four use the pinned 128-square
+maps. Adjacent atlas slots can contain unrelated data. [Tile filtering](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-12-tile-based-texture-mapping).
+
+The two page pools cost 2,097,152 bytes, plus 131,072 bytes pinned and
+1,036 bytes for the table. The 2,229,260-byte logical total compares with
+33,554,432 bytes for both resident maps. This excludes native alignment,
+geometry, descriptors and test resources. The experiment keeps a CPU-visible
+16 MiB terrain upload plus its coarse mip, both wind poses with 661,776 and
+581,916 bytes of page indices, the reference maps and all readbacks.
+It measures device cache residency and transfers. Disk streaming, sparse
+hardware residency, anisotropic filtering and background decode are outside
+the test.
+
+Windows RTX 4080 Vulkan and D3D12 and WSL Vulkan llvmpipe agreed on all
+946,446 fine pixels including 14,577 cross-page footprints. All 36,594
+fallback pixels matched the coarse path during the flight. Compared with
+full resolution, 33,437 of those changed color and 5,640 changed shadow.
+Wind changed 5,051 shadow values in the stationary view. The 175 requests
+caused 55 terrain uploads, 65 shadow updates and 39 evictions.
+
+Median GPU microseconds on the RTX 4080 across seven validation-off Release
+launches follow one warm-up launch. Each row accumulates one pass type over
+the entire 15-view sequence. These are queue intervals. They include first
+use and may overlap. The D3D12 resident resolve includes its first compute
+dispatch. Readback and common geometry setup are excluded from the table.
+
+| Pass | Calls | Vulkan | D3D12 |
+| --- | ---: | ---: | ---: |
+| Resident terrain upload | 1 | 1289.73 | 705.18 |
+| Pinned terrain upload | 1 | 3.52 | 5.31 |
+| Page terrain uploads | 9 | 265.18 | 258.37 |
+| Page table updates | 15 | 23.52 | 16.38 |
+| Resident shadow | 3 | 121.92 | 138.24 |
+| Pinned shadow | 3 | 18.34 | 16.38 |
+| Page shadows | 10 | 64.45 | 68.61 |
+| Resident resolve | 15 | 50.78 | 99.33 |
+| Pinned resolve | 15 | 45.28 | 69.63 |
+| Page resolve | 15 | 54.21 | 78.85 |
+
+Keep both experiments opt-in. Paging lowers resident texture bytes and cold
+transfer work here, but the flight visibly loses terrain detail. Shadow
+raster time falls in this mostly static workload. Continuous wind would
+invalidate many more pages. Before adopting either path, compare moving
+forest captures, foliage masking, camera feedback latency and frame costs
+against the existing materials and cascades.
+
 ## Linux OpenGL visibility checks
 
 The native CMake harness also supports the [GLX provider](../../Packages/NGIN.Graphics.Backend.OpenGL/README.md).
