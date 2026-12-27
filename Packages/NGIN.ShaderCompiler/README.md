@@ -58,6 +58,10 @@ to desktop GLSL `discard`. The generator checks that its reflected bindings
 match the Vulkan 1.3 variant. Each GLSL fingerprint includes the converter
 digest, its options and the generated source.
 
+The generator defines `NGIN_OPENGL=1` for the GLSL intermediate. Use it for
+stage input differences such as the [OpenGL vertex ID stream](../NGIN.Graphics.Backend.OpenGL/README.md).
+Keep descriptor layouts identical across variants.
+
 Use `FindShader(name, FormatFor(device.Info().api))` to retrieve a stage.
 `Format::Glsl` contains source text with an explicit length. Pass that length
 to OpenGL when compiling the program. Combined samplers use their texture

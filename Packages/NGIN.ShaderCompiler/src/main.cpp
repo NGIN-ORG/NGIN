@@ -193,6 +193,7 @@ namespace
                                               "-HV", "2021", "-Zpr", "-O3", "-WX", "-Vi"};
         const bool spirv = compiler.format != Format::Dxil;
         const bool glsl = compiler.format == Format::Glsl;
+        if (glsl) arguments.push_back("-DNGIN_OPENGL=1");
         // DXC lowers clip() to OpKill for Vulkan 1.2. The newer demote
         // instruction requires a Vulkan-only GLSL extension in SPIRV-Cross.
         if (spirv)

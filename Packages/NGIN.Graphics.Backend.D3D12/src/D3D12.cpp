@@ -127,6 +127,10 @@ namespace NGIN::Graphics::D3D12::Detail
             if (desc.presentation)
                 m_factory = std::move(factory);
             m_info.api = Api::D3D12;
+            LARGE_INTEGER version{};
+            if (m_adapter && SUCCEEDED(m_adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &version)))
+                m_info.driver = std::to_string(HIWORD(version.HighPart)) + "." + std::to_string(LOWORD(version.HighPart)) +
+                                "." + std::to_string(HIWORD(version.LowPart)) + "." + std::to_string(LOWORD(version.LowPart));
             m_info.maxDrawCount = UINT_MAX;
             D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
             hr = m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Graphics.Backend.OpenGL" Version="0.1.0">
+  <Metadata>
+    <Description>OpenGL 4.6 GLX backend for NGIN.Graphics.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Foundation" />
+    </Package>
+  </Uses>
+  <Library Name="OpenGL" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="OpenGL" Name="NGIN::Graphics::OpenGL" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

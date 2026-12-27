@@ -23,6 +23,7 @@ through the existing project model.
 | Package | Responsibility |
 | --- | --- |
 | [NGIN.Graphics](../../Packages/NGIN.Graphics/include/NGIN/Graphics/Graphics.hpp) | Public device, typed handles, recorders, queues, swapchains and errors. Only requires the C++ standard library. |
+| [NGIN.Graphics.Backend.OpenGL](../../Packages/NGIN.Graphics.Backend.OpenGL/) | OpenGL 4.6 core, GLX and XCB. Supports WSLg through Mesa D3D12. |
 | [NGIN.Graphics.Backend.Vulkan](../../Packages/NGIN.Graphics.Backend.Vulkan/) | Vulkan 1.3, synchronization2, timeline semaphores, dynamic rendering and Win32, XCB or Wayland surfaces. |
 | [NGIN.Graphics.Backend.D3D12](../../Packages/NGIN.Graphics.Backend.D3D12/) | Direct3D 12, enhanced barriers, direct queues with independent fences, DXGI flip presentation and DRED diagnostics. |
 | [NGIN.RenderGraph](../../Packages/NGIN.RenderGraph/include/NGIN/RenderGraph/RenderGraph.hpp) | Pass liveness, dependencies, temporary textures, access transitions and recording on caller-selected workers. |
@@ -30,13 +31,21 @@ through the existing project model.
 | [NGIN.UI.Renderer.Graphics](../../Packages/NGIN.UI.Renderer.Graphics/) | UI draw packets, textures and glyph coverage recorded onto an engine-owned target. The host retains the window and presents once. |
 
 Include `<NGIN/Graphics/Graphics.hpp>` and the selected provider header,
-either `<NGIN/Graphics/Backend/Vulkan.hpp>` or
-`<NGIN/Graphics/Backend/D3D12.hpp>`. Call `Vulkan::CreateDevice(desc)` or
-`D3D12::CreateDevice(desc)` in `NGIN::Graphics`. Operations return
+such as `<NGIN/Graphics/Backend/OpenGL.hpp>`. Call `OpenGL::CreateDevice(desc)`,
+`Vulkan::CreateDevice(desc)` or `D3D12::CreateDevice(desc)` in
+`NGIN::Graphics`. Operations return
 `Result<T>`, an expected value or an error with a code, message and native
 status. Software devices, validation and presentation are independent opt-ins.
-Check `Info()` for the adapter, queue mapping and descriptor limits. Query
+Check `Info()` for the adapter, driver string when available, queue mapping and descriptor limits. Query
 `Budget()` only when its result reports `available`.
+
+The [Briar player](../../Examples/Engine.Forest/README.md#check-the-renderer-in-wsl)
+demonstrates WSL hardware selection. Its Linux manifest includes the OpenGL
+provider and asks ShaderCompiler for GLSL variants. With this provider,
+recorders can run on workers. Keep submission, device calls, swapchains and
+final releases on the GL thread. All three roles share one ordered queue.
+Review the [OpenGL binding limits](../../Packages/NGIN.Graphics.Backend.OpenGL/README.md)
+before porting shaders that use system values for counted indirect draws.
 
 ## Record and retire work
 

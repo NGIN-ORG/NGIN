@@ -151,6 +151,11 @@ namespace NGIN::Graphics::Vulkan::Detail
                 context.family = i;
                 context.info = {Api::Vulkan, properties.deviceName, software, properties.limits.maxDrawIndirectCount,
                                 {0, n > 1 ? 1u : 0u, n > 2 ? 2u : 0u}};
+                auto driver = Structure<VkPhysicalDeviceDriverProperties>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES);
+                auto details = Structure<VkPhysicalDeviceProperties2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2);
+                details.pNext = &driver;
+                vkGetPhysicalDeviceProperties2(physical, &details);
+                context.info.driver = std::string(driver.driverName) + " " + driver.driverInfo;
                 context.shaderDemote = v13.shaderDemoteToHelperInvocation;
                 context.extendedDescriptors = v12.descriptorBindingSampledImageUpdateAfterBind;
                 if (v12.shaderSampledImageArrayNonUniformIndexing && core.features.shaderSampledImageArrayDynamicIndexing)

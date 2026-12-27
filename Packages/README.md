@@ -17,6 +17,7 @@ installed artifacts join a build.
 | [NGIN.Platform](NGIN.Platform/README.md) | Native desktop windows, input and replayable action state |
 | [NGIN.Engine](NGIN.Engine/README.md) | Fixed-step simulation and optional physics and particle plugins |
 | [NGIN.Graphics](../docs/guides/ngin-graphics.md) | GPU resource, command, queue and swapchain contracts |
+| [NGIN.Graphics.Backend.OpenGL](NGIN.Graphics.Backend.OpenGL) | OpenGL 4.6 provider for Linux X11 and WSLg |
 | [NGIN.Graphics.Backend.Vulkan](NGIN.Graphics.Backend.Vulkan) | Native Vulkan 1.3 provider for Windows and Linux |
 | [NGIN.Graphics.Backend.D3D12](NGIN.Graphics.Backend.D3D12) | Native Direct3D 12 provider for Windows |
 | [NGIN.RenderGraph](../docs/guides/ngin-graphics.md#plan-a-frame) | Pass scheduling, barriers and transient texture reuse |

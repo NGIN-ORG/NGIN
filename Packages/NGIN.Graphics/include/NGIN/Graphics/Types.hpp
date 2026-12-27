@@ -74,6 +74,7 @@ namespace NGIN::Graphics
         std::array<std::uint32_t, 3> queues{0, 0, 0};
         std::uint32_t maxSampledTextures = 1;
         bool cacheRestored = false;
+        std::string driver{};
     };
 
     struct MemoryBudget
