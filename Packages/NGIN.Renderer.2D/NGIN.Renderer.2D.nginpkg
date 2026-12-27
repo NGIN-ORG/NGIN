@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.2D" Version="0.1.0">
+  <Metadata>
+    <Description>Painter-ordered textured sprites with premultiplied blending.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Renderer" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="TwoD" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="TwoD" Name="NGIN::Renderer::TwoD" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

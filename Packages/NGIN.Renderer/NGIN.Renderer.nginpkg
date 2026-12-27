@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer" Version="0.1.0">
+  <Metadata>
+    <Description>Shared render instances, cooked geometry and render graph integration.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Assets" Version="0.1" Public="true" />
+    <Package Name="NGIN.RenderGraph" Version="0.1" Public="true" />
+  </Uses>
+  <Library Name="Renderer" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Renderer" Name="NGIN::Renderer" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

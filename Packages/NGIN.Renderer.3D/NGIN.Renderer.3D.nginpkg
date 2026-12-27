@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.3D" Version="0.1.0">
+  <Metadata>
+    <Description>Lit textured meshes with reversed-Z depth testing.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Renderer" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="ThreeD" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="ThreeD" Name="NGIN::Renderer::ThreeD" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>
