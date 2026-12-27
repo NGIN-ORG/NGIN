@@ -173,6 +173,39 @@ Both APIs reported zero differing pixels between native mesh shading
 and full indexed geometry in a 960 × 540 validation run covering the
 opening view and the voxel world, using the threshold below.
 
+#### Current-frame occlusion
+
+`--hiz` adds a depth-only draw of static opaque core geometry before
+visibility. It excludes the brook and moving foliage. Each in-flight slot
+owns a [reversed-depth pyramid](../../Packages/NGIN.Renderer.Visibility).
+The [forest shader](shaders/Occlusion.hlsli) projects motion-expanded bounds
+in camera space, skips near-plane intersections and partly offscreen boxes,
+then tests a conservative pixel rectangle against up to four minima.
+It implements the projection and query locally because the CLI requires
+project-local shader includes. The shared package builds every level.
+The [AMD presentation on hierarchical depth](https://gpuopen.com/download/gdc-2019-agtd4-high-zombie-throughput-in-modern-graphics.pdf#page=60)
+describes the occluder-first approach. Neither shadow list uses camera
+occlusion. No previous-frame depth or CPU visibility feedback is involved.
+
+With `--mesh --hiz --verify --width 960 --height 540`, Vulkan and D3D12
+each rejected 105 forest and 152 voxel clusters, with zero differing
+pixels against the unculled indexed reference. Test at odd resolutions
+too. `--width 513 --height 289` exercises both horizontal and vertical
+edge footprints. Captures print submitted packets and rejected groups.
+The window title and JSON `pyramidBytes` report persistent pyramid memory.
+
+The [matched Hi-Z runs](docs/hiz-benchmarks.json) used the same RTX 4080
+and 1440p indexed trail settings, one uninstrumented comparison and one
+separate timestamp capture per path. The three persistent pyramids used
+14,746,272 bytes combined, plus a transient 14,745,600-byte D32 seed per
+frame. Vulkan averaged 531.2 presents/s with frustum tests alone and
+471.8 with Hi-Z. D3D12 averaged 494.9 and 393.4 respectively. In the
+timestamp captures, static depth and pyramid construction cost 56 and
+42 µs on Vulkan, 64 and 51 µs on D3D12. Host delivery regressed on both
+APIs, so this remains an explicit experiment. The measured version used
+an early exit in the four-sample test. The final shader gathers all four
+samples to avoid an uninitialized temporary in Mesa's GLSL translation.
+
 ### Explore the wider forest
 
 Leave the marked trail on foot or fly with F. The 1,024 m square map has
@@ -338,7 +371,7 @@ original to this repository.
   applies depth-based contact shading, sun shaft filtering, spatial edge
   smoothing, bloom and tone mapping before the HUD. There is no history
   buffer or temporal reconstruction.
-  Hi-Z, streamed textures and physical GPU qualification are still in
+  Streamed textures and physical GPU qualification are still in
   the [engine plan in the documentation index](../../docs/README.md#work-on-ngin-itself).
 
 ## Verify

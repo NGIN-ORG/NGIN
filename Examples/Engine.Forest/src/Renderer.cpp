@@ -3,6 +3,7 @@
 #include "Stream.hpp"
 
 #include <NGIN/RenderGraph/RenderGraph.hpp>
+#include <NGIN/Renderer/Visibility.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 #include <iostream>
 #include <optional>
@@ -95,7 +96,16 @@ namespace Forest
             std::optional<QueuePoint> done;
             QueuePoint boundsReady;
             Access countState = Access::Undefined;
+            std::unique_ptr<NGIN::Renderer::DepthPyramid> pyramid;
+            bool built{};
         };
+
+        struct Counters
+        {
+            DispatchMeshArguments dispatch{0, 1, 1};
+            unsigned hidden{};
+        };
+        static_assert(sizeof(Counters) == 16);
 
         constexpr Binding Linear{.filter = Filter::Linear};
         constexpr std::array geometry{BindingLayout{0, BindingType::ReadBuffer, sizeof(View)},
@@ -107,12 +117,13 @@ namespace Forest
     {
         Device &device;
         Storage owned, targets, scene;
-        Buffer mesh, indices;
+        Buffer mesh, indices, blockers;
         NGIN::Memory::Scoped<Stream> stream;
         std::array<Slot, 3> slots;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
         unsigned maxVisible{};
-        bool requestMesh{}, meshPath{};
+        bool requestMesh{}, meshPath{}, hiz{};
+        unsigned blockerCount{};
         std::uint32_t width{}, height{}, pitch{};
         bool rendered = false;
         // A still-air camera can stay within one stabilized shadow volume for
@@ -127,7 +138,7 @@ namespace Forest
         };
         std::optional<ShadowKey> previousShadow;
         Format format{};
-        Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{};
+        Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{}, prepass{};
         Texture horizontal, bloom;
         std::array<Pipeline, 2> shadows;
         std::array<Texture, 2> shadowMaps;
@@ -188,6 +199,22 @@ namespace Forest
             else if (requestMesh) std::cout << "Mesh pipeline unavailable, using indexed draws\n";
             std::cout << solidCount / 3 << " core triangles, " << data.groups.Size() << " core clusters\n";
             auto cmd = Require(device.Record(Queue::Graphics, "World upload"));
+            if (hiz)
+            {
+                // Only solid, immobile surfaces in the current core. Never
+                // substitute a bounding box for a crown or animated foliage.
+                NGIN::Containers::Vector<unsigned> opaque;
+                opaque.Reserve(data.indices.Size() / 2);
+                for (unsigned i = 0; i < solidCount; i += 3)
+                {
+                    const auto material = data.vertices[data.indices[i]].material;
+                    if (material == 2 || material == 3 || material == 5 || material == 12 || material == 13) continue;
+                    for (unsigned j = 0; j < 3; ++j) opaque.PushBack(data.indices[i + j]);
+                }
+                blockerCount = unsigned(opaque.Size());
+                if (!blockerCount) throw std::runtime_error("No opaque depth seed available");
+                blockers = Upload(cmd, std::as_bytes(std::span(opaque)), Access::IndexRead, "Static occluders");
+            }
             mesh = Upload(cmd, std::as_bytes(std::span(data.vertices)), Access::VertexRead, "Scene geometry",
                           data.wilderness ? (Stream::Vertices + 9) * sizeof(Vertex) : 0);
             stream = {};
@@ -210,7 +237,7 @@ namespace Forest
                                       "Cluster bounds", stream ? CellBytes : 0);
                 frame.arguments = scene.Keep(device.CreateBuffer(
                     {maxVisible * (meshPath ? 8 : sizeof(DrawIndexedArguments)), Memory::Device, "Compacted draws"}));
-                frame.count = scene.Keep(device.CreateBuffer({sizeof(DispatchMeshArguments), Memory::Device, "Visible draw count"}));
+                frame.count = scene.Keep(device.CreateBuffer({sizeof(Counters), Memory::Device, "Visibility counters"}));
                 for (auto& arguments : frame.casterArgs)
                     arguments = scene.Keep(device.CreateBuffer(
                         {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Shadow casters"}));
@@ -255,13 +282,14 @@ namespace Forest
             }
         }
 
-        Impl(Device &gpu, unsigned size, bool useMesh)
-            : device(gpu), owned{gpu, {}}, targets{gpu, {}}, scene{gpu, {}}, shadowSize(size), requestMesh(useMesh)
+        Impl(Device &gpu, unsigned size, bool useMesh, bool useHiZ)
+            : device(gpu), owned{gpu, {}}, targets{gpu, {}}, scene{gpu, {}}, shadowSize(size),
+              requestMesh(useMesh), hiz(useHiZ)
         {
             for (auto &frame : slots)
             {
                 frame.upload = owned.Keep(
-                    device.CreateBuffer({sizeof(View) + sizeof(DispatchMeshArguments) + SpriteBytes + HudBytes + CellBytes,
+                    device.CreateBuffer({sizeof(View) + sizeof(Counters) + SpriteBytes + HudBytes + CellBytes,
                                          Memory::Upload, "Frame staging"}));
                 frame.view = owned.Keep(device.CreateBuffer({sizeof(View), Memory::Device, "View"}));
                 frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, Memory::Device, "Impostors"}));
@@ -273,8 +301,18 @@ namespace Forest
                                         BindingLayout{4, BindingType::WriteBuffer, 4},
                                         BindingLayout{5, BindingType::WriteBuffer, 4},
                                         BindingLayout{6, BindingType::WriteBuffer, 4},
-                                        BindingLayout{7, BindingType::WriteBuffer, 4}};
-            cull = Create({.compute = Shader("Cull.cs"), .bindings = cullLayout, .label = "Forest culling"});
+                                        BindingLayout{7, BindingType::WriteBuffer, 4},
+                                        BindingLayout{8, BindingType::ReadBuffer, 4},
+                                        BindingLayout{9, BindingType::ReadBuffer, 4}};
+            const auto cullBindings = std::span(cullLayout).first(hiz ? 10 : 8);
+            cull = Create({.compute = Shader(hiz ? "DepthCull.cs" : "Cull.cs"), .bindings = cullBindings,
+                           .label = "Forest culling"});
+            if (hiz)
+                prepass = Create({.vertex = Shader("Occluders.vs"),
+                                  .bindings = geometry,
+                                  .colorFormat = Format::NoColor,
+                                  .label = "Static occluder depth",
+                                  .depth = DepthMode::GreaterEqual});
             for (int i = 0; i < 2; ++i)
                 shadows[i] = Create({.vertex = Shader(i ? "Contact.vs" : "Shadow.vs"),
                                      .bindings = geometry,
@@ -293,7 +331,8 @@ namespace Forest
             if (requestMesh && info.meshShaders && info.maxMeshVertices >= 96 && info.maxMeshPrimitives >= 32 &&
                 info.meshLimits.maxSize[0] >= 32 && info.meshLimits.maxInvocations >= 32)
             {
-                meshCull = Create({.compute = Shader("MeshCull.cs"), .bindings = cullLayout, .label = "Meshlet expansion"});
+                meshCull = Create({.compute = Shader(hiz ? "DepthMeshCull.cs" : "MeshCull.cs"),
+                                   .bindings = cullBindings, .label = "Meshlet expansion"});
                 const std::array layout{materials[0], materials[1], materials[2], materials[3],
                                         BindingLayout{4, BindingType::ReadBuffer, 4}};
                 meshLit = Create({.fragment = Shader("Forest.ps"),
@@ -357,21 +396,32 @@ namespace Forest
             height = h;
             pitch = (w * 4 + 255) & ~255u;
             rendered = false;
+            if (hiz)
+                for (auto& slot : slots)
+                {
+                    slot.pyramid = Require(NGIN::Renderer::DepthPyramid::Create(device, w, h));
+                    slot.built = false;
+                }
             const auto texture = [&](std::uint32_t x, std::uint32_t y, Format type, const char *label) {
                 return targets.Keep(device.CreateTexture({x, y, type, label}));
             };
-            shadowMaps[0] = texture(shadowSize, shadowSize, Format::D32Float, "Distant shadow map");
-            shadowMaps[1] = texture(shadowSize, shadowSize, Format::D32Float, "Local shadow map");
+            const auto pair = [&](std::uint32_t x, std::uint32_t y, Format type, const char *label) {
+                auto layers = Require(device.CreateTextureSet({x, y, type, label}, 1, 2));
+                for (auto handle : layers) targets.handles.PushBack(handle);
+                return std::array{layers.at(0), layers.at(1)};
+            };
+            shadowMaps = pair(shadowSize, shadowSize, Format::D32Float, "Sun cascades");
             radiance = texture(w, h, Format::RGBA16Float, "HDR lighting");
-            horizontal = texture((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom prefilter");
-            bloom = texture((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom");
+            const auto glowLayers = pair((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom intermediates");
+            horizontal = glowLayers[0];
+            bloom = glowLayers[1];
             depth = texture(w, h, Format::D32Float, "Forest depth");
             capture = {};
             if (offscreen)
             {
                 capture = texture(w, h, output, "Captured forest");
                 pixels = targets.Keep(
-                    device.CreateBuffer({std::uint64_t(pitch) * h + 4, Memory::Readback, "Capture pixels and count"}));
+                    device.CreateBuffer({std::uint64_t(pitch) * h + sizeof(Counters), Memory::Readback, "Capture and visibility"}));
             }
         }
 
@@ -384,7 +434,7 @@ namespace Forest
                 throw std::runtime_error("Frame instance capacity exceeded");
             const auto packet = MakeView(frame, float(width), float(height), groupCount, shadowSize);
             Require(device.Write(slot.upload, 0, std::as_bytes(std::span(&packet, 1))));
-            const DispatchMeshArguments reset{0, 1, 1};
+            const Counters reset{};
             Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&reset, 1))));
             constexpr auto spritesAt = sizeof(View) + sizeof(reset), hudAt = spritesAt + SpriteBytes;
             constexpr auto cellsAt = hudAt + HudBytes;
@@ -439,7 +489,25 @@ namespace Forest
                                Require(cmd.CopyBuffer(slot.upload, sizeof(View), count, 0, 4));
                            return cmd.CopyBuffer(slot.upload, sizeof(View), slot.count, 0, sizeof(reset));
                        }});
-            graph.Add({"Cull triangle clusters",
+            const std::array vertexBindings{Binding{slot.view}, Binding{mesh}};
+            if (hiz)
+            {
+                Require(graph.Import(blockers, Access::IndexRead));
+                const auto seed = Require(graph.CreateTexture({width, height, Format::D32Float, "Opaque seed"}));
+                graph.Add({"Static occluder depth",
+                           Queue::Graphics,
+                           {{slot.view, Access::VertexRead}, {mesh, Access::VertexRead}, {blockers, Access::IndexRead},
+                            {seed, Access::DepthWrite}},
+                           [&, seed](CommandRecorder& cmd, const RG::Resources& resources) {
+                               Require(cmd.BeginRendering({}, {.clearDepth = 0}, resources[seed]));
+                               Require(cmd.Bind(prepass, vertexBindings));
+                               Require(cmd.SetIndexBuffer(blockers));
+                               Require(cmd.DrawIndexed({blockerCount, 1, 0, 0, 0}));
+                               return cmd.EndRendering();
+                           }});
+                Require(slot.pyramid->AddPasses(graph, seed, slot.built ? Access::ComputeRead : Access::Undefined));
+            }
+            RG::Pass visibility{"Cull triangle clusters",
                        Queue::Compute,
                        {{slot.view, Access::ComputeRead},
                         {slot.bounds, Access::ComputeRead},
@@ -453,12 +521,19 @@ namespace Forest
                            const std::array bindings{Binding{slot.view}, Binding{slot.bounds}, Binding{slot.arguments},
                                                      Binding{slot.count}, Binding{slot.casterArgs[0]},
                                                      Binding{slot.casterCounts[0]}, Binding{slot.casterArgs[1]},
-                                                     Binding{slot.casterCounts[1]}};
-                           Require(cmd.Bind(meshPath ? meshCull : cull, bindings));
+                                                     Binding{slot.casterCounts[1]},
+                                                     hiz ? Binding{slot.pyramid->even} : Binding{},
+                                                     hiz ? Binding{slot.pyramid->odd} : Binding{}};
+                           Require(cmd.Bind(meshPath ? meshCull : cull, std::span(bindings).first(hiz ? 10 : 8)));
                            return cmd.Dispatch((groupCount + 63) / 64);
-                       }});
+                       }};
+            if (hiz)
+            {
+                visibility.uses.push_back({slot.pyramid->even, Access::ComputeRead});
+                visibility.uses.push_back({slot.pyramid->odd, Access::ComputeRead});
+            }
+            graph.Add(std::move(visibility));
 
-            const std::array vertexBindings{Binding{slot.view}, Binding{mesh}};
             const auto drawAll = [&](CommandRecorder& cmd) {
                 Require(cmd.DrawIndexed({solidCount, 1, 0, 0, 0}));
                 if (stream)
@@ -585,7 +660,7 @@ namespace Forest
                            {{output, Access::CopySource}, {slot.count, Access::CopySource}, {pixels, Access::CopyDest}},
                            [&](CommandRecorder &cmd, const RG::Resources &) {
                                Require(cmd.CopyTexture(output, pixels, pitch, false));
-                               return cmd.CopyBuffer(slot.count, 0, pixels, std::uint64_t(pitch) * height, 4);
+                               return cmd.CopyBuffer(slot.count, 0, pixels, std::uint64_t(pitch) * height, sizeof(Counters));
                            }});
                 graph.Add({"Make capture visible", Queue::Graphics, {{pixels, Access::HostRead}}, finish, true});
             }
@@ -599,6 +674,7 @@ namespace Forest
             for (auto point : points)
                 if (point.queue == device.Info().queues[1]) slot.boundsReady = point;
             slot.done = points.back();
+            slot.built = hiz;
             slot.countState = capture.device ? Access::CopySource : Access::IndirectRead;
             previousShadow = key;
             rendered = true;
@@ -606,13 +682,21 @@ namespace Forest
         }
     };
 
-    Renderer::Renderer(Device &device, std::uint32_t size, bool requestMesh)
-        : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size, requestMesh))
+    Renderer::Renderer(Device &device, std::uint32_t size, bool requestMesh, bool hiz)
+        : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size, requestMesh, hiz))
     {
     }
     Renderer::~Renderer() = default;
 
     auto Renderer::MeshPath() const -> bool { return m_impl->meshPath; }
+
+    auto Renderer::PyramidBytes() const -> std::uint64_t
+    {
+        std::uint64_t bytes = 0;
+        for (const auto& slot : m_impl->slots)
+            if (slot.pyramid) bytes += slot.pyramid->Bytes();
+        return bytes;
+    }
 
     auto Renderer::Resident() const -> Residency
     {
@@ -656,8 +740,12 @@ namespace Forest
                 Require(r.device.Read(
                     r.pixels, std::uint64_t(y) * r.pitch,
                     std::as_writable_bytes(std::span(result.rgba).subspan(std::size_t(y) * width * 4, width * 4))));
+        Counters counters;
         Require(r.device.Read(r.pixels, std::uint64_t(height) * r.pitch,
-                              std::as_writable_bytes(std::span(&result.visibleGroups, 1))));
+                              std::as_writable_bytes(std::span(&counters, 1))));
+        result.visibleGroups = counters.dispatch.x;
+        result.hiddenGroups = counters.hidden;
+        if (result.hiddenGroups > r.groupCount) throw std::runtime_error("GPU occlusion counter out of range");
         if (result.visibleGroups > r.maxVisible) throw std::runtime_error("GPU visibility counter out of range");
         return result;
     }

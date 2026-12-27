@@ -1,4 +1,7 @@
 #include "Camera.hlsli"
+#ifdef FOREST_HIZ
+#include "Occlusion.hlsli"
+#endif
 struct Group
 {
     float3 center;
@@ -66,6 +69,13 @@ void main(uint id : SV_DispatchThreadID)
         Outside(v + cam.upGroups.xyz, d, box.halfExtent, 0) ||
         Outside(v - cam.upGroups.xyz, d, box.halfExtent, 0)) return;
 
+#ifdef FOREST_HIZ
+    if (Hidden(cam, d, box.halfExtent))
+    {
+        InterlockedAdd(drawCount[3], 1);
+        return;
+    }
+#endif
 #ifdef MESH_OUTPUT
     // Reserve the entire visible cell (or core group) in one atomic.
     // The host proves the sum of all possible reservations before dispatch.

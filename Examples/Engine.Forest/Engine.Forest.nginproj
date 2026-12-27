@@ -12,6 +12,7 @@
     <Package Name="NGIN.Graphics" Version="0.1" />
     <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
     <Package Name="NGIN.RenderGraph" Version="0.1" />
+    <Package Name="NGIN.Renderer.Visibility" Version="0.1" />
     <Package Name="NGIN.ShaderCompiler" Version="0.1">
       <Library Name="Bundle" />
     </Package>

@@ -33,7 +33,7 @@ namespace Forest
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
-            bool mesh{}, indexed{}, gpuTimings{};
+            bool mesh{}, indexed{}, gpuTimings{}, hiz{};
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
 #else
@@ -85,6 +85,8 @@ namespace Forest
                     o.expedition = true;
                 else if (flag == "--mesh")
                     o.mesh = true;
+                else if (flag == "--hiz")
+                    o.hiz = true;
                 else if (flag == "--indexed")
                     o.indexed = true;
                 else if (flag == "--scene")
@@ -112,7 +114,7 @@ namespace Forest
                 else if (flag == "--help")
                 {
                     std::cout << "Briar | Engine.Forest [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
-                                 "  [--mesh | --indexed] select the canopy geometry path.\n"
+                                 "  [--mesh | --indexed] select the canopy geometry path. [--hiz] enable current-frame occlusion.\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
@@ -188,7 +190,8 @@ namespace Forest
                 out.write(reinterpret_cast<const char *>(&image.rgba[i]), 3);
             out.close();
             if (!out) throw std::runtime_error("Capture write failed");
-            std::cout << path << " with " << image.visibleGroups << " visible clusters\n";
+            std::cout << path << " with " << image.visibleGroups << " submitted packets, " << image.hiddenGroups
+                      << " clusters rejected by Hi-Z\n";
         }
 
         auto Changed(const Image &a, const Image &b) -> unsigned
@@ -261,6 +264,12 @@ namespace Forest
                       << ", changed pixels from shadows " << shadow << ", motion " << motion << ", world " << world
                       << '\n';
             std::cout << "Pixels differing from full geometry " << cullError << " and " << otherError << '\n';
+            if (o.hiz)
+            {
+                std::cout << "Hi-Z rejected " << initial.hiddenGroups << " and " << other.hiddenGroups << " clusters\n";
+                if (!initial.hiddenGroups && !other.hiddenGroups)
+                    throw std::runtime_error("Hi-Z rejected no hidden geometry in either scene");
+            }
             const auto count = o.width * o.height;
             // Atomic compaction may reorder coplanar faces at shared edges.
             if (!edited || restored > count / 1000)
@@ -399,7 +408,8 @@ namespace Forest
                 {
                     const auto title = std::string("Briar  |  NGIN Engine  |  ") + (game.Voxel() ? "Voxel" : "Forest") +
                                        "  |  " + std::to_string(std::lround(interval / elapsed)) +
-                                       " fps  |  Tab for controls";
+                                       (o.hiz ? " fps  |  Hi-Z " + std::to_string(renderer.PyramidBytes() / 1024) + " KiB" : " fps") +
+                                       "  |  Tab for controls";
                     window.SetTitle(title.c_str());
                     interval = 0;
                     report = now;
@@ -426,7 +436,7 @@ namespace Forest
                                               width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
                                               o.dusk, !o.clean, o.validation, warmup, o.benchmark, stats, o.arguments, o.trace,
                                               o.expedition, renderer.Resident(), renderer.MeshPath(),
-                                              {gpu.data(), gpu.Size()}});
+                                              {gpu.data(), gpu.Size()}, renderer.PyramidBytes()});
                 std::cout << (o.expedition ? "Expedition" : "Trail") << " benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
@@ -459,7 +469,7 @@ namespace Forest
         game.Update(settings, 0);
         for (unsigned i = 0; !o.expedition && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
-        Renderer renderer(*device, o.shadow, o.mesh);
+        Renderer renderer(*device, o.shadow, o.mesh, o.hiz);
         renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()));
         if (o.verify)
             Verify(renderer, game, o);
@@ -468,6 +478,7 @@ namespace Forest
                                                 : game.Extract(o.width, o.height), o.width, o.height), o.capture);
         else
             Show(renderer, game, *device, o);
+        if (o.hiz) std::cout << "Hi-Z ring | " << renderer.PyramidBytes() << " bytes\n";
         const auto cells = renderer.Resident();
         if (cells.active)
         {

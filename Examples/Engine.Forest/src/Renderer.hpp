@@ -23,18 +23,20 @@ namespace Forest
     {
         unsigned width, height, visibleGroups;
         NGIN::Containers::Vector<unsigned char> rgba;
+        unsigned hiddenGroups{};
     };
 
     class Renderer
     {
       public:
-        Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false);
+        Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false);
         ~Renderer();
         void Load(const Mesh &);
         void Present(const Frame &, const G::AcquiredImage &);
         auto Capture(const Frame &, unsigned width, unsigned height) -> Image;
         auto Resident() const -> Residency;
         auto MeshPath() const -> bool;
+        auto PyramidBytes() const -> std::uint64_t;
         void Drain();
 
       private:
