@@ -61,8 +61,22 @@ namespace
             throw std::runtime_error("expected version 1 GeneratorContext with Sources and Outputs");
         Request request;
         request.context = true;
-        if (const auto os = root.Attribute("OperatingSystem"); os && !os->Value().empty())
+        const auto os = root.Attribute("OperatingSystem");
+        if (os && !os->Value().empty())
             request.target = os->Value() == "windows" ? "both" : "spirv";
+        if (const auto options = root.FirstChild("Options"))
+        {
+            for (const auto option : options->Children("Option"))
+            {
+                const auto name = option.Attribute("Name");
+                if (!name || name->Value() != "OpenGL") continue;
+                const auto value = option.Attribute("Value");
+                if (!value || (value->Value() != "true" && value->Value() != "false"))
+                    throw std::runtime_error("OpenGL expects true or false");
+                if (os && os->Value() == "linux" && value->Value() == "true")
+                    request.target = "spirv-glsl";
+            }
+        }
         for (const auto file : root.FirstChild("Sources")->Children("File"))
         {
             if (!file.Attribute("Path")) throw std::runtime_error("missing input Path");
@@ -130,12 +144,14 @@ namespace
 
     auto MakeCompiler(Format format) -> Compiler
     {
-        const bool vulkan = format == Format::SpirV;
-        const std::string executable = vulkan ? NGIN_DXC_SPIRV : NGIN_DXC_DXIL;
+        if (format == Format::Glsl && std::string_view(NGIN_SPIRV_CROSS).empty())
+            throw std::runtime_error("configure NGIN_SPIRV_CROSS to the spirv-cross executable");
+        const bool spirv = format != Format::Dxil;
+        const std::string executable = spirv ? NGIN_DXC_SPIRV : NGIN_DXC_DXIL;
         if (executable.empty())
-            throw std::runtime_error(vulkan ? "configure NGIN_DXC_SPIRV to a DXC with SPIR-V support"
+            throw std::runtime_error(spirv ? "configure NGIN_DXC_SPIRV to a DXC with SPIR-V support"
                                             : "configure NGIN_DXC_DXIL to a DXC with DXIL support");
-        const auto id = (vulkan ? NGIN_DXC_SPIRV_ID : NGIN_DXC_DXIL_ID) + Run(executable, {"--version"});
+        const auto id = (spirv ? NGIN_DXC_SPIRV_ID : NGIN_DXC_DXIL_ID) + Run(executable, {"--version"});
         return {format, executable, id};
     }
 
@@ -175,8 +191,13 @@ namespace
             throw std::runtime_error("expected a .vs.hlsl, .ps.hlsl or .cs.hlsl stage");
         std::vector<std::string> arguments = {"-E", "main", "-T", stage.substr(1) + "_6_0",
                                               "-HV", "2021", "-Zpr", "-O3", "-WX", "-Vi"};
-        if (compiler.format == Format::SpirV)
-            arguments.insert(arguments.end(), {"-spirv", "-fspv-target-env=vulkan1.3"});
+        const bool spirv = compiler.format != Format::Dxil;
+        const bool glsl = compiler.format == Format::Glsl;
+        // DXC lowers clip() to OpKill for Vulkan 1.2. The newer demote
+        // instruction requires a Vulkan-only GLSL extension in SPIRV-Cross.
+        if (spirv)
+            arguments.insert(arguments.end(), {"-spirv", glsl ? "-fspv-target-env=vulkan1.2"
+                                                              : "-fspv-target-env=vulkan1.3"});
 
         std::ostringstream identity;
         identity << compiler.id << name;
@@ -198,15 +219,27 @@ namespace
             dependencies.insert(path);
             identity << '\0' << path.filename().string() << '\0' << Read(path);
         }
-        const auto code = Read(scratch.binary);
-        const bool vulkan = compiler.format == Format::SpirV;
+        auto code = Read(scratch.binary);
         if (code.size() < 20 || code.size() % 4 != 0 ||
-            !code.starts_with(vulkan ? "\x03\x02\x23\x07" : "DXBC"))
+            !code.starts_with(spirv ? "\x03\x02\x23\x07" : "DXBC"))
             throw std::runtime_error("invalid DXC output");
-        if (!vulkan && code.substr(4, 16) == std::string(16, '\0'))
+        if (!spirv && code.substr(4, 16) == std::string(16, '\0'))
             throw std::runtime_error("unsigned DXIL, use a Windows SDK DXC with dxil.dll");
-        const auto bindings = Reflect(Read(scratch.listing), compiler.format);
+        const auto bindings = Reflect(Read(scratch.listing), spirv ? Format::SpirV : Format::Dxil);
         identity << '\0' << code;
+        if (glsl)
+        {
+            // Combined GLSL samplers use the source texture slot. The OpenGL
+            // backend binds the pipeline's filter to each occupied unit.
+            std::vector<std::string> options{"--version", "460", "--combined-samplers-inherit-bindings"};
+            identity << '\0' << NGIN_SPIRV_CROSS_ID;
+            for (const auto& option : options) identity << '\0' << option;
+            options.push_back(scratch.binary.string());
+            code = Run(NGIN_SPIRV_CROSS, std::move(options));
+            if (!code.starts_with("#version 460") || code.contains('\0'))
+                throw std::runtime_error("invalid SPIRV-Cross output");
+            identity << '\0' << code;
+        }
         return {name, compiler.format, code, bindings, NGIN::Hashing::FNV1a64(identity.str())};
     }
 
@@ -215,6 +248,7 @@ namespace
         std::ostringstream out;
         out << "// Generated by ngin-shader-compiler.\n#include <NGIN/ShaderCompiler/Bundle.hpp>\n\n"
                "namespace NGIN::ShaderCompiler\n{\nnamespace\n{\n";
+        constexpr const char* formats[] = {"SpirV", "Dxil", "Glsl"};
         constexpr const char* kinds[] = {"ConstantBuffer", "ShaderResource", "UnorderedAccess", "Sampler"};
         for (std::size_t n = 0; n < variants.size(); ++n)
         {
@@ -241,7 +275,7 @@ namespace
         {
             const auto& shader = variants[n];
             out << "        {" << std::quoted(shader.name) << ", Format::"
-                << (shader.format == Format::SpirV ? "SpirV" : "Dxil")
+                << formats[static_cast<int>(shader.format)]
                 << ", std::as_bytes(std::span(code" << n << ")), "
                 << (shader.bindings.empty() ? "{}" : "resources" + std::to_string(n))
                 << ", " << shader.fingerprint << "ULL},\n";
@@ -266,7 +300,7 @@ namespace
     {
         if (request.output.empty() || request.inputs.empty())
             throw std::runtime_error("usage: ngin-shader-compiler --context file.xml | --output file.cpp "
-                                     "[--target spirv|dxil|both] [--depfile file.d] stage.hlsl ...");
+                                     "[--target spirv|dxil|both|spirv-glsl] [--depfile file.d] stage.hlsl ...");
         if (request.bundle.empty() || request.bundle.front() < 'A' || request.bundle.front() > 'Z' ||
             request.bundle.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
                 != request.bundle.npos)
@@ -277,9 +311,11 @@ namespace
         const auto depfile = request.depfile.empty() ? fs::path{} : fs::weakly_canonical(fs::absolute(request.depfile));
         if (depfile == destination) throw std::runtime_error("dependency and source outputs must be distinct");
         std::vector<Compiler> compilers;
-        if (request.target == "spirv" || request.target == "both") compilers.push_back(MakeCompiler(Format::SpirV));
+        if (request.target == "spirv" || request.target == "both" || request.target == "spirv-glsl")
+            compilers.push_back(MakeCompiler(Format::SpirV));
+        if (request.target == "spirv-glsl") compilers.push_back(MakeCompiler(Format::Glsl));
         if (request.target == "dxil" || request.target == "both") compilers.push_back(MakeCompiler(Format::Dxil));
-        if (compilers.empty()) throw std::runtime_error("expected target spirv, dxil or both");
+        if (compilers.empty()) throw std::runtime_error("expected target spirv, dxil, both or spirv-glsl");
         std::map<std::string, fs::path> stages;
         std::set<fs::path> inputs;
         for (const auto& path : request.inputs)
@@ -303,7 +339,9 @@ namespace
             {
                 for (const auto& compiler : compilers)
                     variants.push_back(Compile(compiler, input, scratch, dependencies));
-                if (compilers.size() == 2)
+                if (request.target == "spirv-glsl" && variants[variants.size() - 2].bindings != variants.back().bindings)
+                    throw std::runtime_error("different resources in SPIR-V and GLSL");
+                if (request.target == "both")
                     VerifyCompatibility(variants[variants.size() - 2].bindings, variants.back().bindings);
             }
             catch (const std::exception& error)

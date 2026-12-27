@@ -15,6 +15,7 @@ namespace NGIN::ShaderCompiler
         std::uint32_t count = 1;   ///< Zero denotes a runtime-sized descriptor array.
         std::uint32_t stride = 0;  ///< Structured element size in bytes, or zero when absent.
         bool texture2D = false;    ///< A non-arrayed, single-sample 2D image descriptor.
+        auto operator==(const Resource&) const -> bool = default;
     };
     using Resources = std::map<std::string, Resource>;
 

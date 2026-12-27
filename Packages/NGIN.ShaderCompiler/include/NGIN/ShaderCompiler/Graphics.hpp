@@ -4,11 +4,23 @@
 #include <NGIN/ShaderCompiler/Bundle.hpp>
 
 #include <algorithm>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace NGIN::ShaderCompiler
 {
+    [[nodiscard]] constexpr auto FormatFor(Graphics::Api api) -> Format
+    {
+        switch (api)
+        {
+        case Graphics::Api::Vulkan: return Format::SpirV;
+        case Graphics::Api::D3D12: return Format::Dxil;
+        case Graphics::Api::OpenGL: return Format::Glsl;
+        }
+        throw std::invalid_argument("unknown graphics API");
+    }
+
     /// Checks a graphics pipeline's complete binding layout against the selected
     /// offline variants. This optional adapter requires the NGIN.Graphics headers.
     /// Use it at pipeline creation, outside command recording.
@@ -27,10 +39,10 @@ namespace NGIN::ShaderCompiler
         if (compute == !desc.vertex.empty() || (compute && (!desc.fragment.empty() || depthOnly)) ||
             (!compute && (desc.fragment.empty() != depthOnly || (depthOnly && desc.depth == Graphics::DepthMode::Disabled))))
             return fail("incompatible shader stages and attachment layout");
-        if (api != Graphics::Api::Vulkan && api != Graphics::Api::D3D12)
+        if (api != Graphics::Api::Vulkan && api != Graphics::Api::D3D12 && api != Graphics::Api::OpenGL)
             return fail("unknown graphics API");
 
-        const auto format = api == Graphics::Api::Vulkan ? Format::SpirV : Format::Dxil;
+        const auto format = FormatFor(api);
         std::vector<std::uint32_t> slots;
         slots.reserve(desc.bindings.size());
         const auto validate = [&](std::span<const std::byte> code, std::string_view stage) -> Graphics::Result<void>

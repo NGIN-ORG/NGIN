@@ -43,6 +43,26 @@ and supported stage visibility. Reflection reads DXC's compiled listings.
 It covers descriptor layouts. It does not check struct member offsets,
 vertex-to-fragment interfaces or hardware resource limits.
 
+## Optional OpenGL shaders
+
+For Linux targets, add `<Option Name="OpenGL" Value="true" />` next to the
+`File` entries inside `Generate` to include GLSL 4.60 alongside SPIR-V.
+Windows targets retain the usual SPIR-V and DXIL pair. Native CMake builds
+can request the Linux pair with `ngin_compile_shaders(target OPENGL ...)`.
+The equivalent compiler option is `--target spirv-glsl`.
+
+This option requires the `spirv-cross` host executable. Set the CMake cache
+path `NGIN_SPIRV_CROSS` when it is outside the SDK and system path. The
+tool converts a separate Vulkan 1.2 intermediate so HLSL `clip` translates
+to desktop GLSL `discard`. The generator checks that its reflected bindings
+match the Vulkan 1.3 variant. Each GLSL fingerprint includes the converter
+digest, its options and the generated source.
+
+Use `FindShader(name, FormatFor(device.Info().api))` to retrieve a stage.
+`Format::Glsl` contains source text with an explicit length. Pass that length
+to OpenGL when compiling the program. Combined samplers use their texture
+slots, so use one sampler state across sampled images in a pipeline.
+
 ## SDK and package builds
 
 Set `NGIN_DXC_SPIRV` to a DXC with SPIR-V support if the Vulkan SDK or the
@@ -62,6 +82,6 @@ Run the package tests from the workspace root with a native C++23 toolchain.
 
 ```sh
 cmake -S Packages/NGIN.ShaderCompiler -B build/shader-tests -G Ninja
-cmake --build build/shader-tests --target NGINShaderBundleTests NGINShaderGraphicsTests
+cmake --build build/shader-tests
 ctest --test-dir build/shader-tests --output-on-failure
 ```

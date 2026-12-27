@@ -26,7 +26,7 @@ through the existing project model.
 | [NGIN.Graphics.Backend.Vulkan](../../Packages/NGIN.Graphics.Backend.Vulkan/) | Vulkan 1.3, synchronization2, timeline semaphores, dynamic rendering and Win32, XCB or Wayland surfaces. |
 | [NGIN.Graphics.Backend.D3D12](../../Packages/NGIN.Graphics.Backend.D3D12/) | Direct3D 12, enhanced barriers, direct queues with independent fences, DXGI flip presentation and DRED diagnostics. |
 | [NGIN.RenderGraph](../../Packages/NGIN.RenderGraph/include/NGIN/RenderGraph/RenderGraph.hpp) | Pass liveness, dependencies, temporary textures, access transitions and recording on caller-selected workers. |
-| [NGIN.ShaderCompiler](../../Packages/NGIN.ShaderCompiler/) | Offline HLSL compilation through DXC, reflected descriptor layouts and embedded SPIR-V or DXIL. |
+| [NGIN.ShaderCompiler](../../Packages/NGIN.ShaderCompiler/) | Offline HLSL compilation through DXC, reflected descriptor layouts and embedded SPIR-V, DXIL or optional GLSL 4.60. |
 | [NGIN.UI.Renderer.Graphics](../../Packages/NGIN.UI.Renderer.Graphics/) | UI draw packets, textures and glyph coverage recorded onto an engine-owned target. The host retains the window and presents once. |
 
 Include `<NGIN/Graphics/Graphics.hpp>` and the selected provider header,

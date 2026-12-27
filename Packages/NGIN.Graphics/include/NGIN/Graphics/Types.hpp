@@ -28,7 +28,7 @@ namespace NGIN::Graphics
     template<class T>
     using Result = std::expected<T, Error>;
 
-    enum class Api { Vulkan, D3D12 };
+    enum class Api { Vulkan, D3D12, OpenGL };
     enum class Queue { Graphics, Compute, Transfer };
     enum class Memory { Device, Upload, Readback };
     enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler };

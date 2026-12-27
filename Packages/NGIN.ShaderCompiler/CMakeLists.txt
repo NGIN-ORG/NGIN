@@ -27,25 +27,34 @@ else()
     find_program(NGIN_DXC_DXIL NAMES dxc)
 endif()
 
+find_program(NGIN_SPIRV_CROSS NAMES spirv-cross HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+
 add_executable(ngin_shader_compiler src/main.cpp src/Reflection.cpp)
 set_target_properties(ngin_shader_compiler PROPERTIES OUTPUT_NAME ngin-shader-compiler)
 target_link_libraries(ngin_shader_compiler PRIVATE
     NGIN::Base::IO NGIN::Base::Serialization NGIN::ShaderCompiler::Bundle)
-foreach(_kind IN ITEMS SPIRV DXIL)
-    if(EXISTS "${NGIN_DXC_${_kind}}")
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NGIN_DXC_${_kind}}")
-        file(SHA256 "${NGIN_DXC_${_kind}}" _compiler_digest)
+foreach(_tool IN ITEMS NGIN_DXC_SPIRV NGIN_DXC_DXIL NGIN_SPIRV_CROSS)
+    if(EXISTS "${${_tool}}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${${_tool}}")
+        file(SHA256 "${${_tool}}" _compiler_digest)
         target_compile_definitions(ngin_shader_compiler PRIVATE
-            NGIN_DXC_${_kind}="${NGIN_DXC_${_kind}}" NGIN_DXC_${_kind}_ID="${_compiler_digest}")
+            ${_tool}="${${_tool}}" ${_tool}_ID="${_compiler_digest}")
     else()
-        target_compile_definitions(ngin_shader_compiler PRIVATE NGIN_DXC_${_kind}="" NGIN_DXC_${_kind}_ID="")
+        target_compile_definitions(ngin_shader_compiler PRIVATE ${_tool}="" ${_tool}_ID="")
     endif()
 endforeach()
 
 # Native CMake consumers use the same generator as the ngin CompileShaders action.
 function(ngin_compile_shaders target)
     set(_output "${CMAKE_CURRENT_BINARY_DIR}/${target}.shaders.generated.cpp")
-    cmake_parse_arguments(PARSE_ARGV 1 SHADER "" "BUNDLE" "")
+    cmake_parse_arguments(PARSE_ARGV 1 SHADER "OPENGL" "BUNDLE" "")
+    set(_options)
+    if(SHADER_OPENGL)
+        if(NOT NGIN_SPIRV_CROSS)
+            message(FATAL_ERROR "OPENGL shaders require spirv-cross. Set NGIN_SPIRV_CROSS to its executable.")
+        endif()
+        list(APPEND _options --target spirv-glsl)
+    endif()
     if(NOT SHADER_BUNDLE)
         set(SHADER_BUNDLE Shaders)
     endif()
@@ -55,7 +64,7 @@ function(ngin_compile_shaders target)
         list(APPEND _sources "${_path}")
     endforeach()
     add_custom_command(OUTPUT "${_output}"
-        COMMAND ngin_shader_compiler --bundle "${SHADER_BUNDLE}" --output "${_output}" --depfile "${_output}.d" ${_sources}
+        COMMAND ngin_shader_compiler ${_options} --bundle "${SHADER_BUNDLE}" --output "${_output}" --depfile "${_output}.d" ${_sources}
         DEPENDS ngin_shader_compiler ${_sources}
         DEPFILE "${_output}.d"
         VERBATIM)

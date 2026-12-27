@@ -7,8 +7,8 @@
 
 namespace NGIN::ShaderCompiler
 {
-    /// Bytecode format of an offline shader variant.
-    enum class Format { SpirV, Dxil };
+    /// Artifact format of an offline shader variant.
+    enum class Format { SpirV, Dxil, Glsl };
 
     /// Register classes are distinct in DXIL and share a namespace in SPIR-V.
     enum class BindingKind { ConstantBuffer, ShaderResource, UnorderedAccess, Sampler };
@@ -25,7 +25,8 @@ namespace NGIN::ShaderCompiler
         bool texture2D = false;    ///< A non-arrayed, single-sample 2D image descriptor.
     };
 
-    /// Offline artifact. All storage belongs to the generated translation unit.
+    /// Offline artifact. GLSL bytecode is source text with an explicit length.
+    /// All storage belongs to the generated translation unit.
     struct Shader
     {
         std::string_view name;
