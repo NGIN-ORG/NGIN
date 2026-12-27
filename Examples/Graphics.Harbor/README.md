@@ -44,7 +44,7 @@ quay. Use `--width`, `--height` and `--shadow-size` to change the initial
   compilation runs at build time. The shader tool uses NGIN.Base on the host.
 - Linux uses [Vulkan](../../Packages/NGIN.Graphics.Backend.Vulkan/) and an
   XCB window on X11 or XWayland. Install XCB development files and X11 keysym
-  headers. The capture and verification modes work without a display server.
+  headers. Vulkan capture and verification work without a display server.
 - Windows builds both providers and defaults to
   [D3D12](../../Packages/NGIN.Graphics.Backend.D3D12/). Use a recent Windows
   SDK with enhanced barriers and a DXC with the DXIL validator. Select
@@ -52,7 +52,7 @@ quay. Use `--width`, `--height` and `--shadow-size` to change the initial
   See [Windows build notes](../Hello.Graphics/README.md#run-the-native-test-suite)
   for host compiler requirements.
 - The scene needs counted indexed indirect draws, nine sampled textures per
-  layout and non-uniform indexing. Vulkan shaders using HLSL `clip` may
+  layout and non-uniform indexing on Vulkan and D3D12. Vulkan shaders using HLSL `clip` may
   require `shaderDemoteToHelperInvocation`. Windowed Vulkan also requires
   the provider's surface and swapchain maintenance extensions.
 
@@ -137,4 +137,20 @@ or a display, run the standalone content test.
 cmake -S Examples/Graphics.Harbor/tests -B build/harbor-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/harbor-cpu
 ctest --test-dir build/harbor-cpu --output-on-failure --no-tests=error
+```
+
+## Linux OpenGL checks
+
+Configure the native harness with `-DNGIN_HARBOR_OPENGL=ON` for the optional
+[GLX provider](../../Packages/NGIN.Graphics.Backend.OpenGL/README.md).
+Install the `spirv-cross` host tool and use an X11 or XWayland display.
+The GLSL variant uses eight constant sampler indices for the streamed
+materials. The Vulkan and D3D12 paths retain non-uniform texture indexing.
+The staged project keeps its original provider selection.
+
+On WSLg, run the following commands after building the harness.
+
+```sh
+GALLIUM_DRIVER=d3d12 ./build/harbor/Graphics.Harbor --opengl --validation --verify --width 512 --height 288 --shadow-size 768
+GALLIUM_DRIVER=d3d12 ./build/harbor/Graphics.Harbor --opengl
 ```

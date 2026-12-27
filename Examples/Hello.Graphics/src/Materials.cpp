@@ -22,7 +22,7 @@ void TestMaterials(NGIN::Graphics::Device& device)
     constexpr std::uint32_t count = 4096;
     if (device.Info().maxSampledTextures < count)
         throw std::runtime_error("Material test requires 4096 non-uniform sampled textures");
-    const auto format = device.Info().api == Api::Vulkan ? SC::Format::SpirV : SC::Format::Dxil;
+    const auto format = SC::FormatFor(device.Info().api);
     const std::array layout{BindingLayout{0, BindingType::SampledTexture, 0, count}};
     const PipelineDesc desc{.vertex = SC::FindShader("Fullscreen.vs", format),
                             .fragment = SC::FindShader("Materials.ps", format),

@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(Graphics.Harbor LANGUAGES CXX)
 
+option(NGIN_HARBOR_OPENGL "Build Linux GLX scene and presentation checks" OFF)
 option(NGIN_HARBOR_SOFTWARE "Allow a software Vulkan adapter for tests" OFF)
 option(NGIN_HARBOR_VALIDATION "Run tests with native validation layers" OFF)
 option(NGIN_HARBOR_WINDOW_TESTS "Run native tests on an interactive desktop" OFF)
@@ -12,11 +13,17 @@ add_subdirectory("${packages}/NGIN.ShaderCompiler" shaders)
 add_subdirectory("${packages}/NGIN.Graphics.Backend.Vulkan" vulkan)
 add_executable(Graphics.Harbor src/main.cpp src/Renderer.cpp src/Scene.cpp src/Streaming.cpp src/Window.cpp)
 target_link_libraries(Graphics.Harbor PRIVATE NGIN::RenderGraph NGIN::Graphics::Vulkan)
-ngin_compile_shaders(Graphics.Harbor
+set(apis vulkan)
+if(NGIN_HARBOR_OPENGL)
+    add_subdirectory("${packages}/NGIN.Graphics.Backend.OpenGL" opengl)
+    target_link_libraries(Graphics.Harbor PRIVATE NGIN::Graphics::OpenGL)
+    list(APPEND apis opengl)
+    set(shader_options OPENGL)
+endif()
+ngin_compile_shaders(Graphics.Harbor ${shader_options}
     shaders/Cull.cs.hlsl shaders/Shadow.vs.hlsl shaders/Harbor.vs.hlsl shaders/Mirror.vs.hlsl
     shaders/Harbor.ps.hlsl shaders/Water.ps.hlsl shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl
     shaders/Display.vs.hlsl shaders/Display.ps.hlsl)
-set(apis vulkan)
 if(WIN32)
     add_subdirectory("${packages}/NGIN.Graphics.Backend.D3D12" d3d12)
     target_link_libraries(Graphics.Harbor PRIVATE NGIN::Graphics::D3D12)
@@ -45,11 +52,17 @@ foreach(api IN LISTS apis)
     add_test(NAME "Harbor.${api}.Scene" COMMAND Graphics.Harbor --${api} ${flags} --verify
         --width 512 --height 288 --shadow-size 768 --cache "${CMAKE_CURRENT_BINARY_DIR}/cache-${api}")
     set_tests_properties("Harbor.${api}.Scene" PROPERTIES TIMEOUT 120
-        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     if(NGIN_HARBOR_WINDOW_TESTS)
         add_test(NAME "Harbor.${api}.Present" COMMAND Graphics.Harbor --${api} ${flags}
             --width 640 --height 360 --shadow-size 768 --frames 15 --cache "${CMAKE_CURRENT_BINARY_DIR}/cache-present-${api}")
         set_tests_properties("Harbor.${api}.Present" PROPERTIES TIMEOUT 90
-            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     endif()
 endforeach()
+if(NGIN_HARBOR_OPENGL AND EXISTS "/dev/dxg" AND NOT DEFINED ENV{GALLIUM_DRIVER})
+    set_property(TEST Harbor.opengl.Scene PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
+    if(NGIN_HARBOR_WINDOW_TESTS)
+        set_property(TEST Harbor.opengl.Present PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
+    endif()
+endif()

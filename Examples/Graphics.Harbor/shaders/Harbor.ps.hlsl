@@ -3,6 +3,27 @@
 Texture2D<float4> maps[8] : register(t3);
 SamplerState detailSampler : register(s11);
 
+float4 SampleDetail(uint id, float2 uv)
+{
+#ifdef NGIN_OPENGL
+    // GL core requires dynamically uniform sampler indices. Keep each
+    // material lookup constant even when neighboring fragments disagree.
+    switch (id)
+    {
+    case 0: return maps[0].SampleLevel(detailSampler, uv, 0);
+    case 1: return maps[1].SampleLevel(detailSampler, uv, 0);
+    case 2: return maps[2].SampleLevel(detailSampler, uv, 0);
+    case 3: return maps[3].SampleLevel(detailSampler, uv, 0);
+    case 4: return maps[4].SampleLevel(detailSampler, uv, 0);
+    case 5: return maps[5].SampleLevel(detailSampler, uv, 0);
+    case 6: return maps[6].SampleLevel(detailSampler, uv, 0);
+    default: return maps[7].SampleLevel(detailSampler, uv, 0);
+    }
+#else
+    return maps[NonUniformResourceIndex(min(id, 7u))].SampleLevel(detailSampler, uv, 0);
+#endif
+}
+
 float4 main(Varyings input) : SV_Target0
 {
     if (input.eyeTime.y < 0) clip(input.world.y);
@@ -11,7 +32,7 @@ float4 main(Varyings input) : SV_Target0
     float3 V = normalize(input.eyeTime.xyz - input.world);
     uint id = input.material;
     float3 tint = pow(saturate(input.tint), 2.2);
-    float4 detail = maps[NonUniformResourceIndex(min(id, 7u))].SampleLevel(detailSampler, frac(input.uv), 0);
+    float4 detail = SampleDetail(id, frac(input.uv));
     float2 footprint = fwidth(input.uv);
     float attenuation = id < 8 ? saturate(1.3 - max(footprint.x, footprint.y) * 8) : 0;
     float3 albedo = tint * lerp(1, detail.r / 0.7, attenuation);

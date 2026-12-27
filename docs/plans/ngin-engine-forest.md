@@ -49,6 +49,14 @@ input contracts. Evaluate collision providers on a common fixture of spheres,
 steps, slopes, thin walls and stacked bodies. Compare contact error, tunneling,
 determinism, memory and CPU time against the prototype before adopting a solver.
 
+The same WSL GPU passed the [Hello.Graphics visibility and transient checks](../../Examples/Hello.Graphics/README.md#linux-opengl-visibility-checks).
+The six-pass fixture produced 25,008 visible IDs from 100,032 candidates,
+with matching IDs, arguments and pixels. [Harbor](../../Examples/Graphics.Harbor/README.md#linux-opengl-checks)
+reported 598 and 698 visible groups in the two verification views at
+512×288 and replaced 24 textures including eight evictions. Its GLX
+presentation check completed 15 frames. The 4,096-image material test,
+Wayland and Settings overlay were exercised only on software Vulkan here.
+
 ## What we will deliver
 
 | Product | What someone can do with it | Proof of separation |

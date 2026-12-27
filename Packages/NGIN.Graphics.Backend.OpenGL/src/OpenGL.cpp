@@ -160,6 +160,7 @@ namespace NGIN::Graphics::OpenGL
                 glCreateBuffers(1, &m_state.ordinals);
                 glCreateVertexArrays(1, &m_state.vao);
                 glBindVertexArray(m_state.vao);
+                glVertexArrayBindingDivisor(m_state.vao, 1, 1);
                 glCreateFramebuffers(1, &m_state.framebuffer);
                 const auto sampler = [](GLuint& id, GLint filter) {
                     glCreateSamplers(1, &id);
@@ -254,16 +255,18 @@ namespace NGIN::Graphics::OpenGL
                 }
                 if (!desc.vertex.empty())
                 {
-                    program->ordinalSlot = glGetAttribLocation(id, "in_var_NGIN_VERTEX_ID");
-                    if (program->ordinalSlot >= 0)
+                    program->ordinalSlots = {glGetAttribLocation(id, "in_var_NGIN_VERTEX_ID"),
+                                             glGetAttribLocation(id, "in_var_NGIN_INSTANCE_ID")};
+                    for (auto slot : program->ordinalSlots)
                     {
+                        if (slot < 0) continue;
                         bool found = false;
                         for (const auto& layout : desc.bindings)
-                            if (layout.type == BindingType::ReadBuffer && layout.slot == unsigned(program->ordinalSlot))
+                            if (layout.type == BindingType::ReadBuffer && layout.slot == unsigned(slot))
                                 found = true;
                         if (!found)
                             return std::unexpected(Error{ErrorCode::InvalidArgument,
-                                "NGIN_VERTEX_ID location must match the vertex buffer slot"});
+                                "Vertex or instance ID location must match a structured buffer slot"});
                     }
                     // Mesa's D3D12 system-value emulation can corrupt counted
                     // draws. Reject those pipelines before submitting any work.

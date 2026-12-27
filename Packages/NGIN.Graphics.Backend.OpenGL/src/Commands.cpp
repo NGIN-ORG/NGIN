@@ -83,11 +83,12 @@ namespace NGIN::Graphics::OpenGL
                 m_indirect = program.indirect;
                 ops.EmplaceBack([&program](const State& state) {
                     glUseProgram(program.id);
-                    if (program.ordinalSlot >= 0)
+                    for (GLuint rate = 0; rate < program.ordinalSlots.size(); ++rate)
                     {
-                        const auto slot = GLuint(program.ordinalSlot);
+                        if (program.ordinalSlots[rate] < 0) continue;
+                        const auto slot = GLuint(program.ordinalSlots[rate]);
                         glVertexArrayAttribIFormat(state.vao, slot, 1, GL_UNSIGNED_INT, 0);
-                        glVertexArrayAttribBinding(state.vao, slot, 0);
+                        glVertexArrayAttribBinding(state.vao, slot, rate);
                         glEnableVertexArrayAttrib(state.vao, slot);
                     }
                     if (program.blend) glEnable(GL_BLEND);
@@ -108,7 +109,7 @@ namespace NGIN::Graphics::OpenGL
                     if (b.layout.type == BindingType::Sampler) continue;
                     if (b.layout.type != BindingType::SampledTexture)
                     {
-                        if (program.ordinalSlot >= 0 && b.layout.slot == unsigned(program.ordinalSlot))
+                        if (GLint(b.layout.slot) == program.ordinalSlots[0] || GLint(b.layout.slot) == program.ordinalSlots[1])
                         {
                             const auto count = static_cast<BufferResource*>(b.resource)->size / b.layout.stride;
                             if (count > UINT_MAX)
@@ -193,7 +194,7 @@ namespace NGIN::Graphics::OpenGL
             {
                 if (!m_indirect)
                     return std::unexpected(Error{ErrorCode::Unsupported,
-                        "Mesa D3D12 indirect draws require NGIN_VERTEX_ID in place of vertex system values"});
+                        "Mesa D3D12 indirect draws require attribute-based vertex and instance IDs"});
                 ops.EmplaceBack([a = BufferId(args), c = BufferId(count), maxDraws](const State& state) {
                     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, a);
                     glBindBuffer(GL_PARAMETER_BUFFER, c);
@@ -236,6 +237,7 @@ namespace NGIN::Graphics::OpenGL
             if (!glUnmapNamedBuffer(state.ordinals))
                 return std::unexpected(Error{ErrorCode::DeviceLost, "Vertex ordinal upload failed"});
             glVertexArrayVertexBuffer(state.vao, 0, state.ordinals, 0, sizeof(GLuint));
+            glVertexArrayVertexBuffer(state.vao, 1, state.ordinals, 0, sizeof(GLuint));
             state.capacity = commands.ordinals;
         }
         for (const auto& op : commands.ops) op(state);

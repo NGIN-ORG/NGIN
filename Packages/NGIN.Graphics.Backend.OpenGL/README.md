@@ -48,9 +48,12 @@ Surface main(uint id : SV_VertexID)
 #endif
 ```
 
-The provider binds a shared sequence of 32-bit vertex indices at this
-attribute. It grows to the largest referenced vertex count. Indices including
-base vertex must address the declared buffer. The compute shader still writes
+For instancing, use `NGIN_INSTANCE_ID` at a second location with a matching
+structured buffer. See the [quad visibility fixture](../../Examples/Hello.Graphics/shaders/Scene.vs.hlsl).
+The provider binds a shared sequence of 32-bit indices at these attributes
+with separate vertex and instance rates. It grows to the largest referenced
+element count. Each index including its base offset must fit in the
+corresponding buffer. The compute shader still writes
 the compact draw arguments and count directly on the GPU. Native Vulkan and
 D3D12 continue to use system values. On Mesa D3D12, the provider rejects
 counted draws with GLSL references to vertex ID, base vertex, base instance

@@ -16,7 +16,7 @@ namespace NGIN::Graphics::OpenGL
         GLuint id = glCreateProgram();
         DepthMode depth{};
         bool blend{};
-        GLint ordinalSlot = -1;
+        std::array<GLint, 2> ordinalSlots{-1, -1}; // vertex, instance
         bool indirect = true;
         ~Program() override { glDeleteProgram(id); }
     };

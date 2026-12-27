@@ -70,3 +70,19 @@ ctest --test-dir build/graphics --output-on-failure --no-tests=error
 - The window switch adds the UI adapter only to this test harness. An
   application using the project system can select the
   [renderer package](../../Packages/NGIN.UI.Renderer.Graphics/) directly.
+
+## Linux OpenGL visibility checks
+
+The native CMake harness also supports the [GLX provider](../../Packages/NGIN.Graphics.Backend.OpenGL/README.md).
+Configure with `-DNGIN_GRAPHICS_EXAMPLE_OPENGL=ON` and install the
+`spirv-cross` host tool. This enables `--opengl` for the six-pass visibility
+and transient reuse checks. Both require a working X display. The 4,096-image
+material test and Settings presentation check remain on Vulkan and D3D12.
+The staged project keeps its original provider selection.
+
+On WSLg, run the following commands after building the harness.
+
+```sh
+GALLIUM_DRIVER=d3d12 ./build/graphics/Hello.Graphics --opengl --validation
+GALLIUM_DRIVER=d3d12 ./build/graphics/Hello.Graphics --opengl --transients
+```

@@ -1,5 +1,8 @@
 #include <NGIN/RenderGraph/RenderGraph.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
+#ifdef NGIN_GRAPHICS_OPENGL
+#include <NGIN/Graphics/Backend/OpenGL.hpp>
+#endif
 #ifdef NGIN_EXAMPLE_VULKAN
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #endif
@@ -36,6 +39,9 @@ namespace
 
     auto Open(Api api, const DeviceDesc& desc) -> std::unique_ptr<Device>
     {
+#ifdef NGIN_GRAPHICS_OPENGL
+        if (api == Api::OpenGL) return Require(OpenGL::CreateDevice(desc));
+#endif
 #ifdef NGIN_EXAMPLE_D3D12
         if (api == Api::D3D12) return Require(D3D12::CreateDevice(desc));
 #endif
@@ -88,7 +94,7 @@ namespace
         Require(device.Write(upload, boxBytes + sizeof(Indices), zeros));
 
         namespace SC = NGIN::ShaderCompiler;
-        const auto format = device.Info().api == Api::Vulkan ? SC::Format::SpirV : SC::Format::Dxil;
+        const auto format = SC::FormatFor(device.Info().api);
         const std::array cullLayout{BindingLayout{0, BindingType::ReadBuffer, sizeof(Box)},
                                     BindingLayout{1, BindingType::WriteBuffer, 4},
                                     BindingLayout{2, BindingType::WriteBuffer, 4},
@@ -225,6 +231,8 @@ int main(int argc, char** argv)
         bool transients = false;
 #ifdef NGIN_EXAMPLE_D3D12
         Api api = Api::D3D12;
+#elif defined(NGIN_GRAPHICS_OPENGL) && !defined(NGIN_EXAMPLE_VULKAN)
+        Api api = Api::OpenGL;
 #else
         Api api = Api::Vulkan;
 #endif
@@ -238,12 +246,15 @@ int main(int argc, char** argv)
 #ifdef NGIN_EXAMPLE_WINDOW
             else if (arg == "--present") desc.presentation = true;
 #endif
+            else if (arg == "--opengl") api = Api::OpenGL;
             else if (arg == "--vulkan") api = Api::Vulkan;
             else if (arg == "--d3d12") api = Api::D3D12;
             else throw std::runtime_error("Unknown flag " + std::string(arg));
         }
+        if (api == Api::OpenGL && desc.presentation)
+            throw std::runtime_error("The Settings panel test requires Vulkan or D3D12");
         auto device = Open(api, desc);
-        std::cout << (api == Api::Vulkan ? "Vulkan " : "D3D12 ") << device->Info().adapter
+        std::cout << (api == Api::Vulkan ? "Vulkan " : api == Api::OpenGL ? "OpenGL " : "D3D12 ") << device->Info().adapter
                   << (device->Info().software ? " (software)" : "") << '\n';
         if (const auto memory = device->Budget(); memory.available)
             std::cout << "Local usage / budget (bytes) " << memory.usage << " / " << memory.budget << '\n';

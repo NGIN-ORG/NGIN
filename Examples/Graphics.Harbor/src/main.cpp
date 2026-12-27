@@ -3,6 +3,9 @@
 #include "Window.hpp"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
+#ifdef NGIN_GRAPHICS_OPENGL
+#    include <NGIN/Graphics/Backend/OpenGL.hpp>
+#endif
 #ifdef _WIN32
 #    include <NGIN/Graphics/Backend/D3D12.hpp>
 #endif
@@ -71,6 +74,7 @@ namespace Harbor
                         throw std::runtime_error("Invalid value for " + std::string(flag));
                 };
                 if (flag == "--vulkan") o.api = G::Api::Vulkan;
+                else if (flag == "--opengl") o.api = G::Api::OpenGL;
                 else if (flag == "--d3d12") o.api = G::Api::D3D12;
                 else if (flag == "--validation") o.validation = true;
                 else if (flag == "--allow-software") o.software = true;
@@ -90,7 +94,7 @@ namespace Harbor
                 else if (flag == "--step") number(o.step, 0.0001f, 40.f);
                 else if (flag == "--help")
                 {
-                    std::cout << "Graphics.Harbor [--vulkan | --d3d12] [--validation] [--allow-software]\n"
+                    std::cout << "Graphics.Harbor [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
                                  "  [--width N] [--height N] [--shadow-size N] [--budget-kib N] [--cache DIR]\n"
                                  "  [--cook | --verify | --capture FILE.ppm | --sequence DIR --frames N]\n"
                                  "  [--time SECONDS] [--step SECONDS] [--frames N] [--no-shadows] [--no-streaming]\n"
@@ -261,7 +265,7 @@ namespace Harbor
                 {
                     const auto stats = stream.Stats();
                     std::ostringstream title;
-                    title << "Porto Lume | NGIN.Graphics | " << (o.api == G::Api::Vulkan ? "Vulkan" : "D3D12")
+                    title << "Porto Lume | NGIN.Graphics | " << (o.api == G::Api::Vulkan ? "Vulkan" : o.api == G::Api::OpenGL ? "OpenGL" : "D3D12")
                           << " | " << std::lround(interval / elapsed) << " fps | " << stats.residentBytes / 1024
                           << " KiB textures | " << stats.replaced << " updates";
                     if (input.paused) title << " | paused";
@@ -289,10 +293,12 @@ namespace Harbor
         std::unique_ptr<G::Device> device;
         if (o.api == G::Api::Vulkan) device = Require(G::Vulkan::CreateDevice(desc));
 #ifdef _WIN32
-        else device = Require(G::D3D12::CreateDevice(desc));
-#else
-        else throw std::runtime_error("D3D12 needs Windows");
+        else if (o.api == G::Api::D3D12) device = Require(G::D3D12::CreateDevice(desc));
 #endif
+#ifdef NGIN_GRAPHICS_OPENGL
+        else if (o.api == G::Api::OpenGL) device = Require(G::OpenGL::CreateDevice(desc));
+#endif
+        else throw std::runtime_error("Requested graphics backend was not built");
         std::cout << "Porto Lume | " << device->Info().adapter << (device->Info().software ? " (software)" : "") << '\n';
         Renderer renderer(*device, BuildScene(), o.shadowSize);
         Streaming stream(*device, o.cache, std::uint64_t(o.budgetKiB) * 1024);
