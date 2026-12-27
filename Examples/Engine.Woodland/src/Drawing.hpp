@@ -58,7 +58,9 @@ namespace Moss
             G::Buffer upload, view, marks;
             G::QueuePoint ready;
         };
-        static constexpr unsigned MarkCount = 4096;
+        // Each ferry emits eight rectangles. Include partially visible
+        // platforms at both edges in addition to the HUD and effect budget.
+        static constexpr unsigned MarkCount = 4096 + 8 * Rows * (Camera{}.width / Tile + 4);
         G::Device& m_device;
         G::Format m_format;
         Resources m_resources;

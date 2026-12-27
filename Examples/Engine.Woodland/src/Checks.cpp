@@ -171,6 +171,22 @@ namespace Moss
         }
         drawing.Paint(level);
         Check(same(start, capture()), "Chunk undo left visible seams");
+
+        // A legal custom map can fill every visible cell with a moving
+        // platform. Both the workshop and the game must still draw their HUD.
+        auto dense = level;
+        for (int j = 0; j < Rows; ++j)
+            for (int i = 0; i < Columns; ++i)
+                if (dense.Get(i, j) != 'P' && dense.Get(i, j) != 'H') dense.Set(i, j, '~');
+        const Game ferries(Level::Parse(dense.Serialize().View()));
+        drawing.Paint(dense);
+        Screen workshop;
+        workshop.camera.Follow(192, 0, false);
+        const auto playing = drawing.Capture(ferries, workshop, 512, 288);
+        workshop.editing = true;
+        Check(!same(playing, drawing.Capture(ferries, workshop, 512, 288)), "Dense workshop HUD missing");
+        drawing.Paint(level);
+
         for (int i = 0; i < 156; ++i) game.Step({1, i >= 122});
         screen.camera.Follow(86, 0, false);
         Check(!same(start, capture()), "Simulation or parallax did not move");
