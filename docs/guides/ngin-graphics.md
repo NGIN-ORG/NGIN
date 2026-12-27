@@ -152,6 +152,11 @@ graphics queue. Present once. Skip zero-sized windows. On `SurfaceChanged`,
 release outstanding recordings and recreate that window's chain. Keep the
 window and display alive until their last chain and recordings are gone.
 
+When testing on Windows, run D3D12 debug-layer checks, then repeat with
+[GPU-based validation](../../Packages/NGIN.Graphics.Backend.D3D12/README.md#runtime-contract).
+Use a [current Khronos layer](../../Packages/NGIN.Graphics.Backend.Vulkan/README.md#native-checks)
+for Vulkan presentation checks. Keep validation separate from frame timing.
+
 For a Settings overlay, finish the scene rendering scope and call
 `renderer->Record` before the present transition. It can upload resources
 internally, so use a separate unrestricted recorder after graph work. Call

@@ -1,4 +1,7 @@
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
+#ifdef NGIN_UI_TEST_D3D12
+#include <NGIN/Graphics/Backend/D3D12.hpp>
+#endif
 #include <NGIN/UI/Renderer/Graphics.hpp>
 
 #include <array>
@@ -128,11 +131,19 @@ namespace
     }
 }
 
-auto main() -> int
+auto main(int argc, char** argv) -> int
 {
     try
     {
-        auto device = G::Vulkan::CreateDevice({.validation = true, .allowSoftware = true});
+        auto create = G::Vulkan::CreateDevice;
+#ifdef NGIN_UI_TEST_D3D12
+        if (argc == 2 && std::string_view(argv[1]) == "--d3d12")
+            create = G::D3D12::CreateDevice;
+        else
+#endif
+        if (argc != 1)
+            throw std::runtime_error("Unexpected overlay test option");
+        auto device = create({.validation = true, .allowSoftware = argc == 1});
         if (!device && device.error().code == G::ErrorCode::Unavailable)
         {
             std::cerr << device.error().message << '\n';

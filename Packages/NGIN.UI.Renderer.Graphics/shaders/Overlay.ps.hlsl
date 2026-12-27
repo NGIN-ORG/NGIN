@@ -1,6 +1,7 @@
+#include "Overlay.hlsli"
 #include "Sampling.hlsli"
 
-float4 main(float2 uv : TEXCOORD0, float4 tint : COLOR0) : SV_Target0
+float4 main(OverlayVaryings input) : SV_Target0
 {
-    return image.Sample(imageFilter, uv) * tint;
+    return image.Sample(imageFilter, input.uv) * input.color;
 }

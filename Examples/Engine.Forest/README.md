@@ -73,7 +73,8 @@ step of 1/60 s per presented frame. The route restarts after the last crystal.
 The player requests VSync off, ignores gameplay input and discards 30 warmup
 frames before collecting the requested number of intervals between successful
 present calls. The desktop compositor may still pace presentation. Closing
-the window, resizing it or pressing Escape interrupts the run. Use the same
+the window, resizing it or pressing Escape interrupts the run. The benchmark
+also rejects a drawable smaller or larger than the requested size. Use the same
 viewport, shadow size, starting world, wind, light and HUD on each machine.
 
 ```sh

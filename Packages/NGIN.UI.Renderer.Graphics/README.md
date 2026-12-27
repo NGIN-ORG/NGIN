@@ -41,6 +41,8 @@ rendering, presentation and idle-wait methods return `Unsupported`.
 The focused test requires a Vulkan 1.3 driver and the validation layer. It
 reads back pixels for clipping, coverage, filtering, updates and blending.
 A missing backend reports a CTest skip.
+The [Hello.Graphics window harness](../../Examples/Hello.Graphics/README.md#run-the-native-test-suite)
+also runs this pixel check on D3D12 when the provider is selected.
 
 ```sh
 cmake -S Packages/NGIN.UI.Renderer.Graphics -B build/ui-graphics-tests -G Ninja -DNGIN_UI_GRAPHICS_BUILD_TESTS=ON

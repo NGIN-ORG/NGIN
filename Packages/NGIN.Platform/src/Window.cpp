@@ -8,6 +8,7 @@
 #    endif
 #    include <windows.h>
 #    include <windowsx.h>
+#    include <algorithm>
 #    include <string>
 #else
 #    include <X11/keysym.h>
@@ -85,6 +86,7 @@ namespace NGIN::Platform
 
 #ifdef _WIN32
         HWND window{};
+        POINT initialSize{};
 
         ~Impl()
         {
@@ -105,6 +107,15 @@ namespace NGIN::Platform
             auto& state = self->input;
             switch (message)
             {
+            case WM_GETMINMAXINFO:
+            {
+                // The default tracking limit is based on the virtual desktop.
+                // Allow the requested client extent on smaller displays.
+                auto& limit = reinterpret_cast<MINMAXINFO*>(lParam)->ptMaxTrackSize;
+                limit.x = std::max(limit.x, self->initialSize.x);
+                limit.y = std::max(limit.y, self->initialSize.y);
+                return 0;
+            }
             case WM_CLOSE:
                 state.quit = true;
                 return 0;
@@ -183,11 +194,17 @@ namespace NGIN::Platform
             RECT rect{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
             if (!AdjustWindowRectExForDpi(&rect, style, FALSE, 0, GetDpiForSystem()))
                 throw std::runtime_error("Cannot calculate the Win32 client area");
+            initialSize = {rect.right - rect.left, rect.bottom - rect.top};
             window = CreateWindowExW(0, MAKEINTRESOURCEW(type), L"", style,
-                CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top,
+                CW_USEDEFAULT, CW_USEDEFAULT, initialSize.x, initialSize.y,
                 nullptr, nullptr, GetModuleHandleW(nullptr), this);
             if (!window)
                 throw std::runtime_error("Cannot create the Win32 window");
+            // The first WM_GETMINMAXINFO can precede WM_NCCREATE and our
+            // instance pointer. Reapply the size once the handler is active.
+            if (!SetWindowPos(window, nullptr, 0, 0, initialSize.x, initialSize.y,
+                              SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+                throw std::runtime_error("Cannot size the Win32 client area");
             SetTitle(title);
             ShowWindow(window, SW_SHOW);
         }

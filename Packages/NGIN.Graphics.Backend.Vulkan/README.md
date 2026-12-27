@@ -89,6 +89,17 @@ HDR preservation, depth transitions and invalid shader input. Use
 [Hello.Graphics](../../Examples/Hello.Graphics/) for the shader-driven
 scene, material array and windowed presentation checks.
 
+For window tests, check the `VK_LAYER_KHRONOS_validation` version in
+`vulkaninfo --summary`. The [1.3.250.1 SDK layer](https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/sdk-1.3.250.1/layers/state_tracker/state_tracker.cpp#L4063-L4110)
+tracks presentation waits without associating their [present fences](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainPresentFenceInfoKHR.html).
+It can report `VUID-vkDestroySemaphore-semaphore-01137` at shutdown even
+after a successful fence wait. Recheck with a recent validation layer
+that [tracks those fences](https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/vulkan-sdk-1.4.313.0/layers/state_tracker/state_tracker.cpp#L3771-L3887).
+To test a separate layer build, point `VK_LAYER_PATH` at the directory
+containing its `VkLayer_khronos_validation.json` in the test shell, verify
+the reported version and rerun with synchronization validation enabled.
+Investigate any remaining errors.
+
 The optional Wayland test opens a real window on the current Wayland
 desktop. It requires the Wayland client development files, `wayland-scanner`
 and the stable xdg-shell XML from `wayland-protocols`. Generated protocol

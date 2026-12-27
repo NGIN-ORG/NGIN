@@ -222,6 +222,11 @@ try
     events.Send(close);
 #endif
     Check(window.Poll().quit && window.Poll().quit, "Close request was lost");
+#ifdef _WIN32
+    NGIN::Platform::Window large(3840, 2160, "NGIN.Platform | Large client area");
+    const auto extent = large.Poll();
+    Check(extent.width == 3840 && extent.height == 2160, "Win32 clamped the requested client area");
+#endif
     return 0;
 }
 catch (const std::exception& error)

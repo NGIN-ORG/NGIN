@@ -37,9 +37,10 @@ namespace
         }
         auto device = Require(D3D12::CreateDevice({.validation = true, .presentation = true}));
         const NativeWindow native{WindowSystem::Win32, nullptr, reinterpret_cast<std::uintptr_t>(window.get())};
-        for (const auto extent : {64u, 32u})
+        for (const auto extent : {64u, 32u, 64u})
         {
-            auto chain = Require(device->CreateSwapchain({native, extent, extent, false}));
+            const bool vsync = extent == 32;
+            auto chain = Require(device->CreateSwapchain({native, extent, extent, vsync}));
             for (int frame = 0; frame < 5; ++frame)
             {
                 const auto image = Require(chain->Acquire());
@@ -55,7 +56,10 @@ namespace
                 Require(commands.Barrier(image.texture, Access::ColorAttachment, Access::Present));
                 const auto point = Require(device->Submit(Require(commands.Close())));
                 Require(chain->Present());
-                Require(device->Wait(point));
+                // Exercise retirement with and without a host wait on the
+                // draw. Neither case waits for the subsequent DXGI present.
+                if (!vsync)
+                    Require(device->Wait(point));
             }
         }
         return 0;
@@ -144,7 +148,12 @@ int main(int argc, char** argv)
     const auto hdr = Require(device->CreateTexture({4, 1, Format::RGBA16Float, "Scene HDR"}));
     const auto depth = Require(device->CreateTexture({4, 1, Format::D32Float, "Scene depth"}));
     const auto hdrPixels = Require(device->CreateBuffer({pitch, Memory::Readback, "HDR pixels"}));
-    const auto composite = Require(device->CreateTexture({4, 1, Format::RGBA8, "Composite"}));
+    // Sample into half floats to check 0.5 exactly (halfway between two
+    // UNORM8 codes) and keep the unclamped HDR clear value of 2.
+    auto compositeDesc = depthDesc;
+    compositeDesc.depth = DepthMode::Disabled;
+    const auto compositePipeline = Require(device->CreatePipeline(compositeDesc));
+    const auto composite = Require(device->CreateTexture({4, 1, Format::RGBA16Float, "Composite"}));
     const auto compositePixels = Require(device->CreateBuffer({pitch, Memory::Readback, "Composite pixels"}));
 
     // The full-screen triangle writes depth 0.5 in the first two pixels.
@@ -170,7 +179,7 @@ int main(int argc, char** argv)
     Require(commands.SetIndexBuffer(indices));
     const std::array views{hdr, depth};
     const std::array compositeBindings{Binding{.textures = views}, Binding{{}, Filter::Nearest}};
-    Require(commands.Bind(pipeline, compositeBindings));
+    Require(commands.Bind(compositePipeline, compositeBindings));
     Require(commands.DrawIndexed({3, 1, 0, 0, 0}));
     Require(commands.EndRendering());
     Require(commands.Barrier(composite, Access::ColorAttachment, Access::CopySource));
@@ -216,13 +225,17 @@ int main(int argc, char** argv)
         std::cerr << "HDR render target or reversed depth test failed\n";
         return 1;
     }
-    std::array<std::uint32_t, 4> result{};
-    Require(device->Read(compositePixels, 0, std::as_writable_bytes(std::span(result))));
-    if (result != std::array{red, 0xff000080u, red, 0xff000040u})
+    Require(device->Read(compositePixels, 0, std::as_writable_bytes(std::span(halves))));
+    constexpr std::uint16_t one = 0x3c00, half = 0x3800, two = 0x4000, quarter = 0x3400;
+    if (halves != std::array<std::uint16_t, 16>{one, 0, 0, one, half, 0, 0, one,
+                                                two, 0, 0, one, quarter, 0, 0, one})
     {
-        std::cerr << "HDR or depth sampling failed\n";
+        std::cerr << "HDR or depth sampling failed, RGBA16F components:";
+        for (auto value : halves) std::cerr << " " << std::hex << value;
+        std::cerr << '\n';
         return 1;
     }
+    std::array<std::uint32_t, 4> result{};
     Require(device->Read(pixels, 0, std::as_writable_bytes(std::span(result))));
     if (result != std::array{red, green, green, red})
     {

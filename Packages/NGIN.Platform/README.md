@@ -41,6 +41,9 @@ input transitions when polled. XCB uses a private connection per window.
 Pass a null-terminated UTF-8 string to the constructor or `SetTitle`. Invalid
 dimensions or a null title throw `std::invalid_argument`. Window system
 failures throw `std::runtime_error`.
+On Win32, the requested client area can exceed the virtual desktop for
+high-resolution rendering tests. Use the extent from `Poll()` when
+creating presentation resources.
 
 `Native()` borrows the platform handles. On Win32, `window` contains an HWND.
 On Linux, `display` is the XCB connection and `window` is its XID. A close

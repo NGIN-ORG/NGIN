@@ -104,6 +104,10 @@ namespace NGIN::Graphics::D3D12::Detail
 
     auto CommandEncoder::Barrier(NativeResource& native, Access before, Access after) -> Result<void>
     {
+        // Readback heaps stay in COPY_DEST. The portable HostRead transition
+        // still requires queue completion before the caller can map the data.
+        if (before == Access::HostRead || after == Access::HostRead)
+            return {};
         auto& resource = static_cast<Resource&>(native);
         const auto src = Translate(before);
         const auto dst = Translate(after);

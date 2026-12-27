@@ -15,6 +15,10 @@ graphics and render graph APIs with the `--d3d12` switch.
 - Request validation before creating the first device in the process. This
   requires Windows Graphics Tools. Validation enables the D3D12 debug layer
   and requests DRED breadcrumbs and GPU page fault data where available.
+  For a separate, slower [GPU-based validation](https://learn.microsoft.com/en-us/windows/win32/api/d3d12sdklayers/nf-d3d12sdklayers-id3d12debug1-setenablegpubasedvalidation)
+  pass set `$env:NGIN_D3D12_GPU_VALIDATION = "1"` before launching a
+  validation-enabled process. Both settings take effect on the first device.
+  Run timing comparisons with validation off.
 - Each role has a direct command queue and its own completion fence.
   Cross-queue waits use GPU-side queue waits. All three queues can record the
   full set of transitions. Driver scheduling determines actual overlap.

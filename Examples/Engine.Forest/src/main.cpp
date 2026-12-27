@@ -280,6 +280,9 @@ namespace Forest
                 if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || changed(acquired.error())))
                     continue;
                 const auto image = Require(std::move(acquired));
+                if (o.benchmark && (image.desc.width != o.width || image.desc.height != o.height))
+                    throw std::runtime_error("Benchmark requires the requested drawable extent, got " +
+                                             std::to_string(image.desc.width) + "x" + std::to_string(image.desc.height));
                 if (o.benchmark) game.Update(game.TrailInput(), 1.f / 60);
                 renderer.Present(game.Extract(image.desc.width, image.desc.height), image);
                 auto presented = chain->Present();

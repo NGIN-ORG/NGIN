@@ -40,6 +40,15 @@ namespace NGIN::Graphics::D3D12::Detail
                 if (const HRESULT hr = D3D12GetDebugInterface(IID_PPV_ARGS(&debug)); FAILED(hr))
                     return Failure(hr, "validation requested but Windows Graphics Tools are unavailable");
                 debug->EnableDebugLayer();
+                WCHAR gpuValidation[2]{};
+                if (GetEnvironmentVariableW(L"NGIN_D3D12_GPU_VALIDATION", gpuValidation, 2) == 1 &&
+                    gpuValidation[0] == L'1')
+                {
+                    ComPtr<ID3D12Debug1> gpuDebug;
+                    if (const HRESULT hr = debug.As(&gpuDebug); FAILED(hr))
+                        return Failure(hr, "GPU validation requires ID3D12Debug1");
+                    gpuDebug->SetEnableGPUBasedValidation(TRUE);
+                }
                 ComPtr<ID3D12DeviceRemovedExtendedDataSettings> dred;
                 if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&dred))))
                 {

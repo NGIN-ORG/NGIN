@@ -7,12 +7,41 @@ namespace NGIN::Graphics::D3D12::Detail
         class FlipChain final : public NativeSwapchain
         {
         public:
+            ~FlipChain() override
+            {
+                if (!m_presented)
+                    return;
+                // The submission fence precedes DXGI's queued use of the back
+                // buffer. Fence the present queue once, only on retirement.
+                if (FAILED(m_queue->Signal(m_retired.Get(), 1)))
+                {
+                    // There is no safe retirement point on a failed queue.
+                    if (SUCCEEDED(m_device->GetDeviceRemovedReason()))
+                        m_device->RemoveDevice();
+                    return;
+                }
+                if (FAILED(m_retired->SetEventOnCompletion(1, nullptr)))
+                {
+                    // Event registration can fail under memory pressure.
+                    // Device removal also ends the wait (UINT64_MAX).
+                    while (m_retired->GetCompletedValue() == 0)
+                        Sleep(1);
+                }
+            }
+
             auto Initialize(ID3D12CommandQueue& queue, IDXGIFactory6& factory,
                             const SwapchainDesc& desc) -> Result<void>
             {
                 if (desc.window.system != WindowSystem::Win32 || !desc.window.window || !desc.width || !desc.height)
                     return Failure(E_INVALIDARG, "presentation requires a Win32 HWND and nonzero extent");
                 auto window = reinterpret_cast<HWND>(desc.window.window);
+                m_queue = &queue;
+                HRESULT hr = queue.GetDevice(IID_PPV_ARGS(&m_device));
+                if (FAILED(hr))
+                    return Failure(hr, "GetDevice for presentation");
+                hr = m_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_retired));
+                if (FAILED(hr))
+                    return Failure(hr, "CreateFence for swapchain retirement");
                 m_image = {desc.width, desc.height, Format::RGBA8, "DXGI swapchain image"};
                 m_interval = desc.vsync ? 1u : 0u;
                 BOOL tearing = FALSE;
@@ -30,7 +59,7 @@ namespace NGIN::Graphics::D3D12::Detail
                 info.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
                 info.Flags = m_presentFlags ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
                 ComPtr<IDXGISwapChain1> swapchain;
-                HRESULT hr = factory.CreateSwapChainForHwnd(&queue, window, &info, nullptr, nullptr, &swapchain);
+                hr = factory.CreateSwapChainForHwnd(&queue, window, &info, nullptr, nullptr, &swapchain);
                 if (FAILED(hr))
                     return Failure(hr, "CreateSwapChainForHwnd");
                 if (FAILED(hr = factory.MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER)))
@@ -62,6 +91,7 @@ namespace NGIN::Graphics::D3D12::Detail
 
             auto Present() -> Result<void> override
             {
+                m_presented = true;
                 const HRESULT hr = m_chain->Present(m_interval, m_presentFlags);
                 if (FAILED(hr))
                     return Failure(hr, "IDXGISwapChain::Present");
@@ -69,6 +99,10 @@ namespace NGIN::Graphics::D3D12::Detail
             }
 
         private:
+            ComPtr<ID3D12Device10> m_device;
+            ComPtr<ID3D12CommandQueue> m_queue;
+            ComPtr<ID3D12Fence> m_retired;
+            bool m_presented = false;
             ComPtr<IDXGISwapChain3> m_chain;
             std::array<Resource, 3> m_images;
             TextureDesc m_image;
