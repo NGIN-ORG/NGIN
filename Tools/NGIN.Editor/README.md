@@ -109,7 +109,9 @@ The same guide explains how to pass other CLI snapshots or use
 | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z | Undo or redo a command. |
 | Ctrl+S | Save the current document. |
 | Ctrl+R | Reload an externally recooked asset pack. Works during play and preserves edits and history. |
-| Right drag, middle drag, wheel | Orbit in 3D or pan in 2D, pan in either view, zoom. |
+| Right drag, middle drag, wheel | Orbit in 3D or pan in 2D, pan in either view, zoom around the cursor. |
+| Shift + right mouse in perspective | Look around from the current eye. Use WASD to fly, E and Q to rise and descend. The wheel changes flight speed from 0.5 to 128 m/s. |
+| F8 | Switch between the cooked mesh and lit rendering when a scene preview provider is available. |
 | F, G | Frame the selected mesh or scene, toggle the work grid. |
 | F5, Space, F6 | Start or stop play, pause or resume, pause and advance one tick. |
 | Arrows, W and S in play | Move the selected object along X, Y and Z. With no selection the first mesh moves. |

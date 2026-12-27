@@ -47,6 +47,29 @@ namespace
             key(Key::MouseLeft);
         };
         const auto initialCamera = app.camera;
+        key(Key::F8);
+        Check(!app.previewLit, "Unavailable renderer activated");
+        app.previewAvailable = true;
+        app.Reflow();
+        click(Action::Preview);
+        Check(app.previewLit, "Lit scene toggle");
+        key(Key::F8);
+        Check(!app.previewLit, "Preview shortcut");
+        move(Math::Vector2D{600,430});
+        input.Set(Key::Shift, true);
+        input.Set(Key::MouseRight, true);
+        input.Set(Key::W, true);
+        input.Set(Key::E, true);
+        input.wheel = 2;
+        send();
+        Check(app.NeedsContinuousFrames() && app.flying && app.flightSpeed == 16 &&
+              std::abs(Math::Distance(initialCamera.Origin(), app.camera.Origin()) - 16. / 60) < 1e-8 &&
+              app.tool == Tool::Move, "Flight speed or shortcut collision");
+        input.LoseFocus();
+        send();
+        Check(!app.flying && !app.NeedsContinuousFrames() && !doc.Dirty(), "Flying persisted when focus was lost");
+        input.focused = true;
+        app.camera = initialCamera;
         app.Invoke(Action::Show, UInt64(Panel::Landscape));
         click(Action::Brush, 3);
         const auto center = Button(app, Action::Surface);

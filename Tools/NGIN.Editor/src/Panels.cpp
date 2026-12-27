@@ -175,17 +175,21 @@ namespace NGIN::Editor
                     switch (group.active)
                     {
                     case Panel::View:
+                    {
                         Box(p.x, p.y, p.w, 38, Pane);
                         Box(p.x + 111, p.y + 9, 1, 20, Line);
-                        if (p.w > 385)
+                        const float occupied = app.previewAvailable && !app.camera.orthographic ? 330 : 255;
+                        if (p.w > occupied + 112)
                         {
                             const auto camera = app.camera.orthographic ? "Orthographic" : "Perspective";
-                            const auto text = app.Playing() ? std::format("{}   /   {}", app.paused ? "Paused" : "Play",
+                            const auto text = app.flying ? std::format("Fly   {:.1f} m/s", app.flightSpeed) :
+                                app.Playing() ? std::format("{}   /   {}", app.paused ? "Paused" : "Play",
                                                      app.Snapshot().tick) : std::string(camera);
-                            Label(p.x + 168, p.y + 10, p.w - 255, text, app.Playing() ? Gold : Muted, 12);
+                            Label(p.x + 168, p.y + 10, p.w - occupied, text, app.Playing() || app.flying ? Gold : Muted, 12);
                         }
                         if (app.Playing()) Box(p.x, p.y + 38, p.w, p.h - 38, Gold, 0, 2);
                         break;
+                    }
                     case Panel::Tree:
                         Box(p.x, p.y + 38, p.w, 1, Line);
                         break;
@@ -548,6 +552,10 @@ namespace NGIN::Editor
                     if (app.paused) Triangle(cx - 4, cy, Gold);
                     else for (int i : {-5, 2}) Box(cx + i, cy - 6, 3, 12, ink, 1);
                     break;
+                case Action::Preview:
+                    Box(x, y, a, b, app.previewLit ? Selected : (over ? Hover : Rail), 3);
+                    caption(app.previewLit ? "Lit" : "Preview", app.previewLit ? accent : ink, 12);
+                    break;
                 case Action::Grid:
                     if (app.grid) Box(x, y, a, b, Selected, 5);
                     for (int i : {-6, 0, 6})
@@ -678,7 +686,7 @@ namespace NGIN::Editor
             {
                 const auto hover = app.Hit(app.mouse);
                 std::string_view tip = app.camera.orthographic ? "Pan   Right drag      Zoom   Wheel      Focus   F" :
-                    "Orbit   Right drag      Pan   Middle drag      Zoom   Wheel      Focus   F";
+                    "Orbit   Right drag     Fly   Shift + Right     Pan   Middle     Zoom   Wheel     Focus   F";
                 switch (hover.action)
                 {
                 case Action::Undo: tip = "Undo   Ctrl Z"; break;
@@ -703,12 +711,14 @@ namespace NGIN::Editor
                 case Action::Reset: tip = "Reset the local transform"; break;
                 case Action::Grid: tip = "Toggle work grid   G"; break;
                 case Action::Frame: tip = "Focus on selection   F"; break;
+                case Action::Preview: tip = "Switch between the lit scene and the cooked editing mesh   F8"; break;
                 case Action::Play: tip = "Start or stop play   F5"; break;
                 default: break;
                 }
                 if (hover.action == Action::Field || app.ActiveField() >= 0)
                     tip = "Drag to adjust      Type a value      Enter   Apply      Esc   Cancel";
                 if (app.Naming()) tip = "Type a name      Enter   Apply      Esc   Cancel";
+                if (app.flying) tip = "Fly   WASD      Rise / fall   E Q      Speed   Wheel      Release Shift or right mouse to orbit";
                 if (app.Playing()) tip = "Arrows   Move      W S   Depth      Space   Pause      F6   Step      Esc   Stop";
                 Label(15, h - 21, w - 260, app.message.empty() ? tip : std::string_view(app.message),
                       app.message.empty() ? Muted : Gold, 12);

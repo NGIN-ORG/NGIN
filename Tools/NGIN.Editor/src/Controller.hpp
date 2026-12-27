@@ -48,7 +48,7 @@ namespace NGIN::Editor
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
-        Overlay, Freeze
+        Overlay, Freeze, Preview
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -80,7 +80,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Playing() const -> bool { return bool(m_play); }
         [[nodiscard]] auto NeedsContinuousFrames() const -> bool
         {
-            return Playing() || land.running || Document().Editing() || Dragging();
+            return Playing() || land.running || flying || Document().Editing() || Dragging();
         }
         [[nodiscard]] auto Hit(Math::Vector2D point) const -> Control;
         [[nodiscard]] auto Scene() const -> const OpenScene& { return *m_scene; }
@@ -95,6 +95,8 @@ namespace NGIN::Editor
         enum class Overlay { Scene, Levels, Overdraw, Motion, Bounds };
         Overlay overlay{};
         bool frozen{};
+        bool previewAvailable{}, previewLit{}, flying{};
+        F64 flightSpeed{8};
         Camera frozenCamera;
         Viewport frozenViewport;
         [[nodiscard]] auto Selected(UInt64 id) const -> bool;

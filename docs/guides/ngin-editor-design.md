@@ -41,3 +41,15 @@ The tradeoffs below are design judgments based on documented workflows.
 - Check keyboard and pointer access, split sizes, tab order, cancellation,
   floating windows, layout recovery and first-launch behavior. Include
   malformed preferences and a changed desktop in recovery checks.
+
+## Perspective navigation
+
+The [Unity flythrough](https://docs.unity3d.com/6000.0/Documentation/Manual/SceneViewNavigation.html)
+and [Unreal camera controls](https://dev.epicgames.com/documentation/en-us/unreal-engine/viewport-controls-in-unreal-engine)
+let an artist look around at eye level while moving with WASD. NGIN reserves
+right drag for its existing orbit tool. Holding Shift with that gesture
+changes the pivot to the camera eye and makes E and Q change altitude.
+Wheel input then adjusts flight speed. The speed readout is visible only
+during flight. Releasing Shift returns the same camera to orbit control.
+For close work, ordinary zoom keeps the point on the focus plane beneath
+the cursor in both perspective and orthographic views.

@@ -228,6 +228,29 @@ namespace NGIN::Editor
             distance = std::clamp(distance * std::exp2(-.2 * wheelSteps), MinDistance, MaxDistance);
     }
 
+    void Camera::ZoomAt(Viewport v, Math::Vector2D pixel, F64 wheelSteps)
+    {
+        if (!v.Contains(pixel)) return;
+        const auto previous = distance;
+        Zoom(wheelSteps);
+        const auto [right, up, back] = Orientation(*this);
+        const auto offset = right * (pixel.X() - v.x - .5 * v.width) +
+                            up * (v.y + .5 * v.height - pixel.Y());
+        focus += offset * (2 * std::tan(fov / 2) * (previous - distance) / v.height);
+    }
+
+    void Camera::Fly(Math::Vector2D pixels, Math::Vector3D axes, F64 travel)
+    {
+        if (orthographic) return;
+        const auto eye = Origin();
+        Orbit(pixels * .5);
+        const auto [right, up, back] = Orientation(*this);
+        focus = eye - back * distance;
+        // World up and camera forward are not orthogonal at nonzero pitch.
+        const auto move = right * axes.X() + Units[1] * axes.Y() - back * axes.Z();
+        if (const auto direction = Math::TryNormalize(move)) focus += *direction * travel;
+    }
+
     auto Camera::Frame(Viewport v, const World::Snapshot& snapshot, const Assets::PackView& pack, UInt64 id) -> bool
     {
         if (!Valid(v)) return false;

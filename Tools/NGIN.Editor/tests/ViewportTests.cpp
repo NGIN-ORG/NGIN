@@ -47,6 +47,16 @@ namespace
         camera.Zoom(-1);
         Check(std::abs(camera.distance - 6) < 1e-8, "Inverse zoom");
 
+        const auto underCursor = Position(camera, pivot);
+        camera.ZoomAt(Area, underCursor, 3);
+        Check(Distance(Position(camera, pivot), underCursor) < 1e-8, "Zoom drifted away from cursor");
+        camera.ZoomAt(Area, underCursor, -3);
+        const auto eye = camera.Origin();
+        camera.Fly(Vector2D{64, -10}, {}, 0);
+        Check(Distance(camera.Origin(), eye) < 1e-10, "Free look must rotate around eye");
+        camera.Fly({}, Vector3D{0, 0, 1}, 20);
+        Check(std::abs(Distance(camera.Origin(), eye) - (ortho ? 0 : 20)) < 1e-10, "Flight distance");
+
         // Match GPU clip coordinates after subtracting the double camera origin.
         camera.focus = Vector3D{1e12, .5, -1e12};
         const auto world = camera.focus + Vector3D{.125, .375, .25};

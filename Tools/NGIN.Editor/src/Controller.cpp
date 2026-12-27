@@ -155,6 +155,7 @@ namespace NGIN::Editor
         metrics = {};
         overlay = {};
         frozen = false;
+        previewLit = previewAvailable = flying = false;
         matrix = false;
         scroll = assetScroll = 0;
         inspectorOffset = 0;
@@ -234,8 +235,17 @@ namespace NGIN::Editor
         {
             EditCommand(action, id);
         }
+        else if (action == Action::Preview)
+        {
+            if (!previewAvailable || camera.orthographic) return;
+            previewLit = !previewLit;
+            overlay = {};
+            frozen = false;
+            metrics = {};
+        }
         else if (action == Action::Overlay)
         {
+            previewLit = false;
             overlay = Overlay(id);
             frozen = false;
             metrics = {};
@@ -486,6 +496,8 @@ namespace NGIN::Editor
         if (inputHost != host && Document().Editing()) Abort();
         inputHost = host;
         mouse = Vector2D{input.mouseX / scale, input.mouseY / scale};
+        const bool wasFlying = flying;
+        flying = false;
         if (m_naming && NameInput(input)) return;
         if (input.quit && !Prompt())
         {
@@ -520,6 +532,20 @@ namespace NGIN::Editor
                 return;
             }
             if (!Finish()) return;
+        }
+        if (pressed(Key::F8)) { Invoke(Action::Preview); return; }
+        if (!Playing() && !camera.orthographic && input.focused && !Dragging() && menu == Action::None &&
+            viewport.Contains(mouse) && down(Key::Shift) && down(Key::MouseRight))
+        {
+            land.running = false;
+            flying = true;
+            flightSpeed = std::clamp(flightSpeed * std::exp2(.5 * input.wheel), .5, 128.);
+            const auto axis = [&](Key plus, Key minus) { return double(down(plus)) - double(down(minus)); };
+            const Vector3D direction{axis(Key::D, Key::A), axis(Key::E, Key::Q), axis(Key::W, Key::S)};
+            const auto travel = flightSpeed * std::clamp(dt, 0., .1);
+            const auto delta = wasFlying ? Vector2D{input.deltaX / scale, input.deltaY / scale} : Vector2D{};
+            camera.Fly(delta, direction, travel);
+            return;
         }
         if (Interact(input)) return;
         if (land.running)
@@ -575,7 +601,7 @@ namespace NGIN::Editor
         }
         if (viewport.Contains(mouse))
         {
-            if (input.wheel) camera.Zoom(input.wheel);
+            if (input.wheel) camera.ZoomAt(viewport, mouse, input.wheel);
             const auto delta = Vector2D{input.deltaX / scale, input.deltaY / scale};
             if (down(Key::MouseMiddle) || (camera.orthographic && down(Key::MouseRight))) camera.Pan(viewport, delta);
             else if (down(Key::MouseRight)) camera.Orbit(delta);

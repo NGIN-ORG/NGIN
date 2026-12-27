@@ -39,6 +39,10 @@ namespace NGIN::Editor
         void Orbit(Math::Vector2D pixels);
         void Pan(Viewport, Math::Vector2D pixels);
         void Zoom(F64 wheelSteps);
+        /// Preserve the focus-plane point under the cursor through the zoom.
+        void ZoomAt(Viewport v, Math::Vector2D pixel, F64 wheelSteps);
+        /// Rotate around the eye, then translate along camera right, world up and forward.
+        void Fly(Math::Vector2D pixels, Math::Vector3D axes, F64 travel);
         [[nodiscard]] auto Placement(Viewport v, Math::Vector2D point) const -> Math::Vector3D;
         /// Frame one mesh, or all visible instances for id zero. Unchanged on failure.
         auto Frame(Viewport, const World::Snapshot&, const Assets::PackView&, UInt64 id = 0) -> bool;
