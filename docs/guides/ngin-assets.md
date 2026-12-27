@@ -136,3 +136,95 @@ The cooker parses all source documents and builds the output in memory.
 The reader validates every chunk at open. Large-world streaming, external
 import formats, scene object identity and editor round trips are separate
 roadmap work.
+
+## Cook optional meshlets
+
+The standalone cooker accepts an existing pack, a mesh ID and an output path.
+Run this after the fixture tests above.
+
+```sh
+./build/assets/ngin-asset-cooker --meshlets build/assets/tests/scratch/clean.ngap 102 build/assets/tree.ngml
+```
+
+The command writes a separate file for the exact ID and revision. It reads
+the recipe back before publishing it atomically. The original pack, its v1
+format and the single-output `CookAssets` action are unchanged. A product
+using this optional file must stage both files. A texture edit changes the
+mesh revision and invalidates the old sidecar.
+
+Use [Meshlets.hpp](../../Packages/NGIN.Assets/include/NGIN/Assets/Meshlets.hpp)
+to build from a `MeshView` or `IndexedGeometry`, cook into bytes with
+`CookMeshlets` or load the sidecar with `ReadMeshlets`. The latter returns
+owned arrays. Vertex positions, UVs and other attributes still come from
+the original mesh. The example below uses the same pack and mesh ID as
+the command above.
+
+```cpp
+auto DecodeTree(const NGIN::Assets::PackView& pack, std::span<const NGIN::Byte> recipe)
+    -> NGIN::Assets::MeshletResult
+{
+    return NGIN::Assets::ReadMeshlets(pack, {102}, recipe);
+}
+```
+
+Each `Meshlet` is one connected patch of triangles sharing a material.
+Packed meshes use their texture ID. Raw indexed input can supply a
+material ID per triangle. Shared edges must have opposite winding.
+Repeated or zero-area triangles, more than two faces per edge, invalid
+indices and non-finite positions fail. Vertex identity is the original
+index, including at a UV seam. Positions remain unquantized.
+
+Choose one record per patch from
+`levels[firstLevel .. firstLevel + levelCount)`. Offset zero is the
+original resolution. Coarser records collapse interior edges to existing
+vertices, keeping patch boundaries fixed. A candidate must preserve the
+local topology and winding. The surviving faces must stay within 60° of
+their original normals. The resulting hierarchy is a chain per patch.
+It can stop early, especially on thin strips or seam-heavy models.
+Each patch can choose its own level without introducing new border
+cracks. Existing gaps between independently authored meshes remain.
+
+For an indexed draw, use `firstIndex` and `indexCount` to address
+`indices` in the original vertex stream. For a mesh shader, read the
+same range of `localIndices` and resolve each 8-bit corner through
+`vertices[firstVertex + localIndex]`. The two paths reconstruct the same
+ordered triangle stream per patch. Spatial grouping can reorder faces
+across patches. Use this representation for opaque geometry.
+
+`MeshletOptions` defaults to 64 vertices, 124 triangles, four levels and
+zero deformation. Choose a budget appropriate for the device profile
+when cooking through the API. The supported ranges are 3–256 vertices,
+1–256 triangles and 1–16 levels. The optional deformation radius is an
+object-space displacement bound in metres. The AABB covers the original
+patch and expands on each axis by this radius. For a simplified level,
+`error` bounds the largest distance from any source vertex to its
+surviving representative, including up to twice the deformation radius.
+Bounds round outwards and error never decreases across levels.
+The host still owns GPU upload, level selection, culling and draw calls.
+
+The little-endian `NGML` v1 recipe stores magic, version, checksum and
+patch count as four 32-bit words, then 64-bit asset ID and revision and a
+32-bit deformation radius. Each patch starts with 16-bit face and level
+counts, followed by ordered 32-bit source triangle numbers. Each lower
+level stores a 16-bit step count and a pair of 8-bit local vertex IDs for
+each directed collapse. Loading validates the partition, checks the
+collapses and expands the two index streams. The checksum covers all
+bytes from the patch count onward. Use the same trust rules as for NGAP.
+
+Further reading covers [mesh shader sizing](https://gpuopen.com/learn/mesh_shaders/mesh_shaders-optimization_and_best_practices/)
+and [locking borders during simplification](https://github.com/zeux/meshoptimizer#advanced-simplification).
+NGIN uses its own partitioner and simplifier.
+
+Run `./build/assets/tests/NGINMeshletTests --measure` for a CPU fixture
+with 32,768 triangles on a corrugated two-material grid. The following
+sample means cover six builds after one warmup on an i7-13700KF in Release.
+They include validation, partitioning and creation of both index streams.
+
+| Maximum levels | Patches | Level records | Coarsest triangles | Windows clang-cl | WSL GCC 15.2 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 360 | 360 | 32,768 | 4.94 ms | 3.08 ms |
+| 4 | 360 | 1,022 | 9,122 | 59.88 ms | 56.98 ms |
+
+The largest cost in this fixture is selecting and validating collapses.
+Use offline cooking for static geometry. The figures exclude file I/O,
+recipe loading and GPU work.

@@ -1,5 +1,7 @@
 #include "Format.hpp"
+#include <NGIN/Assets/Meshlets.hpp>
 
+#include <NGIN/IO/FileView.hpp>
 #include <NGIN/IO/FileSystemUtilities.hpp>
 #include <NGIN/IO/LocalFileSystem.hpp>
 #include <NGIN/Serialization/JSON/JsonParser.hpp>
@@ -7,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -19,6 +22,32 @@ namespace
     using namespace NGIN::Assets::Format;
     using Containers::Vector;
     namespace JSON = Serialization::JSON;
+
+    // An optional offline pass over a finished pack. The CookAssets action
+    // still owns exactly one .ngap, independently of any meshlet consumer.
+    void Sidecar(IO::IFileSystem& fs, int argc, char** argv)
+    {
+        if (argc != 5 || IO::Path(argv[2]).Extension() != "ngap" || IO::Path(argv[4]).Extension() != "ngml")
+            throw std::runtime_error("Usage: ngin-asset-cooker --meshlets pack.ngap mesh-id output.ngml");
+        const std::string_view value = argv[3];
+        const auto end = value.data() + value.size();
+        AssetId id{};
+        const auto [p, ec] = std::from_chars(value.data(), end, id.value);
+        if (ec != std::errc{} || p != end || !id.value) throw std::runtime_error("Invalid mesh ID");
+        IO::FileView storage;
+        if (!storage.Open(IO::Path(argv[2]))) throw std::runtime_error("Cannot open meshlet source pack");
+        const auto pack = PackView::Open(storage.Data());
+        if (!pack) throw std::runtime_error(std::string(pack.error()));
+        auto output = CookMeshlets(*pack, id);
+        if (!output) throw std::runtime_error(std::string(output.error()));
+        const std::span<const Byte> bytes{output->data(), output->Size()};
+        const auto check = ReadMeshlets(*pack, id, bytes);
+        if (!check) throw std::runtime_error(std::string(check.error()));
+        if (auto result = IO::WriteAllBytesAtomic(fs, IO::Path(argv[4]), bytes, {.createParentDirectories = true}); !result)
+            throw std::runtime_error(result.error().message.CStr());
+        std::cout << check->meshlets.Size() << " meshlets, " << check->levels.Size() << " levels, "
+                  << bytes.size() << " sidecar bytes\n";
+    }
 
     struct Request
     {
@@ -316,7 +345,8 @@ int main(int argc, char** argv)
     try
     {
         NGIN::IO::LocalFileSystem fs;
-        Cook(fs, Parse(fs, argc, argv));
+        if (argc > 1 && std::string_view(argv[1]) == "--meshlets") Sidecar(fs, argc, argv);
+        else Cook(fs, Parse(fs, argc, argv));
         return 0;
     }
     catch (const std::exception& error)
