@@ -47,7 +47,8 @@ namespace NGIN::Editor
         Reset, Close, SaveFirst, Discard, Cancel,
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
-        Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets
+        Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
+        Overlay, Freeze
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -86,6 +87,12 @@ namespace NGIN::Editor
         [[nodiscard]] auto Generation() const -> UInt64 { return m_generation; }
         [[nodiscard]] auto HierarchyCapacity() const -> UIntSize;
         [[nodiscard]] auto Capacity(Panel panel) const -> UIntSize;
+        [[nodiscard]] auto InspectMesh() const -> UInt64;
+        enum class Overlay { Scene, Levels, Overdraw, Motion, Bounds };
+        Overlay overlay{};
+        bool frozen{};
+        Camera frozenCamera;
+        Viewport frozenViewport;
         [[nodiscard]] auto Selected(UInt64 id) const -> bool;
         [[nodiscard]] auto CursorShape() const -> Platform::Cursor;
         [[nodiscard]] auto Dragging() const -> bool { return m_drag.action != Action::None; }
@@ -127,6 +134,7 @@ namespace NGIN::Editor
         {
             struct Pass { std::string name; double us{-1}; };
             UInt64 draws{}, uploadBytes{};
+            UInt64 mesh{}, visible{}, tested{}, maxLevel{};
             Containers::Vector<Pass> passes;
         } metrics;
 

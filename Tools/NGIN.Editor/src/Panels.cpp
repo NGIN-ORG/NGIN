@@ -319,23 +319,42 @@ namespace NGIN::Editor
 
             void Details(Editor::Rect p, std::string_view api)
             {
-                float y = p.y + 14;
+                float y = p.y + 80;
                 const auto item = [&](std::string_view name, std::string_view value) {
                     if (y + 40 > p.y + p.h) return;
                     Label(p.x + 14, y, p.w - 28, name, Dim, 12);
                     Label(p.x + 14, y + 17, p.w - 28, value, White, 13);
                     y += 49;
                 };
-                item("Graphics", api);
-                item("Scene", app.sources[app.active].files.scene.filename().string());
-                item("Cooked pack", app.sources[app.active].files.pack.filename().string());
-                item("Contents", std::format("{} objects, {} instances", app.Scene().rows.Size(), app.Snapshot().objects.Size()));
+                const auto id = app.InspectMesh();
+                if (id)
+                {
+                    item(std::format("Isolated mesh {}", id), app.overlay == Controller::Overlay::Levels ?
+                         "Fine green, medium amber, coarse violet" : "Brighter amber means more layers");
+                    if (app.metrics.mesh == id)
+                        item("Selected instance", std::format("{} of {} patches visible, max LOD {}",
+                             app.metrics.visible, app.metrics.tested, app.metrics.maxLevel));
+                }
+                else
+                {
+                    item(api, app.sources[app.active].files.scene.filename().string());
+                    item("Contents", std::format("{} objects, {} instances", app.Scene().rows.Size(), app.Snapshot().objects.Size()));
+                    if (app.overlay == Controller::Overlay::Motion) item("Motion", "Object displacement ×10 per tick");
+                }
                 if (app.metrics.passes.Size())
                 {
                     item("Viewport", std::format("{} draws, {} bytes uploaded", app.metrics.draws, app.metrics.uploadBytes));
                     for (const auto& pass : app.metrics.passes)
-                        item(pass.name, pass.us < 0 ? "No GPU sample" : std::format("{:.1f} µs", pass.us));
+                    {
+                        if (y + 22 > p.y + p.h) break;
+                        Label(p.x + 14, y, p.w - 106, pass.name, Paper, 12);
+                        Label(p.x + p.w - 92, y, 78, pass.us < 0 ? "—" : std::format("{:.1f} µs", pass.us),
+                              Muted, 12, false, TextAlignment::End);
+                        y += 22;
+                    }
+                    y += 8;
                 }
+                item("Cooked pack", app.sources[app.active].files.pack.filename().string());
                 const auto* object = app.Document().Find(app.Document().Selected());
                 if (!object) return;
                 item(ObjectProperties()[0].label.View(), std::to_string(object->id));
@@ -379,6 +398,14 @@ namespace NGIN::Editor
                 if (over) Box(x, y, a, b, Hover, 2);
                 switch (c.action)
                 {
+                case Action::Overlay: case Action::Freeze:
+                {
+                    constexpr std::string_view names[]{"Scene", "LOD", "Overdraw", "Motion", "Bounds", "Freeze"};
+                    const auto chosen = c.id == 5 ? app.frozen && app.InspectMesh() : c.id == UInt64(app.overlay);
+                    if (chosen) Box(x,y,a,b,Selected,2);
+                    caption(c.id == 5 && chosen ? "Unfreeze" : names[c.id], chosen ? accent : ink, 12);
+                    break;
+                }
                 case Action::Brush:
                 {
                     constexpr std::string_view brushes[]{"Raise", "Lower", "Grow", "Clear"};

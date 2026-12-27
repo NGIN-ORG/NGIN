@@ -153,6 +153,8 @@ namespace NGIN::Editor
         active = index;
         land = {};
         metrics = {};
+        overlay = {};
+        frozen = false;
         matrix = false;
         scroll = assetScroll = 0;
         inspectorOffset = 0;
@@ -231,6 +233,18 @@ namespace NGIN::Editor
             action == Action::EditMenu)
         {
             EditCommand(action, id);
+        }
+        else if (action == Action::Overlay)
+        {
+            overlay = Overlay(id);
+            frozen = false;
+            metrics = {};
+        }
+        else if (action == Action::Freeze && InspectMesh())
+        {
+            frozen = !frozen;
+            frozenCamera = camera;
+            frozenViewport = m_sceneViewport;
         }
         else if (action == Action::ReloadAssets)
         {
@@ -540,6 +554,15 @@ namespace NGIN::Editor
             {
                 if (control.enabled) Invoke(control.action, control.id);
                 if (m_held && !down(Key::MouseLeft)) m_held = false;
+                return;
+            }
+            if (viewport.Contains(mouse) && !Playing() && InspectMesh())
+            {
+                World::Snapshot subset;
+                const auto mesh = InspectMesh();
+                for (const auto& item : Snapshot().objects)
+                    if (item.mesh.value == mesh) subset.objects.PushBack(item);
+                if (auto hit = camera.Pick(viewport, mouse, subset, m_scene->pack)) Select(hit, false);
                 return;
             }
             if (viewport.Contains(mouse) && !Playing())

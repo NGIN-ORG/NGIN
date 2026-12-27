@@ -119,6 +119,22 @@ or singular transforms fall back to matrix fields. A singular parent prevents
 world-axis drags. Picking tests the indexed triangles in painter order for
 2D and by depth for 3D. Transparent texture pixels still count as geometry.
 
+## Inspect a frame
+
+Open Details (Ctrl+6) while the Scene view is visible. Select a 3D mesh
+and click LOD to isolate all instances of that mesh. The panel reports
+delayed GPU decisions for the selected instance and total draws for the
+isolated set. Green indicates full detail, amber and violet indicate
+coarser levels. Overdraw blends 12.5% amber for each surviving fragment
+with depth disabled. Freeze locks the culling frustum while the viewport
+camera moves. LOD continues to respond to the current camera.
+
+Bounds draws projected rectangles for the visible geometry of each subtree.
+Motion draws a marker per instance and an arrow at ten times the last tick's
+translation. Use play mode to see motion. Choose Scene to return to editing.
+The meshlet diagnostics use the selected cooked geometry. The forest player's
+procedural cell stream has its own [profiling switches](../../Examples/Engine.Forest/README.md).
+
 ## Ownership
 
 - [NGIN.Editor](../../docs/guides/ngin-editor-commands.md) owns selection,

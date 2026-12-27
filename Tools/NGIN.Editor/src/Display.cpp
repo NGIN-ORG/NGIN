@@ -9,6 +9,7 @@
 #include <NGIN/Platform/Window.hpp>
 #include <NGIN/Renderer/TwoD.hpp>
 #include <NGIN/Renderer/ThreeD.hpp>
+#include <NGIN/Renderer/Meshlet.hpp>
 #include <NGIN/UI/Renderer/Graphics.hpp>
 #include <NGIN/UI/Surface.hpp>
 
@@ -75,11 +76,59 @@ namespace NGIN::Editor
                       G::Buffer readback = {})
             {
                 if (image.desc.format != m_format) throw std::runtime_error("Editor target format changed");
-                auto& slot = m_slots[m_frame++ % m_slots.size()];
+                const auto index = m_frame++ % m_slots.size();
+                auto& slot = m_slots[index];
                 if (slot.value) Require(m_device.Wait(slot));
 
-                const auto grid = Grid(app);
                 auto begin = Require(m_device.Record());
+                const auto probe = app.viewport.width ? app.InspectMesh() : 0;
+                if (probe != m_mesh || m_generation != app.Generation())
+                {
+                    m_probes = {};
+                    m_debug.reset();
+                    m_mesh = 0;
+                    if (probe)
+                    {
+                        const auto capacity = std::ranges::count_if(app.Snapshot().objects, [probe](const auto& item) {
+                            return item.mesh.value == probe;
+                        });
+                        auto pipeline = R::CreateMeshlet3D(m_device, begin, m_format, app.Scene().pack, {probe},
+                                                           UInt32(capacity));
+                        if (pipeline)
+                        {
+                            m_debug = std::move(*pipeline);
+                            m_mesh = probe;
+                        }
+                        else
+                        {
+                            app.message = "Mesh inspection unavailable. " + pipeline.error().message;
+                            app.overlay = {};
+                            app.frozen = false;
+                        }
+                    }
+                }
+                auto& report = m_probes[index];
+                if (report && m_mesh)
+                {
+                    const auto data = Require(report->Read());
+                    auto& stats = app.metrics;
+                    stats.draws = data.draws;
+                    stats.uploadBytes = data.uploadBytes;
+                    stats.mesh = m_mesh;
+                    stats.visible = stats.tested = stats.maxLevel = 0;
+                    for (const auto& patch : data.choices)
+                        if (patch.instance == app.Document().Selected())
+                        {
+                            ++stats.tested;
+                            if (patch.visible)
+                            {
+                                ++stats.visible;
+                                stats.maxLevel = std::max<UInt64>(stats.maxLevel, patch.level);
+                            }
+                        }
+                    report.reset();
+                }
+                const auto grid = Grid(app);
                 if (!app.viewport.width && m_pipeline)
                 {
                     m_pipeline.reset();
@@ -112,6 +161,7 @@ namespace NGIN::Editor
                     m_instances.Clear();
                     for (const auto& object : app.Snapshot().objects)
                     {
+                        if (m_mesh && object.mesh.value != m_mesh) continue;
                         const auto& t = object.tint.channels;
                         m_instances.PushBack({object.id, object.mesh, Math::RelativeToOrigin<float>(object.current, origin),
                                               {t[0], t[1], t[2], t[3]}});
@@ -120,7 +170,21 @@ namespace NGIN::Editor
                     Require(graph.Import(image.texture, G::Access::ColorAttachment));
                     const R::Target target{image.texture, image.desc.width, image.desc.height, true};
                     const R::View view{target, place * app.camera.ViewProjection(v), {m_instances.data(), m_instances.Size()}};
-                    const auto work = Require(m_pipeline->AddViews(graph, {&view, 1}));
+                    R::Workload work{};
+                    if (m_debug)
+                    {
+                        R::MeshletSettings options;
+                        options.inspect = index == 0;
+                        options.showLevels = app.overlay == Controller::Overlay::Levels;
+                        options.overdraw = app.overlay == Controller::Overlay::Overdraw;
+                        const auto& camera = app.frozen ? app.frozenCamera : app.camera;
+                        auto delta = Math::Matrix4F::Identity();
+                        const auto offset = origin - camera.Origin();
+                        for (int i = 0; i < 3; ++i) delta(i,3) = float(offset[i]);
+                        options.cullingProjection = camera.ViewProjection(app.frozen ? app.frozenViewport : v) * delta;
+                        report = Require(m_debug->AddPasses(graph, target, view.viewProjection, view.instances, options));
+                    }
+                    else work = Require(m_pipeline->AddViews(graph, {&view, 1}));
                     const G::ResourceHandle output = image.texture;
                     auto plan = Require(graph.Compile({&output, 1}));
                     const auto group = app.desktop.GroupOf(Panel::Details);
@@ -132,12 +196,21 @@ namespace NGIN::Editor
                     if (inspect)
                     {
                         auto& stats = app.metrics;
-                        stats.draws = work.draws;
-                        stats.uploadBytes = work.uploadBytes;
-                        if (stats.passes.Size() != plan.Passes().size())
+                        if (!m_debug)
                         {
-                            stats.passes.Clear();
-                            for (const auto& pass : plan.Passes()) stats.passes.PushBack({pass.name});
+                            stats.draws = work.draws;
+                            stats.uploadBytes = work.uploadBytes;
+                            stats.mesh = 0;
+                        }
+                        if (!m_debug || index == 0)
+                        {
+                            const auto passes = plan.Passes();
+                            if (!std::ranges::equal(stats.passes, passes, {}, &Controller::Metrics::Pass::name,
+                                                    &RenderGraph::ScheduledPass::name))
+                            {
+                                stats.passes.Clear();
+                                for (const auto& pass : passes) stats.passes.PushBack({pass.name});
+                            }
                         }
                         if (timing)
                             for (const auto& sample : Require(m_device.DrainGpuTimings()))
@@ -171,6 +244,9 @@ namespace NGIN::Editor
             std::unique_ptr<UI::NativeTextSystem> m_text;
             UI::Surface m_surface;
             std::unique_ptr<R::Pipeline> m_pipeline;
+            std::unique_ptr<R::MeshletPipeline> m_debug;
+            std::array<std::shared_ptr<R::MeshletReadback>, 3> m_probes;
+            UInt64 m_mesh{};
             Containers::Vector<R::Instance> m_instances;
             std::array<G::QueuePoint, 3> m_slots{};
             UInt64 m_generation{}, m_frame{};
@@ -297,6 +373,23 @@ namespace NGIN::Editor
                 throw std::runtime_error("Missing pass inspector samples");
             if (!app.camera.orthographic)
             {
+                app.Invoke(Action::Overlay, UInt64(Controller::Overlay::Levels));
+                for (int i = 0; i < 6; ++i) (void)Capture(device, display, app);
+                if (!app.metrics.tested || !app.metrics.visible || !app.metrics.draws)
+                    throw std::runtime_error("Missing meshlet decisions. " + app.message);
+                app.Invoke(Action::Freeze);
+                const auto initial = app.camera;
+                const auto visible = app.metrics.visible;
+                app.camera.focus += Math::Vector3D{5000, 0, 0};
+                for (int i = 0; i < 6; ++i) (void)Capture(device, display, app);
+                if (app.metrics.visible != visible) throw std::runtime_error("Frozen frustum moved with camera");
+                app.Invoke(Action::Freeze);
+                for (int i = 0; i < 6; ++i) (void)Capture(device, display, app);
+                if (app.metrics.visible) throw std::runtime_error("Offscreen mesh survived the inspection frustum");
+                app.camera = initial;
+                app.Invoke(Action::Overlay, UInt64(Controller::Overlay::Overdraw));
+                (void)Capture(device, display, app);
+                app.Invoke(Action::Overlay, 0);
                 app.Invoke(Action::Show, UInt64(Panel::Landscape));
                 (void)Capture(device, display, app);
             }

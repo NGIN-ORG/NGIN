@@ -273,11 +273,13 @@ namespace NGIN::Editor
         builder.PushClip(area);
         if (!v.width)
             builder.Fill(area, Ink(0x171916));
+        else if (app.InspectMesh() && app.overlay == Controller::Overlay::Overdraw)
+            builder.Fill(area, Ink(0x0b1014));
         else if (app.camera.orthographic)
             builder.Fill(area, Ink(0x1b2533));
         else
         {
-            const auto horizon = F32(std::clamp(.5 - .5 * std::numbers::sqrt3 * std::tan(app.camera.pitch), .10, .88));
+            const auto horizon = F32(std::clamp(.5 - .5 * std::tan(app.camera.pitch) / std::tan(app.camera.fov / 2), .10, .88));
             const auto sky = area.height * horizon;
             builder.FillGradient({area.x, area.y, area.width, sky + 1}, {}, {Ink(0x303f43), Ink(0x566367)});
             builder.FillGradient({area.x, area.y + sky, area.width, area.height - sky}, {}, {Ink(0x566367), Ink(0x222b30)});
@@ -286,7 +288,7 @@ namespace NGIN::Editor
         auto list = std::move(builder).Finish();
         if (!list) throw std::runtime_error(list.error().message.CStr());
         auto packet = UI::UIRenderer{}.Build(*list, size, app.scale, Ink(0x1d2736));
-        if (!v.width || packet.batches.empty()) return packet;
+        if (!v.width || packet.batches.empty() || app.InspectMesh()) return packet;
 
         const auto first = packet.indices.size();
         const auto view = Math::Matrix4D{app.camera.ViewProjection(v)};
@@ -298,7 +300,31 @@ namespace NGIN::Editor
 
     void Gizmo(const Controller& app, UI::PaintContext& paint)
     {
-        if (!app.viewport.width || app.Playing() || !app.Document().Selected()) return;
+        if (!app.viewport.width) return;
+        const auto group = app.desktop.GroupOf(Panel::Details);
+        if (group >= 0 && app.desktop.nodes[group].active == Panel::Details)
+        {
+            if (app.InspectMesh()) return;
+            if (app.overlay == Controller::Overlay::Bounds)
+            {
+                for (const auto& item : app.Snapshot().objects) Selection(app, paint, item.id);
+                return;
+            }
+            if (app.overlay == Controller::Overlay::Motion)
+            {
+                for (const auto& item : app.Snapshot().objects)
+                {
+                    const auto from = app.camera.Project(app.viewport, item.previous.Translation());
+                    const auto to = app.camera.Project(app.viewport, item.current.Translation());
+                    if (!from || !to || !app.viewport.Contains(*to) || !app.viewport.Contains(*from)) continue;
+                    const auto end = *to + (*to - *from) * 10.;
+                    if (app.viewport.Contains(end)) paint.Line(Point(*to), Point(end), 2.f, Ink(0xffb05f));
+                    Disc(paint, *to, 3.5f, Ink(0xfff8e9));
+                }
+                return;
+            }
+        }
+        if (app.Playing() || !app.Document().Selected()) return;
         for (auto id : app.selection) Selection(app, paint, id);
         const auto pivot = app.Pivot();
         if (app.tool == Tool::Rotate)

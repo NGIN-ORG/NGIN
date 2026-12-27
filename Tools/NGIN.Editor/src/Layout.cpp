@@ -38,6 +38,15 @@ namespace NGIN::Editor
 
     auto Controller::HierarchyCapacity() const -> UIntSize { return Capacity(Panel::Tree); }
 
+    auto Controller::InspectMesh() const -> UInt64
+    {
+        if (camera.orthographic || (overlay != Overlay::Levels && overlay != Overlay::Overdraw)) return 0;
+        const auto group = desktop.GroupOf(Panel::Details);
+        if (group < 0 || desktop.nodes[group].active != Panel::Details) return 0;
+        const auto* object = Document().Find(Document().Selected());
+        return object ? object->mesh.value : 0;
+    }
+
     void Controller::Reflow()
     {
         layout = desktop.Arrange(host);
@@ -110,6 +119,18 @@ namespace NGIN::Editor
         }
         ListControls();
         LandscapeControls();
+        if (const auto p = Area(Panel::Details); p.w && p.h >= 80)
+        {
+            const auto* obj = doc.Find(doc.Selected());
+            const auto col = (p.w - 20) / 3;
+            for (int i = 0; i < 6; ++i)
+            {
+                const auto active = (i == 1 || i == 2) ? !camera.orthographic && obj && obj->mesh.value :
+                                    (i != 5 || InspectMesh());
+                add(i == 5 ? Action::Freeze : Action::Overlay, p.x + 10 + col * (i%3),
+                    p.y + 9 + 31 * (i / 3), col - 2, 29, active, i);
+            }
+        }
         if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
         {
             const auto fields = Properties();
