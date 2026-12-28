@@ -1,0 +1,20 @@
+Crytek Sponza — Sponza Palace atrium, Dubrovnik
+© 2010 Frank Meinl, Crytek. Based on Marko Dabrovic's 2002 scene.
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Source and credit
+Morgan McGuire, Computer Graphics Archive, https://casual-effects.com/data/
+https://casual-effects.com/g3d/data10/common/model/crytek_sponza/info.js
+https://casual-effects.com/g3d/data10/common/model/crytek_sponza/sponza.zip
+
+The archive version includes Morgan McGuire's adjustments to bump maps,
+masks and vase materials, and omits the floating banner.
+
+NGIN's sponza.bin is an adaptation under CC BY 3.0. The converter triangulates
+quads, groups surfaces by material, uses metres and flips the texture V axis.
+It resizes colour and opacity maps to 512 × 512, derives tangent normals from
+height maps and omits the original specular maps. All 262,267 triangles remain.
+Lighting, shadows and cameras come from the demo.
+
+Keep this notice with the asset. Credit the model in published captures.
