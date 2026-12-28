@@ -37,16 +37,30 @@ namespace NGIN::Assets
                 if (entry.texture || entry.size % 4 || UInt64(entry.first) * entry.second != entry.size / 4)
                     return Error("Invalid RGBA8 texture dimensions or dependency");
             }
-            else if (entry.kind == Kind::Mesh)
+            else if (entry.kind == Kind::Mesh || entry.kind == Kind::MaterialMesh)
             {
                 const auto vertexBytes = UInt64(entry.first) * VertexStride;
-                if (entry.second % 3 || vertexBytes + UInt64(entry.second) * sizeof(UInt32) != entry.size)
+                const auto end = vertexBytes + UInt64(entry.second) * sizeof(UInt32);
+                if (entry.second % 3 || end + (entry.kind == Kind::MaterialMesh ? sizeof(Material) : 0) != entry.size)
                     return Error("Invalid indexed triangle mesh size");
+                if (entry.kind == Kind::MaterialMesh)
+                {
+                    const auto surface = Read<Material>(payload, UIntSize(end));
+                    if (!surface.parameters.Valid() || surface.shading < MaterialTemplate::Standard ||
+                        surface.shading > MaterialTemplate::Foliage || surface.reserved)
+                        return Error("Invalid material parameters");
+                    for (auto dep : {surface.normal, surface.orm})
+                        if (dep.value)
+                        {
+                            const auto image = Find(bytes, dep.value);
+                            if (!image || image->kind != Kind::Texture) return Error("Missing texture for material");
+                        }
+                }
                 const auto texture = Find(bytes, entry.texture);
                 if (!texture || texture->kind != Kind::Texture) return Error("Missing texture for mesh");
                 for (UIntSize j = 0; j < vertexBytes; j += sizeof(F32))
                     if (!std::isfinite(Read<F32>(payload, j))) return Error("Non-finite mesh vertex");
-                for (UIntSize j = static_cast<UIntSize>(vertexBytes); j < payload.size(); j += sizeof(UInt32))
+                for (UIntSize j = static_cast<UIntSize>(vertexBytes); j < end; j += sizeof(UInt32))
                     if (Read<UInt32>(payload, j) >= entry.first) return Error("Mesh index out of bounds");
             }
             else return Error("Unknown asset kind");
@@ -76,10 +90,11 @@ namespace NGIN::Assets
     auto PackView::Mesh(AssetId id) const noexcept -> Utilities::Optional<MeshView>
     {
         const auto entry = Find(m_bytes, id.value);
-        if (!entry || entry->kind != Kind::Mesh) return {};
+        if (!entry || (entry->kind != Kind::Mesh && entry->kind != Kind::MaterialMesh)) return {};
         const auto data = m_bytes.subspan(entry->offset, entry->size);
         const auto split = entry->first * VertexStride;
         return MeshView{entry->revision, {entry->texture}, entry->first, entry->second,
-                        data.first(split), data.subspan(split)};
+                        data.first(split), data.subspan(split, entry->second * sizeof(UInt32)),
+                        entry->kind == Kind::MaterialMesh ? Read<Material>(data, data.size() - sizeof(Material)) : Material{}};
     }
 }

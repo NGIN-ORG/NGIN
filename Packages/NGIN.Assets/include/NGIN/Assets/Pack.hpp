@@ -1,6 +1,6 @@
 #pragma once
 
-#include <NGIN/Primitives.hpp>
+#include <NGIN/Assets/Material.hpp>
 #include <NGIN/Utilities/Expected.hpp>
 #include <NGIN/Utilities/Optional.hpp>
 #include <span>
@@ -21,6 +21,14 @@ namespace NGIN::Assets
         std::span<const Byte> rgba8;
     };
 
+    struct Material
+    {
+        MaterialParameters parameters;
+        AssetId normal, orm;
+        MaterialTemplate shading{MaterialTemplate::Palette};
+        UInt32 reserved{};
+    };
+
     struct MeshView
     {
         UInt64 revision;
@@ -28,6 +36,7 @@ namespace NGIN::Assets
         UInt32 vertexCount, indexCount;
         // Interleaved XYZ UV floats and triangle-list UInt32 indices, little endian.
         std::span<const Byte> vertices, indices;
+        Material material{};
     };
 
     // All views borrow immutable storage. Keep it alive until the last view expires.

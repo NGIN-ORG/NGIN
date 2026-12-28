@@ -110,11 +110,47 @@ row order. Source metadata stays in the source files.
 
 The cooker sorts the table by ID and excludes paths and timestamps.
 Each 64-bit revision incorporates the exact source bytes, recipe and
-pack versions and the referenced texture revision when present. Keep
+pack versions and all referenced texture revisions. Keep
 line endings stable across checkouts. Version 1 has one portable profile
 and no platform-dependent conversion. FNV fingerprints and checksums
 detect ordinary changes and accidental damage. They provide no
 authentication. Use a trusted build cache.
+
+## Author a material
+
+A mesh can include this optional member alongside `texture`. Keep the mesh's
+`texture` ID as its base colour map. IDs 203 and 204 in this example require
+two additional `rgba8` assets in the same cook.
+
+```json
+"material": {
+  "template": "standard",
+  "baseColor": [0.82, 0.73, 0.65, 1],
+  "roughness": 0.68, "metallic": 0.1,
+  "normal": 203, "normalScale": 0.8,
+  "orm": 204, "occlusion": 1,
+  "emission": [0, 0, 0], "cutoff": 0.25
+}
+```
+
+Omit any material field to use its default. `standard` is the default
+template. `foliage` adds transmission and `unlit` skips lighting.
+Without a material the original palette shading and pack encoding remain
+unchanged. All colours are linear, including base map RGB. Normal maps
+encode tangent-space XYZ from negative one to one with positive Y up.
+ORM packs occlusion, roughness and metallic into red, green and blue,
+following [glTF channel conventions](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#materials).
+Roughness and metallic multiply the map channels, so set metallic to one
+for a texture controlling the full range. Occlusion controls map strength.
+
+The [parameter block](../../Packages/NGIN.Assets/include/NGIN/Assets/Material.hpp)
+defaults to white, zero emission, roughness 0.72, metallic and alpha cutoff
+zero and both map strengths one. Factors range from zero to one except
+normal strength (up to 8) and each emission channel (up to 65504).
+The cooker rejects unknown material keys, broken references and invalid
+ranges. NGAP mesh kind 3 appends the three 16-byte parameter rows, two
+64-bit optional texture IDs (zero means absent), a 32-bit template tag
+and a zero reserved word. Read the validated instance from `MeshView::material`.
 
 ## Read the result
 

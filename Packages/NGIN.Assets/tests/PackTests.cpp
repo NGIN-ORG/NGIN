@@ -72,8 +72,8 @@ int main(int argc, char** argv)
 {
     try
     {
-        Check(argc == 3, "Expected clean and incremental packs");
-        IO::FileView clean, edited;
+        Check(argc == 4, "Expected clean, incremental and material packs");
+        IO::FileView clean, edited, surface;
         const auto pack = Open(clean, argv[1]);
         const auto updated = Open(edited, argv[2]);
         Check(pack.Count() == 4 && pack.IdAt(0)->value == 101 && pack.IdAt(3)->value == 202 &&
@@ -94,6 +94,33 @@ int main(int argc, char** argv)
         Check(updated.Mesh({102}).value().revision != tree.revision &&
               updated.Texture(tree.texture).value().revision != palette.revision, "Dependency edit did not propagate");
         Corruption(clean.Data());
+        const auto lit = Open(surface, argv[3]).Mesh({101}).value();
+        Check(lit.indices.size() == quad.indices.size() && lit.material.shading == MaterialTemplate::Foliage &&
+              lit.material.normal.value == 202 && lit.material.orm.value == 202 &&
+              lit.material.parameters == MaterialParameters{{1,.5f,.25f,1},{2,0,1},.45f,.4f,.7f,.3f,.1f},
+              "Incorrect material data or material trailer exposed as geometry");
+        Check(quad.material.shading == MaterialTemplate::Palette, "Changed unannotated material");
+        Containers::Vector<Byte> damaged;
+        for (auto v : surface.Data()) damaged.PushBack(v);
+        auto bytes = std::span(damaged.data(), damaged.Size());
+        auto entry = Read<Entry>(bytes, sizeof(Header));
+        auto header = Read<Header>(bytes, 0);
+        auto payload = bytes.subspan(entry.offset, entry.size);
+        auto value = lit.material;
+        const auto corrupt = [&](std::string_view expected) {
+            std::memcpy(payload.data() + payload.size() - sizeof(Material), &value, sizeof(Material));
+            entry.checksum = Checksum(payload);
+            std::memcpy(bytes.data() + sizeof(Header), &entry, sizeof(Entry));
+            header.checksum = Checksum(bytes.subspan(sizeof(Header), header.count * sizeof(Entry)));
+            std::memcpy(bytes.data(), &header, sizeof(header));
+            const auto view = PackView::Open(bytes);
+            Check(!view && view.error().contains(expected), "Accepted corrupted material");
+        };
+        value.parameters.roughness = std::numeric_limits<F32>::quiet_NaN();
+        corrupt("parameters");
+        value = lit.material;
+        value.normal.value = 101;
+        corrupt("texture");
         return 0;
     }
     catch (const std::exception& error)

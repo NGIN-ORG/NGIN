@@ -12,7 +12,8 @@ namespace NGIN::Assets::Format
     constexpr UInt32 Version = 1;
     constexpr UInt32 VertexStride = 5 * sizeof(F32);
 
-    enum class Kind : UInt32 { Texture = 1, Mesh = 2 };
+    enum class Kind : UInt32 { Texture = 1, Mesh = 2, MaterialMesh = 3 };
+    static_assert(sizeof(Material) == 72 && std::is_trivially_copyable_v<Material>);
 
     // All fields are fixed width, with no padding. Read with memcpy even on
     // aligned storage: a mapped file doesn't contain live C++ objects.

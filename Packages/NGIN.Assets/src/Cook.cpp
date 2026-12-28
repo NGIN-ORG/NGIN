@@ -19,6 +19,7 @@ namespace
         IO::Path path;
         JSON::Document document;
         Entry entry{};
+        Material material{};
         UInt64 hash{};
         enum class State { New, Visiting, Done } state{};
     };
@@ -43,6 +44,55 @@ namespace
         return value;
     }
 
+    void ReadMaterial(Source& source, JSON::ValueView value)
+    {
+        const auto object = value.TryObject();
+        if (!object) Fail(source, "Expected material object");
+        auto& surface = source.material;
+        auto& params = surface.parameters;
+        surface.shading = MaterialTemplate::Standard;
+        auto number = [&](JSON::ValueView v) {
+            const auto n = v.TryDouble();
+            if (!n || !std::isfinite(*n) || *n < 0 || *n > 65504) Fail(source, "Invalid material number");
+            return F32(*n);
+        };
+        const auto components = [&](JSON::ValueView v, auto& channels) {
+            const auto values = v.TryArray();
+            if (!values || values->Size() != channels.size()) Fail(source, "Invalid material channel count");
+            UIntSize i = 0;
+            for (const auto item : *values) channels[i++] = number(item);
+        };
+        const auto texture = [&](JSON::ValueView v) {
+            const auto id = v.TryUInt64().value_or(0);
+            if (!id) Fail(source, "Invalid material texture ID");
+            return AssetId{id};
+        };
+        for (const auto field : *object)
+        {
+            const auto key = field.Key();
+            const auto v = field.Value();
+            if (key == "template")
+            {
+                if (v.TryString() == "standard") surface.shading = MaterialTemplate::Standard;
+                else if (v.TryString() == "unlit") surface.shading = MaterialTemplate::Unlit;
+                else if (v.TryString() == "foliage") surface.shading = MaterialTemplate::Foliage;
+                else Fail(source, "Unknown material template");
+            }
+            else if (key == "baseColor") components(v, params.baseColor);
+            else if (key == "emission") components(v, params.emission);
+            else if (key == "roughness") params.roughness = number(v);
+            else if (key == "metallic") params.metallic = number(v);
+            else if (key == "normalScale") params.normalScale = number(v);
+            else if (key == "occlusion") params.occlusion = number(v);
+            else if (key == "cutoff") params.cutoff = number(v);
+            else if (key == "normal") surface.normal = texture(v);
+            else if (key == "orm") surface.orm = texture(v);
+            else Fail(source, "Unknown material parameter " + std::string(key));
+        }
+        if (!params.Valid()) Fail(source, "Material parameter outside range");
+        source.entry.kind = Kind::MaterialMesh;
+    }
+
     auto Load(IO::IFileSystem& fs, const IO::Path& path) -> Source
     {
         Source source{path};
@@ -64,10 +114,13 @@ namespace
         {
             entry.kind = Kind::Mesh;
             entry.texture = Positive(source, "texture");
+            if (const auto material = source.document.Root().TryObject()->Find("material"))
+                ReadMaterial(source, *material);
         }
         else if (kind == "rgba8")
         {
             entry.kind = Kind::Texture;
+            if (source.document.Root().TryObject()->Find("material")) Fail(source, "Materials require a mesh");
             if (source.document.Root().TryObject()->Find("texture"))
                 Fail(source, "RGBA8 textures cannot depend on other textures");
         }
@@ -121,6 +174,22 @@ namespace
                 dependency = &source;
             }
         }
+        // All texture revisions are known. Additional maps must refer to
+        // texture leaves, never meshes. Include their semantic order in the key.
+        for (auto& source : sources)
+        {
+            if (source.entry.kind != Kind::MaterialMesh) continue;
+            const auto revision = [&](AssetId id) -> UInt64 {
+                if (!id.value) return 0;
+                const auto found = std::lower_bound(sources.begin(), sources.end(), id.value,
+                    [](const Source& item, UInt64 value) { return item.entry.id < value; });
+                if (found == sources.end() || found->entry.id != id.value || found->entry.kind != Kind::Texture)
+                    Fail(source, "Expected material texture " + std::to_string(id.value));
+                return found->entry.revision;
+            };
+            const UInt64 key[]{source.entry.revision, revision(source.material.normal), revision(source.material.orm)};
+            source.entry.revision = Hashing::FNV1a64(reinterpret_cast<const char*>(key), sizeof(key));
+        }
     }
 
     template<typename T>
@@ -157,6 +226,7 @@ namespace
             entry.first = static_cast<UInt32>(vertices->Size() / 5);
             entry.second = static_cast<UInt32>(indices->Size());
             size = UInt64(entry.first) * VertexStride + UInt64(entry.second) * sizeof(UInt32);
+            if (entry.kind == Kind::MaterialMesh) size += sizeof(Material);
         }
         if (size > UINT32_MAX - start) Fail(source, "Pack exceeds version 1 size limit");
         entry.offset = static_cast<UInt32>(start);
@@ -193,6 +263,7 @@ namespace
                 if (!value || *value >= source.entry.first) Fail(source, "Mesh index out of bounds");
                 Append(bytes, static_cast<UInt32>(*value));
             }
+            if (source.entry.kind == Kind::MaterialMesh) Append(bytes, source.material);
         }
     }
 }
