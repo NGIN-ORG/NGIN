@@ -38,6 +38,7 @@ namespace Forest
         bool m_voxel, m_fly{}, m_paused{}, m_shadows = true, m_wind = true, m_day = true;
         bool m_help = false, m_hud = true;
         unsigned m_collected{};
+        unsigned m_lookout{};
         float m_flash{};
         NGIN::Containers::Vector<Sprite> m_sprites;
         NGIN::Containers::Vector<Glyph> m_glyphs;

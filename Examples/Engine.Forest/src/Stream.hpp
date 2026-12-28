@@ -38,7 +38,7 @@ namespace Forest
       private:
         struct Resident
         {
-            Cell cell;
+            Cell cell{Cell::Radius, Cell::Radius};
             Group group;
             Population population;
         };

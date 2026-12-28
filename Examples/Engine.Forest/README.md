@@ -300,7 +300,11 @@ and memory cost. These measurements cover a single hardware configuration.
 
 Leave the marked trail on foot or fly with F. The 1,024 m square map has
 a central 64 m square containing the hand-composed route. A deterministic
-generator covers the other 4,080 cells. Two standalone checks exercise it.
+generator covers the other 4,080 cells. Press **3** to walk by the stream
+at Kingfisher Bend, **4** to explore Copper Hollow, **5** for Fern Ridge,
+**6** for Birchwood and **7** to fly over the canopy. Press **R** to
+restart on the main trail. Use `--lookout 3` through `--lookout 7` at
+launch or in a capture. Two standalone checks exercise the full map.
 
 ```sh
 ./build/forest/ForestStreamTests --survey
@@ -310,6 +314,10 @@ generator covers the other 4,080 cells. Two standalone checks exercise it.
 
 The CPU survey builds every wilderness cell at **both** levels of detail.
 It checks page capacities for the base and additional geometry separately.
+On the Windows Release build the survey generated 53,040 canopy trees,
+5,493,226 grass and fern clumps and 99,479,118 detailed triangles.
+The count excludes the central route, saplings and flowers from the
+population totals. The triangles include all wilderness geometry.
 Population depends on climate, slope, soil
 and proximity to trees. These are whole-map counts. The GPU sees a small
 moving subset. `--expedition` flies a 900 m transect at a simulated 90 m/s

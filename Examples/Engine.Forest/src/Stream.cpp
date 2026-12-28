@@ -65,7 +65,7 @@ namespace Forest
                 weights >>= 8;
             }
         };
-        result.population = Grow(result.cell, detailed, emit, &writer, landscape);
+        result.population = Grow(result.cell, detailed, emit, &writer, landscape, true);
         if (!vertices.Size())
         {
             result.group = {};
@@ -152,7 +152,7 @@ namespace Forest
                     if (std::max(std::abs(x), std::abs(z)) != r) continue;
                     const Cell cell{focus.x + x, focus.z + z}, close{detail.x + x, detail.z + z};
                     if (cell.Wild()) request(cell, false);
-                    if (r <= inner && close.Wild()) request(close, true);
+                    if (r <= inner && close.Within()) request(close, true);
                 }
         if (!dirty && !moved) return false;
         m_batches.fill({});
@@ -161,9 +161,18 @@ namespace Forest
             for (int x = -outer; x <= outer; ++x)
             {
                 const Cell cell{focus.x + x, focus.z + z};
-                if (!cell.Wild()) continue;
+                if (!cell.Within()) continue;
                 const auto coarse = Page(cell, false), fine = Page(cell, true);
                 const bool refined = Range(cell, detail) <= inner && m_resident[fine].cell == cell;
+                m_stats.refined += refined;
+                if (refined)
+                {
+                    const auto& layer = m_resident[fine];
+                    m_batches[fine] = layer.group;
+                    m_stats.clumps += layer.population.clumps;
+                    m_stats.triangles += layer.group.count / 3;
+                }
+                if (!cell.Wild()) continue;
                 const auto& page = m_resident[coarse];
                 if (page.cell != cell)
                 {
@@ -172,15 +181,7 @@ namespace Forest
                 }
                 m_batches[coarse] = page.group;
                 ++m_stats.active;
-                m_stats.refined += refined;
                 m_stats.trees += page.population.trees;
-                if (refined)
-                {
-                    const auto& layer = m_resident[fine];
-                    m_batches[fine] = layer.group;
-                    m_stats.clumps += layer.population.clumps;
-                    m_stats.triangles += layer.group.count / 3;
-                }
                 m_stats.triangles += page.group.count / 3;
             }
         m_stats.peakActive = std::max(m_stats.peakActive, m_stats.active);

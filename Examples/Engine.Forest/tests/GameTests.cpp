@@ -82,6 +82,15 @@ namespace
         Check(std::abs(route.Floor(-2.16f, -7, -1) - .48f) < .001f, "Bridge origin did not support the player");
         Check(route.Floor(0.f, -7, -1) == -1, "Deck extends beyond the handrail");
         Game game(false, &route);
+        for (auto k : {K::Digit3,K::Digit4,K::Digit5,K::Digit6,K::Digit7})
+        {
+            Check(!Tap(game,k), "Viewpoint change rebuilt the world");
+            auto p = game.Extract(640,360).eye;
+            Check(std::abs(p.x) > 100 && p.y >= game.World().Ground(p.x,p.z) + 1.64f,
+                  "Lookout did not move above the forest floor");
+        }
+        Tap(game,K::R);
+        Check(game.Extract(640,360).eye.z == 10, "Lookout return failed");
         const auto key = game.Camera(640, 360, 345);
         Check(std::abs(key.eye.y - 2.16f) < .001f && std::abs(key.eye.z + 7.34f) < .001f &&
               key.forward.z < -.9f && key.forward.x > 0 && key.forward.y < 0 && !key.amber.intensity &&

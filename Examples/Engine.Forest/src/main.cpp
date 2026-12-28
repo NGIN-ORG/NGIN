@@ -36,6 +36,7 @@ namespace Forest
             bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{}, taa{}, probes{}, noProbes{}, hdr{};
             auto Bake(bool blocks) const -> bool { return probes || !(blocks || noProbes); }
             const char *sequence = nullptr;
+            unsigned lookout{};
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
 #else
@@ -89,6 +90,8 @@ namespace Forest
                     o.trailStep = number(1, 5184000);
                 else if (flag == "--expedition")
                     o.expedition = true;
+                else if (flag == "--lookout")
+                    o.lookout = number(3, 7);
                 else if (flag == "--mesh")
                     o.mesh = true;
                 else if (flag == "--hiz")
@@ -135,6 +138,7 @@ namespace Forest
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
+                                 "  [--lookout 3..7] explore a wilderness location. R returns to the trail.\n"
                                  "  [--camera-route] follow the scene camera track. [--sequence DIR --frames N] export at 20 fps.\n"
                                  "WASD move, left drag look, Tab field guide, Escape exit.\n";
                     std::exit(0);
@@ -154,6 +158,8 @@ namespace Forest
             if (o.expedition && (o.voxel || !(o.capture || o.benchmark)))
                 throw std::runtime_error("--expedition requires forest capture or benchmark");
             if (o.expedition) o.clean = true;
+            if (o.lookout && (o.voxel || o.expedition || o.cameraRoute || o.trailStep || o.benchmark || o.verify))
+                throw std::runtime_error("--lookout requires free forest exploration or capture");
             if (o.cameraRoute && (o.voxel || o.expedition || o.verify))
                 throw std::runtime_error("--camera-route requires the forest and a single camera source");
             if (!o.cameraRoute && o.trailStep > 100000)
@@ -578,6 +584,7 @@ namespace Forest
         settings.Set(P::Key::H, o.clean);
         settings.Set(P::Key::N, o.dusk);
         settings.Set(P::Key::G, o.stillAir);
+        if (o.lookout) settings.Set(P::Key(int(P::Key::Digit3) + o.lookout - 3), true);
         game.Update(settings, 0);
         for (unsigned i = 0; !o.expedition && !o.cameraRoute && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);

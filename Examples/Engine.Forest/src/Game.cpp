@@ -10,6 +10,18 @@ namespace Forest
     namespace
     {
         constexpr float Markers[] = {6, 1, -5, -11, -18};
+        struct Lookout
+        {
+            std::string_view name;
+            float x, z, yaw, pitch, lift;
+        };
+        constexpr Lookout Lookouts[]{
+            {"KINGFISHER BEND", 204, -117, -1.03f, -.21f, 0},
+            {"COPPER HOLLOW", 142, -255, -.35f, -.075f, 0},
+            {"FERN RIDGE", -136, 254, -.83f, -.07f, 0},
+            {"BIRCHWOOD", 144, -109, 1.57f, -.07f, 0},
+            {"CROW FLIGHT", -291, 74, 1.31f, -.42f, 17.35f}
+        };
         auto ToEngine(Vec3 v) -> E::Vec3
         {
             return E::Vec3{v.x, v.y, v.z};
@@ -65,7 +77,7 @@ namespace Forest
         m_zoom = .59f;
         m_time = m_vertical = m_flash = 0;
         m_paused = m_fly = false;
-        m_collected = 0;
+        m_collected = m_lookout = 0;
         m_particles.SetOrigin(ToEngine(m_eye));
         m_runtime.Reset();
     }
@@ -119,6 +131,18 @@ namespace Forest
         };
         if (pressed(K::Digit1)) toggle("Physics");
         if (pressed(K::Digit2)) toggle("Particles");
+        for (unsigned i = 0; !m_voxel && i < std::size(Lookouts); ++i)
+        {
+            if (!pressed(K(int(K::Digit3) + i))) continue;
+            const auto& spot = Lookouts[i];
+            m_eye = {spot.x, Floor(spot.x,spot.z) + 1.65f + spot.lift, spot.z};
+            m_yaw = spot.yaw;
+            m_pitch = spot.pitch;
+            m_fly = spot.lift > 0;
+            m_vertical = 0;
+            m_lookout = i + 1;
+            m_particles.SetOrigin(ToEngine(m_eye));
+        }
 
         dt = std::clamp(dt, 0.f, .125f);
         m_yaw += input.dragX * .005f;
@@ -218,11 +242,11 @@ namespace Forest
             text(19, 129, "N LIGHT  C SHADOWS  G WIND", white);
             text(19, 144, m_runtime.Enabled("Physics") ? "1 PHYSICS ON" : "1 PHYSICS OFF", gold);
             text(19, 155, m_runtime.Enabled("Particles") ? "2 PARTICLES ON" : "2 PARTICLES OFF", gold);
-            text(19, 170, "VOXELS   B BUILD   X REMOVE", white);
-            text(19, 181, "Z UNDO   Y REDO", white);
+            text(19, 170, m_voxel ? "VOXELS   B BUILD   X REMOVE" : "3 4 5 6 7   FOREST LOOKOUTS", white);
+            text(19, 181, m_voxel ? "Z UNDO   Y REDO" : "R RETURN TO TRAIL", white);
             text(19, 193, "ESC EXIT", mint);
         }
-        if (m_collected < std::size(Markers))
+        if (!m_lookout && m_collected < std::size(Markers))
         {
             // Keep the objective discoverable when the player leaves the path.
             const float z = Markers[m_collected];
@@ -236,7 +260,8 @@ namespace Forest
                     rect(x - side * std::abs(j), cy + j, 3, 1, gold, 1);
             }
         }
-        const std::string_view hint = m_collected == 5   ? "TRAIL COMPLETE    R PLAY AGAIN"
+        const std::string_view hint = m_lookout          ? Lookouts[m_lookout-1].name
+                                      : m_collected == 5   ? "TRAIL COMPLETE    R PLAY AGAIN"
                                       : m_flash > 0      ? "AMBER FOUND"
                                       : m_voxel          ? "B BUILD    X REMOVE    Z UNDO    Y REDO"
                                       : m_collected == 0 ? "FOLLOW THE AMBER    WASD MOVE    DRAG LOOK"

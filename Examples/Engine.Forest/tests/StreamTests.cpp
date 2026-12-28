@@ -170,6 +170,29 @@ namespace
         Check(low.trees == 13 && low.clumps < 30, "Cover modified the wrong population");
     }
 
+    void Valley()
+    {
+        struct Flora { unsigned water{}, blooms{}, granite{}, spears{}; };
+        const auto inspect = [](void* data, Vec3 a, Vec3 b, Vec3 c, Vec3, unsigned material, Vec3) {
+            auto& out = *static_cast<Flora*>(data);
+            switch (material & SurfaceMask)
+            {
+                case Water:
+                    Check(Cross(b-a,c-a).y > 0 && !(material & Detail), "Invalid stream ribbon");
+                    ++out.water;
+                    break;
+                case 3: ++out.spears; break;
+                case 4: ++out.granite; break;
+                case 5: ++out.blooms; break;
+            }
+        };
+        Flora bank, verge;
+        Grow({12,-8}, true, inspect, &bank);
+        Check(bank.water && bank.blooms && bank.granite && bank.spears, "Missing riverbank habitat");
+        Grow({1,1}, true, inspect, &verge, {}, true);
+        Check(!verge.water && verge.spears && verge.blooms, "Missing cover beyond the authored path");
+    }
+
     void Survey()
     {
         using Clock = std::chrono::steady_clock;
@@ -210,6 +233,7 @@ int main(int argc, char** argv)
         Borders();
         StableLayers();
         Strokes();
+        Valley();
         Streaming();
         if (argc == 2 && std::string_view(argv[1]) == "--survey") Survey();
     }

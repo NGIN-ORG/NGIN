@@ -37,11 +37,14 @@ namespace Forest
         int x{}, z{};
         static constexpr int Side = 16, Radius = 32;
         auto operator==(const Cell&) const -> bool = default;
+        [[nodiscard]] auto Within() const -> bool
+        {
+            return x >= -Radius && x < Radius && z >= -Radius && z < Radius;
+        }
         // The middle four-by-four cells belong to the hand-authored route.
         [[nodiscard]] auto Wild() const -> bool
         {
-            return x >= -Radius && x < Radius && z >= -Radius && z < Radius &&
-                   (x < -2 || x >= 2 || z < -2 || z >= 2);
+            return Within() && (x < -2 || x >= 2 || z < -2 || z >= 2);
         }
     };
 
@@ -69,7 +72,7 @@ namespace Forest
 
     // Independent of the mutable voxel field. Safe to evaluate off thread.
     auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context,
-              const NGIN::Scene::Landscape& landscape = {}) -> Population;
+              const NGIN::Scene::Landscape& landscape = {}, bool includeFringe = false) -> Population;
 
     class Grove
     {

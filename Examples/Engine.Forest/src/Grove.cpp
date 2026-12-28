@@ -21,7 +21,7 @@ namespace Forest
         constexpr float Tau = 6.28318530718f;
         constexpr float BlockSize = 2.f / 3.f;
         constexpr int SeaLevel = 12;
-        enum Material : unsigned { Soil, Bark, Leaf, Grass, Stone, Flower, Path, Voxel, Heartwood };
+        enum Material : unsigned { Soil, Bark, Leaf, Grass, Stone, Flower, Path, Voxel, Heartwood, StreamWater = 12 };
 
         auto Hash(unsigned x) -> unsigned
         {
@@ -51,6 +51,16 @@ namespace Forest
         auto Distance(float x, float z) -> float { return std::abs(x - Trail(z)); }
         auto HalfWidth(float z) -> float { return .98f + .19f * std::cos(z * .65f) + .09f * std::sin(z * 1.53f); }
 
+        // The channel is independent of page boundaries. A shallow gravel
+        // bed meets a continuous ribbon at a common water level on both banks.
+        auto ChannelZ(float x, float z) -> float
+        {
+            const auto reach = std::floor(z / 246.f);
+            return (reach + .5f) * 246.f + 19.f * std::sin(x * .037f + reach) +
+                   4.7f * std::cos(x * .121f - reach * 3.f) + 1.16f * std::sin(x * .25f);
+        }
+        auto Waterline(float x) -> float { return 2.3f + .72f * std::sin(x * .019f); }
+
         auto InitialHeight(float x, float z) -> float
         {
             const float edge = std::clamp((Distance(x, z) - .8f) * .18f, 0.f, 1.f);
@@ -66,7 +76,16 @@ namespace Forest
             if (!wilderness) return valley;
             const float hills = 4.7f * std::cos(.037f * x - .022f * z) + 3.1f * std::sin(.031f * z) +
                                 1.65f * std::sin(.092f * x + .087f * z) + .58f * hill;
-            return valley + (hills + 4.f - valley) * wilderness * wilderness * (3 - 2 * wilderness);
+            const float high = std::clamp(.24f * (hills - 1.f), 0.f, 1.f);
+            const float crags = high * (.71f * std::sin(.33f*x + .17f*z) + .43f * std::cos(.49f*z-.25f*x));
+            const float upland = valley + (hills + crags + 4.f - valley) * wilderness * wilderness * (3 - 2 * wilderness);
+            const float d = std::abs(z - ChannelZ(x, z));
+            if (d >= 17.f) return upland;
+            const float width = 2.35f + .68f * std::cos(.145f*x) + .48f * std::sin(.35f*x + .61f*z);
+            const float water = Waterline(x);
+            const float bank = water + std::clamp(.39f * (d - width), -.71f, 1.2f) + .087f * hill;
+            const float t = std::clamp((d - 4.5f) / 12.5f, 0.f, 1.f);
+            return std::lerp(bank, upland, t*t*(3 - 2*t));
         }
 
         // Barycentric sample of the same 50 cm triangles that the renderer receives.
@@ -707,9 +726,9 @@ namespace Forest
     }
 
     auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context,
-              const NGIN::Scene::Landscape& landscape) -> Population
+              const NGIN::Scene::Landscape& landscape, bool includeFringe) -> Population
     {
-        if (!cell.Wild()) return {};
+        if (!cell.Wild() && !(cell.Within() && includeFringe && detailed)) return {};
         const auto seed = Hash(unsigned(cell.x) * 0x9e3779b9u + unsigned(cell.z) * 0x65d200cfu);
         const float x0 = float(cell.x * Cell::Side), z0 = float(cell.z * Cell::Side);
         // Cull strokes to this tile, with a halo for roots crossing a seam.
@@ -737,42 +756,194 @@ namespace Forest
                                         : (s + t - 1) * heights[j + 1][i + 1] + (1 - t) * b + (1 - s) * c;
             return Vec3{x, h, z};
         };
-        const auto moisture = [](Vec3 p) {
-            return std::clamp(.65f - .042f * p.y + .22f * std::sin(.19f * p.x + .26f * p.z), 0.f, 1.f);
+        // Broad changes in canopy and soil stretch across many cell boundaries.
+        const auto biome = [](Vec3 p) {
+            return .48f + .27f * std::sin(.068f*p.z - .042f*p.x) + .25f * std::sin(.103f*p.x + .03f*p.z);
         };
-        for (int j = 0; j < edges; ++j)
+        const auto moisture = [](Vec3 p) {
+            const float floodplain = std::clamp(1.3f - .17f * std::abs(p.z - ChannelZ(p.x,p.z)), 0.f, 1.f);
+            return std::clamp(.65f - .042f * p.y + .22f * std::sin(.19f * p.x + .26f * p.z) + floodplain, 0.f, 1.f);
+        };
+        const auto immersed = [](Vec3 p) {
+            return std::abs(p.z - ChannelZ(p.x, p.z)) < 4.5f && p.y < Waterline(p.x);
+        };
+        const auto fringe = [](Vec3 p) {
+            return std::abs(p.z) > 26 || Distance(p.x, p.z) > 11.6f || p.z > 15;
+        };
+        const bool central = !cell.Wild();
+        if (!central)
+        {
+            for (int j = 0; j < edges; ++j)
+                for (int i = 0; i < edges; ++i)
+                {
+                    const auto a = position(i, j), b = position(i + 1, j), c = position(i, j + 1);
+                    const float slope = std::abs(b.y - a.y) + std::abs(c.y - a.y);
+                    const auto herb = Mix(Color(0x9f833c), Color(0x517442), moisture(a));
+                    const float litter = std::clamp(1.52f*biome(a) - .56f + .27f*std::sin(.47f*a.x + .62f*a.z), 0.f, 1.f);
+                    const auto soil = Mix(herb, Color(0x845132), litter);
+                    const auto gravel = std::clamp(1.42f - .32f*std::abs(a.z - ChannelZ(a.x,a.z)), 0.f, 1.f);
+                    const auto color = Mix(soil, Color(0x968368), std::max(gravel, std::clamp(3.f*slope - .57f,0.f,1.f)));
+                    model.Tri(a, c, b, color, Soil);
+                    model.Tri(b, c, position(i + 1, j + 1), color, Soil);
+                }
             for (int i = 0; i < edges; ++i)
             {
-                const auto a = position(i, j), b = position(i + 1, j), c = position(i, j + 1);
-                const float slope = std::abs(b.y - a.y) + std::abs(c.y - a.y);
-                const auto soil = Mix(Color(0x9d8a52), Color(0x4e7745), moisture(a));
-                const auto color = Mix(soil, Color(0x877566), std::clamp(3.f * slope - .76f, 0.f, 1.f));
-                model.Tri(a, c, b, color, Soil);
-                model.Tri(b, c, position(i + 1, j + 1), color, Soil);
+                const auto edge = [&](int n, float side) {
+                    const float x = x0 + .5f * n;
+                    const auto z = std::clamp(ChannelZ(x, z0 + 8) + side, z0, z0 + 16.f);
+                    return Vec3{x, Waterline(x), z};
+                };
+                const auto a = edge(i, -4.5f), b = edge(i, 4.5f);
+                const auto c = edge(i+1, 4.5f), d = edge(i+1, -4.5f);
+                if (a.z != b.z) model.Tri(a,b,d,Color(0x3f918e),StreamWater);
+                if (c.z != d.z) model.Tri(b,c,d,Color(0x3f918e),StreamWater);
             }
+        }
 
         // Leave three varying gaps per sixteen plots. Identity is (cell,
         // plot), so refining a distant stand cannot move its neighbours.
         Population population;
         Vec3 trunks[13];
-        for (unsigned index = 0; index < 13; ++index)
+        for (unsigned index = 0; !central && index < 13; ++index)
         {
             const auto plot = (seed + index * 7) % 16;
             Random layout{Hash(seed ^ (plot * 0x915c35b9u))};
             const auto x = x0 + 4 * (plot % 4) + layout.Next(.85f, 3.15f);
             const auto z = z0 + 4 * (plot / 4) + layout.Next(.85f, 3.15f);
-            const auto p = sample(x, z);
-            if (local.Sample(x, z).exclude) continue;
+            auto p = sample(x, z);
+            if (immersed(p))
+            {
+                Random shore{Hash(layout.seed ^ 0x739abef1)};
+                // Keep the original plot identity, but move flooded roots to
+                // the driest available gap along this reach of the stream.
+                float best = -1;
+                for (int j = 0; j < 20; ++j)
+                {
+                    const auto sx = shore.Next(.57f, 15.43f), sz = shore.Next(.57f, 15.43f);
+                    auto q = sample(x0 + sx, z0 + sz);
+                    if (immersed(q)) continue;
+                    float gap = 16;
+                    for (int k = 0; k < int(population.trees); ++k)
+                    {
+                        const auto d = q - trunks[k];
+                        gap = std::min(gap, d.x*d.x + d.z*d.z);
+                    }
+                    if (gap > best) { best = gap; p = q; }
+                }
+                if (best < 0) continue;
+            }
+            if (local.Sample(p.x, p.z).exclude) continue;
             trunks[population.trees++] = p;
             const auto damp = moisture(p);
-            const float h = layout.Next(5.1f, 12.5f) + damp * 3.5f;
+            const auto fall = biome(p);
+            const auto glade = std::clamp((fall - .64f) * 4.1f,0.f,1.f);
+            const float h = (layout.Next(5.1f,12.5f) + damp*3.5f) * (1 - glade*.54f);
             const float radius = h * layout.Next(.014f, .033f);
-            const bool spruce = layout.Next() < .84f - .46f * damp;
-            const bool golden = layout.Next() < .13f;
+            const bool spruce = layout.Next() < .98f - .47f*damp - .36f*fall;
+            const bool golden = layout.Next() < .07f + std::clamp(2.f*fall - .9f,0.f,.85f);
             Random shape{Hash(layout.seed)};
             model.WildTree(shape, p, h, radius, spruce, golden, detailed);
         }
+        // Rocky outcrops, rotting trunks and young trees break up sight lines
+        // below the canopy. Keep these landmarks on the permanent page.
+        const auto allowed = [&](Vec3 p) {
+            return (!central || fringe(p)) && !immersed(p) && !local.Sample(p.x, p.z).exclude;
+        };
+        for (unsigned index = 0; index < 7; ++index)
+        {
+            Random rng{Hash(seed ^ (index * 0x7ab313d1u + 0x39e9))};
+            const auto x = x0 + rng.Next(1,15), z = z0 + rng.Next(1,15);
+            const auto base = sample(x,z);
+            if (!allowed(base)) continue;
+            const auto damp = moisture(base);
+            const auto form = central ? model.DetailAt(base) : model;
+            const auto drift = Radial(rng.Next(0,Tau));
+            if (index < 4)
+            {
+                const auto size = rng.Next(.29f,1.31f) * (base.y > 7 ? 1.65f : 1.f);
+                const auto stone = Mix(Color(0x483d38),Color(0x99928a),rng.Next());
+                for (int k = 0; k < 4; ++k)
+                {
+                    const auto p = base + Radial(rng.Next(0,Tau)) * (size * .4f * k);
+                    const auto r = size * (1 - k*.25f);
+                    auto foot = model.Base(p.x,p.z);
+                    if (allowed(foot))
+                        form.Clump(rng, foot - Up * (.13f*r), {r,r*rng.Next(.55f,1.16f),r*.82f},stone,Stone,6);
+                }
+            }
+            else if (index == 4 && rng.Next() < .72f)
+            {
+                const auto t = base + drift * rng.Next(1.4f,3.8f);
+                const auto tip = model.Base(t.x,t.z) + Up * .17f;
+                if (!allowed(tip) || (central && std::abs(tip.y - base.y) > 5)) continue;
+                form.Stem(base + Up*.12f,tip,.23f,.16f,Color(0x593426),7,true);
+                form.Stem(Mix(base,tip,.56f),Mix(base,tip,.56f) + Up*.53f + drift*.21f,.083f,.043f,Color(0x643a29),4);
+                for (int k = 0; k < 4; ++k)
+                    form.Clump(rng,Mix(base,tip,(k+.5f)*.18f) + Up*.22f,{.32f,.11f,.22f},Color(0x78972c),Stone,4);
+            }
+            else if (damp > .25f)
+            {
+                const float h = rng.Next(.8f,3.3f);
+                form.Spruce(rng,base,h,h*.027f,0);
+            }
+        }
         if (!detailed) return population;
+
+        // Group small flowers by habitat and hue. Use one pivot per plant so
+        // petals, seed heads and stalks keep their attachments as they recede.
+        for (unsigned patch = 0; patch < 24; ++patch)
+        {
+            Random rng{Hash(seed ^ (patch * 0x76bd5189u + 0x992d))};
+            const auto x = x0 + rng.Next(1,15), z = z0 + rng.Next(1,15);
+            const auto center = sample(x,z);
+            if (!allowed(center)) continue;
+            const float wet = moisture(center), autumn = biome(center);
+            const auto hue = Color(autumn > .63f ? 0xfbad21 : wet > .57f ? 0xa581ff : 0xfff0c7);
+            for (int k = 0; k < 6; ++k)
+            {
+                const auto pos = center + Radial(rng.Next(0,Tau)) * rng.Next(0,.92f);
+                const auto base = sample(pos.x,pos.z);
+                if (!allowed(base)) continue;
+                const auto brush = local.Sample(pos.x,pos.z);
+                if (rng.Next() >= brush.cover) continue;
+                const auto plant = model.DetailAt(base);
+                if (patch < 3)
+                {
+                    if (k >= 3) break;
+                    const float r = rng.Next(.048f,.14f);
+                    const auto top = base + Up * (r*1.52f);
+                    plant.Stem(base,top,r*.24f,r*.18f,Color(0xf6ddb0),4,false,Flower);
+                    plant.Clump(rng,top,{r,.67f*r,r},Color(0xde4125),Flower,5);
+                }
+                else if (patch < 6)
+                {
+                    if (k >= 3) break;
+                    plant.Foxglove(rng,base);
+                }
+                else if (patch < 10)
+                {
+                    if (k >= 3) break;
+                    plant.Fern(rng,base);
+                }
+                else
+                {
+                    const float size = rng.Next(.046f,.084f);
+                    const auto top = base + Up * rng.Next(.25f,.66f) + Radial(rng.Next(0,Tau))*.079f;
+                    plant.Tri(base - Vec3{.008f,0,0},top,base + Vec3{.008f,0,.005f},Color(0x9bad36),Grass,{0,1,0});
+                    for (int j = 0; j < 6; ++j)
+                    {
+                        const auto d = Radial(j * Tau / 6);
+                        const auto side = Cross(d,Up) * (.31f*size);
+                        const auto tip = top + (d + Up * (.39f + .33f*d.x))*size;
+                        const auto mid = Mix(top,tip,.74f);
+                        plant.Tri(top,mid + side,tip,hue,Flower);
+                        plant.Tri(top,tip,mid - side,hue*.94f,Flower);
+                        plant.Tri(top + Up*(size*.26f),Mix(top,mid + side,.44f),Mix(top,mid - side,.44f),
+                                  Color(0xff9a0a),Flower);
+                    }
+                }
+            }
+        }
 
         // Stratified understorey. The clear radius of a trunk excludes grass.
         // Bare scree, gaps in the canopy and wet hollows change the species mix.
@@ -782,6 +953,8 @@ namespace Forest
             const auto x = x0 + (patch % 40 + rng.Next(.07f, .93f)) * (Cell::Side / 40.f);
             const auto z = z0 + (patch / 40 + rng.Next(.07f, .93f)) * (Cell::Side / 36.f);
             auto base = sample(x, z);
+            if (central && !fringe(base)) continue;
+            if (immersed(base) && base.y < Waterline(x) - .09f) continue;
             float radius2 = 9;
             const auto brush = local.Sample(x, z);
             if (brush.exclude || Random{Hash(seed ^ patch)}.Next() >= brush.cover) continue;
@@ -805,15 +978,18 @@ namespace Forest
                 model.DetailAt(base).Fern(rng, base);
                 continue;
             }
-            const auto tint = Mix(Color(0x407347), Color(0xc5ca4b), sun) * rng.Next(.73f, 1.13f);
-            const float size = rng.Next(.11f, .36f) * (.59f + damp) * (1 - slope);
+            const auto patchColor = std::clamp(.5f + .27f*std::cos(.95f*x + .45f*z) + .21f*std::sin(.27f*x - .95f*z),0.f,1.f);
+            const auto spring = Mix(Color(0x438645), Color(0xc9d243), sun * .58f + patchColor * .42f);
+            const auto fall = Mix(Color(0x975427), Color(0xedbc41), patchColor);
+            const auto tint = Mix(spring,fall,std::clamp((biome(base) - .5f) * 3, 0.f, 1.f)) * rng.Next(.72f, 1.16f);
+            const float size = rng.Next(.18f,.49f) * (.91f + damp*.53f) * (.52f+patchColor) * (1 - slope);
             const auto blades = brush.cover > 1 && Random{Hash(~seed + patch)}.Next() < brush.cover - 1 ? 5 : 4;
             for (int blade = 0; blade < blades; ++blade)
             {
                 const auto dir = Radial(rng.Next(0, Tau));
-                const auto foot = base + dir * .068f;
-                const auto width = Cross(dir, Up) * rng.Next(.019f, .042f);
-                const auto tip = foot + (Up * rng.Next(.65f, 1.2f) + dir * rng.Next(.16f, .78f)) * size;
+                const auto foot = base + dir * .113f;
+                const auto width = Cross(dir, Up) * rng.Next(.033f, .071f);
+                const auto tip = foot + (Up * rng.Next(.65f, 1.2f) + dir * rng.Next(.18f, .93f)) * size;
                 model.DetailAt(base).Tri(foot - width, tip, foot + width, tint, Grass, {0, 1, 0});
             }
         }
