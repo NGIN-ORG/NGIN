@@ -273,7 +273,8 @@ namespace NGIN::Graphics
                         const auto ticks = (pair->end - pair->begin) & mask;
                         if (timings.size() == 2048) timings.pop_front();
                         timings.push_back({std::move(payload.timingLabel), {id, queue, batch.value},
-                                           static_cast<double>(ticks) * pair->periodNs});
+                                           static_cast<double>(ticks) * pair->periodNs, pair->begin & mask,
+                                           pair->end & mask, pair->periodNs, pair->validBits});
                     }
                     timeline.pending.pop_front();
                 }

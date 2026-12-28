@@ -72,6 +72,10 @@ namespace NGIN::Graphics
         std::string label;
         QueuePoint point;
         double nanoseconds{};
+        // Masked native counters. Only comparable within the same device and queue.
+        std::uint64_t beginTick{}, endTick{};
+        double periodNs{};
+        unsigned validBits{};
     };
 
     struct WaitPoint

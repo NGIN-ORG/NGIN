@@ -402,6 +402,13 @@ queue and submission value in plan order. Keep any earlier matches when
 merging successive drains. Empty entries represent missing samples, while
 zero is a valid interval for work below the counter resolution.
 
+For a span across lists on **one device and queue**, subtract the first
+`beginTick` from the last `endTick` using unsigned arithmetic, mask the
+difference to `validBits`, then multiply by `periodNs`. The two endpoints
+must use the same counter properties. Keep the span shorter than one wrap.
+This span includes idle gaps and queue waits. Do not compare counters across
+queues or use them as a CPU clock.
+
 The markers enclose pass barriers and commands. Vulkan resets two queries
 in the recorder, writes at the all-commands stage and reads the valid
 counter bits after timeline completion. [Vulkan timestamp queries](https://docs.vulkan.org/samples/latest/samples/api/timestamp_queries/README.html)

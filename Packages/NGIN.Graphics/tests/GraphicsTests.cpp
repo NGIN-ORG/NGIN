@@ -573,6 +573,8 @@ namespace
         auto samples = Take(device.DrainGpuTimings());
         CHECK(samples.size() == 1 && samples[0].point == point && samples[0].label == "Cull");
         CHECK(samples[0].nanoseconds == 12); // 24 ticks across a 32-bit wrap with undefined high bits.
+        CHECK(samples[0].beginTick == 0xfffffff0 && samples[0].endTick == 8);
+        CHECK(samples[0].periodNs == 0.5 && samples[0].validBits == 32);
         CHECK(Take(device.DrainGpuTimings()).empty());
 
         Take(device.SetGpuTiming(true));
@@ -581,6 +583,8 @@ namespace
         for (int i = 0; i < 2049; ++i) Take(device.Wait(submit()));
         samples = Take(device.DrainGpuTimings());
         CHECK(samples.size() == 2048 && samples.back().nanoseconds == 1);
+        CHECK(samples.back().beginTick == UINT64_MAX && samples.back().endTick == 0);
+        CHECK(samples.back().periodNs == 1 && samples.back().validBits == 64);
         CHECK(samples.front().point.value + 2047 == samples.back().point.value);
 
         provider.timing = NativeTimestamps{0, 0, 1, 65};
