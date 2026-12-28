@@ -119,7 +119,13 @@ It generates the terrain, vegetation meshes and ground cover locally.
 
 ### Repeat the checks
 
+The CPU checks use the same clang-cl developer shell and the staged
+project's Release libraries. They also write a population survey to
+`build/basin-checks/atlas.ppm`. Pass `-Film path/to/basin.ppm` to scan
+the raw 1280 × 720, 24 fps flight before encoding.
+
 ```powershell
+.\Examples\Engine.Meadow\tests\Check-Basin.ps1
 python -I Examples/Engine.Meadow/tests/Streaming.py d3d12
 python -I Examples/Engine.Meadow/tests/Streaming.py vulkan
 python -I Tools/NGIN.Editor/tests/Basin.py d3d12
