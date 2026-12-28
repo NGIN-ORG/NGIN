@@ -1,0 +1,76 @@
+#include "Game.hpp"
+#ifndef MEADOW_REPLAY
+#include "Player.hpp"
+#endif
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace
+{
+    namespace fs = std::filesystem;
+    auto Read(const fs::path& path) -> std::vector<char>
+    {
+        const auto n = fs::file_size(path);
+        if (!n || n > 128 * 1024 * 1024)
+            throw std::runtime_error("Empty or oversized input");
+        std::vector<char> data(n);
+        if (!std::ifstream(path, std::ios::binary).read(data.data(), n))
+            throw std::runtime_error("Cannot read " + path.string());
+        return data;
+    }
+} // namespace
+
+int main(int argc, char** argv)
+try
+{
+    const auto binary = fs::absolute(argv[0]).parent_path();
+    const auto directory = binary.filename() == "bin" ? binary.parent_path() : binary;
+    fs::path file = directory / "alder.scene.json", packed = directory / "content.ngap";
+#ifdef MEADOW_REPLAY
+    bool headless = true;
+#else
+    bool headless = false;
+#endif
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string_view flag = argv[i];
+        if (flag == "--headless")
+            headless = true;
+        else if (flag == "--scene" || flag == "--pack")
+        {
+            if (++i == argc)
+                throw std::runtime_error("Missing input path");
+            (flag == "--scene" ? file : packed) = argv[i];
+        }
+#ifdef MEADOW_REPLAY
+        else
+            throw std::runtime_error("Use --headless, --scene or --pack");
+#endif
+    }
+    const auto sceneData = Read(file), packData = Read(packed);
+    const auto pack =
+        NGIN::Assets::PackView::Open({reinterpret_cast<const NGIN::Byte*>(packData.data()), packData.size()});
+    if (!pack)
+        throw std::runtime_error(std::string(pack.error()));
+    const auto doc = NGIN::Scene::Parse({sceneData.data(), sceneData.size()});
+    if (!doc)
+        throw std::runtime_error(doc.error().CStr());
+    if (auto ok = NGIN::Scene::Validate(*doc, &*pack); !ok)
+        throw std::runtime_error(ok.error().CStr());
+    auto snapshot = NGIN::World::World(*doc).Extract();
+    if (headless)
+    {
+        Meadow::VerifyGame(snapshot, *pack, file);
+        return 0;
+    }
+#ifndef MEADOW_REPLAY
+    return Meadow::Player(argc, argv, directory, snapshot, *pack, doc->landscape);
+#endif
+}
+catch (const std::exception& e)
+{
+    std::cerr << "Alder Reach: " << e.what() << '\n';
+    return 1;
+}

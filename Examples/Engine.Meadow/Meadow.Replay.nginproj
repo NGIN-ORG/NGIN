@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Meadow.Replay" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+      <Library Name="IO" />
+    </Package>
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Assets" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1">
+      <Library Name="Input" />
+    </Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Game.cpp" />
+    <Source Include="src/Ground.cpp" />
+    <Source Include="src/main.cpp" />
+    <Define Name="MEADOW_REPLAY" />
+  </Build>
+  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
+    <File Include="content/kit/*.asset.json" />
+  </Generate>
+  <Stage>
+    <File From="../../build/players/Meadow.Replay/actions/generated/content.ngap" To="content.ngap" />
+    <File From="content/kit/alder.scene.json" To="alder.scene.json" />
+    <File From="../../LICENSE" To="LICENSE" />
+  </Stage>
+  <Test Name="route" Timeout="60">
+    <Argument>--headless</Argument>
+  </Test>
+</Executable>

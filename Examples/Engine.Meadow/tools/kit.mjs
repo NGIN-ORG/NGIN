@@ -81,7 +81,7 @@ box(-.072,0,-.072,.144,1.77,.144);
 box(-.36,1.13,-.1,.72,.44,.2);
 model(112,'marker',[214,127,45]);
 for (const y of [.4,.9]) box(0,y,-.05,3,.12,.1);
-box(1.43,0,-.07,.14,1.2,.14);
+box(2.86,0,-.07,.14,1.2,.14);
 model(113,'rail',[133,88,49]);
 ellipsoid(0,4,0,4,3.7,4);
 model(114,'copse',[52,99,42],.8,true);
@@ -106,9 +106,12 @@ function ground(x,z) {
            Math.max(0,Math.abs(x)-3)*(.12+.09*Math.sin(z*.28+x*.13))+
            Math.max(0,Math.abs(z)-13)*.11;
 }
-for(let j=0;j<5;++j) {
-    place(10+j,'East rail '+(j+1),113,1.62+j*3,6,1,0,0,ground(3.12+j*3,6));
-    place(20+j,'West rail '+(j+1),113,-1.62-j*3,6,1,Math.PI,0,ground(-3.12-j*3,6));
+for(let j=0;j<5;++j) for (const sign of [1,-1]) {
+    const x=sign*(1.62+j*3), y=ground(x,6);
+    place((sign>0 ? 10 : 20)+j,(sign>0 ? 'East' : 'West')+' rail '+(j+1),
+          113,x,6,1,sign>0 ? 0 : Math.PI,0,y);
+    // Both rail ends meet their posts on sloping terrain.
+    objects.at(-1).local[4]=rounded((ground(x+sign*3,6)-y)/3);
 }
 const oaks=[[-4.2,9,1.1],[6.8,2,.92],[-6,-2,.94],[-3.4,-9,1.13],[4.4,-13,.88],
     [-10,14,.91],[9.2,13,.83],[-12.6,4,.86],[-13,-5,1.12],[-10,-14,1.27],
