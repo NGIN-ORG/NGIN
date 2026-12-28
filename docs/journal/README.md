@@ -20,6 +20,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M6 · The gate at Alder Reach](m6.md) | Can one authored scene survive three ways of playing it? |
 | [M7 · Moving light](m7.md) | Can one moving sky light the slope, canopy and river convincingly? |
 | [M8 · Beyond the bend](m8.md) | Can we fly down into a stand of trees without seeing their detail change? |
+| [M8.5 · Below the canopy](m85.md) | What happens when the viewer walks right up to a leaf? |
 
 ## How to keep the record
 
