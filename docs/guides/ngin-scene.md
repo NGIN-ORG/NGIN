@@ -84,6 +84,13 @@ JSON spelling, including escapes, until the name changes. Use
 Other authoring members keep their original spelling. Use IDs for
 selection and references.
 
+`Object::Annotation(key)` borrows the raw JSON for an optional authoring
+member, or returns an empty view if absent. Use `SetAnnotation(key, json)`
+to replace one such member with a single JSON value. An empty view removes
+it. Object fields, `name` and `requires` are reserved. These edits preserve
+the other members and their spelling. Scene loading and rendering never
+depend on annotations.
+
 Run `Scene::Validate(document, &pack)` to check every mesh against a
 validated `Assets::PackView` before creating render resources. A headless
 consumer can omit the pack and validate the hierarchy alone. Asset revisions

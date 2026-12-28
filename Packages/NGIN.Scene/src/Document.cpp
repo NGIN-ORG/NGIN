@@ -163,6 +163,50 @@ namespace NGIN::Scene
         return {};
     }
 
+    auto Object::Annotation(std::string_view key) const -> std::string_view
+    {
+        const auto members = authoring.m_members.View();
+        if (key == "name" || members.size() <= authoring.m_nameLength + 2) return {};
+        // The extra members begin with ", ". Replace the comma with the opening
+        // brace so source spans in the temporary object also index the original.
+        const auto bytes = std::format("{{{}}}", members.substr(1));
+        const auto data = JSON::Parse(bytes);
+        if (!data) return {};
+        const auto member = data->Root().TryObject()->Find(key);
+        if (!member) return {};
+        const auto span = member->Span();
+        return members.substr(span.begin, span.Length());
+    }
+
+    auto Object::SetAnnotation(std::string_view key, std::string_view json) -> Utilities::Expected<void, String>
+    {
+        if (key.empty() || key == "name" || key == "id" || key == "parent" || key == "mesh" ||
+            key == "tint" || key == "local" || key == "requires")
+            return Error("Reserved object key");
+        const auto escaped = JSON::Writer::EscapeString(key);
+        if (!escaped) return Error(escaped.error().message);
+        const auto members = authoring.m_members.View();
+        const auto bytes = members.empty() ? std::string("{}") : std::format("{{{}}}", members.substr(1));
+        const auto parsed = JSON::Parse(bytes);
+        if (!parsed) return Error(parsed.error().message);
+        AuthoringData next;
+        const auto object = *parsed->Root().TryObject();
+        for (const auto member : object)
+            if (member.Key() != key) DocumentCodec::Preserve(next, bytes, member);
+        if (!json.empty())
+        {
+            const auto value = JSON::Parse(json);
+            if (!value) return Error(value.error().message);
+            const auto item = std::format("{{{}:{}}}", *escaped, json);
+            const auto entry = JSON::Parse(item);
+            if (!entry) return Error(entry.error().message);
+            const auto fields = *entry->Root().TryObject();
+            for (const auto member : fields) DocumentCodec::Preserve(next, item, member);
+        }
+        authoring = std::move(next);
+        return {};
+    }
+
     auto Parse(std::string_view bytes) -> Utilities::Expected<Document, String>
     {
         const auto json = JSON::Parse(bytes);

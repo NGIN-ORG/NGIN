@@ -42,6 +42,11 @@ namespace NGIN::Scene
 
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
         [[nodiscard]] auto SetName(std::string_view name) -> Utilities::Expected<void, Text::String>;
+        /// Raw JSON for an optional authoring member. Empty means absent. Borrows this object.
+        [[nodiscard]] auto Annotation(std::string_view key) const -> std::string_view;
+        /// Supply one valid JSON value, or an empty view to remove the annotation.
+        [[nodiscard]] auto SetAnnotation(std::string_view key, std::string_view json)
+            -> Utilities::Expected<void, Text::String>;
     };
 
     struct Document

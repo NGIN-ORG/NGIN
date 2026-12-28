@@ -77,6 +77,19 @@ namespace
         const auto readBack = Read(renamedBytes->View());
         Check(readBack.objects[0].Name() == "Branch" && readBack.objects[1].Name() == "new\n\"tree\"" &&
               object.Name() == "Tree \"A\"", "Rename was not isolated or round-trippable");
+        auto annotated = readBack;
+        auto& item = annotated.objects[1];
+        Check(item.Annotation("future") == R"({"label":"a\"b","flags":[1,true,null]})", "Borrow annotation");
+        Check(item.SetAnnotation("editor.link", R"({"id":18446744073709551615})").has_value() &&
+              item.Annotation("editor.link") == R"({"id":18446744073709551615})", "Read editor data");
+        Check(!item.SetAnnotation("editor.link", R"(1,"mesh":99)") && !item.SetAnnotation("id", "3") &&
+              !item.SetAnnotation("requires", "[]") && !item.SetAnnotation("name", "{}") &&
+              item.Annotation("editor.link") == R"({"id":18446744073709551615})", "Inject object members");
+        Check(item.SetAnnotation("future", "[]").has_value() && item.SetAnnotation("editor.link", {}).has_value() &&
+              item.SetName("New name").has_value(), "Replace or remove annotation");
+        const auto edited = Read(Scene::Serialize(annotated)->View());
+        Check(edited.objects[1].Name() == "New name" && edited.objects[1].Annotation("future") == "[]" &&
+              edited.objects[1].Annotation("editor.link").empty(), "Annotation edit lost neighboring fields");
         local(1, 2) = std::numeric_limits<double>::quiet_NaN();
         Check(!Scene::Serialize(scene), "Saved invalid transform");
     }
