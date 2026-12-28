@@ -6,11 +6,13 @@ StructuredBuffer<uint> visible : register(t4);
 
 [outputtopology("triangle")]
 [numthreads(32, 1, 1)]
-void main(uint group : SV_GroupID, uint thread : SV_GroupIndex,
+void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex,
           out vertices Surface verticesOut[96], out indices uint3 indicesOut[32])
 {
-    uint first = visible[group * 2];
-    uint count = visible[group * 2 + 1];
+    uint skip = group.y * 96;
+    uint first = visible[group.x * 2] + skip;
+    uint total = visible[group.x * 2 + 1];
+    uint count = total > skip ? min(96u,total - skip) : 0;
     SetMeshOutputCounts(count, count / 3);
     if (thread * 3 < count) indicesOut[thread] = thread * 3 + uint3(0,1,2);
     [unroll] for (uint i = 0; i < 3; ++i)

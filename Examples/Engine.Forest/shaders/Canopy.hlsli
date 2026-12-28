@@ -4,9 +4,10 @@
 Surface ShadeVertex(uint id)
 {
     Camera cam = view[0];
-    Vertex v = mesh[id];
+    Vertex v = FetchVertex(id,cam);
     Surface o;
     o.world = Wind(v, cam);
+    Vertex animated = v;
     v.material &= 127;
     float3 rest = Position(v);
     o.position = Project(cam, o.world);
@@ -23,7 +24,8 @@ Surface ShadeVertex(uint id)
         o.tint.rgb *= lerp(float3(.12,.22,.29), float3(1.35,1.25,1.02), (v.tint >> 24) / 255.0);
     o.sunShadow = cam.sunShadow;
     o.eyeDay = float4(cam.eyeTime.xyz, cam.viewport.z);
-    o.material = v.material;
+    uint layer = id < cam.pages.x ? 0 : id < cam.pages.y ? 1 : id < cam.pages.z ? 2 : 3;
+    o.material = v.material | (layer << 8) | (cam.pages.w << 16);
     o.lightRight = cam.lightRight.xyz * cam.lightRight.w;
     o.lightUp = cam.lightUp.xyz * cam.lightRight.w;
     o.amber = cam.amber;
@@ -31,7 +33,7 @@ Surface ShadeVertex(uint id)
     o.previousTime = float4(0,0,0,cam.eyeTime.w);
 #ifdef WRITE_MOTION
     if (cam.temporal.z != 0)
-        o.previousTime.xyz = ProjectXYW(view[1], Wind(v, view[1]));
+        o.previousTime.xyz = ProjectXYW(view[1], Wind(animated, view[1]));
 #endif
     // Project on the widest plane of each leaf in its rest pose so the
     // markings follow the branch without stretching along steep needles.

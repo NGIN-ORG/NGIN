@@ -157,6 +157,17 @@ float4 main(Surface i
     float3 eye = i.eyeDay.xyz;
     float day = i.eyeDay.w;
     float3 d = eye - i.world;
+    const uint layer = (i.material >> 8) & 255;
+    const uint debug = i.material >> 16;
+    i.material &= 127;
+    // Both representations overlap for a full cell. Dissolve in screen
+    // space only inside that band. Keep terrain continuous under the trees.
+    float horizontal = length(d.xz);
+    float noise = frac(52.982 * frac(dot(i.position.xy, float2(.06711, .005837))));
+    if (layer == 1)
+        clip(smoothstep(53,70,horizontal) - noise - .0001);
+    if (layer == 2)
+        clip(noise - smoothstep(70,84,horizontal));
     float distance = length(d);
     float3 v = d / max(distance, .001);
     float3 sun = i.sunShadow.xyz;
@@ -272,8 +283,8 @@ float4 main(Surface i
             scatter += shadowMap.Load(int3(clamp(at,0,int(w)-1),0)) >= samplePoint.z ? 1.0 / steps : 0;
         }
     }
-    float fog = 1 - exp(-.00065*distance*distance);
-    fog = lerp(fog, 1, smoothstep(48, 70, distance));
+    float fog = 1 - exp(-.0107*distance - .000066*distance*distance);
+    fog = lerp(fog, 1, smoothstep(131, 173, distance));
     float3 mist = Mist(day, -v, sun);
     c = lerp(c, mist, fog);
     // Preserve the shaft contribution separately for filtering at display
@@ -283,8 +294,14 @@ float4 main(Surface i
     // Reproject only covered samples. The previous clip coordinates have
     // been perspective interpolated at the current pixel before division.
     float2 oldUV = i.previousTime.xy * float2(.5, -.5) / max(.1,i.previousTime.z) + .5;
-    float linearDepth = 7.2 / (.1 + i.position.z * 71.9);
+    float linearDepth = 17.6 / (.1 + i.position.z * 175.9);
     motion = float4(clamp(oldUV - i.position.xy * i.canopy.zw, -2, 2), i.previousTime.z, linearDepth);
 #endif
-    return float4(c, 1 - shaft * (1-smoothstep(42,69,distance)));
+    if (debug == 1) return float4(n * .5 + .5,1);
+    if (debug == 2) return float4(albedo,1);
+    if (debug == 3) return float4(saturate(1-distance/176).xxx,1);
+    if (debug == 4)
+        return float4(layer == 0 ? float3(.28,.61,.92) : layer == 1 ? float3(.8,.14,.12) :
+                      layer == 2 ? float3(.85,.52,.082) : float3(.1,.74,.36),1);
+    return float4(c, 1 - shaft * (1-smoothstep(48,93,distance)));
 }

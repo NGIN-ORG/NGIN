@@ -75,7 +75,10 @@ namespace Forest
 
     // Independent of the mutable voxel field. Safe to evaluate off thread.
     auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context,
-              const NGIN::Scene::Landscape& landscape = {}, bool includeFringe = false) -> Population;
+              const NGIN::Scene::Landscape& landscape = {}, bool includeFringe = false, bool horizon = false) -> Population;
+
+    void PlantedTree(const NGIN::Scene::TreePlacement& tree, const NGIN::Scene::Landscape& landscape,
+                     TriangleSink sink, void* context, bool horizon = false);
 
     class Grove
     {

@@ -45,7 +45,8 @@ void main(uint id : SV_DispatchThreadID)
     if (id >= capacity) return;
     Group box = groups[id];
     if (!box.count) return;
-    if (cam.sunShadow.w > 0)
+    bool distant = box.first >= cam.pages.x && box.first < cam.pages.y;
+    if (cam.sunShadow.w > 0 && !distant)
     {
         float2 extent = float2(dot(abs(cam.lightRight.xyz), box.halfExtent),
                                dot(abs(cam.lightUp.xyz), box.halfExtent));
@@ -63,7 +64,7 @@ void main(uint id : SV_DispatchThreadID)
     float3 v = n * cam.forwardTan.w * (1 + abs(cam.temporal.y));
     float3 h = n * cam.forwardTan.w * cam.rightAspect.w * (1 + abs(cam.temporal.x));
     if (Outside(n, d, box.halfExtent, 0.1) ||
-        Outside(-n, d, box.halfExtent, -72) ||
+        Outside(-n, d, box.halfExtent, -176) ||
         Outside(h + cam.rightAspect.xyz, d, box.halfExtent, 0) ||
         Outside(h - cam.rightAspect.xyz, d, box.halfExtent, 0) ||
         Outside(v + cam.upGroups.xyz, d, box.halfExtent, 0) ||
@@ -79,13 +80,13 @@ void main(uint id : SV_DispatchThreadID)
 #ifdef MESH_OUTPUT
     // Reserve the entire visible cell (or core group) in one atomic.
     // The host proves the sum of all possible reservations before dispatch.
-    const uint blocks = (box.count + 95) / 96;
+    const uint blocks = (box.count + 383) / 384;
     uint start;
     InterlockedAdd(drawCount[0], blocks, start);
     for (uint i = 0; i < blocks; ++i)
     {
-        arguments[(start + i) * 2] = box.first + i * 96;
-        arguments[(start + i) * 2 + 1] = min(box.count - i * 96, 96u);
+        arguments[(start + i) * 2] = box.first + i * 384;
+        arguments[(start + i) * 2 + 1] = min(box.count - i * 384, 384u);
     }
 #else
     AppendDraw(arguments, drawCount, box);

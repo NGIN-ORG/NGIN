@@ -19,7 +19,7 @@ bool Hidden(Camera cam, float3 delta, float3 halfExtent)
     float2 lower = origin + min((center-radius)/nearZ,(center-radius)/farZ) * scale;
     float2 upper = origin + max((center+radius)/nearZ,(center+radius)/farZ) * scale;
     if (any(lower < 0) || any(upper > 1)) return false;
-    float nearest = .1 * (72 - nearZ) / (71.9 * nearZ);
+    float nearest = .1 * (176 - nearZ) / (175.9 * nearZ);
     uint2 size = uint2(cam.viewport.xy);
     uint2 lo = (uint2)max(lower * size - 1, 0);
     uint2 hi = min((uint2)(upper * size + 1), size - 1);

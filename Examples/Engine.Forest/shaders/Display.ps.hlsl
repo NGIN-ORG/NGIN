@@ -15,7 +15,7 @@ float Luma(float3 c)
 
 float LinearDepth(float d)
 {
-    return 7.2 / (.1 + d * 71.9);
+    return 17.6 / (.1 + d * 175.9);
 }
 
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0

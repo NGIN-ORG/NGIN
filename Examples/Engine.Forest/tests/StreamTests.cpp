@@ -200,9 +200,19 @@ namespace
             settle();
             Check(stream.Stats().active == Stream::FarPages && stream.Stats().refined == Stream::NearPages,
                   "Incomplete diagonal stream");
-            for (auto& group : stream.Batches())
-                Check(group.count && std::abs(group.center.x - eye.x) < 100 && std::abs(group.center.z - eye.z) < 100,
+            unsigned active = 0;
+            for (const auto& group : stream.Batches())
+            {
+                if (!group.count) continue;
+                ++active;
+                const auto offset = group.first - 123;
+                const auto side = offset < Stream::HorizonVertices ? Stream::HorizonSide :
+                    offset < Stream::HorizonVertices + Stream::FarVertices ? Stream::FarSide : Stream::NearSide;
+                const float reach = float(side * Cell::Side / 2 + 11);
+                Check(std::abs(group.center.x - eye.x) < reach && std::abs(group.center.z - eye.z) < reach,
                       "Aliased ring slot");
+            }
+            Check(active >= Stream::FarPages + Stream::NearPages + 300, "Missing distant terrain");
         }
         Check(stream.Cut({0, 0, 10}), "Distant teleport bypassed prewarm");
         Stream trail(123);
@@ -241,6 +251,29 @@ namespace
         Check(low.trees == 13 && low.clumps < 30, "Cover modified the wrong population");
     }
 
+    void ForestEdits()
+    {
+        NGIN::Scene::Landscape land;
+        using NGIN::Scene::Biome;
+        using NGIN::Scene::Tree;
+        const auto count = [](void* data, Vec3, Vec3, Vec3, Vec3, unsigned material, Vec3) {
+            ++static_cast<std::array<unsigned,128>*>(data)->at(material & SurfaceMask);
+        };
+        std::array<unsigned,128> fir{}, maple{}, meadow{}, empty{}, planted{};
+        land.strokes.PushBack({152,-104,256,0,1,false,Biome::Spruce});
+        Grow({9,-7},false,count,&fir,land);
+        land.strokes[0].biome = Biome::Autumn;
+        Grow({9,-7},false,count,&maple,land);
+        land.strokes[0].biome = Biome::Meadow;
+        const auto herbs = Grow({9,-7},true,count,&meadow,land);
+        Check(fir[16] > maple[16] && maple[2] > fir[2] && herbs.trees <= 2, "Biome paint did not change species");
+        land.strokes[0].exclude = true;
+        Grow({9,-7},false,count,&empty,land);
+        land.trees.PushBack({88,151,-104,Tree::Birch,1});
+        Grow({9,-7},false,count,&planted,land);
+        Check(!empty[1] && planted[1] && planted[2], "Hand-placed birch lost to scatter exclusion");
+    }
+
     void Valley()
     {
         struct Flora { unsigned water{}, blooms{}, granite{}, spears{}; };
@@ -276,10 +309,13 @@ namespace
         for (int j = -Cell::Radius; j < Cell::Radius; ++j)
             for (int i = -Cell::Radius; i < Cell::Radius; ++i)
             {
-                unsigned fine = 0, distant = 0;
+                unsigned fine = 0, distant = 0, proxy = 0;
                 const auto population = Grow({i, j}, true, count, &fine);
                 if (!fine) continue;
                 Grow({i, j}, false, count, &distant);
+                const auto skyline = Grow({i,j}, false, count, &proxy, {}, true, true);
+                Check(skyline.trees == population.trees && proxy > 128 && 3*proxy <= Stream::HorizonCapacity,
+                      "Horizon page overflow or missing canopy");
                 ++cells;
                 trees += population.trees;
                 clumps += population.clumps;
@@ -305,6 +341,7 @@ int main(int argc, char** argv)
         Borders();
         StableLayers();
         Strokes();
+        ForestEdits();
         Valley();
         Wildlife();
         Streaming();

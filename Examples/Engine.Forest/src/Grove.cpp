@@ -368,10 +368,11 @@ namespace Forest
 
             // The skeleton, foliage masses and branch directions never depend on
             // resident detail. Each added spray contracts into one attachment.
-            void WildTree(Random& rng, Vec3 p, float h, float radius, bool spruce, bool gold, bool fine) const
+            void WildTree(Random& rng, Vec3 p, float h, float radius, bool spruce, bool gold, bool fine,
+                          bool horizon = false, bool forceBirch = false, bool forceMaple = false) const
             {
                 Random tips{Hash(rng.seed ^ 0x4ab4c711)};
-                const bool birch = !spruce && !gold && rng.Next() < .39f;
+                const bool birch = forceBirch || (!forceMaple && !spruce && !gold && rng.Next() < .39f);
                 const auto trunk = Color(birch ? 0xf2e5c4 : spruce ? 0x694234 : 0x67432e) * rng.Next(.79f, 1.15f);
                 const auto leaf = spruce ? Mix(Color(0x134944), Color(0x739341), rng.Next()) :
                     gold ? Mix(Color(0xb63b1b), Color(0xffbb33), rng.Next()) :
@@ -381,6 +382,43 @@ namespace Forest
                 const auto crown = p + Up * h + lean;
                 const auto spread = h * rng.Next(spruce ? .108f : .14f, spruce ? .21f : .24f);
                 const auto phase = rng.Next(0, Tau);
+                if (horizon)
+                {
+                    // Same dimensions, lean and pigments as the resident tree.
+                    // Conical whorls or two overlapping lobes, at most 30 triangles.
+                    Stem(p - Up * .32f, Mix(fork,crown,.56f), radius, radius*.36f, trunk, 3);
+                    if (spruce)
+                    {
+                        const float skirt = rng.Next(.16f,.47f);
+                        for (int level = 0; level < 4; ++level)
+                        {
+                            const float t = level * .225f;
+                            const auto base = Mix(p,crown,skirt+(1-skirt)*t);
+                            const auto peak = Mix(p,crown,std::min(1.f,skirt+(1-skirt)*(t+.48f)));
+                            const auto rim = [&](int k) {
+                                return base + Radial(phase + level*.7f + Tau*k/6) * (spread * (1-.76f*t));
+                            };
+                            for (int k = 0; k < 6; ++k)
+                                Tri(rim(k),peak,rim(k+1),leaf*(.68f+.44f*t),Pine,{.55f,1,.55f});
+                        }
+                    }
+                    else
+                    {
+                        for (int level = 0; level < 2; ++level)
+                        {
+                            const auto center = Mix(fork, crown, .37f+.4f*level);
+                            auto rim = [&](int k) {
+                                return center + Radial(phase + level*.83f + k*Tau/6) * (spread*(1.46f-.32f*level));
+                            };
+                            for (int k = 0; k < 6; ++k)
+                            {
+                                Tri(rim(k),center+Up*h*.235f,rim(k+1),leaf,Leaf,{.74f,1,.74f});
+                                Tri(rim(k+1),center-Up*h*.15f,rim(k),leaf*.77f,Leaf,{.74f,.51f,.74f});
+                            }
+                        }
+                    }
+                    return;
+                }
                 Stem(p - Up * .31f, fork, radius, radius * .67f, trunk, 8);
                 Stem(fork, crown, radius * .67f, .025f, trunk, 7);
                 for (int i = 0; i < 5; ++i)
@@ -733,8 +771,20 @@ namespace Forest
         return SurfaceAt(x, z, landscape);
     }
 
+    void PlantedTree(const NGIN::Scene::TreePlacement& tree, const NGIN::Scene::Landscape& landscape,
+                     TriangleSink sink, void* context, bool horizon)
+    {
+        using NGIN::Scene::Tree;
+        const Model model{sink, context, landscape};
+        Random random{Hash(unsigned(tree.id) ^ Hash(unsigned(tree.id >> 32)))};
+        const bool fir = tree.species == Tree::Spruce, maple = tree.species == Tree::Maple;
+        const float h = (fir ? 10.f : maple ? 6.8f : 8.f) * tree.scale;
+        model.WildTree(random, model.Base(tree.x, tree.z), h, h * (maple ? .034f : .021f),
+                       fir, maple, false, horizon, tree.species == Tree::Birch, maple);
+    }
+
     auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context,
-              const NGIN::Scene::Landscape& landscape, bool includeFringe) -> Population
+              const NGIN::Scene::Landscape& landscape, bool includeFringe, bool horizon) -> Population
     {
         if (!cell.Wild() && !(cell.Within() && includeFringe && detailed)) return {};
         const auto seed = Hash(unsigned(cell.x) * 0x9e3779b9u + unsigned(cell.z) * 0x65d200cfu);
@@ -765,8 +815,12 @@ namespace Forest
             return Vec3{x, h, z};
         };
         // Broad changes in canopy and soil stretch across many cell boundaries.
-        const auto biome = [](Vec3 p) {
-            return .48f + .27f * std::sin(.068f*p.z - .042f*p.x) + .25f * std::sin(.103f*p.x + .03f*p.z);
+        const auto biome = [&](Vec3 p) {
+            const auto brush = local.Sample(p.x,p.z);
+            const float native = .48f + .27f * std::sin(.068f*p.z - .042f*p.x) + .25f * std::sin(.103f*p.x + .03f*p.z);
+            using NGIN::Scene::Biome;
+            const float painted = brush.biome == Biome::Autumn ? .84f : brush.biome == Biome::Meadow ? .37f : .18f;
+            return std::lerp(native, painted, brush.biomeWeight);
         };
         const auto moisture = [](Vec3 p) {
             const float floodplain = std::clamp(1.3f - .17f * std::abs(p.z - ChannelZ(p.x,p.z)), 0.f, 1.f);
@@ -781,18 +835,19 @@ namespace Forest
         const bool central = !cell.Wild();
         if (!central)
         {
-            for (int j = 0; j < edges; ++j)
-                for (int i = 0; i < edges; ++i)
+            const int stride = horizon ? 4 : 1;
+            for (int j = 0; j < edges; j += stride)
+                for (int i = 0; i < edges; i += stride)
                 {
-                    const auto a = position(i, j), b = position(i + 1, j), c = position(i, j + 1);
-                    const float slope = std::abs(b.y - a.y) + std::abs(c.y - a.y);
+                    const auto a = position(i, j), b = position(i + stride, j), c = position(i, j + stride);
+                    const float slope = (std::abs(b.y - a.y) + std::abs(c.y - a.y)) / stride;
                     const auto herb = Mix(Color(0x9f833c), Color(0x517442), moisture(a));
                     const float litter = std::clamp(1.52f*biome(a) - .56f + .27f*std::sin(.47f*a.x + .62f*a.z), 0.f, 1.f);
                     const auto soil = Mix(herb, Color(0x845132), litter);
                     const auto gravel = std::clamp(1.42f - .32f*std::abs(a.z - ChannelZ(a.x,a.z)), 0.f, 1.f);
                     const auto color = Mix(soil, Color(0x968368), std::max(gravel, std::clamp(3.f*slope - .57f,0.f,1.f)));
                     model.Tri(a, c, b, color, Soil);
-                    model.Tri(b, c, position(i + 1, j + 1), color, Soil);
+                    model.Tri(b, c, position(i + stride, j + stride), color, Soil);
                 }
             for (int i = 0; i < edges; ++i)
             {
@@ -840,7 +895,10 @@ namespace Forest
                 }
                 if (best < 0) continue;
             }
-            if (local.Sample(p.x, p.z).exclude) continue;
+            const auto paint = local.Sample(p.x, p.z);
+            using NGIN::Scene::Biome;
+            const auto chosen = Random{Hash(layout.seed ^ 1031)}.Next() < paint.biomeWeight ? paint.biome : Biome::Natural;
+            if (paint.exclude || (chosen == Biome::Meadow && index > 1)) continue;
             trunks[population.trees++] = p;
             const auto damp = moisture(p);
             const auto fall = biome(p);
@@ -850,8 +908,16 @@ namespace Forest
             const bool spruce = layout.Next() < .98f - .47f*damp - .36f*fall;
             const bool golden = layout.Next() < .07f + std::clamp(2.f*fall - .9f,0.f,.85f);
             Random shape{Hash(layout.seed)};
-            model.WildTree(shape, p, h, radius, spruce, golden, detailed);
+            model.WildTree(shape, p, h, radius, chosen == Biome::Spruce || (chosen == Biome::Natural && spruce),
+                           chosen == Biome::Autumn || (chosen == Biome::Natural && golden), detailed, horizon,
+                           chosen == Biome::Birch, chosen == Biome::Autumn);
         }
+        // Planting is independent of scatter and deliberately survives exclusion strokes.
+        if (!central)
+            for (const auto& tree : landscape.trees)
+                if (tree.x >= x0 && tree.x < x0+16 && tree.z >= z0 && tree.z < z0+16)
+                    PlantedTree(tree, local, sink, context, horizon);
+        if (horizon) return population;
         // Rocky outcrops, rotting trunks and young trees break up sight lines
         // below the canopy. Keep these landmarks on the permanent page.
         const auto allowed = [&](Vec3 p) {
@@ -1104,6 +1170,9 @@ namespace Forest
             model.Terrain();
             model.Woods();
             model.Floor();
+              for (const auto& tree : m_landscape.trees)
+                  if (tree.x >= -32 && tree.x < 32 && tree.z >= -32 && tree.z < 32)
+                      PlantedTree(tree, m_landscape, sink, context);
             return;
         }
         // Emit only faces next to air. The two tangents form an outward-facing basis.

@@ -15,6 +15,7 @@ struct Camera
     float4 brush;
     float4 temporal;
     float4 region;
+    uint4 pages; // First distant, full, fine vertex and diagnostic mode.
 };
 
 float3 ProjectXYW(Camera cam, float3 world)
@@ -30,7 +31,7 @@ float4 Project(Camera cam, float3 world)
     float3 clipXYW = ProjectXYW(cam, world);
     float z = clipXYW.z;
     // Reversed depth from 10 cm to the fog horizon. Match LinearDepth.
-    return float4(clipXYW.xy, .1 * (72 - z) / 71.9, z);
+    return float4(clipXYW.xy, .1 * (176 - z) / 175.9, z);
 }
 
 float2 LightUV(Camera cam, float3 world, bool detail)

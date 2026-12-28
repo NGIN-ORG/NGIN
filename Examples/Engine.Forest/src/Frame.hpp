@@ -45,5 +45,6 @@ namespace Forest
         bool culling = true;
         std::array<LanternLight, 3> lamps{};
         bool indirect = true;
+        unsigned debug{};
     };
 }

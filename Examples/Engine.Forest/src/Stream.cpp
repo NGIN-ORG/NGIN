@@ -13,10 +13,20 @@ namespace Forest
             return (detailed ? Stream::FarPages : 0) + mod(cell.z) * side + mod(cell.x);
         }
 
+        auto HorizonPage(Cell cell) -> unsigned
+        {
+            constexpr int side = Stream::HorizonSide;
+            const auto mod = [](int v) { return (v % side + side) % side; };
+            return Stream::FarPages + Stream::NearPages + mod(cell.z) * side + mod(cell.x);
+        }
+
         auto Offset(unsigned page) -> unsigned
         {
-            if (page < Stream::FarPages) return page * Stream::FarCapacity;
-            return Stream::FarPages * Stream::FarCapacity + (page - Stream::FarPages) * Stream::NearCapacity;
+            if (page < Stream::FarPages) return Stream::HorizonVertices + page * Stream::FarCapacity;
+            page -= Stream::FarPages;
+            if (page < Stream::NearPages)
+                return Stream::HorizonVertices + Stream::FarVertices + page * Stream::NearCapacity;
+            return (page - Stream::NearPages) * Stream::HorizonCapacity;
         }
 
         auto Range(Cell a, Cell b) -> int
@@ -40,16 +50,18 @@ namespace Forest
 
     void Stream::Job::Build(const NGIN::Scene::Landscape& landscape)
     {
-        const bool detailed = page >= FarPages;
+        const bool horizon = page >= FarPages + NearPages;
+        const bool detailed = !horizon && page >= FarPages;
+        const auto capacity = horizon ? HorizonCapacity : detailed ? NearCapacity : FarCapacity;
         vertices.Clear();
-        vertices.Reserve(detailed ? NearCapacity : FarCapacity);
+        vertices.Reserve(capacity);
         struct Writer
         {
             NGIN::Containers::Vector<PackedVertex>& vertices;
             bool detail;
             unsigned capacity;
             Vec3 low{1024, 1024, 1024}, high{-1024, -1024, -1024};
-        } writer{vertices, detailed, detailed ? NearCapacity : FarCapacity};
+        } writer{vertices, detailed, capacity};
         const auto emit = [](void* data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned material, Vec3 growth) {
             auto& out = *static_cast<Writer*>(data);
             if (bool(material & Detail) != out.detail) return;
@@ -74,7 +86,7 @@ namespace Forest
                 weights >>= 8;
             }
         };
-        result.population = Grow(result.cell, detailed, emit, &writer, landscape, true);
+        result.population = Grow(result.cell, detailed, emit, &writer, landscape, true, horizon);
         if (!vertices.Size())
         {
             result.group = {};
@@ -92,7 +104,7 @@ namespace Forest
     auto Stream::Update(Vec3 eye, Upload upload, void* context) -> bool
     {
         const auto focus = Focus(eye), detail = At(eye);
-        constexpr int outer = FarSide / 2, inner = NearSide / 2;
+        constexpr int outer = FarSide / 2, inner = NearSide / 2, distant = HorizonSide / 2;
         bool dirty = m_startup || focus != m_focus;
         const bool moved = m_detail != detail;
         m_focus = focus;
@@ -115,7 +127,8 @@ namespace Forest
             if (job.failure) std::rethrow_exception(job.failure);
             // Pages depend only on (cell, detail). A rapid reversal can reuse
             // an in-flight result only when that exact pair is still wanted.
-            if (job.page < FarPages ? Range(job.result.cell, focus) <= outer : Range(job.result.cell, detail) <= inner)
+            if (job.page < FarPages ? Range(job.result.cell, focus) <= outer :
+                job.page < FarPages + NearPages ? Range(job.result.cell, detail) <= inner : Range(job.result.cell, focus) <= distant)
             {
                 if (m_stats.uploaded + job.vertices.Size() * sizeof(PackedVertex) > ByteLimit) continue;
                 publish(job);
@@ -126,8 +139,7 @@ namespace Forest
             job.busy = false;
             --m_stats.pending;
         }
-        const auto request = [&](Cell cell, bool detailed) {
-            const auto page = Page(cell, detailed);
+        const auto request = [&](Cell cell, unsigned page) {
             if (m_resident[page].cell == cell || m_stats.pending == InFlight) return;
             Job* available = nullptr;
             for (auto& job : m_jobs)
@@ -154,23 +166,34 @@ namespace Forest
         };
 
         // Visit nearer rings first. The last ring is a one-cell guard band.
-        for (int r = 0; r <= outer; ++r)
+        for (int r = 0; r <= distant; ++r)
             for (int z = -r; z <= r; ++z)
                 for (int x = -r; x <= r; ++x)
                 {
                     if (std::max(std::abs(x), std::abs(z)) != r) continue;
                     const Cell cell{focus.x + x, focus.z + z}, close{detail.x + x, detail.z + z};
-                    if (cell.Wild()) request(cell, false);
-                    if (r <= inner && close.Within()) request(close, true);
+                    if (r <= outer && cell.Wild()) request(cell, Page(cell, false));
+                    if (r <= inner && close.Within()) request(close, Page(close, true));
+                    if (cell.Wild()) request(cell, HorizonPage(cell));
                 }
         if (!dirty && !moved) return false;
         m_batches.fill({});
         m_stats.active = m_stats.refined = m_stats.trees = m_stats.clumps = m_stats.triangles = 0;
-        for (int z = -outer; z <= outer; ++z)
-            for (int x = -outer; x <= outer; ++x)
+        for (int z = -distant; z <= distant; ++z)
+            for (int x = -distant; x <= distant; ++x)
             {
                 const Cell cell{focus.x + x, focus.z + z};
                 if (!cell.Within()) continue;
+                const auto ring = Range(cell, focus);
+                const auto proxy = HorizonPage(cell);
+                const auto& horizon = m_resident[proxy];
+                if (cell.Wild() && ring >= 2 && horizon.cell == cell)
+                {
+                    m_batches[proxy] = horizon.group;
+                    m_stats.triangles += horizon.group.count / 3;
+                }
+                else if (cell.Wild() && ring > outer && ring < distant) ++m_stats.missed;
+                if (ring > outer) continue;
                 const auto coarse = Page(cell, false), fine = Page(cell, true);
                 const bool refined = Range(cell, detail) <= inner && m_resident[fine].cell == cell;
                 m_stats.refined += refined;

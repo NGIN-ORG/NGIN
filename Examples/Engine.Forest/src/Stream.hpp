@@ -9,17 +9,20 @@
 
 namespace Forest
 {
-    // One immutable low detail page per cell. A second, smaller ring adds
-    // undergrowth and branches without evicting the fallback during generation.
+    // Each grid is indexed in a separate range. One range per storage
+    // buffer keeps each binding below the portable 128 MiB limit.
     class Stream
     {
       public:
-        static constexpr unsigned FarSide = 11, NearSide = 5, FarPages = FarSide * FarSide;
-        static constexpr unsigned NearPages = NearSide * NearSide, Pages = FarPages + NearPages;
-        static constexpr unsigned FarCapacity = 3 * 6800, NearCapacity = 3 * 24600;
-        static constexpr unsigned Vertices = FarCapacity * FarPages + NearCapacity * NearPages;
-        static constexpr unsigned InFlight = 6, UploadLimit = 4;
-        static constexpr unsigned ByteLimit = 2 * NearCapacity * sizeof(PackedVertex);
+        static constexpr unsigned FarSide = 13, NearSide = 7, HorizonSide = 25;
+        static constexpr unsigned FarPages = FarSide * FarSide, NearPages = NearSide * NearSide;
+        static constexpr unsigned HorizonPages = HorizonSide * HorizonSide, Pages = FarPages + NearPages + HorizonPages;
+        static constexpr unsigned FarCapacity = 3 * 10400, NearCapacity = 3 * 35600, HorizonCapacity = 3 * 920;
+        static constexpr unsigned HorizonVertices = HorizonCapacity * HorizonPages, FarVertices = FarCapacity * FarPages;
+        static constexpr unsigned NearVertices = NearCapacity * NearPages, Vertices = HorizonVertices + FarVertices + NearVertices;
+        static_assert(std::max({HorizonVertices, FarVertices, NearVertices}) * sizeof(PackedVertex) < 128 * 1024 * 1024);
+        static constexpr unsigned InFlight = 16, UploadLimit = 12;
+        static constexpr unsigned ByteLimit = 3 * NearCapacity * sizeof(PackedVertex);
 
         // The callback copies the page into staging. All offsets are absolute
         // vertex ordinals in the renderer's arena, including its static prefix.
@@ -62,6 +65,6 @@ namespace Forest
         std::array<Group, Pages> m_batches{};
         std::array<Job, InFlight> m_jobs;
         // Destroy first so workers have joined before releasing their output.
-        NGIN::Execution::ThreadPoolScheduler m_workers{2, InFlight};
+        NGIN::Execution::ThreadPoolScheduler m_workers{3, InFlight};
     };
 }

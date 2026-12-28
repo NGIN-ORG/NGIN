@@ -10,6 +10,15 @@ struct Vertex
 };
 StructuredBuffer<Camera> view : register(t0);
 StructuredBuffer<Vertex> mesh : register(t1);
+StructuredBuffer<Vertex> woodland : register(t9);
+StructuredBuffer<Vertex> understory : register(t10);
+
+Vertex FetchVertex(uint id, Camera cam)
+{
+    [branch] if (id >= cam.pages.z) return understory[id - cam.pages.z];
+    [branch] if (id >= cam.pages.y) return woodland[id - cam.pages.y];
+    return mesh[id];
+}
 
 float3 Position(Vertex v) { return float3(v.xy, v.z); }
 
@@ -51,7 +60,7 @@ float3 Wind(Vertex v, Camera cam)
         origin = root + 16 * round((p - root) / 16);
         float scatter = frac(dot(packedRoot.xz, float2(.1397, .6471)));
         float distanceXZ = length(cam.eyeTime.xz - origin.xz);
-        amount = 1 - smoothstep(16 + scatter * 3, 26 + scatter * 2, distanceXZ);
+        amount = 1 - smoothstep(23 + scatter * 5, 37 + scatter * 4, distanceXZ);
         v.material &= 127;
         [branch] if (v.material >= 18)
             return origin + Flight(p - origin, scatter, v.material, cam.eyeTime.w) * amount;
