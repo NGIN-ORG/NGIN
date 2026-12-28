@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <future>
 #include <limits>
 #include <numbers>
 #include <span>
@@ -350,7 +351,8 @@ namespace Meadow
                         mesh.indices =
                             arena.Upload(cmd, std::as_bytes(std::span(indices)), Access::IndexRead, "Meadow indices");
                     }
-                    const bool cutout = model.id == 102 || model.id == 104 || model.id == 114;
+                    const bool cutout =
+                        model.id == 102 || model.id == 104 || model.id == 114 || (model.id >= 300 && model.id < 400);
                     mesh.color = model.albedo.empty() ? white : Texture(arena, cmd, model.albedo, false, cutout);
                     mesh.normal = model.normal.empty() ? neutral : Texture(arena, cmd, model.normal, true, false);
 
@@ -461,7 +463,8 @@ namespace Meadow
 
             // Cull shadow and eye batches independently. Include offscreen
             // trees that project onto the path, plus wind displacement.
-            void Prepare(const Frame& frame, const Camera& camera, const Mesh& mesh, bool distant, bool mirror)
+            void Prepare(const Frame& frame, const Camera& camera, const Mesh& mesh, bool distant, bool mirror,
+                         float emission)
             {
                 visible.items.clear();
                 casters.items.clear();
@@ -473,7 +476,8 @@ namespace Meadow
                 if (frame.pack)
                     if (const auto asset = frame.pack->Mesh({mesh.id}))
                         surface = asset->material.parameters;
-                const bool leaf = mesh.id == 102 || mesh.id == 104 || mesh.id == 114;
+                const bool leaf =
+                    mesh.id == 102 || mesh.id == 104 || mesh.id == 114 || (mesh.id >= 300 && mesh.id < 400);
                 const float cutoff = surface.cutoff > 0 ? surface.cutoff : leaf ? .43f : .001f;
                 const float vertical = camera.forward[3], horizontal = vertical * camera.right[3];
                 const float edgeX = std::sqrt(1 + horizontal * horizontal);
@@ -487,6 +491,9 @@ namespace Meadow
                         pose.tint[i] = source.tint.channels[i] * surface.baseColor[i];
                     if (pose.tint[3] < cutoff)
                         continue;
+                    if (mesh.id >= 400)
+                        for (unsigned i = 0; i < 3; i++)
+                            pose.tint[i] *= emission;
                     pose.surface = {float(mesh.id), surface.roughness, surface.normalScale, cutoff};
                     pose.emissionMetal = {surface.emission[0], surface.emission[1], surface.emission[2],
                                           surface.metallic};
@@ -567,13 +574,13 @@ namespace Meadow
         {
             Storage arena;
             std::vector<Batches> batches;
-            Dynamic camera, farCamera, mirrorCamera, tileMasks, field;
+            Dynamic camera, farCamera, mirrorCamera, tileMasks, field, illumination;
             G::QueuePoint last{};
 
             Slot(G::Device& device, std::size_t count) : arena(device), batches(count) {}
 
             void Prepare(G::CommandRecorder& cmd, const Frame& frame, const Camera& packet, const Scene& scene,
-                         bool distant, bool mirror)
+                         bool distant, bool mirror, float emission)
             {
                 camera.Update(arena, cmd, std::as_bytes(std::span(&packet, 1)), sizeof(Camera));
                 if (distant)
@@ -597,7 +604,7 @@ namespace Meadow
                 for (std::size_t i = 0; i < batches.size(); ++i)
                 {
                     auto& batch = batches[i];
-                    batch.Prepare(frame, packet, scene.meshes[i], distant, mirror);
+                    batch.Prepare(frame, packet, scene.meshes[i], distant, mirror, emission);
                     for (auto* set : {&batch.visible, &batch.casters, &batch.horizon, &batch.reflected})
                         if (!set->items.empty())
                             set->poses.Update(arena, cmd, std::as_bytes(std::span(set->items)));
@@ -668,6 +675,7 @@ namespace Meadow
     } // namespace
 
 #include "Surfaces.inl"
+#include "SurfaceCache.inl"
 #include "TileRenderer.inl"
 
     struct Renderer::Impl
@@ -683,6 +691,9 @@ namespace Meadow
         std::unique_ptr<Scene> scene;
         std::unique_ptr<Targets> targets;
         std::unique_ptr<TileRenderer> tiles;
+        Lighting lighting;
+        RayScene architecture;
+        std::unique_ptr<SurfaceCache> cache;
 
         auto Create(G::PipelineDesc desc) -> G::Pipeline
         {
@@ -761,7 +772,7 @@ namespace Meadow
             {
                 triangles +=
                     tiles->Draw(cmd, slot, *targets, pass == Pass::Direct, pass == Pass::Near, pass == Pass::Wide);
-                if (!tiles->settings.authored)
+                if (!tiles->settings.authored && !tiles->settings.chapel)
                     return;
             }
             const bool casting = pass == Pass::Near || pass == Pass::Wide;
@@ -795,7 +806,8 @@ namespace Meadow
                     Binding{.filter = G::Filter::Linear},
                     Binding{targets->clouds}};
                 const auto count = casting ? CastBindings.size() : LitBindings.size();
-                Check(cmd.Bind(casting ? shade : lit, std::span(resources).first(count)));
+                const auto colorPass = cache && pass == Pass::Direct ? cache->stone : lit;
+                Check(cmd.Bind(casting ? shade : colorPass, std::span(resources).first(count)));
                 Check(cmd.SetIndexBuffer(approximate ? mesh.proxyIndices : mesh.indices));
                 const auto draw = [&](G::DrawIndexedArguments args) {
                     Check(cmd.DrawIndexed(args));
@@ -842,6 +854,16 @@ namespace Meadow
 
             if (tiles)
                 tiles->Prepare(camera, frame);
+            if (lighting.view != LightingView::Ambient && !frame.debug)
+            {
+                if (!cache)
+                    cache = std::make_unique<SurfaceCache>(device, lighting);
+                cache->Prepare(architecture, tiles ? &tiles->settings : nullptr, frame, width, height);
+            }
+            else
+                cache.reset();
+            if (tiles)
+                tiles->receivers = bool(cache);
             auto cmd = Check(device.Record(G::Queue::Graphics, "Meadow sun, foliage and atmosphere"));
             if (tiles)
                 tiles->Update(cmd, slot);
@@ -853,7 +875,7 @@ namespace Meadow
                 target.wide && (tiles || mode != ShadowMode::Cached || target.initial == Access::Undefined ||
                                 target.lastMode != mode || target.lastSun != camera.sun ||
                                 windTime < target.lastWindTime || windTime - target.lastWindTime >= .125f);
-            slot.Prepare(cmd, frame, camera, *scene, redraw, mirror);
+            slot.Prepare(cmd, frame, camera, *scene, redraw, mirror, lighting.emission);
             const auto cast = [&](G::Texture map, Pass pass) {
                 Check(cmd.Barrier(map, target.initial, Access::DepthWrite));
                 Check(cmd.BeginRendering({}, {}, map));
@@ -892,22 +914,37 @@ namespace Meadow
             Check(cmd.Barrier(target.hdr, target.initial, Access::ColorAttachment));
             Check(cmd.BeginRendering(target.hdr, {.clearDepth = 0.f}, target.depth));
             auto* history = tiles ? tiles->history.get() : nullptr;
-            if (!history)
+            if (!history && !cache)
                 Draw(cmd, slot, Pass::Direct);
             Check(cmd.Bind(background, std::array{Binding{target.clouds}, Binding{.filter = G::Filter::Linear}}));
             Check(cmd.SetIndexBuffer(scene->fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
-            if (history)
+            if (history || cache)
             {
                 Check(cmd.EndRendering());
-                history->Begin(cmd, target);
+                if (cache)
+                    cache->Begin(cmd, target, history ? history->motion : cache->screen->motion,
+                                 history ? !history->frame : !cache->screen->motionUsed);
+                else
+                    history->Begin(cmd, target);
                 Draw(cmd, slot, Pass::Direct);
             }
             Check(cmd.EndRendering());
-            Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
             Check(cmd.Barrier(target.hdr, Access::ColorAttachment, Access::FragmentRead));
-
-            auto radiance = history ? history->Resolve(cmd, target, tiles->filter, scene->fullscreen) : target.hdr;
+            auto radiance = target.hdr;
+            if (cache)
+            {
+                slot.last = Check(device.Submit(Check(cmd.Close())));
+                cmd = Check(device.Record(G::Queue::Graphics, "GI surface cache"));
+                radiance = cache->Resolve(cmd, slot, target, camera, history ? history->jitter : Row{}, lighting,
+                                          frame.settle, history != nullptr, scene->fullscreen);
+                slot.last = Check(device.Submit(Check(cmd.Close())));
+                cmd = Check(device.Record(G::Queue::Graphics, "Meadow presentation"));
+            }
+            else
+                Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
+            if (history)
+                radiance = history->Resolve(cmd, target, tiles->filter, scene->fullscreen, radiance);
             const bool preview = final == Access::ColorAttachment;
             if (output.initial != Access::ColorAttachment)
                 Check(cmd.Barrier(output.texture, output.initial, Access::ColorAttachment));
@@ -965,16 +1002,50 @@ namespace Meadow
             slot = std::make_unique<Slot>(r.device, replacement->meshes.size());
         Drain();
         r.scene = std::move(replacement);
+        r.cache.reset();
+        r.architecture = {};
+        if (std::ranges::any_of(data.models, [](const Model& model) { return model.id >= 200; }))
+            r.architecture.Append(data);
         r.tiles.reset();
         r.targets.reset();
         r.frames = r.farUpdates = 0;
         r.slots = std::move(slots);
     }
 
-    void Renderer::OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings)
+    void Renderer::ReplaceArchitecture(const Geometry& data)
+    {
+        auto& r = *m_impl;
+        if (!r.tiles || !r.tiles->settings.chapel)
+            throw std::runtime_error("Door changes require a loaded chapel");
+        auto landscape = std::move(r.tiles);
+        Load(data);
+        landscape->history.reset();
+        r.tiles = std::move(landscape);
+    }
+
+    void Renderer::SetLighting(const Lighting& settings)
+    {
+        auto& r = *m_impl;
+        if (!settings.rays || settings.rays > 64 || settings.stillRays > 64 || !settings.bounces ||
+            settings.bounces > 4 || !std::has_single_bit(settings.capacity) || settings.capacity < 16384 ||
+            settings.capacity > 524288)
+            throw std::runtime_error("Invalid surface cache budgets");
+        if (settings.view == LightingView::Ambient || settings.trace != r.lighting.trace ||
+            (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
+            settings.capacity != r.lighting.capacity)
+            r.cache.reset();
+        if (r.tiles && settings.view != r.lighting.view)
+            r.tiles->history.reset();
+        r.lighting = settings;
+    }
+
+    void Renderer::OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings, const Geometry* extra)
     {
         auto next = std::make_unique<TileRenderer>(m_impl->device, kit, settings);
-        Load(settings.authored ? LoadGeometry(kit) : Geometry{});
+        if (extra)
+            Load(*extra);
+        else
+            Load(settings.authored ? LoadGeometry(kit) : Geometry{});
         m_impl->tiles = std::move(next);
     }
 

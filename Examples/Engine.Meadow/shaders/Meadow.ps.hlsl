@@ -288,6 +288,11 @@ float4 main(Pixel p) : SV_Target0
     float3 specular = fresnel * distribution * saturate(facing) * (foliage ? 0.18 : 0.30);
     // The projected crown describes a volume, not a planar glossy surface.
     if (model==114) specular=0;
+    if (model >= 400)
+        return float4(ApplyAir(base,p.camera.xyz,p.world),1);
+#ifdef GI_RECEIVER
+    hemi *= 1-Receiver(normal,base*(1-metal)*ao,distance,foliage);
+#endif
     float3 radiance = base * (1 - metal) * (hemi + direct * (diffuse + transmission));
     radiance += direct * specular + emissionMetal.rgb;
     radiance += wet*AmbientSky()*(.024+.33*pow(1-saturate(dot(normal,eye)),4))*ao;

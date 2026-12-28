@@ -4,55 +4,75 @@
 #include <span>
 #include <vector>
 
-namespace Meadow {
-struct Geometry;
-using Point = std::array<float, 3>;
+namespace Meadow
+{
+    struct Geometry;
+    using Point = std::array<float, 3>;
 
-enum class TraceMode { Automatic, Compute, Hardware };
-enum class LightingView { Ambient, Surface, Indirect, Patches, Direct };
+    enum class TraceMode
+    {
+        Automatic,
+        Compute,
+        Hardware
+    };
+    enum class LightingView
+    {
+        Ambient,
+        Surface,
+        Indirect,
+        Patches,
+        Direct,
+        Reference
+    };
 
-struct LocalLight {
-  Point position{};
-  float range{};
-  Point intensity{};
-  float radius{.15f};
-};
+    struct LocalLight
+    {
+        Point position{};
+        float range{};
+        Point intensity{};
+        float radius{.15f};
+        bool operator==(const LocalLight&) const = default;
+    };
 
-struct Lighting {
-  LightingView view{LightingView::Ambient};
-  TraceMode trace{TraceMode::Automatic};
-  unsigned rays{4}, bounces{2}, capacity{131072};
-  float lamps{1}, emission{1};
-  std::array<LocalLight, 4> lights{};
-};
+    struct Lighting
+    {
+        LightingView view{LightingView::Ambient};
+        TraceMode trace{TraceMode::Automatic};
+        unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{};
+        float lamps{1}, emission{1};
+        std::array<LocalLight, 4> lights{};
+        auto StillPaths(bool hardware) const -> unsigned { return stillRays ? stillRays : hardware ? 32u : 8u; }
+    };
 
-// Triangle order is shared with the hardware instance. Software traversal
-// uses preorder nodes and skips the entire subtree on a box miss.
-struct RayTriangle {
-  Point a;
-  float emissive;
-  Point edge1;
-  float red;
-  Point edge2;
-  float green;
-  Point normal;
-  float blue;
-};
-struct RayNode {
-  Point lower;
-  unsigned next;
-  Point upper;
-  unsigned first;
-};
-static_assert(sizeof(RayTriangle) == 64 && sizeof(RayNode) == 32 &&
-              sizeof(LocalLight) == 32);
+    // Triangle order is shared with the hardware instance. Software traversal
+    // uses preorder nodes and skips the entire subtree on a box miss.
+    struct RayTriangle
+    {
+        Point a;
+        float emissive;
+        Point edge1;
+        float red;
+        Point edge2;
+        float green;
+        Point normal;
+        float blue;
+    };
+    struct RayNode
+    {
+        Point lower;
+        unsigned next;
+        Point upper;
+        unsigned first;
+    };
+    static_assert(sizeof(RayTriangle) == 64 && sizeof(RayNode) == 32 && sizeof(LocalLight) == 32);
 
-struct RayScene {
-  std::vector<RayTriangle> triangles;
-  std::vector<RayNode> nodes;
+    struct RayScene
+    {
+        std::vector<RayTriangle> triangles;
+        std::vector<RayNode> nodes;
 
-  void Append(const Geometry &geometry);
-  void Build();
-  [[nodiscard]] auto Vertices() const -> std::vector<Point>;
-};
+        void Append(const Geometry& geometry);
+        void Build();
+        [[nodiscard]] auto Vertices() const -> std::vector<Point>;
+    };
 } // namespace Meadow

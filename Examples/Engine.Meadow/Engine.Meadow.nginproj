@@ -26,6 +26,9 @@
     <Source Include="src/main.cpp" />
     <Source Include="src/Geometry.cpp" />
     <Source Include="src/Renderer.cpp" />
+    <Source Include="src/Radiance.cpp" />
+    <Source Include="src/Chapel.cpp" />
+    <Source Include="src/Sponza.cpp" />
     <Source Include="src/Basin.cpp" />
     <Source Include="src/Canopy.cpp" />
     <Source Include="src/TileStream.cpp" />
@@ -43,6 +46,10 @@
     <File From="content/kit/alder.scene.json" To="alder.scene.json" />
     <File From="content/kit/basin.scene.json" To="basin.scene.json" />
     <File From="content/trees.bin" To="trees.bin" />
+    <File From="content/chapel.bin" To="chapel.bin" />
+    <File From="content/chapel-NOTICE.txt" To="chapel-NOTICE.txt" />
+    <File From="content/sponza.bin" To="sponza.bin" />
+    <File From="content/sponza-NOTICE.txt" To="sponza-NOTICE.txt" />
     <File From="content/sward.bin" To="sward.bin" />
     <File From="content/outcrop.bin" To="outcrop.bin" />
     <File From="content/wood.bin" To="wood.bin" />

@@ -34,6 +34,9 @@ float4 main(GrassPixel p) : SV_Target0
     float3 ambient=AmbientSky()*(.56+.31*n.y)*lerp(.72,1,direct);
     base*=lerp(float3(.58,.68,.71),float3(1.23,1.16,.94),h);
     float wet=skyView.weather.z;
+#ifdef GI_RECEIVER
+    ambient*=1-Receiver(n,base*ao*(1-.35*wet),dist,true);
+#endif
     float3 radiance=base*ao*(1-.35*wet)*(ambient+direct*SunlightColor()*(.34+.56*saturate(facing)+transmission));
     float glint=pow(saturate(dot(n,normalize(v+Sun))),24);
     radiance+=direct*(.008+.019*wet)*glint*h;

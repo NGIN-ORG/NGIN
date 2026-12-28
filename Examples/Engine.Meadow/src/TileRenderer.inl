@@ -109,8 +109,8 @@ namespace
             Check(cmd.BeginAttachments(attachments, {target.depth, 0}));
         }
 
-        auto Resolve(G::CommandRecorder& cmd, const Targets& target, G::Pipeline filter, G::Buffer fullscreen)
-            -> G::Texture
+        auto Resolve(G::CommandRecorder& cmd, const Targets& target, G::Pipeline filter, G::Buffer fullscreen,
+                     G::Texture radiance) -> G::Texture
         {
             const auto prior = history[frame % 2], next = history[1 - frame % 2];
             Check(cmd.Barrier(motion, Access::ColorAttachment, Access::FragmentRead));
@@ -123,7 +123,7 @@ namespace
             }
             Check(cmd.Barrier(next, frame ? Access::FragmentRead : Access::Undefined, Access::ColorAttachment));
             Check(cmd.BeginRendering(next));
-            const std::array resources{Binding{target.hdr}, Binding{target.depth}, Binding{motion}, Binding{prior},
+            const std::array resources{Binding{radiance}, Binding{target.depth}, Binding{motion}, Binding{prior},
                                        Binding{.filter = G::Filter::Linear}};
             Check(cmd.Bind(filter, resources));
             Check(cmd.SetIndexBuffer(fullscreen));
@@ -142,6 +142,8 @@ namespace
         G::Device& device;
         Storage arena;
         G::Pipeline direct{}, caster{}, mesh{}, motion{}, meshMotion{}, filter{};
+        G::Pipeline groundGI{}, meshGI{};
+        bool receivers{};
         std::unique_ptr<TemporalView> history;
         Chain crown, leaf, grass;
         Surfaces surfaces;
@@ -207,6 +209,21 @@ namespace
                                  .label = "Landscape meshlets",
                                  .depth = G::DepthMode::GreaterEqual,
                                  .mesh = code("Tile.ms")});
+            groundGI = pipeline({.vertex = code("Tile.vs"),
+                                 .fragment = code("GroundGI.ps"),
+                                 .bindings = std::span(color).first(color.size() - 1),
+                                 .colorFormat = Format::RGBA16Float,
+                                 .label = "Landscape GI",
+                                 .depth = G::DepthMode::GreaterEqual,
+                                 .additionalColors = ReceiverTargets});
+            if (settings.mesh)
+                meshGI = pipeline({.fragment = code("GroundGI.ps"),
+                                   .bindings = color,
+                                   .colorFormat = Format::RGBA16Float,
+                                   .label = "Mesh landscape GI",
+                                   .depth = G::DepthMode::GreaterEqual,
+                                   .mesh = code("Tile.ms"),
+                                   .additionalColors = ReceiverTargets});
             if (settings.temporal && !settings.authored)
             {
                 const std::array extra{G::ColorTarget{Format::RGBA16Float}};
@@ -355,8 +372,9 @@ namespace
                                                Binding{.mipChains = surfaces.maps},
                                                Binding{page.mesh}};
                     const bool clustered = main && page.groups;
-                    const auto pipeline =
-                        history && main ? (clustered ? meshMotion : motion) : (clustered ? mesh : direct);
+                    const auto pipeline = receivers && main ? (clustered ? meshGI : groundGI)
+                                          : history && main ? (clustered ? meshMotion : motion)
+                                                            : (clustered ? mesh : direct);
                     Check(cmd.Bind(pipeline, std::span(resources).first(resources.size() - (clustered ? 0u : 1u))));
                 }
                 if (main)
@@ -378,7 +396,7 @@ namespace
                 triangles += page.count / 3;
             }
             if (main || nearSun)
-                triangles += field.Draw(cmd, slot, target, grass, nearSun, bool(history), stats);
+                triangles += field.Draw(cmd, slot, target, grass, nearSun, bool(history), receivers, stats);
             return triangles;
         }
     };

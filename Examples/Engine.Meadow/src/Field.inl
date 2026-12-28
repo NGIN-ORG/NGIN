@@ -3,7 +3,7 @@
 struct Field
 {
     static constexpr unsigned Bands = 4, Patch = 8;
-    G::Pipeline direct{}, temporal{}, shadow{};
+    G::Pipeline direct{}, temporal{}, shadow{}, receiver{};
     G::Buffer indices{};
     std::array<G::DrawIndexedArguments, Bands> ranges{};
     std::array<std::vector<Row>, Bands> patches;
@@ -32,6 +32,13 @@ struct Field
                            .label = "Meadow grass",
                            .depth = G::DepthMode::GreaterEqual});
         const std::array extra{G::ColorTarget{Format::RGBA16Float}};
+        receiver = pipeline({.vertex = code("Field.vs"),
+                             .fragment = code("GrassGI.ps"),
+                             .bindings = layout,
+                             .colorFormat = Format::RGBA16Float,
+                             .label = "Grass GI",
+                             .depth = G::DepthMode::GreaterEqual,
+                             .additionalColors = ReceiverTargets});
         temporal = pipeline({.vertex = code("Field.vs"),
                              .fragment = code("FieldMotion.ps"),
                              .bindings = layout,
@@ -156,7 +163,7 @@ struct Field
     }
 
     auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, const Chain& grass, bool shade,
-              bool motion, StreamStats& stats) const -> std::uint64_t
+              bool motion, bool gi, StreamStats& stats) const -> std::uint64_t
     {
         if (!density)
             return 0;
@@ -178,6 +185,7 @@ struct Field
             if (!count)
             {
                 Check(cmd.Bind(shade    ? shadow
+                               : gi     ? receiver
                                : motion ? temporal
                                         : direct,
                                std::span(resources).first(shade ? 5 : resources.size())));

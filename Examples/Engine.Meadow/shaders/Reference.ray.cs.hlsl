@@ -1,0 +1,32 @@
+// Slow still-frame control. Same geometry and incident light evaluator as
+// the cache, but sample every receiver independently with cosine weighting.
+// No SH projection, patch sharing, temporal history or spatial denoising.
+#define HARDWARE_TRACE
+#define PIXEL_REFERENCE
+#include "Bounce.hlsli"
+
+RWTexture2D<float4> result : register(u8);
+
+[numthreads(8,8,1)]
+void main(uint2 pixel : SV_DispatchThreadID)
+{
+    skyView=settings[0].camera;
+    if(any(pixel>=Extent())) return;
+    SamplePoint s=ReadSurface(pixel);
+    if(!s.key)
+    {
+        result[pixel]=0;
+        return;
+    }
+    float3 pos=s.pos+s.n*.014;
+    uint seed=MixBits(pixel.x+pixel.y*Extent().x);
+    float phase=6.283185*Random01(seed);
+    float offset=Random01(seed);
+    float3 sum=0;
+    [loop] for(uint i=0;i<128;i++)
+    {
+        float3 d=Direction(s.n,sqrt((i+offset)/128),phase+2.399963*i);
+        sum+=Incident(pos,d,seed);
+    }
+    result[pixel]=float4(sum/128+LocalLight(pos,s.n),s.z);
+}

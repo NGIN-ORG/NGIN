@@ -1,4 +1,5 @@
 #pragma once
+#include "Radiance.hpp"
 
 #include <NGIN/Assets/Pack.hpp>
 #include <NGIN/Graphics/Graphics.hpp>
@@ -57,7 +58,10 @@ namespace Meadow
         explicit Renderer(NGIN::Graphics::Device&, unsigned shadowSize = 2048, bool supersample = false);
         ~Renderer();
         void Load(const Geometry&);
-        void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings);
+        void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings,
+                       const Geometry* extra = nullptr);
+        void SetLighting(const Lighting&);
+        void ReplaceArchitecture(const Geometry&);
         [[nodiscard]] auto Streaming() const -> StreamStats;
         void Present(const Frame&, const NGIN::Graphics::AcquiredImage&);
         void Preview(const Frame&, const NGIN::Graphics::AcquiredImage&, NGIN::Graphics::Rect region);

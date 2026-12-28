@@ -7,7 +7,11 @@ struct FieldResult
     float4 motion : SV_Target1;
 };
 
+#ifdef GI_RECEIVER
+FieldResult GrassColor(GrassPixel p)
+#else
 FieldResult main(GrassPixel p)
+#endif
 {
     FieldResult o;
     o.color=FieldColor(p);

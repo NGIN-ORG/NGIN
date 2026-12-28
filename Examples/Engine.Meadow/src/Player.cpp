@@ -5,6 +5,8 @@
 #include "Ravine.hpp"
 #include "Basin.hpp"
 #include "TileStream.hpp"
+#include "Chapel.hpp"
+#include "Sponza.hpp"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
@@ -48,6 +50,10 @@ namespace Meadow
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             float time{};
             Weather weather;
+            Lighting lighting;
+            bool sponza{}, timings{};
+            float door{.76f};
+            auto Demo() const -> bool { return sponza || stream.chapel; }
             float progress{};
             bool world{}, custom{}, configured{};
             bool reverse{}, drops{};
@@ -59,10 +65,28 @@ namespace Meadow
             auto Duration() const -> unsigned { return world ? 90u : FlightSeconds; }
             auto LimitX() const -> float { return !world ? 127.f : Large() ? 1535.f : 511.f; }
             auto LimitZ() const -> float { return !world ? 127.f : Large() ? 2559.f : 511.f; }
+            auto Floor(float px, float pz) const -> float
+            {
+                if (sponza)
+                    return 0;
+                if (stream.chapel && ChapelFootprint(px, pz))
+                    return ChapelY;
+                return std::max(0.f, world ? BasinHeight(px, pz) : RavineGround(px, pz));
+            }
             auto Camera(float at) const -> NGIN::Scene::CameraKey
             {
                 if (custom)
-                    return {0, x, std::max(0.f, BasinHeight(x, z)) + altitude, z, yaw, pitch, 1.08f};
+                    return {0, x, Floor(x, z) + altitude, z, yaw, pitch, 1.08f};
+                if (stream.chapel)
+                    return ChapelCamera(shot);
+                if (sponza)
+                {
+                    if (shot == "gallery")
+                        return {0, -8.7f, 5.7f, 3.8f, 1.0472f, -.192f, 1.17f};
+                    if (shot == "arcade")
+                        return {0, -11.2f, 1.6f, -1.05f, 1.623f, .157f, 1.15f};
+                    return {0, 9.7f, 1.53f, -.5f, -1.55334f, .192f, 1.15f};
+                }
                 return world ? BasinCamera(shot, at, Large()) : RavineCamera(shot, at);
             }
         };
@@ -80,6 +104,30 @@ namespace Meadow
         auto Parse(int argc, char** argv, const std::filesystem::path& directory) -> Options
         {
             Options o;
+            // Apply demo defaults first so explicit switches always win.
+            for (int i = 1; i + 1 < argc; ++i)
+                if (std::string_view(argv[i]) == "--demo")
+                {
+                    const std::string_view name = argv[i + 1];
+                    if (o.Demo() || (name != "sponza" && name != "chapel"))
+                        throw std::runtime_error("Choose one demo, sponza or chapel");
+                    o.sponza = name == "sponza";
+                    o.stream.chapel = o.world = !o.sponza;
+                    o.lighting.view = LightingView::Surface;
+                    o.weather.azimuth = o.sponza ? 78.f : 116.f;
+                    o.weather.elevation = o.sponza ? 69.f : 32.f;
+                    o.weather.cloud = .18f;
+                    o.weather.exposure = o.sponza ? 1.95f : 1.55f;
+                    o.weather.fog = o.sponza ? 0.f : .58f;
+                    o.weather.reflections = false;
+                    if (!o.sponza)
+                    {
+                        o.lighting.lights = {LocalLight{{261.55f, 70.24f, 250.2f}, 6, {2.8f, 1.04f, .25f}, .32f},
+                                             LocalLight{{264.45f, 70.24f, 250.2f}, 6, {2.8f, 1.04f, .25f}, .32f},
+                                             LocalLight{{259.5f, 71, 258.1f}, 5, {1.9f, .63f, .13f}, .31f},
+                                             LocalLight{{266.5f, 71, 258.1f}, 5, {1.9f, .63f, .13f}, .31f}};
+                    }
+                }
             bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
@@ -102,6 +150,56 @@ namespace Meadow
                 else if (flag == "--d3d12")
                     o.d3d = true;
 #endif
+                else if (flag == "--demo")
+                    (void)next();
+                else if (flag == "--gi")
+                {
+                    std::string_view mode = next();
+                    if (mode == "ambient")
+                        o.lighting.view = LightingView::Ambient;
+                    else if (mode == "surface")
+                        o.lighting.view = LightingView::Surface;
+                    else if (mode == "indirect")
+                        o.lighting.view = LightingView::Indirect;
+                    else if (mode == "patches")
+                        o.lighting.view = LightingView::Patches;
+                    else if (mode == "direct")
+                        o.lighting.view = LightingView::Direct;
+                    else if (mode == "reference")
+                        o.lighting.view = LightingView::Reference;
+                    else
+                        throw std::runtime_error("Choose ambient, surface, indirect, patches, direct or reference");
+                }
+                else if (flag == "--tracer")
+                {
+                    std::string_view mode = next();
+                    if (mode == "auto")
+                        o.lighting.trace = TraceMode::Automatic;
+                    else if (mode == "hardware")
+                        o.lighting.trace = TraceMode::Hardware;
+                    else if (mode == "compute")
+                        o.lighting.trace = TraceMode::Compute;
+                    else
+                        throw std::runtime_error("Choose auto, hardware or compute");
+                }
+                else if (flag == "--rays")
+                    o.lighting.stillRays = o.lighting.rays = Number(next(), 1u, 64u);
+                else if (flag == "--bounces")
+                    o.lighting.bounces = Number(next(), 1u, 4u);
+                else if (flag == "--patches")
+                    o.lighting.capacity = Number(next(), 16384u, 524288u);
+                else if (flag == "--lamps")
+                    o.lighting.lamps = Number(next(), 0.f, 10.f);
+                else if (flag == "--emission")
+                    o.lighting.emission = Number(next(), 0.f, 10.f);
+                else if (flag == "--door")
+                {
+                    if (!o.stream.chapel)
+                        throw std::runtime_error("Use --door with --demo chapel");
+                    o.door = Number(next(), 0.f, 1.f);
+                }
+                else if (flag == "--gpu-timings")
+                    o.timings = true;
                 else if (flag == "--validation")
                     o.device.validation = true;
                 else if (flag == "--allow-software")
@@ -131,6 +229,8 @@ namespace Meadow
                     o.laps = Number(next(), 1u, 500u);
                 else if (flag == "--world")
                 {
+                    if (o.Demo())
+                        throw std::runtime_error("Use --world or --demo separately");
                     o.world = true;
                     const std::string_view mode = next();
                     if (mode == "sector")
@@ -284,7 +384,19 @@ namespace Meadow
                 else
                     throw std::runtime_error("Unknown Alder Reach option " + std::string(flag));
             }
-            if (!o.world && (o.configured || o.custom))
+            if (o.Demo())
+            {
+                if (o.stream.authored || (o.custom && !o.shot.empty()))
+                    throw std::runtime_error("Choose a demo pose without a scene override");
+                if (o.shot.empty() && !o.custom)
+                    o.shot = o.sponza ? "atrium" : "sanctuary";
+                if (!o.custom && (o.sponza ? o.shot != "atrium" && o.shot != "gallery" && o.shot != "arcade"
+                                           : o.shot != "sanctuary" && o.shot != "door" && o.shot != "exterior"))
+                    throw std::runtime_error("Invalid demo camera");
+            }
+            if (!o.world && !o.sponza && o.lighting.view != LightingView::Ambient)
+                throw std::runtime_error("Use --gi with --world or --demo");
+            if (!o.world && (o.configured || (o.custom && !o.sponza)))
                 throw std::runtime_error("Streaming options require --world");
             if ((o.drops || o.reverse || o.laps > 1) &&
                 (!o.world || !o.benchmark || o.shot != "flight" || o.laps > o.benchmark))
@@ -309,13 +421,15 @@ namespace Meadow
                     throw std::runtime_error("Use --at inside the selected world without --shot");
                 if (o.shot.empty())
                     o.shot = "lookout";
-                if (o.shot != "flight" && o.shot != "lookout" && o.shot != "trail" && o.shot != "alpine" &&
-                    o.shot != "bank")
+                if (!o.stream.chapel && o.shot != "flight" && o.shot != "lookout" && o.shot != "trail" &&
+                    o.shot != "alpine" && o.shot != "bank")
                     throw std::runtime_error("Choose flight, lookout, trail, bank or alpine for --world");
                 if (o.weather.shadows != ShadowMode::Cached)
                     throw std::runtime_error("The streamed world uses live moving shadow projections");
             }
-            o.weather.ravine = o.world || o.shot == "flight" || o.shot == "ravine" || o.shot == "ridge" ||
+            if (o.sponza && o.custom)
+                o.shot = "atrium";
+            o.weather.ravine = o.sponza || o.world || o.shot == "flight" || o.shot == "ravine" || o.shot == "ridge" ||
                                o.shot == "shade" || o.shot == "river";
             if (!o.shot.empty() && !o.weather.ravine && o.shot != "meadow" && o.shot != "crown" && o.shot != "marker" &&
                 o.shot != "flowers" && o.shot != "edge")
@@ -330,6 +444,11 @@ namespace Meadow
                 throw std::runtime_error(
                     "Use --film FPS with --shot flight and --capture, without verification or progress");
             o.device.presentation = o.capture.empty() && !o.verify;
+            if (o.lighting.view == LightingView::Reference &&
+                (o.device.presentation || o.lighting.trace == TraceMode::Compute || o.filmRate || o.overlay ||
+                 o.supersample || o.width * o.height > 960u * 540u))
+                throw std::runtime_error(
+                    "Use the hardware reference for stills up to 960 x 540 without overlays or supersampling");
             return o;
         }
 
@@ -481,14 +600,22 @@ namespace Meadow
             auto frame = game ? Follow(*game, pack, (o.time + float(steps) / 60) * scene.wind)
                               : Shot(o, objects, pack, scene, o.progress, o.time);
             frame.weather = o.weather;
-            frame.settle = o.world && !o.stream.cold;
+            frame.settle = o.sponza || (o.world && !o.stream.cold);
             const auto image = renderer.Capture(frame, o.width, o.height);
             if (o.verify)
             {
                 if (renderer.Capture(frame, o.width, o.height).rgba != image.rgba)
                     throw std::runtime_error("Identical Meadow input did not reproduce the image");
                 CheckSubpixel(renderer, frame, image);
-                frame.seconds += 0.85f;
+                if (o.Demo())
+                {
+                    // Fixed architecture need not move in the wind. Relight
+                    // the very same pose and verify that the image responds.
+                    frame.weather.azimuth += 76;
+                    frame.weather.intensity *= .4f;
+                }
+                else
+                    frame.seconds += 0.85f;
                 const auto moving = renderer.Capture(frame, o.width, o.height);
                 unsigned changed = 0;
                 for (std::size_t i = 0; i < moving.rgba.size(); i += 4)
@@ -499,8 +626,12 @@ namespace Meadow
                     if (delta > 12)
                         ++changed;
                 }
-                std::cout << "Identical repeat image, " << changed << " pixels changed with the animation clock\n";
-                if (o.weather.wind > 0 && scene.wind > 0 && changed < o.width * o.height / 1000)
+                std::cout << "Identical repeat image, " << changed
+                          << (o.Demo() ? " pixels changed with relighting\n"
+                                       : " pixels changed with the animation clock\n");
+                if (o.Demo() && o.lighting.view != LightingView::Patches && changed < o.width * o.height / 1000)
+                    throw std::runtime_error("Demo relighting check failed");
+                if (!o.Demo() && o.weather.wind > 0 && scene.wind > 0 && changed < o.width * o.height / 1000)
                     throw std::runtime_error("Meadow animation check failed");
             }
             if (!o.capture.empty())
@@ -548,7 +679,9 @@ namespace Meadow
             const auto percentile = [&](double p) {
                 return intervals[std::size_t(std::ceil(intervals.size() * p)) - 1];
             };
-            std::cout << (o.world            ? "Alder Basin "
+            std::cout << (o.sponza           ? "Sponza "
+                          : o.stream.chapel  ? "Chapel "
+                          : o.world          ? "Alder Basin "
                           : o.weather.ravine ? "River Tarn "
                                              : "Alder Reach ")
                       << width << "x" << height << " | " << Warmup << " warm-up frames, " << intervals.size()
@@ -557,13 +690,16 @@ namespace Meadow
                       << " ms, max " << intervals.back() << " ms\n";
         }
 
-        void Window(G::Device& gpu, Renderer& renderer, const Options& o, const Snapshot& objects, const Pack& pack,
-                    const Landscape& scene)
+        void Window(G::Device& gpu, Renderer& renderer, Options o, const Snapshot& objects, const Pack& pack,
+                    const Landscape& scene, const std::filesystem::path& directory)
         {
             P::Window::UseMonitorScale();
             P::Window window(
                 o.width, o.height,
-                o.world ? "Alder Basin  |  WASD move   RMB look   G ground   Q/E altitude   Shift fast   R reset"
+                o.sponza          ? "Sponza  |  WASD move   RMB look   I lighting   G ground   R reset"
+                : o.stream.chapel ? "Chapel  |  WASD move   RMB look   I lighting   L lamps   O door   R reset"
+                : o.world ? "Alder Basin  |  WASD move   RMB look   I lighting   G ground   Q/E altitude   Shift fast  "
+                            " R reset"
                 : o.weather.ravine
                     ? "River Tarn  |  WASD move   RMB look   Q/E descend / rise   G walk   Shift fast   R reset"
                     : "Alder Reach");
@@ -742,6 +878,34 @@ namespace Meadow
                         pose = o.Camera(float(progress));
                     if (input.focused)
                     {
+                        if (o.world || o.sponza)
+                        {
+                            if (input.Pressed(Key::I))
+                            {
+                                o.lighting.view = LightingView((unsigned(o.lighting.view) + 1) % 5);
+                                o.overlay = 0;
+                                renderer.SetLighting(o.lighting);
+                                constexpr const char* names[]{"Ambient", "Surface GI", "Indirect", "Patches", "Direct"};
+                                title = std::string(o.sponza          ? "Sponza"
+                                                    : o.stream.chapel ? "Chapel"
+                                                                      : "Alder Basin") +
+                                        "  |  " + names[unsigned(o.lighting.view)] +
+                                        "  |  I lighting   J/K sun   R reset";
+                                window.SetTitle(title.c_str());
+                            }
+                            o.weather.azimuth += float(dt) * 27 * (int(input.Down(Key::K)) - int(input.Down(Key::J)));
+                            if (o.stream.chapel && input.Pressed(Key::L))
+                            {
+                                o.lighting.lamps = o.lighting.lamps > 0 ? 0 : 1;
+                                o.lighting.emission = o.lighting.lamps;
+                                renderer.SetLighting(o.lighting);
+                            }
+                            if (o.stream.chapel && input.Pressed(Key::O))
+                            {
+                                o.door = o.door > .5f ? 0 : 1;
+                                renderer.ReplaceArchitecture(BuildChapel(directory, o.door));
+                            }
+                        }
                         if (input.Pressed(Key::R))
                         {
                             seconds = o.time;
@@ -772,8 +936,7 @@ namespace Meadow
                                                 -o.LimitX(), o.LimitX());
                             pose.z = std::clamp(pose.z + speed * (x * std::sin(pose.yaw) - z * std::cos(pose.yaw)),
                                                 -o.LimitZ(), o.LimitZ());
-                            const float ground =
-                                std::max(0.f, o.world ? BasinHeight(pose.x, pose.z) : RavineGround(pose.x, pose.z));
+                            const float ground = o.Floor(pose.x, pose.z);
                             pose.y = walking ? ground + 1.62f
                                              : std::clamp(pose.y + y * speed, ground + .32f, o.world ? 550.f : 215.f);
                         }
@@ -815,25 +978,75 @@ namespace Meadow
                const Pack& pack, const Landscape& landscape)
     {
         const auto options = Parse(argc, argv, directory);
-        const auto valley = options.weather.ravine && !options.world ? RavineObjects() : Snapshot{};
+        auto valley = options.weather.ravine && !options.world && !options.sponza ? RavineObjects() : Snapshot{};
         const auto& objects = options.weather.ravine && !(options.world && options.stream.authored) ? valley : snapshot;
         auto gpu = Device(options);
-        std::cout << (options.world            ? "Alder Basin | "
-                      : options.weather.ravine ? "River Tarn | "
-                                               : "Alder Reach | ")
-                  << gpu->Info().adapter << " | " << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | "
-                  << objects.objects.Size() << " instances\n";
+        if (options.timings)
+            Require(gpu->SetGpuTiming(true));
         Renderer renderer(*gpu, options.shadow, options.supersample);
-        if (options.world)
+        if (options.Demo())
+        {
+            const auto models =
+                options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
+            for (const auto& model : models.models)
+            {
+                NGIN::World::Instance obj;
+                obj.id = valley.objects.Size() + 1;
+                obj.current = obj.previous = NGIN::Math::AffineMatrix3D{};
+                obj.mesh.value = model.id;
+                obj.tint.channels = {1, 1, 1, 1};
+                valley.objects.PushBack(obj);
+            }
+            if (options.sponza)
+                renderer.Load(models);
+            else
+                renderer.OpenWorld(directory / "trees.bin", options.stream, &models);
+        }
+        else if (options.world)
             renderer.OpenWorld(directory / "trees.bin", options.stream);
         else
             renderer.Load(options.weather.ravine ? LoadRavine(directory / "trees.bin")
                                                  : LoadGeometry(directory / "trees.bin"));
+        renderer.SetLighting(options.lighting);
+        std::cout << (options.sponza           ? "Sponza | "
+                      : options.stream.chapel  ? "Chapel | "
+                      : options.world          ? "Alder Basin | "
+                      : options.weather.ravine ? "River Tarn | "
+                                               : "Alder Reach | ")
+                  << gpu->Info().adapter << " | " << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | "
+                  << objects.objects.Size() << " instances\n";
+        if (options.lighting.view != LightingView::Ambient)
+        {
+            const auto& config = options.lighting;
+            bool hardware = config.trace != TraceMode::Compute && gpu->Info().rayQueries;
+            if (config.view == LightingView::Reference)
+                std::cout << "Reference | hardware | rays 128, bounces " << config.bounces << '\n';
+            else
+                std::cout << "Surface cache | " << (hardware ? "hardware" : "compute") << " | patches "
+                          << config.capacity << ", rays "
+                          << (options.device.presentation || options.filmRate || options.stream.cold
+                                  ? config.rays
+                                  : config.StillPaths(hardware))
+                          << ", bounces " << config.bounces << '\n';
+        }
         if (options.device.presentation)
-            Window(*gpu, renderer, options, objects, pack, landscape);
+            Window(*gpu, renderer, options, objects, pack, landscape, directory);
         else
             Offscreen(renderer, options, objects, pack, landscape);
         const auto [nearCount, farCount] = renderer.ShadowUpdates();
+        if (options.timings)
+        {
+            std::vector<double> ms;
+            for (const auto& sample : Require(gpu->DrainGpuTimings()))
+                if (sample.label == "GI surface cache")
+                    ms.push_back(sample.nanoseconds * 1.e-6);
+            if (!ms.empty())
+            {
+                std::sort(ms.begin(), ms.end());
+                std::cout << "GI dispatch and composite GPU | samples " << ms.size() << ", p50 " << ms[ms.size() / 2]
+                          << " ms, p95 " << ms[ms.size() * 95 / 100] << " ms\n";
+            }
+        }
         if (options.world)
         {
             const auto stats = renderer.Streaming();

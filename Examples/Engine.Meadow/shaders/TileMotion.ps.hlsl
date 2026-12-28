@@ -9,7 +9,11 @@ struct Result
     float4 motion : SV_Target1;
 };
 
+#ifdef GI_RECEIVER
+Result GroundColor(Pixel p)
+#else
 Result main(Pixel p)
+#endif
 {
     Result o;
     o.color=SurfaceColor(p);
