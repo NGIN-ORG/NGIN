@@ -34,5 +34,12 @@
   </Generate>
   <Stage>
     <File From="content/briar.scene.json" To="briar.scene.json" />
+    <File From="content/review.scene.json" To="review.scene.json" />
+    <File From="content/kingfisher.scene.json" To="kingfisher.scene.json" />
+    <File From="PLAY.md" To="PLAY.md" />
+    <File From="../../LICENSE" To="LICENSE" />
   </Stage>
+  <Publish>
+    <Archive Name="demo" Format="zip" Output="dist/Engine.Forest-${project.version}-demo.zip" />
+  </Publish>
 </Executable>

@@ -29,7 +29,12 @@
     <File From="../../build/players/Engine.Woodland/actions/generated/content.ngap" To="content.ngap" />
     <File From="content/glen.map" To="glen.map" />
     <File From="content/trail.run" To="trail.run" />
+    <File From="PLAY.md" To="PLAY.md" />
+    <File From="../../LICENSE" To="LICENSE" />
   </Stage>
+  <Publish>
+    <Archive Name="demo" Format="zip" Output="dist/Engine.Woodland-${project.version}-demo.zip" />
+  </Publish>
   <Test Name="woodland" Timeout="90">
     <Argument>--verify</Argument>
     <Argument>--allow-software</Argument>

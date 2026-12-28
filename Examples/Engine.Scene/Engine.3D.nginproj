@@ -30,7 +30,11 @@
   <Stage>
     <File From="../../build/players/Engine.3D/actions/generated/content.ngap" To="content.ngap" />
     <File From="content/grove.scene.json" To="scene.json" />
+    <File From="../../LICENSE" To="LICENSE" />
   </Stage>
+  <Publish>
+    <Archive Name="demo" Format="zip" Output="dist/Engine.3D-${project.version}-demo.zip" />
+  </Publish>
   <Test Name="scene" Timeout="60">
     <Argument>--verify-scene</Argument>
     <Argument>--allow-software</Argument>

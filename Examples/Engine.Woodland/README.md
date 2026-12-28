@@ -21,6 +21,10 @@ For a portable local copy of the running layout, copy the entire
 `build/players/Engine.Woodland/stage` directory. Launch `bin/Engine.Woodland` from
 the copied directory, using the `.exe` suffix on Windows. The staged game reads
 `content.ngap`, `glen.map` and optionally `trail.run` beside `bin`.
+Use `ngin publish` with the same project, configuration and output arguments
+to create `dist/Engine.Woodland-0.1.0-demo.zip`. Extract the archive in full.
+The packaged game locates its default map and pack relative to its executable.
+Explicit map, replay, save and capture paths follow the working directory.
 
 | Action | Keyboard / mouse | Xbox layout |
 | --- | --- | --- |

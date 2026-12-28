@@ -43,6 +43,10 @@ ngin run --project Examples/Engine.Forest/Engine.Forest.nginproj --configuration
 
 Append `--` and application flags to the run command. Windows defaults to
 D3D12 and accepts `--vulkan`. Linux prefers Vulkan and accepts `--opengl`.
+Use `ngin publish` with the same project, configuration and output arguments
+to create `dist/Engine.Forest-0.1.0-demo.zip`. See [PLAY.md](PLAY.md) for
+the packaged controls and [90-second route](content/review.scene.json).
+
 To test software Vulkan such as llvmpipe when no hardware Vulkan adapter
 is available, use `-- --vulkan --allow-software --width 800 --height 450 --shadow-size 1024`.
 Add `--still-air` to stop vegetation movement. This allows the renderer to

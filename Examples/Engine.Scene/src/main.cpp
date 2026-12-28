@@ -19,7 +19,7 @@ namespace Player
     struct Options
     {
         G::DeviceDesc device{.presentation = true};
-        std::string_view scene{"scene.json"};
+        std::string_view scene{};
         unsigned frames{};
         bool d3d12{}, verify{}, inspect{};
     };
@@ -199,11 +199,14 @@ try
 {
     using namespace NGIN;
     const auto options = Player::Parse(argc, argv);
+    const auto binary = IO::Path(argv[0]).Parent();
+    const auto content = binary.Filename() == "bin" ? binary.Parent() : IO::Path{};
+    const auto document = options.scene.empty() ? content.Join("scene.json") : IO::Path(options.scene);
     IO::FileView storage, file;
-    if (!storage.Open(IO::Path("content.ngap"))) throw std::runtime_error("Cannot map content.ngap");
+    if (!storage.Open(content.Join("content.ngap"))) throw std::runtime_error("Cannot map content.ngap");
     const auto pack = Assets::PackView::Open(storage.Data());
     if (!pack) throw std::runtime_error(std::string(pack.error()));
-    if (!file.Open(IO::Path(options.scene))) throw std::runtime_error("Cannot map " + std::string(options.scene));
+    if (!file.Open(document)) throw std::runtime_error("Cannot map " + std::string(document.View()));
     const auto scene = Scene::Parse({reinterpret_cast<const char*>(file.Data().data()), file.Data().size()});
     if (!scene) throw std::runtime_error(scene.error().CStr());
     if (const auto valid = Scene::Validate(*scene, &*pack); !valid) throw std::runtime_error(valid.error().CStr());

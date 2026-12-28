@@ -22,7 +22,8 @@ namespace Moss
     {
         G::DeviceDesc device{};
         bool d3d{}, verify{}, edit{}, hidden{}, zoom{}, headless{};
-        const char* level = "glen.map";
+        const char* level{};
+        IO::Path content;
         const char* save = "workshop.map";
         const char* capture{};
         const char* replay{};
@@ -32,6 +33,8 @@ namespace Moss
     auto Parse(int argc, char** argv) -> Options
     {
         Options o;
+        const auto binary = IO::Path(argv[0]).Parent();
+        if (binary.Filename() == "bin") o.content = binary.Parent();
         for (int i = 1; i < argc; ++i)
         {
             const std::string_view flag = argv[i];
@@ -276,7 +279,7 @@ namespace Moss
 
     void Run(const Options& o)
     {
-        const auto level = Level::Load(IO::Path(o.level));
+        const auto level = Level::Load(o.level ? IO::Path(o.level) : o.content.Join("glen.map"));
         Game game(level);
         const auto input = o.replay ? ReadReplay(IO::Path(o.replay)) : Replay{};
         if (o.tick > input.Size()) throw std::runtime_error("Replay ends before requested tick");
@@ -291,7 +294,7 @@ namespace Moss
             return;
         }
         IO::FileView storage;
-        if (!storage.Open(IO::Path("content.ngap"))) throw std::runtime_error("Cannot open content.ngap");
+        if (!storage.Open(o.content.Join("content.ngap"))) throw std::runtime_error("Cannot open content.ngap");
         const auto pack = Assets::PackView::Open(storage.Data());
         if (!pack) throw std::runtime_error(std::string(pack.error()));
         auto device = Device(o);
