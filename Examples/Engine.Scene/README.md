@@ -27,6 +27,11 @@ ngin run --project Examples/Engine.Scene/Engine.2D.nginproj --configuration Rele
 ngin run --project Examples/Engine.Scene/Engine.3D.nginproj --configuration Release --output build/players/Engine.3D
 ```
 
+Use `ngin publish` with the same project, configuration and output directory
+as the player command to make a portable ZIP in `dist`. Extract it in full.
+Players launched from `bin` locate their default scene and pack one directory
+above the binary. Explicit `--scene` paths use the working directory.
+
 **Keep each command's output path.** The current [Stage contract](../../docs/reference/project-manifest.md#stage-and-publish)
 resolves files relative to the manifest. Each project's `Stage` selects its own
 `actions/generated/content.ngap` from the directory above. Changing only
