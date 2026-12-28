@@ -29,13 +29,15 @@ namespace Forest
     class Renderer
     {
       public:
-        Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false, bool taa = false);
+        Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false, bool taa = false,
+                 bool diagnostics = false);
         ~Renderer();
         void Load(const Mesh &, bool probes = false);
         auto UpdateLandmarks(const Mesh &) -> bool;
         void Present(const Frame &, const G::AcquiredImage &);
         void Preview(const Frame &, const G::AcquiredImage &, G::Rect region);
         auto Capture(const Frame &, unsigned width, unsigned height) -> Image;
+        void WriteDiagnostics(const Frame &, unsigned width, unsigned height, const char* directory);
         auto Resident() const -> Residency;
         auto MeshPath() const -> bool;
         auto PyramidBytes() const -> std::uint64_t;

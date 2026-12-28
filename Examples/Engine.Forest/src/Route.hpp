@@ -23,6 +23,12 @@ namespace Forest
         static void BuildSite(Site site, const Grove& grove, TriangleSink sink, void* context);
         [[nodiscard]] auto Floor(float x, float z, float terrain) const -> float;
         [[nodiscard]] auto Lights() const -> const Lanterns& { return m_lights; }
+        [[nodiscard]] auto WoodlandId() const -> NGIN::UInt64
+        {
+            for (const auto& site : m_sites.objects)
+                if (site.mesh.value == Woodland) return site.id;
+            return 0;
+        }
         [[nodiscard]] auto BrookSamples() const -> std::span<const Vec3>
         {
             return {m_brook.begin(), m_brook.Size()};

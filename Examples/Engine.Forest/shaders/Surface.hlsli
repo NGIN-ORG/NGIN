@@ -14,4 +14,7 @@ struct Surface
     float4 canopy : TEXCOORD10; // Foliage coordinates, reciprocal viewport extent.
     float4 previousTime : TEXCOORD11; // Previous clip X, Y, W and scene clock.
     float4 localLight : TEXCOORD12;
+#ifdef WRITE_DIAGNOSTICS
+    nointerpolation uint sourceTriangle : TEXCOORD13;
+#endif
 };

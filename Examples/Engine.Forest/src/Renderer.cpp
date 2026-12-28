@@ -1,4 +1,5 @@
 #include "Renderer.hpp"
+#include "DiagnosticCapture.hpp"
 #include "Mesh.hpp"
 #include "SurfaceTile.hpp"
 #include "Probes.hpp"
@@ -177,6 +178,13 @@ namespace Forest
         std::array<Texture, 2> shadowMaps;
         Texture radiance, depth, capture, lightGrid, reflected;
         Buffer pixels;
+        bool diagnostics{}, captureLayers{}, haveLayers{};
+        Texture hitSurface;
+        Buffer layerReadback;
+        Access hitState{Access::Undefined};
+        unsigned layerPitch{};
+        NGIN::Containers::Vector<NGIN::UInt64> owners;
+        NGIN::UInt64 woodland{};
 
         auto Create(PipelineDesc desc) -> Pipeline
         {
@@ -214,6 +222,13 @@ namespace Forest
             groupCount = unsigned(total);
             solidCount = unsigned(data.vertices.Size());
             landmarkVertices = data.landmarkVertices;
+            if (diagnostics)
+            {
+                if (!data.woodland || data.owners.Size() * 3 != solidCount)
+                    throw std::runtime_error("Forest diagnostics require scene object ownership");
+                owners = data.owners;
+                woodland = data.woodland;
+            }
             const auto& info = device.Info();
             // Four 32-triangle meshlets per reserved X coordinate. The extra
             // dispatch dimension keeps large streamed views within the per-axis limit.
@@ -395,9 +410,9 @@ namespace Forest
             Require(device.Submit(Require(cmd.Close())));
         }
 
-        Impl(Device &gpu, unsigned size, bool useMesh, bool useHiZ, bool useTaa)
+        Impl(Device &gpu, unsigned size, bool useMesh, bool useHiZ, bool useTaa, bool diagnostic)
             : device(gpu), owned{gpu, {}}, targets{gpu, {}}, scene{gpu, {}}, shadowSize(size),
-              requestMesh(useMesh), hiz(useHiZ), taa(useTaa)
+              requestMesh(useMesh), hiz(useHiZ), taa(useTaa || diagnostic), diagnostics(diagnostic)
         {
             for (auto &frame : slots)
             {
@@ -446,10 +461,11 @@ namespace Forest
             const std::array materials{geometry[0], geometry[1], shadowRead,
                                        BindingLayout{3, BindingType::SampledTexture},
                                        BindingLayout{5, BindingType::ReadBuffer, sizeof(Probe)}, mask, foliageSampler, surface, forest, herbs, lights};
-            const std::array motionTarget{ColorTarget{Format::RGBA16Float}};
-            const auto extra = std::span(motionTarget).first(taa ? 1 : 0);
-            lit = Create({.vertex = Shader(taa ? "Motion.vs" : "Forest.vs"),
-                          .fragment = Shader(taa ? "Motion.ps" : "Forest.ps"),
+            const std::array motionTarget{ColorTarget{Format::RGBA16Float}, ColorTarget{Format::RGBA32Float}};
+            const auto extra = std::span(motionTarget).first(diagnostics ? 2 : taa ? 1 : 0);
+            const auto fragment = Shader(diagnostics ? "Diagnostic.ps" : taa ? "Motion.ps" : "Forest.ps");
+            lit = Create({.vertex = Shader(diagnostics ? "Diagnostic.vs" : taa ? "Motion.vs" : "Forest.vs"),
+                          .fragment = fragment,
                           .bindings = materials,
                           .colorFormat = Format::RGBA16Float,
                           .label = "Canopy",
@@ -463,12 +479,12 @@ namespace Forest
                                    .bindings = cullBindings, .label = "Meshlet expansion"});
                 const std::array layout{materials[0], materials[1], materials[2], materials[3],
                                         BindingLayout{4, BindingType::ReadBuffer, 4}, materials[4], mask, foliageSampler, surface, forest, herbs, lights};
-                meshLit = Create({.fragment = Shader(taa ? "Motion.ps" : "Forest.ps"),
+                meshLit = Create({.fragment = fragment,
                                   .bindings = layout,
                                   .colorFormat = Format::RGBA16Float,
                                   .label = "Canopy meshlets",
                                   .depth = DepthMode::GreaterEqual,
-                                  .mesh = Shader(taa ? "Motion.ms" : "Forest.ms"),
+                                  .mesh = Shader(diagnostics ? "Diagnostic.ms" : taa ? "Motion.ms" : "Forest.ms"),
                                   .additionalColors = extra});
             }
             if (taa)
@@ -574,6 +590,15 @@ namespace Forest
             horizontal = glowLayers[0];
             bloom = glowLayers[1];
             depth = texture(w, h, Format::D32Float, "Forest depth");
+            if (diagnostics)
+            {
+                hitSurface = texture(w, h, Format::RGBA32Float, "Triangle ordinal and raster depth");
+                hitState = Access::Undefined;
+                haveLayers = false;
+                layerPitch = (w * 8 + 511) & ~511u;
+                layerReadback = targets.Keep(device.CreateBuffer(
+                    {4ull * layerPitch * h, Memory::Readback, "Linear HDR, motion and hit diagnostics"}));
+            }
             capture = {};
             if (offscreen)
             {
@@ -637,6 +662,7 @@ namespace Forest
             Require(graph.Import(indices, Access::IndexRead));
             Require(graph.Import(slot.bounds, Access::ComputeRead, slot.boundsReady));
             Require(graph.Import(output, initial));
+            if (diagnostics) Require(graph.Import(hitSurface, hitState));
             for (auto tex : {radiance, reflected, depth, lightGrid, shadowMaps[0], shadowMaps[1], horizontal, bloom})
                 Require(graph.Import(tex, rendered ? Access::FragmentRead : Access::Undefined));
             Require(graph.Import(slot.sprites, slot.done ? Access::VertexRead : Access::Undefined));
@@ -728,6 +754,7 @@ namespace Forest
                 pass.uses.push_back({woods, Access::VertexRead});
                 pass.uses.push_back({understory, Access::VertexRead});
                 if (shade && taa) pass.uses.push_back({motion[frameNumber % 2], Access::ColorAttachment});
+                if (shade && diagnostics) pass.uses.push_back({hitSurface, Access::ColorAttachment});
                 if (shade)
                     for (auto texture : materialsTile) pass.uses.push_back({texture, Access::FragmentRead});
                 for (auto texture : leaves) pass.uses.push_back({texture, Access::FragmentRead});
@@ -815,8 +842,11 @@ namespace Forest
                                                    Binding{shadowMaps[1]}, Binding{probes}, mask, sampler, detail,
                                                    Binding{woods}, Binding{understory}, Binding{lightGrid}};
                            if (taa)
-                               Require(cmd.BeginAttachments(std::array{ColorAttachment{radiance}, ColorAttachment{motion[next]}},
-                                                            {depth, 0}));
+                           {
+                               const std::array outputs{ColorAttachment{radiance}, ColorAttachment{motion[next]},
+                                                        ColorAttachment{hitSurface}};
+                               Require(cmd.BeginAttachments(std::span(outputs).first(diagnostics ? 3 : 2), {depth, 0}));
+                           }
                            else Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
                            Require(cmd.SetIndexBuffer(indices));
                            if (meshPath && frame.culling)
@@ -921,6 +951,22 @@ namespace Forest
             const auto finish = [](CommandRecorder &, const RG::Resources &) -> Result<void> { return {}; };
             if (capture.device)
             {
+                if (captureLayers)
+                {
+                    Require(graph.Import(layerReadback, haveLayers ? Access::HostRead : Access::CopyDest));
+                    graph.Add({"Diagnostic layers", Queue::Graphics,
+                               {{resolved, Access::CopySource}, {motion[next], Access::CopySource},
+                                {hitSurface, Access::CopySource}, {layerReadback, Access::CopyDest}},
+                               [&](CommandRecorder& cmd, const RG::Resources&) {
+                                   const auto plane = std::uint64_t(layerPitch) * height;
+                                   Require(cmd.CopyTexture(resolved, layerReadback, layerPitch, false));
+                                   Require(cmd.CopyTexture(motion[next], layerReadback, layerPitch, false, {}, plane));
+                                   return cmd.CopyTexture(hitSurface, layerReadback, 2 * layerPitch, false, {}, 2 * plane);
+                               }});
+                    graph.Add({"Restore temporal inputs", Queue::Graphics,
+                               {{resolved, Access::FragmentRead}, {motion[next], Access::FragmentRead},
+                                {layerReadback, Access::HostRead}}, finish, true});
+                }
                 Require(graph.Import(pixels, rendered ? Access::HostRead : Access::CopyDest));
                 graph.Add({"Capture",
                            Queue::Graphics,
@@ -943,6 +989,8 @@ namespace Forest
             slot.done = points.back();
             slot.built = hiz;
             slot.countState = capture.device ? Access::CopySource : Access::IndirectRead;
+            hitState = captureLayers ? Access::CopySource : Access::ColorAttachment;
+            haveLayers |= captureLayers;
             previousShadow = key;
             previousView = packet;
             rendered = true;
@@ -950,11 +998,56 @@ namespace Forest
         }
     };
 
-    Renderer::Renderer(Device &device, std::uint32_t size, bool requestMesh, bool hiz, bool taa)
-        : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size, requestMesh, hiz, taa))
+    Renderer::Renderer(Device &device, std::uint32_t size, bool requestMesh, bool hiz, bool taa, bool diagnostics)
+        : m_impl(NGIN::Memory::MakeScoped<Impl>(device, size, requestMesh, hiz, taa, diagnostics))
     {
     }
     Renderer::~Renderer() = default;
+
+    void Renderer::WriteDiagnostics(const Frame& scene, unsigned width, unsigned height, const char* directory)
+    {
+        namespace D = Diagnostics;
+        auto& r = *m_impl;
+        if (!r.diagnostics || !r.stream || !directory || !*directory)
+            throw std::runtime_error("Diagnostic capture needs a loaded forest and output directory");
+        const D::FS::path root(directory);
+        D::FS::create_directories(root);
+        if (!D::FS::is_empty(root)) throw std::runtime_error("Diagnostic output directory must be empty");
+        const auto cameras = D::Cameras();
+        const auto& info = r.device.Info();
+        std::ostringstream metadata;
+        metadata << D::Version << ' ' << width << ' ' << height << ' ' << D::Frames << ' ' << D::Poster << '\n'
+                 << "api " << (info.api == Api::Vulkan ? "Vulkan" : info.api == Api::D3D12 ? "D3D12" : "OpenGL")
+                 << " adapter " << std::quoted(info.adapter) << " driver " << std::quoted(info.driver) << '\n'
+                 << "mesh " << r.meshPath << " hiz " << r.hiz << " probes " << (r.useProbes && scene.indirect)
+                 << " shadow " << r.shadowSize << " temporal 1\n" << std::setprecision(9);
+        for (std::size_t shot = 0; shot < cameras.size(); ++shot)
+        {
+            const auto path = root / D::Shots[shot];
+            D::FS::create_directory(path);
+            const auto& camera = cameras[shot];
+            const auto frame = D::Pose(scene, camera, D::Poster);
+            metadata << D::Shots[shot] << " eye " << frame.eye.x << ' ' << frame.eye.y << ' ' << frame.eye.z
+                     << " forward " << frame.forward.x << ' ' << frame.forward.y << ' ' << frame.forward.z
+                     << " tanHalfFov " << frame.fov << " day " << frame.sunlight << " speed " << camera.speed
+                     << " seconds " << frame.seconds << " wind " << frame.wind << '\n';
+            ResetHistory();
+            for (int tick = -8; tick < int(D::Frames); ++tick)
+            {
+                r.captureLayers = tick == int(D::Poster);
+                const auto output = Capture(D::Pose(scene, camera, tick), width, height);
+                if (tick < 0) continue;
+                D::Display(path / D::ClipFrame(unsigned(tick)), output);
+                if (r.captureLayers)
+                    D::Layers(path, r.device, r.layerReadback, width, height, r.layerPitch, std::span(r.owners), r.woodland);
+            }
+            std::cout << "Captured " << D::Shots[shot] << " at " << width << 'x' << height << '\n';
+        }
+        // A failed or interrupted capture never has a complete manifest.
+        auto index = D::Output(root / "capture.txt");
+        index << metadata.str();
+        index.close();
+    }
 
     auto Renderer::MeshPath() const -> bool { return m_impl->meshPath; }
 

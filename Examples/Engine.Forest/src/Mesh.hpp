@@ -4,6 +4,7 @@
 #include <NGIN/Containers/Vector.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <type_traits>
 
 namespace Forest
 {
@@ -59,6 +60,10 @@ namespace Forest
         NGIN::Containers::Vector<Vertex> vertices;
         NGIN::Containers::Vector<unsigned> indices;
         NGIN::Containers::Vector<Group> groups;
+        // Diagnostic captures resolve rasterized triangle ordinals back to
+        // authored 64-bit IDs after Morton sorting. Ordinary meshes omit them.
+        NGIN::Containers::Vector<NGIN::UInt64> owners;
+        NGIN::UInt64 woodland{};
         bool wilderness;
         NGIN::Scene::Landscape landscape;
 
@@ -81,15 +86,31 @@ namespace Forest
             landmarkVertices = unsigned(sites.vertices.Size());
         }
 
-        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr, Part part = Part::World)
+        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr, Part part = Part::World,
+                      bool captureOwners = false)
             : wilderness(!voxel), landscape(grove.Landscape())
         {
-            struct Triangle
+            if (captureOwners) Build<true>(grove, voxel, route, part);
+            else Build<false>(grove, voxel, route, part);
+        }
+
+    private:
+        template<bool Capture>
+        void Build(const Grove &grove, bool voxel, const Route* route, Part part)
+        {
+            struct Empty {};
+            struct Tagged { NGIN::UInt64 owner{}; };
+            struct Triangle : std::conditional_t<Capture, Tagged, Empty>
             {
                 Vec3 a, b, c;
                 unsigned material, tint, growth, key;
             };
-            NGIN::Containers::Vector<Triangle> triangles;
+            struct Batch
+            {
+                NGIN::Containers::Vector<Triangle> triangles;
+                NGIN::UInt64 owner{};
+            } batch;
+            auto& triangles = batch.triangles;
             triangles.Reserve(part == Part::Landmarks ? 8192 : voxel ? 150000 : 300000);
             const auto collect =
                 [](void *data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned material, Vec3 growth) {
@@ -99,11 +120,19 @@ namespace Forest
                     };
                     const unsigned tint = Pack(rgb), weights = Pack(growth);
                     const auto key = cell(center.x) | (cell(center.y) << 1) | (cell(center.z) << 2);
-                    static_cast<NGIN::Containers::Vector<Triangle> *>(data)->PushBack({a, b, c, material, tint, weights, key});
+                    auto& target = *static_cast<Batch*>(data);
+                    Triangle triangle{{}, a, b, c, material, tint, weights, key};
+                    if constexpr (Capture) triangle.owner = target.owner;
+                    target.triangles.PushBack(triangle);
                 };
-            if (route && !voxel) route->Build(grove, collect, &triangles, part == Part::World);
-            else grove.BuildGrove(voxel, collect, &triangles);
+            if (route && !voxel)
+            {
+                route->Build(grove, collect, &batch, part == Part::World, Capture ? &batch.owner : nullptr);
+                if constexpr (Capture) woodland = route->WoodlandId();
+            }
+            else grove.BuildGrove(voxel, collect, &batch);
             std::sort(triangles.begin(), triangles.end(), [](const auto &a, const auto &b) { return a.key < b.key; });
+            if constexpr (Capture) owners.Reserve(triangles.Size());
             vertices.Reserve(triangles.Size() * 3);
             indices.Reserve(triangles.Size() * 3 + 9);
             for (unsigned first = 0; first < triangles.Size(); first += 64)
@@ -113,6 +142,7 @@ namespace Forest
                 for (unsigned i = first; i < first + 64 && i < triangles.Size(); ++i)
                 {
                     const auto &tri = triangles[i];
+                    if constexpr (Capture) owners.PushBack(tri.owner);
                     const auto normal = Unit(Cross(tri.b - tri.a, tri.c - tri.a));
                     auto growth = tri.growth;
                     for (auto v : {tri.a, tri.b, tri.c})

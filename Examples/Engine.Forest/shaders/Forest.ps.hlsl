@@ -178,8 +178,15 @@ float4 main(Surface i
 #ifdef WRITE_MOTION
             , out float4 motion : SV_Target1
 #endif
+#ifdef WRITE_DIAGNOSTICS
+            , out float4 diagnostic : SV_Target2
+#endif
             ) : SV_Target0
 {
+#ifdef WRITE_DIAGNOSTICS
+    // Two exact 16-bit words, the rasterizer's reversed Z and material.
+    diagnostic = float4(i.sourceTriangle & 65535, i.sourceTriangle >> 16, i.position.z, i.material & 127);
+#endif
     float3 eye = i.eyeDay.xyz;
     float day = i.eyeDay.w;
     float3 d = eye - i.world;

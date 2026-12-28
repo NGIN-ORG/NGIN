@@ -6,6 +6,11 @@ Surface ShadeVertex(uint id)
     Camera cam = view[0];
     Vertex v = FetchVertex(id,cam);
     Surface o;
+#ifdef WRITE_DIAGNOSTICS
+    // Both geometry paths use the same three consecutive corners. Zero
+    // denotes uncovered sky. Indirect compaction never changes this ordinal.
+    o.sourceTriangle = id / 3 + 1;
+#endif
     o.world = Wind(v, cam);
     Vertex animated = v;
     v.material &= 127;

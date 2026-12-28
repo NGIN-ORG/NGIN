@@ -41,7 +41,7 @@ namespace Forest
             auto Bake(bool blocks) const -> bool { return probes || !(blocks || noProbes); }
             const char *sequence = nullptr;
             unsigned lookout{}, soakSeconds{}, memoryMiB{};
-            const char *soakLog = nullptr;
+            const char *soakLog = nullptr, *diagnostics = nullptr;
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
 #else
@@ -91,6 +91,8 @@ namespace Forest
                     o.trace = true;
                 else if (flag == "--gpu-timings")
                     o.gpuTimings = true;
+                else if (flag == "--diagnostics")
+                    o.diagnostics = next();
                 else if (flag == "--capture")
                     o.capture = next();
                 else if (flag == "--sequence")
@@ -151,6 +153,7 @@ namespace Forest
                                  "  [--mute] start without forest sound. M toggles ambience in interactive play.\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
+                                 "  [--diagnostics DIR] export temporal forest review buffers offscreen.\n"
                                  "  [--soak-seconds N --memory-mib N --soak-log file.csv] stress rapid reversals.\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
                                  "  [--lookout 3..7] explore a wilderness location. R returns to the trail.\n"
@@ -167,7 +170,9 @@ namespace Forest
                     throw std::runtime_error("Forest soak requires duration, memory cap and log, and its own route");
                 o.clean = true;
             }
-            if (bool(o.soakSeconds) + o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
+            if (o.diagnostics && (o.voxel || o.sequence || o.expedition || o.cameraRoute || o.lookout || o.trailStep || o.hdr))
+                throw std::runtime_error("--diagnostics requires the default forest camera and SDR presentation");
+            if (bool(o.diagnostics) + bool(o.soakSeconds) + o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
                 throw std::runtime_error("Choose one output mode");
             if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
             if (o.trace && !o.record) throw std::runtime_error("--trace requires --record");
@@ -634,7 +639,7 @@ namespace Forest
     {
         const auto o = Parse(argc, argv);
         G::DeviceDesc desc{
-            .validation = o.validation, .allowSoftware = o.software, .presentation = !o.verify && !o.capture && !o.sequence};
+            .validation = o.validation, .allowSoftware = o.software, .presentation = !o.verify && !o.capture && !o.sequence && !o.diagnostics};
         auto device = CreateDevice(o, desc);
         const auto &info = device->Info();
         std::cout << "Briar | " << ApiName(info.api) << " | " << info.adapter << " | " << info.driver << '\n';
@@ -651,9 +656,11 @@ namespace Forest
         game.Update(settings, 0);
         for (unsigned i = 0; !o.expedition && !o.cameraRoute && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
-        Renderer renderer(*device, o.shadow, o.mesh, o.hiz, o.taa);
-        renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()), o.Bake(game.Voxel()));
-        if (o.verify)
+        Renderer renderer(*device, o.shadow, o.mesh, o.hiz, o.taa || o.diagnostics, bool(o.diagnostics));
+        renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks(), Mesh::Part::World, bool(o.diagnostics)), o.Bake(game.Voxel()));
+        if (o.diagnostics)
+            renderer.WriteDiagnostics(game.Extract(o.width, o.height), o.width, o.height, o.diagnostics);
+        else if (o.verify)
         {
             if (o.hdr) renderer.VerifyHdr(game.Extract(o.width, o.height), o.width, o.height);
             Verify(renderer, game, o);

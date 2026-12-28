@@ -25,6 +25,8 @@ add_custom_command(OUTPUT "${previewPack}" BYPRODUCTS ${previewInputs}
     DEPENDS ForestRouteAssets ngin_asset_cooker VERBATIM)
 add_custom_target(ForestRoutePack DEPENDS "${previewPack}")
 add_executable(Engine.Forest src/main.cpp src/Renderer.cpp src/Game.cpp src/Ambience.cpp)
+add_executable(ForestCompare tools/Compare.cpp)
+target_compile_features(ForestCompare PRIVATE cxx_std_23)
 target_link_libraries(Engine.Forest PRIVATE ForestRoute)
 target_link_libraries(Engine.Forest PRIVATE NGIN::Engine NGIN::Platform NGIN::RenderGraph NGIN::Graphics::Vulkan NGIN::Renderer::Visibility)
 target_link_libraries(Engine.Forest PRIVATE NGIN::Base::Serialization)
@@ -55,6 +57,7 @@ ngin_compile_shaders(Engine.Forest ${shader_options}
     shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl shaders/Lights.cs.hlsl
     shaders/Water.vs.hlsl shaders/Water.ps.hlsl
     shaders/Motion.vs.hlsl shaders/Motion.ms.hlsl shaders/Motion.ps.hlsl shaders/Temporal.ps.hlsl shaders/DisplayTemporal.ps.hlsl
+    shaders/Diagnostic.vs.hlsl shaders/Diagnostic.ms.hlsl shaders/Diagnostic.ps.hlsl
     shaders/DisplayHdr.ps.hlsl shaders/DisplayTemporalHdr.ps.hlsl shaders/HudHdr.vs.hlsl
     shaders/Sprite.vs.hlsl shaders/Sprite.ps.hlsl shaders/Hud.vs.hlsl shaders/Hud.ps.hlsl)
 if(WIN32)
@@ -115,6 +118,27 @@ foreach(api IN LISTS apis)
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error|Forest stream fell behind")
     endif()
 endforeach()
+add_test(NAME Forest.SoakNeedsLimits COMMAND Engine.Forest --soak-seconds 1)
+set_tests_properties(Forest.SoakNeedsLimits PROPERTIES WILL_FAIL TRUE)
+if(WIN32)
+    foreach(api IN ITEMS vulkan d3d12)
+        add_test(NAME Forest.${api}.Diagnostics COMMAND "${CMAKE_COMMAND}"
+            "-DPLAYER=$<TARGET_FILE:Engine.Forest>" "-DCOMPARE=$<TARGET_FILE:ForestCompare>"
+            "-DAPI=${api}" "-DVALIDATION=${NGIN_FOREST_VALIDATION}" "-DSOFTWARE=${NGIN_FOREST_SOFTWARE}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/Diagnostics.cmake")
+        set_tests_properties(Forest.${api}.Diagnostics PROPERTIES TIMEOUT 300)
+    endforeach()
+    if(NGIN_FOREST_WINDOW)
+        # Launch directly. Wrapping a Win32 player in execute_process can
+        # suppress its initial WM_SIZE and stall the first present.
+        foreach(cap IN ITEMS 1 1536)
+            add_test(NAME Forest.d3d12.Soak${cap}MiB COMMAND Engine.Forest --d3d12 --width 640 --height 360
+                --mute --soak-seconds 1 --memory-mib ${cap} --soak-log "${CMAKE_CURRENT_BINARY_DIR}/soak-${cap}.csv")
+            set_tests_properties(Forest.d3d12.Soak${cap}MiB PROPERTIES TIMEOUT 90)
+        endforeach()
+        set_tests_properties(Forest.d3d12.Soak1MiB PROPERTIES PASS_REGULAR_EXPRESSION "Soak memory cap exceeded")
+    endif()
+endif()
 add_executable(ForestGroveTests tests/GroveTests.cpp src/Grove.cpp)
 target_link_libraries(ForestGroveTests PRIVATE NGIN::Scene)
 target_compile_features(ForestGroveTests PRIVATE cxx_std_23)
