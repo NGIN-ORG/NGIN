@@ -15,6 +15,12 @@ the view above the canopy. **R** returns to the trail. Watch for
 
 ## Play
 
+For image review, run `Engine.Forest --d3d12 --width 1280 --height 720
+--diagnostics captures` with a new directory. Open the local
+[frame viewer](tools/Review.html) and select the captures folder.
+The [review guide](docs/diagnostics.md) covers the five shots, motion,
+depth, linear light and scene object IDs.
+
 For comparison runs add `--trace --gpu-timings --record run.json` to
 `--benchmark N`. The CSV includes a graphics queue span in nanoseconds,
 from the first submitted list (including page upload) through the Present

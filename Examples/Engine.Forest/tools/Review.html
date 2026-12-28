@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Briar · Frame review</title>
+<style>
+:root { color-scheme:dark; --paper:#e9e9da; --muted:#a6afa5; --line:#39443e; --amber:#f3be65 }
+* { box-sizing:border-box }
+body { margin:0; color:var(--paper); background:#151c19; font:14px/1.35 "Segoe UI",sans-serif;
+       height:100dvh; display:flex; flex-direction:column; min-width:330px }
+header,nav,footer,.row { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+header,nav,footer { padding:9px 16px }
+header { border-bottom:1px solid var(--line) }
+h1 { margin:0 12px 0 0; font:italic 26px Georgia,serif; color:#d5e0bb }
+small,#source { color:var(--muted); font-size:12px }
+#source { margin-left:auto }
+nav { background:#202924; border-bottom:1px solid var(--line) }
+button,select,.folder { padding:7px 10px; border:1px solid #48554e; border-radius:4px;
+                         color:inherit; background:#28332e; font:inherit; cursor:pointer }
+button:disabled,select:disabled { opacity:.45; cursor:default }
+button:enabled:hover,.folder:hover { background:#39453d }
+.folder:focus-within,button:focus-visible,select:focus-visible { outline:2px solid var(--amber) }
+.folder { max-width:32ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.folder input { position:absolute; width:1px; height:1px; opacity:0 }
+label { display:flex; align-items:center; gap:7px }
+.spacer { flex:1 }
+main { min-height:170px; flex:1; overflow:auto; background:#0a100e; display:grid; position:relative }
+#frame { margin:auto; display:block; image-rendering:pixelated; cursor:crosshair }
+#empty { margin:auto; text-align:center; padding:24px; color:var(--muted) }
+#empty strong { color:var(--paper); font-size:18px; font-weight:500; display:block; margin-bottom:8px }
+#readout { padding:8px 16px; background:#202924; font:13px/1.4 Consolas,monospace;
+           min-height:35px; display:flex; gap:18px; flex-wrap:wrap }
+#delta,.accent { color:var(--amber) }
+#status { font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums }
+#status.error { color:#faa38d }
+footer { border-top:1px solid var(--line) }
+#timeline { display:grid; grid-template-columns:repeat(24,1fr); gap:2px; min-width:240px; flex:1 }
+#timeline button { height:32px; padding:0; position:relative; border:none; background:#303d36; border-radius:1px }
+#timeline button:after { content:""; position:absolute; bottom:0; left:0; right:0; height:var(--height,0); background:#cf873d }
+#timeline button[aria-current=true] { outline:2px solid #e8edd3; outline-offset:-2px; z-index:1; background:#69816a }
+#timeline button[aria-current=true]:after { inset-inline:2px; bottom:2px }
+#timeline button:enabled:hover { background:#57695c }
+#time { width:13ch; white-space:nowrap; font-variant-numeric:tabular-nums }
+#play { min-width:62px }
+[hidden] { display:none !important }
+@media(max-width:700px) { header,nav,footer { padding:6px; gap:6px } #source { margin:0 } #timeline { order:4; flex-basis:100% } }
+</style>
+</head>
+<body>
+<header>
+<h1>Briar</h1>
+<label class="folder"><input id="reference" type="file" webkitdirectory multiple><span id="aName">Open reference</span></label>
+<label class="folder"><input id="candidate" type="file" webkitdirectory multiple disabled><span id="bName">Open candidate</span></label>
+<div id="source">Local frame review</div>
+</header>
+<nav>
+<label>Shot <select id="shot" disabled>
+<option value="bark">Close bark</option><option value="backlight">Backlit leaves</option>
+<option value="stand">Dense stand</option><option value="canopy">Canopy</option><option value="vista">Vista</option>
+</select></label>
+<label>Layer <select id="layer" disabled>
+<option value="display">Display</option><option value="linear">Linear HDR</option>
+<option value="depth">Depth</option><option value="objects">Object IDs</option><option value="motion">Motion</option>
+</select></label>
+<label>View <select id="view" disabled>
+<option value="reference">Reference</option><option value="candidate">Candidate</option>
+<option value="wipe">Wipe</option><option value="diff">Differences</option>
+</select></label>
+<label id="splitControl" hidden>Split <input type="range" min="0" max="100" value="50" id="split"></label>
+<div class="spacer"></div>
+<label>Zoom <select id="zoom"><option value="0">Fit</option><option value="1">1:1</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+</nav>
+<main id="stage">
+<div id="empty"><strong>Open a Briar capture folder</strong>Choose the folder containing capture.txt. Files stay on this computer.</div>
+<canvas id="frame" hidden></canvas>
+</main>
+<div id="readout"><span id="xy">Move over the frame to inspect a pixel.</span><span id="aValue"></span><span id="bValue"></span><span id="delta"></span></div>
+<footer>
+<div class="row"><button id="prev" disabled aria-label="Previous frame">‹</button><button id="play" disabled>Play</button><button id="next" disabled aria-label="Next frame">›</button></div>
+<div id="timeline" aria-label="Clip frames"></div>
+<span id="time">12 / 23 · 24 fps</span>
+<button id="scan" disabled>Find peak in clip</button>
+</footer>
+<footer>
+<div id="status" role="status">Space plays or pauses. Arrow keys step one frame.</div>
+<div class="spacer"></div>
+<button id="before" disabled aria-label="Previous changed pixel">‹</button>
+<span id="point">Changed pixels</span>
+<button id="after" disabled aria-label="Next changed pixel">›</button>
+<button id="focus" disabled>Zoom to peak</button>
+</footer>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const canvas = $("frame"), ctx = canvas.getContext("2d", {alpha:false});
+const shot = $("shot"), layer = $("layer"), view = $("view"), zoom = $("zoom");
+const poster = 12, frames = 24;
+let source, candidate, current, tick = poster, selected = 0, playing = false, scanning = false;
+let generation = 0, renderId = 0, cachedBytes = 0;
+const cache = new Map(), frameButtons = [];
+for (let i=0; i<frames; ++i) {
+    const button = document.createElement("button");
+    button.disabled = true;
+    button.title = "Frame " + i;
+    button.setAttribute("aria-label",button.title);
+    button.onclick = () => seek(i);
+    $("timeline").append(button);
+    frameButtons.push(button);
+}
+function status(text, error=false) {
+    $("status").textContent = text;
+    $("status").classList.toggle("error",error);
+}
+function controls() {
+    const still = layer.value !== "display";
+    for (const id of ["prev","next","play"]) $(id).disabled = !source || still || scanning;
+    $("scan").disabled = !candidate || still || scanning;
+    $("scan").textContent = scanning ? "Scanning…" : "Find peak in clip";
+    $("play").textContent = playing ? "Pause" : "Play";
+    $("candidate").disabled = !source;
+    view.disabled = !candidate;
+    shot.disabled = layer.disabled = !source;
+    $("splitControl").hidden = view.value !== "wipe";
+    for (let i=0;i<frames;++i) {
+        frameButtons[i].disabled = !source || still || scanning;
+        frameButtons[i].setAttribute("aria-current",String(tick===i));
+    }
+    $("time").textContent = still ? "Frame 12" : String(tick).padStart(2,"0")+" / 23 · 24 fps";
+    const count = current?.points.length || 0;
+    $("before").disabled = $("after").disabled = count<2 || playing || scanning;
+    $("focus").disabled = !count || playing || scanning;
+    $("point").textContent = count ? (selected+1)+" / "+count+(current.changes>count?" sampled":"") : "Changed pixels";
+}
+function stop() {
+    if (playing) ++generation;
+    playing=false;
+    controls();
+}
+function fail(error) {
+    stop();
+    status(error.message || String(error),true);
+}
+function reset() {
+    ++generation; ++renderId;
+    playing=false; scanning=false; current=undefined; tick=poster;
+    cache.clear(); cachedBytes=0;
+    for (let i=0;i<frames;++i) {
+        frameButtons[i].style.removeProperty("--height");
+        frameButtons[i].title="Frame "+i;
+    }
+    controls();
+}
+async function open(input, first) {
+    if (!input.files.length) return;
+    try {
+        const files = new Map();
+        const folder = input.files[0].webkitRelativePath.split("/")[0];
+        for (const file of input.files) files.set(file.webkitRelativePath.slice(folder.length+1),file);
+        if (!files.has("capture.txt")) throw Error("Select the folder directly containing capture.txt");
+        const meta = await files.get("capture.txt").text();
+        const head = /^BriarDiagnostics-1 (\d+) (\d+) 24 12\napi (\w+) /.exec(meta);
+        if (!head) throw Error("Unsupported capture index");
+        const data = {files,meta,folder,width:Number(head[1]),height:Number(head[2]),api:head[3]};
+        if (data.width<320 || data.width>8192 || data.height<240 || data.height>8192)
+            throw Error("Invalid dimensions");
+        if (!first && meta!==source.meta) throw Error("Match the reference API, hardware, dimensions and camera settings");
+        reset();
+        if (first) {
+            source=data; candidate=undefined;
+            $("aName").textContent="A  "+folder;
+            $("bName").textContent="Open candidate";
+            $("source").textContent=data.api+" · "+data.width+" × "+data.height;
+            canvas.width=data.width; canvas.height=data.height;
+            $("empty").hidden=true; canvas.hidden=false;
+            view.value="reference"; zoom.value="0";
+        } else {
+            candidate=data;
+            $("bName").textContent="B  "+folder;
+            view.value="diff";
+        }
+        fit();
+        await draw();
+    } catch (e) { fail(e); }
+    finally { input.value=""; }
+}
+$("reference").onchange = e=>open(e.currentTarget,true);
+$("candidate").onchange = e=>open(e.currentTarget,false);
+function fit() {
+    if (!source) return;
+    const stage = $("stage");
+    const scale=Number(zoom.value)||Math.min(stage.clientWidth/canvas.width,stage.clientHeight/canvas.height);
+    canvas.style.width=Math.floor(canvas.width*scale)+"px";
+    canvas.style.height=Math.floor(canvas.height*scale)+"px";
+}
+new ResizeObserver(fit).observe($("stage"));
+async function plane(capture, type, index) {
+    const file = type==="display" ? "frame-"+String(index).padStart(3,"0")+".ppm" :
+                 type==="objects" ? "objects.u64le" : type+".pfm";
+    const path = shot.value+"/"+file, data = capture.files.get(path);
+    if (!data) throw Error(capture.folder+" is missing "+path);
+    if (cache.has(data)) {
+        const value=cache.get(data); cache.delete(data); cache.set(data,value);
+        return value;
+    }
+    const {width:w,height:h}=capture;
+    const rgb=type==="display", id=type==="objects", channels=type==="depth"||id?1:3;
+    const header = id ? "" : (rgb?"P6":channels===1?"Pf":"PF")+"\n"+w+" "+h+"\n"+(rgb?"255":"-1.0")+"\n";
+    const size = w*h*channels*(rgb?1:id?8:4);
+    if (data.size!==header.length+size) throw Error("Unexpected size for "+path);
+    const bytes=await data.arrayBuffer();
+    if (header!==new TextDecoder().decode(new Uint8Array(bytes,0,header.length))) throw Error("Invalid header for "+path);
+    const values=rgb ? new Uint8Array(bytes,header.length) : id ? new BigUint64Array(bytes) : new Float32Array(bytes.slice(header.length));
+    const result={type,values,channels,flipped:!rgb&&!id};
+    if (!cache.has(data)) {
+        cache.set(data,result); cachedBytes+=values.byteLength;
+        while (cachedBytes>128*1024*1024 && cache.size>1) {
+            const oldest=cache.keys().next().value;
+            cachedBytes-=cache.get(oldest).values.byteLength;
+            cache.delete(oldest);
+        }
+    }
+    return result;
+}
+function offset(p,i) {
+    if (p.flipped) i=(canvas.height-1-Math.floor(i/canvas.width))*canvas.width+i%canvas.width;
+    return i*p.channels;
+}
+function distance(a,b,i) {
+    const k=offset(a,i), x=a.values, y=b.values;
+    if (a.type==="objects") return Number(x[k]!==y[k]);
+    if (a.channels===1) return Math.abs(x[k]-y[k]);
+    return Math.max(Math.abs(x[k]-y[k]), Math.abs(x[k+1]-y[k+1]), Math.abs(x[k+2]-y[k+2]));
+}
+const tone = x=>255*Math.sqrt(Math.max(0,x)/(1+Math.max(0,x)));
+const clamp = x=>Math.max(0,Math.min(255,Math.round(x)));
+function color(p,i) {
+    const k=offset(p,i), v=p.values;
+    if (p.type==="display") return v[k] | v[k+1]<<8 | v[k+2]<<16;
+    if (p.type==="objects") {
+        const id=v[k];
+        return id===0n ? 0 : (Math.imul(Number((id^(id>>32n))&0xffffffffn),0x926573) & 0xeeeeee) | 0x303030;
+    }
+    if (p.type==="depth") return clamp(255*Math.log1p(512*v[k])/Math.log(513))*0x010101;
+    if (p.type==="motion") return clamp(128+v[k]*canvas.width*14) |
+        clamp(128+v[k+1]*canvas.height*14)<<8 | (v[k+2]>0?100:0)<<16;
+    return clamp(tone(v[k])) | clamp(tone(v[k+1]))<<8 | clamp(tone(v[k+2]))<<16;
+}
+function differences(a,b) {
+    const points=[];
+    let changes=0, peak=0, strongest=-1;
+    if (b) for(let i=0;i<canvas.width*canvas.height;++i) {
+        const difference=distance(a,b,i);
+        if (difference===0) continue;
+        ++changes;
+        if (difference>peak) { peak=difference; strongest=i; }
+        if (points.length<4096) points.push(i);
+    }
+    if (strongest>=0 && !points.includes(strongest)) points.push(strongest);
+    points.sort((i,j)=>distance(a,b,j)-distance(a,b,i));
+    return {a,b,changes,peak,points};
+}
+const number = v=>typeof v==="bigint" ? v.toString() : Number.isInteger(v) ? String(v) : Number(v.toPrecision(6)).toString();
+function values(p,i) {
+    const k=offset(p,i);
+    return Array.from(p.values.subarray(k,k+p.channels),number).join("  ");
+}
+function inspect(i) {
+    if (!current) return;
+    const {a,b}=current;
+    $("xy").textContent="x "+i%canvas.width+"  y "+Math.floor(i/canvas.width);
+    $("aValue").textContent="A  "+values(a,i);
+    $("bValue").textContent=b ? "B  "+values(b,i) : "";
+    $("delta").textContent=b ? "Δ "+number(distance(a,b,i)) : "";
+}
+function paint() {
+    if (!current) return;
+    const {a,b,changes,peak,points}=current, mode=view.value, w=canvas.width, h=canvas.height;
+    const image=ctx.createImageData(w,h), rgb=new Uint32Array(image.data.buffer);
+    const split=Math.round(w*Number($("split").value)/100);
+    for(let i=0;i<rgb.length;++i) {
+        let c=color(b && (mode==="candidate" || (mode==="wipe" && i%w>=split)) ? b : a,i);
+        if(mode==="diff" && b) {
+            const d=distance(a,b,i);
+            c=d>0 ? 255 | clamp(200-170*d/peak)<<8 | 20<<16 : (c>>>2)&0x3f3f3f;
+        }
+        rgb[i]=0xff000000|c;
+    }
+    ctx.putImageData(image,0,0);
+    if(mode==="wipe") { ctx.fillStyle="#fff"; ctx.fillRect(split,0,1,h); }
+    if(mode==="diff" && points.length) {
+        const scale=Math.max(.35,w/Math.max(1,canvas.clientWidth));
+        const ring=(i,r,color)=>{
+            ctx.strokeStyle=color; ctx.lineWidth=Math.max(.5,scale);
+            ctx.beginPath(); ctx.arc(i%w+.5,Math.floor(i/w)+.5,r*scale,0,Math.PI*2); ctx.stroke();
+        };
+        if (changes<=512) for(const i of points) ring(i,4,"#ffbe5eaa");
+        ring(points[selected],10,"#f9fffa");
+    }
+    const unit={linear:"Tone-mapped preview · raw RGB",motion:"UV offset X, Y and prior clip W",
+                objects:"Scene ID · zero is sky",depth:"Reversed depth · log preview",display:"RGB8"}[a.type];
+    status(unit+(b?" · "+changes.toLocaleString()+" changed pixels · peak "+number(peak):""));
+    inspect(points[selected] ?? Math.floor(h/2)*w+Math.floor(w/2));
+    controls();
+}
+async function draw() {
+    const id=++renderId;
+    try {
+        const [a,b]=await Promise.all([plane(source,layer.value,tick),candidate&&plane(candidate,layer.value,tick)]);
+        if(id!==renderId)return;
+        current=differences(a,b); selected=0;
+        paint();
+    } catch (e) {
+        if(id!==renderId)return;
+        current=undefined;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        for(const key of ["xy","aValue","bValue","delta"]) $(key).textContent="";
+        throw e;
+    }
+}
+function seek(i) {
+    if (!source || scanning || layer.value!=="display") return;
+    stop(); tick=(i+frames)%frames; draw().catch(fail);
+}
+function toggle() {
+    if (playing) return stop();
+    if (!source || layer.value!=="display" || scanning) return;
+    playing=true; controls();
+    const start=performance.now(), initial=tick, token=generation;
+    const animate=async now=>{
+        if (!playing || generation!==token) return;
+        const frame=(initial+Math.floor(Math.max(0,now-start)*24/1000))%frames;
+        try {
+            if (frame!==tick) {tick=frame; await draw();}
+            if (playing) requestAnimationFrame(animate);
+        } catch(e) {fail(e);}
+    };
+    requestAnimationFrame(animate);
+}
+async function scan() {
+    if (!candidate || scanning) return;
+    stop(); scanning=true; controls();
+    const token=generation;
+    try {
+        let peak=-1, strongest=0;
+        const peaks=[];
+        for (let i=0;i<frames;++i) {
+            const [a,b]=await Promise.all([plane(source,"display",i),plane(candidate,"display",i)]);
+            if(token!==generation)return;
+            let max=0;
+            for(let j=0;j<a.values.length;++j) max=Math.max(max,Math.abs(a.values[j]-b.values[j]));
+            peaks.push(max);
+            if(max>peak) {peak=max; strongest=i;}
+            status("Inspecting frame "+(i+1)+" of 24");
+        }
+        for (let i=0;i<frames;++i) {
+            frameButtons[i].title="Frame "+i+" · peak "+peaks[i];
+            frameButtons[i].style.setProperty("--height",peaks[i]?Math.max(3,Math.round(26*peaks[i]/peak))+"px":"0");
+        }
+        tick=strongest; view.value="diff"; await draw();
+    } catch(e) { if (token===generation) fail(e); }
+    finally { if (token===generation) {scanning=false; controls();} }
+}
+function center() {
+    if(!current?.points.length)return;
+    const i=current.points[selected], area=$("stage");
+    area.scrollLeft=canvas.offsetLeft+(i%canvas.width+.5)*canvas.clientWidth/canvas.width-area.clientWidth/2;
+    area.scrollTop=canvas.offsetTop+(Math.floor(i/canvas.width)+.5)*canvas.clientHeight/canvas.height-area.clientHeight/2;
+}
+function move(step, focus=false) {
+    if(!current?.points.length || scanning || playing)return;
+    selected=focus?0:(selected+step+current.points.length)%current.points.length;
+    view.value="diff";
+    if(focus)zoom.value="4";
+    fit(); paint(); center();
+}
+$("focus").onclick=()=>move(0,true);
+$("before").onclick=()=>move(-1);
+$("after").onclick=()=>move(1);
+$("scan").onclick=scan;
+$("prev").onclick=()=>seek(tick-1);
+$("next").onclick=()=>seek(tick+1);
+$("play").onclick=toggle;
+shot.onchange=layer.onchange=()=>{reset(); draw().catch(fail);};
+view.onchange=()=>{stop(); paint();};
+zoom.onchange=()=>{fit();paint();center();};
+$("split").oninput=paint;
+canvas.onpointermove=e=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=Math.floor((e.clientX-rect.left)*canvas.width/rect.width), y=Math.floor((e.clientY-rect.top)*canvas.height/rect.height);
+    if(x>=0 && y>=0 && x<canvas.width && y<canvas.height)inspect(y*canvas.width+x);
+};
+document.onkeydown=e=>{
+    if(["SELECT","INPUT"].includes(e.target.tagName) || e.altKey || e.ctrlKey || e.metaKey)return;
+    if(e.code==="Space" && e.target.tagName!=="BUTTON"){e.preventDefault();if(!e.repeat)toggle();}
+    if(e.key==="ArrowLeft")seek(tick-1);
+    if(e.key==="ArrowRight")seek(tick+1);
+    if(e.key==="[")move(-1);
+    if(e.key==="]")move(1);
+};
+</script>
+</body>
+</html>
