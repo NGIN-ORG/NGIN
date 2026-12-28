@@ -83,6 +83,21 @@ fixed number of frames. Run the [weather checks](tests/Weather.py) with
 `python -I Examples/Engine.Meadow/tests/Weather.py d3d12`, then repeat
 with `vulkan`. They require a staged player and hardware validation layers.
 
+To keep a motion reference, use `--film FPS` with `--shot flight` and
+`--capture`. It writes 18 seconds of consecutive binary P6 frames in
+one file. The fixed step is independent of render speed. At 30 fps
+the following command writes 540 frames, about 1.49 GB. Choose an
+output file that can be overwritten. Use a single capture without
+`--film` for `--progress` and `--verify`.
+
+```powershell
+& $game --d3d12 --shot flight --width 1280 --height 720 --quality 2 --supersample --film 30 --capture build/tarn.ppm
+```
+
+The [review clip](../../docs/journal/m7/river-tarn.mp4) encodes those
+frames to H.264. Compare fine leaves in the original player when checking
+motion. Compression loses detail.
+
 ## Play the same document in the editor
 
 ```powershell

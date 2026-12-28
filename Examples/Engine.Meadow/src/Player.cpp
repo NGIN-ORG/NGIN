@@ -32,6 +32,7 @@ namespace Meadow
         using Landscape = NGIN::Scene::Landscape;
         using Pack = NGIN::Assets::PackView;
         constexpr unsigned Warmup = 8;
+        constexpr unsigned FlightSeconds = 18;
 
         struct Options
         {
@@ -42,7 +43,7 @@ namespace Meadow
             bool replay{}, verify{}, supersample{};
             std::filesystem::path scene, capture, save{"alder.save"};
             std::string_view shot;
-            unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048};
+            unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             float time{};
             Weather weather;
             float progress{};
@@ -92,6 +93,8 @@ namespace Meadow
                     o.save = next();
                 else if (flag == "--capture")
                     o.capture = next();
+                else if (flag == "--film")
+                    o.filmRate = Number(next(), 1u, 120u);
                 else if (flag == "--shot")
                     o.shot = next();
                 else if (flag == "--time")
@@ -162,6 +165,9 @@ namespace Meadow
             if ((o.benchmark && (o.verify || o.frames || !o.capture.empty())) ||
                 (o.frames && !o.replay && (o.verify || !o.capture.empty())))
                 throw std::runtime_error("Choose a capture, verification, window frame count or benchmark");
+            if (o.filmRate && (o.capture.empty() || o.shot != "flight" || o.verify || o.progress != 0))
+                throw std::runtime_error(
+                    "Use --film FPS with --shot flight and --capture, without verification or progress");
             o.device.presentation = o.capture.empty() && !o.verify;
             return o;
         }
@@ -217,10 +223,8 @@ namespace Meadow
             return {game.Eye(), game.Forward(), std::tan(.52f), seconds, 0, game.Snapshot(), &pack};
         }
 
-        void Write(const Image& image, const std::filesystem::path& path)
+        void Write(const Image& image, std::ostream& file)
         {
-            std::ofstream file(path, std::ios::binary);
-            file.exceptions(std::ios::badbit | std::ios::failbit);
             file << "P6\n" << image.width << ' ' << image.height << "\n255\n";
             std::vector<char> row(std::size_t(image.width) * 3);
             for (unsigned y = 0; y < image.height; ++y)
@@ -229,7 +233,6 @@ namespace Meadow
                     std::copy_n(image.rgba.data() + 4 * (y * image.width + x), 3, row.data() + 3 * x);
                 file.write(row.data(), std::streamsize(row.size()));
             }
-            file.close();
         }
 
         void Report(const Game& game, unsigned ticks)
@@ -286,6 +289,25 @@ namespace Meadow
         void Offscreen(Renderer& renderer, const Options& o, const Snapshot& objects, const Pack& pack,
                        const Landscape& scene)
         {
+            if (o.filmRate)
+            {
+                const auto frames = o.filmRate * FlightSeconds;
+                const auto dir =
+                    o.capture.has_parent_path() ? o.capture.parent_path() : std::filesystem::current_path();
+                if (std::filesystem::space(dir).available < frames * (3ull * o.width * o.height + 32))
+                    throw std::runtime_error("Insufficient space for uncompressed flight capture");
+                std::ofstream film(o.capture, std::ios::binary);
+                film.exceptions(std::ios::badbit | std::ios::failbit);
+                for (unsigned i = 0; i < frames; ++i)
+                {
+                    const auto frame =
+                        Shot(o, objects, pack, scene, double(i) / frames, o.time + float(i) / o.filmRate);
+                    Write(renderer.Capture(frame, o.width, o.height), film);
+                }
+                film.close();
+                std::cout << frames << " PPM frames at " << o.filmRate << " fps\n";
+                return;
+            }
             std::unique_ptr<Game> game;
             const auto steps = o.frames ? o.frames : ReplayTicks;
             if (o.replay)
@@ -320,7 +342,12 @@ namespace Meadow
                     throw std::runtime_error("Meadow animation check failed");
             }
             if (!o.capture.empty())
-                Write(image, o.capture);
+            {
+                std::ofstream out(o.capture, std::ios::binary);
+                out.exceptions(std::ios::badbit | std::ios::failbit);
+                Write(image, out);
+                out.close();
+            }
         }
 
         void Timings(std::vector<double>& intervals, unsigned width, unsigned height, bool ravine)
@@ -426,7 +453,7 @@ namespace Meadow
                 {
                     const double duration =
                         scene.camera.Size() ? double(scene.camera[scene.camera.Size() - 1].tick) / 60 : 1;
-                    seconds = o.time + progress * (o.weather.ravine ? 18 : duration);
+                    seconds = o.time + progress * (o.weather.ravine ? FlightSeconds : duration);
                 }
                 else if (!game)
                     seconds += dt;
@@ -499,7 +526,7 @@ namespace Meadow
                 }
                 if (o.weather.ravine && !o.benchmark)
                 {
-                    progress = std::fmod(o.progress + (seconds - o.time) / 18., 2.);
+                    progress = std::fmod(o.progress + (seconds - o.time) / FlightSeconds, 2.);
                     if (progress > 1)
                         progress = 2 - progress;
                     if (!manual)

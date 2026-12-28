@@ -34,6 +34,11 @@ def main():
                             ("--wind", "6"), ("--progress", "1.1"), ("--elevation", "89")]:
             run(flag, value, error="Invalid numeric option")
         run("--shadows", "stale", error="Choose live, cached or proxy")
+        run("--shot", "river", "--film", "1", error="Use --film FPS")
+        first = run("--shot", "flight")[0]
+        film = run("--shot", "flight", "--film", "1")[0]
+        if len(film) != 18 * len(first) or not film.startswith(first) or film.endswith(first):
+            raise RuntimeError("Flight capture lost a frame or changed its starting pose")
 
         # Each --verify draws the original, an exact repeat, a subpixel offset
         # and a later frame. The first three have the same wind clock.
