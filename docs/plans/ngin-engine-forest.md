@@ -12,6 +12,12 @@ Start with [the first six changes](#first-six-changes). The
 what evidence closes each stage. Names, scene sizes, hardware budgets and
 quality thresholds below are proposals. No performance result is implied.
 
+## M4.5 development checkpoint
+
+The [forest and editor review](measurements/m45-review.md) records the
+boundary checks, native preview workflow, GPU contracts, 1440p and 4K
+measurements, and remaining work before release qualification.
+
 ## M4 development checkpoint
 
 The [implementation and test record](measurements/m4-review.md) links to the

@@ -32,8 +32,11 @@ checkout without the developer shell or a build, use one of these commands.
 
 To edit the [Bell Crossing route](../../Examples/Engine.Forest/README.md),
 run `Open-Editor.ps1 -Scene Briar` once from the developer shell. This also
-builds the forest's preview pack in `build/editor/briar`. Launch it again with
-`-NoBuild -Scene Briar`. Once cooked, it is listed with the other projects.
+builds the forest's preview pack in `build/editor/briar` and stages the
+lit renderer in `build/editor/provider`. Launch it again with
+`-NoBuild -Scene Briar`. Pass `-Lightweight` to skip the plugin. Once cooked,
+the forest is listed with the other projects. The launcher loads the
+renderer only when started with `-Scene Briar`.
 Saving writes `Examples/Engine.Forest/content/briar.scene.json`. The shipped
 game generates its detailed vegetation and lighting around the authored
 landmarks. The editor can switch between a lightweight cooked view and a

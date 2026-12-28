@@ -5,7 +5,13 @@ projectiles or fireflies while you play, then switch to an editable block
 world and try the same trail again. Both worlds use the same input, simulation
 plugins, camera, shaders and GPU visibility pass.
 
-![Briar on Vulkan. Sunbeams light a woodland path past a birch and an amber crystal.](docs/briar.jpg)
+![The Bell Crossing in the lit forest, rendered on Vulkan.](docs/bell-gate.jpg)
+
+For the [M4.5 measurements and review route](../../docs/plans/measurements/m45-review.md),
+start at **3** for the river, **4** for copper-coloured woods or **7** for
+the view above the canopy. **R** returns to the trail. Watch for
+[butterflies](docs/wildlife.md) near flower patches. **M** toggles the
+[spatial ambience](docs/ambience.md). Pass `--mute` for a silent start.
 
 ## Play
 
@@ -264,8 +270,9 @@ remove `--taa` from the last command and use another output name.
 ./build/forest/Engine.Forest --camera-route --trail-step 345 --taa --capture bridge.ppm
 ```
 
-The [motion pass](shaders/Motion.hlsli) repeats the actual visible geometry,
-including wind and player bending, with both camera packets. An eight-phase
+The [temporal variant](shaders/Motion.ps.hlsl) writes radiance and motion
+in the same draw. It projects both poses of the [animated vertex](shaders/Canopy.hlsli)
+and applies one coverage test to both outputs. An eight-phase
 subpixel jitter moves the sample position. [Reprojection](shaders/Temporal.ps.hlsl)
 rejects invalid coordinates and inconsistent prior depth. It clips history
 to the new 3 × 3 neighborhood and reduces reuse for high contrast and large
@@ -282,7 +289,7 @@ D3D12 each had zero differing pixels on both reset comparisons.
 
 Two paired RGBA16F allocations store radiance, motion and linear depths.
 `temporalBytes` reports 112.5 MiB at 1440p or 253.125 MiB at 4K.
-The [matched sample](docs/temporal-benchmarks.json) used the same RTX 4080
+The earlier M4 [matched sample](docs/temporal-benchmarks.json) used the same RTX 4080
 indexed trail settings as above. Each row gives two uninstrumented 600-frame
 runs, then mean costs from a separate timestamped TAA run.
 
@@ -293,8 +300,8 @@ runs, then mean costs from a separate timestamped TAA run.
 | Vulkan | 3840 × 2160 | 283.5 | 226.2 | 5.310 | 430.1 | 296.9 |
 | D3D12 | 3840 × 2160 | 278.9 | 230.5 | 5.379 | 431.8 | 297.9 |
 
-Spatial filtering remains the default given the added pass, bandwidth
-and memory cost. These measurements cover a single hardware configuration.
+That sample predates the combined pass. Spatial filtering remains the
+default given the bandwidth and memory cost of temporal history.
 
 ### Explore the wider forest
 
@@ -304,18 +311,22 @@ generator covers the other 4,080 cells. Press **3** to walk by the stream
 at Kingfisher Bend, **4** to explore Copper Hollow, **5** for Fern Ridge,
 **6** for Birchwood and **7** to fly over the canopy. Press **R** to
 restart on the main trail. Use `--lookout 3` through `--lookout 7` at
-launch or in a capture. Two standalone checks exercise the full map.
+launch or in a capture. The additional eight-second river camera crosses
+the 192 m cell boundary just above the water.
+
+![Kingfisher Bend, a river through the streamed woodland](docs/kingfisher.jpg)
 
 ```sh
 ./build/forest/ForestStreamTests --survey
 ./build/forest/Engine.Forest --expedition --benchmark 600 --record expedition.json
 ./build/forest/Engine.Forest --expedition --capture canopy.ppm --trail-step 195
+./build/forest/Engine.Forest --scene Examples/Engine.Forest/content/kingfisher.scene.json --camera-route --taa
 ```
 
 The CPU survey builds every wilderness cell at **both** levels of detail.
 It checks page capacities for the base and additional geometry separately.
 On the Windows Release build the survey generated 53,040 canopy trees,
-5,493,226 grass and fern clumps and 99,479,118 detailed triangles.
+5,493,226 grass and fern clumps and 100,031,992 detailed triangles.
 The count excludes the central route, saplings and flowers from the
 population totals. The triangles include all wilderness geometry.
 Population depends on climate, slope, soil
@@ -327,8 +338,8 @@ and trail particles, so it has its own benchmark name in JSON.
 The [streamer](src/Stream.cpp) uses two rolling grids. The outer grid
 holds 11 × 11 cells, with one guard ring. Terrain, trunks, roots and main
 branches persist in place. A 5 × 5 inner grid adds small foliage and
-secondary branches. Each plant contracts to its own root between 13 and
-26 m, with staggered thresholds. The [same deformation](shaders/Inputs.hlsli)
+secondary branches. Each plant contracts to its own root between 16 and
+28 m, with staggered thresholds. The [same deformation](shaders/Inputs.hlsli)
 applies to motion, color and both shadow passes. A cold crossing test
 renders independent populations 0.2 mm apart across a cell boundary.
 Two Base workers share at most six outstanding jobs. Each frame publishes
@@ -502,6 +513,12 @@ controls vegetation motion in the player. G toggles it on and off.
   first active projectile contributes, and the same deformation applies
   to the shadow and color passes. For background on painting stiffness into vertex colors,
   see [Tiago Sousa's vegetation chapter in GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis).
+- Two generated, mipmapped tiles carry [broadleaf and pine cutouts](src/Foliage.hpp)
+  and [bark, mineral relief and fallen leaves](src/SurfaceTile.hpp). The
+  mask filter adjusts the threshold distribution at each level to retain
+  coverage. See [Computing Alpha Mipmaps](https://the-witness.net/news/2010/09/computing-alpha-mipmaps/).
+  Water uses an approximate sky and treeline reflection. Distant mountain
+  silhouettes belong to the sky and sit outside the playable terrain.
 - [Material shading](shaders/Forest.ps.hlsl) uses filtered detail normals,
   a GGX sun reflection with correlated Smith visibility, and a diffuse
   lobe weighted by the remaining light. See [Filament's shading equations](https://google.github.io/filament/Filament.md.html).
