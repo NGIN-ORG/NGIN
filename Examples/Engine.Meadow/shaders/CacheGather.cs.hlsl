@@ -35,7 +35,7 @@ void main(uint2 id : SV_DispatchThreadID)
         uint own=FindPatch(s.key);
         float cold=0;
         if(settings[0].reuse.y && own!=0xffffffffu)
-            cold=1-saturate((cache[own].originAge.w-1)*.25);
+            cold=1-saturate((cache[own].moments.w-4)/16);
         // Keep the receiver tap. Rotate and stratify the eight surrounding
         // taps per pixel, without adding frame-to-frame sampling noise.
         uint seed=MixBits(id.x+id.y*4096);
@@ -68,7 +68,7 @@ void main(uint2 id : SV_DispatchThreadID)
             {
                 // A just-revealed patch has only a handful of paths. Let
                 // compatible, converged neighbors contribute while it fills.
-                w*=lerp(.4,1,saturate(v.originAge.w/5));
+                w*=lerp(.4,1,saturate(v.moments.w/20));
             }
             r+=w*v.r; g+=w*v.g; b+=w*v.b;
             weight+=w;

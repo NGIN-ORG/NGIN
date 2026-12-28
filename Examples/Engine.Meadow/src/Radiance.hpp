@@ -44,6 +44,15 @@ namespace Meadow
         bool bounceCache{true}, stochasticGather{true};
         std::array<LocalLight, 4> lights{};
         auto StillPaths(bool hardware) const -> unsigned { return stillRays ? stillRays : hardware ? 32u : 8u; }
+        auto WarmupPaths(bool hardware) const -> unsigned
+        {
+            // An explicit --rays budget applies even to newly exposed surfaces.
+            return hardware && !stillRays && rays == 4 && view != LightingView::Direct ? 8u : 0u;
+        }
+        auto ReuseBounces() const -> bool
+        {
+            return bounceCache && bounces > 1 && (view == LightingView::Surface || view == LightingView::Indirect);
+        }
     };
 
     // Triangle order is shared with the hardware instance. Software traversal

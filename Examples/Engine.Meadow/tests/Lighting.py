@@ -53,6 +53,17 @@ def main():
         change = sum(difference(a[::13], b[::13]) for a, b in zip(sequence[31:], sequence[32:])) / 16
         print(f"Live arcade mean frame delta {change:.3f}", flush=True)
         require(change < .55, "Unstable surface lighting at a fixed camera")
+        # A patch can look stable after a long hold but flash on reveal.
+        # The default hardware budget should improve the very first frame.
+        target = capture("--demo sponza --shot arcade --gi reference")
+        fixed = capture("--demo sponza --shot arcade --rays 4", frames=2)
+        cold, control = difference(sequence[0], target), difference(fixed[0], target)
+        print(f"Cold arcade error, adaptive {cold:.3f}, fixed {control:.3f}", flush=True)
+        require(cold < .9 * control, "Extra paths failed to improve newly visible receivers")
+        trail = capture("--world reach --shot trail --gi surface", frames=24)
+        change = sum(difference(a[::13], b[::13]) for a, b in zip(trail[15:], trail[16:])) / 8
+        print(f"Live trail mean frame delta {change:.3f}", flush=True)
+        require(change < 2.2, "Unstable coverage along sky and canopy edges")
         # A cold frame must be independent of uninitialised cache storage.
         # Subsequent hits use the separate diffuse continuation table.
         no_reuse = capture("--demo sponza --shot arcade --bounce-cache off", frames=8)
@@ -83,6 +94,9 @@ def main():
         switched = capture(emit + " --switch-emission", frames=16)
         clean = capture(emit + " --emission 0", frames=8)
         require(switched[8:] == clean, "A light switch retained pre-switch illumination")
+        lanterns = capture("--demo chapel --switch-emission", frames=16)
+        unlit = capture("--demo chapel --lamps 0 --emission 0", frames=8)
+        require(lanterns[8:] == unlit, "Chapel retained pre-switch lighting or reconstruction history")
         for x, y, c in ((177, 174, 0), (420, 189, 2)):
             require(channel(lit, x, y, c) > max(channel(off, x, y, c), channel(lit, x, y, 2-c)) + 40,
                     "Lost colored emission on the arcade")

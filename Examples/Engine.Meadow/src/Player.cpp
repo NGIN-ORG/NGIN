@@ -1114,12 +1114,17 @@ namespace Meadow
             if (config.view == LightingView::Reference)
                 std::cout << "Reference | hardware | rays 128, bounces " << config.bounces << '\n';
             else
+            {
+                const bool live =
+                    options.device.presentation || options.filmRate || options.sequence || options.stream.cold;
                 std::cout << "Surface cache | " << (hardware ? "hardware" : "compute") << " | patches "
-                          << config.capacity << ", rays "
-                          << (options.device.presentation || options.filmRate || options.sequence || options.stream.cold
-                                  ? config.rays
-                                  : config.StillPaths(hardware))
-                          << ", bounces " << config.bounces << '\n';
+                          << config.capacity << ", rays " << (live ? config.rays : config.StillPaths(hardware));
+                if (live && config.WarmupPaths(hardware))
+                    std::cout << " (first two updates " << config.WarmupPaths(hardware) << ")";
+                std::cout << ", bounces " << config.bounces << ", gather "
+                          << (config.stochasticGather ? "stochastic" : "grid") << ", bounce cache "
+                          << (live && config.ReuseBounces() ? "on" : "off") << '\n';
+            }
         }
         if (options.device.presentation)
             Window(*gpu, renderer, options, objects, pack, landscape, directory);

@@ -296,15 +296,19 @@ namespace
             previous = camera;
             prior = config;
             const auto paths = still ? config.StillPaths(hardware) : config.rays;
-            const bool reuse = config.bounceCache && !still && config.bounces > 1 &&
-                               (config.view == LightingView::Surface || config.view == LightingView::Indirect);
+            const bool reuse = !still && config.ReuseBounces();
             const CacheConstants data{camera,
-                                      {capacity, generation++, paths, config.bounces},
+                                      {capacity, generation, paths, config.bounces},
                                       {config.lamps, config.emission, float(config.view), float(rays->nodes)},
                                       jitter,
                                       config.lights,
                                       {reuse ? capacity / 2 : 0u, unsigned(config.stochasticGather),
-                                       unsigned(!haveHits || regionChanged || turn > 0), 0}};
+                                       unsigned(!haveHits || regionChanged || turn > 0),
+                                       still ? 0u : config.WarmupPaths(hardware)}};
+            // A still may be used to settle streamed geometry before live
+            // capture. Its higher path count must never seed the live cache.
+            if (!still)
+                ++generation;
             regionChanged = false;
             haveHits = reuse;
             slot.illumination.Update(slot.arena, cmd, std::as_bytes(std::span(&data, 1)), sizeof(data));

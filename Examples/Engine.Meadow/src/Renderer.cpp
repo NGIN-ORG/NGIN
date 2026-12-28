@@ -1052,7 +1052,10 @@ namespace Meadow
             (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
             settings.capacity != r.lighting.capacity)
             r.cache.reset();
-        if (r.tiles && settings.view != r.lighting.view)
+        if (r.tiles &&
+            (settings.view != r.lighting.view || settings.lamps != r.lighting.lamps ||
+             settings.emission != r.lighting.emission || settings.sphereEmitters != r.lighting.sphereEmitters ||
+             settings.lights != r.lighting.lights || settings.bounces != r.lighting.bounces))
             r.tiles->history.reset();
         r.lighting = settings;
     }
