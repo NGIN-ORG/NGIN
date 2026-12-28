@@ -139,6 +139,7 @@ to start with the terrain layout and ignore saved preferences.
 | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z | Undo or redo a command. |
 | Ctrl+S | Save the current document. |
 | Ctrl+R | Reload an externally recooked asset pack. Works during play and preserves edits and history. |
+| Ctrl+Shift+R | Preview edits to the current project's asset sources in memory. Ctrl+R restores the disk pack. |
 | Right drag, middle drag, wheel | Orbit in 3D or pan in 2D, pan in either view, zoom around the cursor. |
 | Shift + right mouse in perspective | Look around from the current eye. Use WASD to fly, E and Q to rise and descend. The wheel changes flight speed from 0.5 to 128 m/s. |
 | F8 | Switch between the cooked mesh and lit rendering when a scene preview provider is available. |
@@ -196,6 +197,19 @@ procedural cell stream has its own [profiling switches](../../Examples/Engine.Fo
   reflected transform fields and material multipliers. Open Details for
   draw counts, per-frame upload bytes, delayed GPU timings and asset
   revisions. Timing is enabled only while the panel is active.
+
+To preview changes to a mesh or texture, edit a project source such as
+`Examples/Engine.Scene/content/palette.asset.json` in a text editor, then
+choose **Edit → Preview sources**. The editor uses the host
+[asset cooker](../../docs/guides/ngin-assets.md#cook-in-memory) on the files
+selected by the same generator declaration as the active pack. The Assets
+list shows the imported filenames and Details identifies the mesh and texture
+sources. A bad input leaves the last good preview active.
+
+**Preview sources only updates the open editor session.** Ctrl+S writes the
+scene. To publish asset changes to the player, rebuild the product. Regenerate
+the product snapshot after adding or removing inputs. Standalone scene/pack
+pairs, including the extra Briar project, have no asset input list.
 
 The editor holds a byte snapshot of the cooked pack so another process can
 replace it on Windows. Rebuild the product with the same output directory,

@@ -5,6 +5,7 @@
 #include "Docking.hpp"
 #include "Viewport.hpp"
 #include "Workspace.hpp"
+#include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Editor/Session.hpp>
 #include <NGIN/Platform/Input.hpp>
 #include <memory>
@@ -36,9 +37,11 @@ namespace NGIN::Editor
         Containers::Vector<Row> rows;
         World::Snapshot edit;
         Containers::Vector<UInt64> meshes;
+        Containers::FlatHashMap<UInt64, std::string> imported;
         UInt64 structure{}, prefabRoot{}, prefabSource{};
         void Refresh();
-        void ReloadAssets(const Source& source);
+        auto ReloadAssets(const Source& source, bool reimport) -> UIntSize;
+        [[nodiscard]] auto MeshName(UInt64 id) const -> std::string;
         void Rebuild();
     };
 
@@ -51,7 +54,7 @@ namespace NGIN::Editor
         Tint, Saturation, Hue, Opacity,
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
-        Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle
+        Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport
     };
 
     enum class Tool { Move, Rotate, Scale };

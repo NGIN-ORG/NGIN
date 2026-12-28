@@ -241,6 +241,7 @@ namespace NGIN::Editor
             append(Action::Parent, selected && Document().Find(Document().Selected())->parent);
             append(Action::Reload, edit);
             append(Action::ReloadAssets, true);
+            append(Action::Reimport, sources[active].files.assetInputs.Size() != 0);
         }
     }
 }

@@ -1,6 +1,7 @@
 #include "../src/Controller.hpp"
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -288,6 +289,42 @@ namespace
         Check(app.Generation() == generation + 1, "Hot reload did not rebind the pack");
         Check(app.Playing() && app.Document().Dirty(), "Hot reload displaced unsaved play state");
         Check(app.Snapshot() == activePlay, "Hot reload displaced the active tick");
+        app.Invoke(Action::Reimport);
+        Check(app.Generation() == generation + 1 && app.message.contains("No asset sources"),
+              "Bare pack enabled source reimport");
+        auto& files = app.sources[0].files;
+        files.boundary = fs::absolute(scratch);
+        for (auto relative : {"tree.asset.json", "checker.asset.json", "quad.asset.json", "palette.asset.json"})
+        {
+            files.assetInputs.PushBack(fs::path(relative));
+            fs::copy_file(fs::path(content) / relative, files.boundary / relative, fs::copy_options::overwrite_existing);
+        }
+        const auto palette = files.boundary / "palette.asset.json";
+        const auto revision = app.Scene().pack.Mesh({102})->revision;
+        std::ofstream(palette) << R"({"version":1,"id":202,"kind":"rgba8","width":1,"height":1,"rgba8":[7,8,9,255]})";
+        input.Set(Key::Control, true);
+        input.Set(Key::Shift, true);
+        key(Key::R);
+        input.Set(Key::Control, false);
+        input.Set(Key::Shift, false);
+        Check(app.message.contains("In memory only") && app.message.contains("2 reused") &&
+              app.Generation() == generation + 2 && app.Scene().pack.Texture({202})->width == 1 &&
+              app.Scene().MeshName(102).starts_with("tree") && app.Scene().pack.Mesh({102})->revision != revision,
+              "Source preview failed to refresh dependent mesh");
+        std::ofstream(palette) << "{bad";
+        app.Invoke(Action::Reimport);
+        Check(app.Generation() == generation + 2 && app.Scene().imported.Size() == 4 &&
+              app.Scene().pack.Texture({202})->width == 1 && app.message.contains("Invalid JSON"),
+              "Broken source displaced last good assets");
+        files.assetInputs[0] = files.pack;
+        app.Invoke(Action::Reimport);
+        Check(app.message.contains("outside the project") && app.Generation() == generation + 2,
+              "Source preview accepted input outside the project");
+        files.assetInputs.Clear();
+        app.Invoke(Action::ReloadAssets);
+        Check(app.Snapshot() == activePlay && app.Document().Dirty() && app.Playing() &&
+              !app.Scene().imported.Size() && app.Scene().pack.Mesh({102})->revision == revision,
+              "In-memory import altered disk pack, scene edits or play state");
         input.Set(Key::Right, true);
         key(Key::G);
         input.Set(Key::Right, false);

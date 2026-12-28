@@ -60,13 +60,16 @@ namespace
                        "manifest":"$root/Game/Hills.nginproj","boundary":"$root/Game"},
             "fileRoles":[
                 {"role":"Build","path":"wrong.scene.json"},
-                {"role":"ActionInput","path":"source.asset.json"},
+                {"role":"ActionInput","kind":"File","path":"other.asset.json","generated":false,
+                 "provenance":{"kind":"ActionSelection","owner":"Hills","document":"Hills.nginproj","line":3,"column":3}},
+                {"role":"ActionInput","kind":"File","path":"art/source.asset.json","generated":false,
+                 "provenance":{"kind":"ActionSelection","owner":"Hills","document":"Hills.nginproj","line":9,"column":3}},
                 {"role":"StageInput","kind":"ProjectFile","path":"levels/hill.scene.json","generated":false,
                  "provenance":{"kind":"ProjectStage","owner":"Hills"}},
                 {"role":"StageInput","kind":"ProjectFile","path":"../out/actions/assets/hill.ngap","generated":false,
                  "provenance":{"kind":"ProjectStage","owner":"Hills"}},
                 {"role":"ActionOutput","kind":"File","path":"assets/hill.ngap","generated":true,
-                 "provenance":{"kind":"ActionSelection","owner":"Hills"}}
+                 "provenance":{"kind":"ActionSelection","owner":"Hills","document":"Hills.nginproj","line":9,"column":3}}
             ]
         })");
         const auto projects = ReadWorkspace(workspace);
@@ -81,6 +84,8 @@ namespace
               "Expected an authored scene from Stage");
         Check(files.pack == root / "out/actions/assets/hill.ngap" && ResolveScene(projects[1], product).pack == files.pack,
               "Expected a matching staged action output");
+        Check(files.assetInputs.Size() == 1 && files.boundary / files.assetInputs[0] == root / "Game/art/source.asset.json",
+              "Source reimport included another action or lost the selected input");
         Check(ReadWorkspace(Replace(workspace, "\"Inspect\",\"Stage\"", "\"Inspect\"")).Size() == 1,
               "An unstageable product should not be selectable");
         Check(ReadWorkspace(Replace(workspace, "NGIN.Renderer.3D", "NGIN.Other")).Size() == 2,
@@ -105,6 +110,10 @@ namespace
         invalid("levels/hill", "../outside");
         invalid("levels/hill", R"(..\\outside)");
         invalid("levels/hill", "levels/\\u0000");
+        invalid("art/source", "../outside");
+        invalid("art/source", R"(art\\..\\..\\outside)");
+        invalid("art/source", "/outside");
+        invalid(R"("path":"art/source.asset.json","generated":false)", R"("path":"art/source.asset.json","generated":true)");
         invalid("out/actions/assets", "out/actions/wrong");
         invalid("ActionOutput", "ActionInput");
         invalid("\"generated\":true", "\"generated\":false");

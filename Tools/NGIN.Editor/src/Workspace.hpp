@@ -22,6 +22,8 @@ namespace NGIN::Editor
     {
         std::filesystem::path scene, pack;
         Text::String configuration;
+        std::filesystem::path boundary;
+        Containers::Vector<std::filesystem::path> assetInputs; // Relative to boundary.
     };
 
     // Unsupported or inconsistent snapshots throw std::runtime_error.

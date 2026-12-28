@@ -155,6 +155,7 @@ namespace NGIN::Editor
         SceneFiles files;
         files.configuration = String(Object(Field(root, "context")), "configuration");
         fs::path action;
+        JSON::ObjectView actionOwner;
         for (const auto item : Array(root, "fileRoles"))
         {
             const auto fields = Object(item);
@@ -174,7 +175,11 @@ namespace NGIN::Editor
                 throw std::runtime_error("Unexpected scene or pack role provenance");
             if ((generated || !pack) && *path.begin() == "..")
                 throw std::runtime_error("Scene or action path escapes its boundary");
-            if (generated) SetOnce(action, path, "cooked pack output");
+            if (generated)
+            {
+                SetOnce(action, path, "cooked pack output");
+                actionOwner = owner;
+            }
             else if (pack) SetOnce(files.pack, (boundary / path).lexically_normal(), "staged pack");
             else SetOnce(files.scene, (boundary / path).lexically_normal(), "authored scene");
         }
@@ -188,6 +193,33 @@ namespace NGIN::Editor
         if (directory.filename() != "actions" || directory / action != files.pack ||
             (!output.empty() && (fs::absolute(output) / "actions").lexically_normal() != directory))
             throw std::runtime_error("Build output and cooked pack do not match the project's Stage input");
+
+        // A product can also compile shaders or run another generator. Only
+        // use files selected by the exact declaration that produced the pack.
+        // A snapshot lacking that association can still reload a cooked pack.
+        if (!actionOwner.Find("document") || !actionOwner.Find("line") || !actionOwner.Find("column"))
+            return files;
+        const auto declaration = String(actionOwner, "document");
+        const auto line = Field(actionOwner, "line").TryUInt64().value_or(0);
+        const auto column = Field(actionOwner, "column").TryUInt64().value_or(0);
+        if (!line || !column) return files;
+        files.boundary = boundary;
+        for (const auto item : Array(root, "fileRoles"))
+        {
+            const auto fields = Object(item);
+            if (String(fields, "role") != "ActionInput") continue;
+            const auto text = String(fields, "path");
+            if (!text.ends_with(".asset.json")) continue;
+            const auto owner = Object(Field(fields, "provenance"));
+            if (String(owner, "document") != declaration || Field(owner, "line").TryUInt64() != line ||
+                Field(owner, "column").TryUInt64() != column) continue;
+            const auto path = Path(text);
+            if (Field(fields, "generated").TryBool() != false || String(fields, "kind") != "File" ||
+                String(owner, "kind") != "ActionSelection" || String(owner, "owner") != product.name.View() ||
+                path.empty() || path.has_root_path() || *path.begin() == "..")
+                throw std::runtime_error("Invalid asset source for the selected project");
+            files.assetInputs.PushBack(path);
+        }
         return files;
     }
 }

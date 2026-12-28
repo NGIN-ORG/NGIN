@@ -10,7 +10,8 @@ foreach(package Reflection Editor World Platform ShaderCompiler Graphics.Backend
 endforeach()
 
 add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Layout.cpp src/Landscape.cpp src/Interaction.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp)
-target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGIN::Platform::Input NGIN::Base::Serialization)
+target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGIN::Platform::Input NGIN::Base::Serialization
+    PRIVATE NGIN::Assets::Cooking)
 add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp src/Previews.cpp src/ScenePreview.cpp)
 target_link_libraries(NGIN.Editor PRIVATE EditorModel NGIN::Base::IO NGIN::Platform NGIN::Renderer::TwoD NGIN::Renderer::ThreeD
     NGIN::UI::Renderer::Graphics NGIN::Graphics::Vulkan)

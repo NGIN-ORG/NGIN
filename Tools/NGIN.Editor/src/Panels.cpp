@@ -386,13 +386,16 @@ namespace NGIN::Editor
                     }
                     y += 8;
                 }
-                item("Cooked pack", app.sources[app.active].files.pack.filename().string());
+                if (app.Scene().imported.Size()) item("Assets", "In memory only");
+                else item("Cooked pack", app.sources[app.active].files.pack.filename().string());
                 const auto* object = app.Document().Find(app.Document().Selected());
                 if (!object) return;
                 item(ObjectProperties()[0].label.View(), std::to_string(object->id));
                 if (!object->mesh.value) return;
                 const auto mesh = *app.Scene().pack.Mesh(object->mesh);
                 const auto texture = *app.Scene().pack.Texture(mesh.texture);
+                if (const auto* path = app.Scene().imported.GetPtr(object->mesh.value)) item("Mesh source", *path);
+                if (const auto* path = app.Scene().imported.GetPtr(mesh.texture.value)) item("Texture source", *path);
                 item("Geometry", std::format("{} vertices, {} triangles", mesh.vertexCount, mesh.indexCount / 3));
                 item("Mesh revision", std::format("{:016X}", mesh.revision));
                 item("Texture", std::format("{}  /  {} × {}", mesh.texture.value, texture.width, texture.height));
@@ -699,7 +702,7 @@ namespace NGIN::Editor
                     if (app.asset == c.id) Box(x, y, a, b, Selected, 2);
                     Thumbnail(x+9,cy-13,c.id);
                     const auto mesh = *app.Scene().pack.Mesh({c.id});
-                    Label(x+48, cy-16, a-56, std::format("Mesh {}", c.id), White, 13, true);
+                    Label(x+48, cy-16, a-56, app.Scene().MeshName(c.id), White, 13, true);
                     Label(x+48, cy+1, a-56, std::format("{} triangles", mesh.indexCount/3), Dim, 11);
                     break;
                 }
@@ -732,7 +735,7 @@ namespace NGIN::Editor
                 {
                     const auto mesh = app.Document().Find(app.Document().Selected())->mesh.value;
                     Thumbnail(x,cy-13,mesh);
-                    Label(x+37,cy-10,a-43,mesh ? std::format("Mesh {}", mesh) : "Choose mesh", Paper, 13);
+                    Label(x+37,cy-10,a-43,mesh ? app.Scene().MeshName(mesh) : "Choose mesh", Paper, 13);
                     break;
                 }
                 case Action::Tint: case Action::Saturation: case Action::Hue: case Action::Opacity:
@@ -881,6 +884,7 @@ namespace NGIN::Editor
                     case Action::Parent: name = "Detach from parent"; break;
                     case Action::Reload: name = "Reload scene"; break;
                     case Action::ReloadAssets: name = "Reload assets"; key = "Ctrl R"; break;
+                    case Action::Reimport: name = "Preview sources"; key = "Ctrl ⇧ R"; break;
                     default: break;
                     }
                     Label(x+21,y+6,150,name,c.enabled ? White : Dim,13);

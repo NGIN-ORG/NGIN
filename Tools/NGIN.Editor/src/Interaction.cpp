@@ -270,7 +270,7 @@ namespace NGIN::Editor
         }
         if (ctrl)
         {
-            if (pressed(Key::R)) { Invoke(Action::ReloadAssets); return true; }
+            if (pressed(Key::R)) { Invoke(input.Down(Key::Shift) ? Action::Reimport : Action::ReloadAssets); return true; }
             if (pressed(Key::Digit0)) { Invoke(Action::ResetLayout); return true; }
             if (pressed(Key::Digit8)) { Invoke(Action::Arrange, UInt64(Arrangement::Terrain)); return true; }
             if (pressed(Key::Digit9)) { Invoke(Action::Arrange, UInt64(Arrangement::Rendering)); return true; }

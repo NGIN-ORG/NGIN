@@ -5,6 +5,9 @@
     <Package Name="NGIN.Editor" Version="0.1">
       <Library Name="Inspector" />
     </Package>
+    <Package Name="NGIN.Assets" Version="0.1">
+      <Library Name="Cooking" />
+    </Package>
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="IO" />
       <Library Name="Serialization" />

@@ -1,5 +1,6 @@
 #include "Controller.hpp"
 
+#include <NGIN/Assets/Cook.hpp>
 #include <NGIN/Editor/Inspector.hpp>
 #include <NGIN/IO/FileSystemUtilities.hpp>
 #include <NGIN/IO/LocalFileSystem.hpp>
@@ -84,15 +85,52 @@ namespace NGIN::Editor
         if (edit.objects.Size()) (void)session.Select(edit.objects[0].id);
     }
 
-    void OpenScene::ReloadAssets(const Source& source)
+    auto OpenScene::MeshName(UInt64 id) const -> std::string
     {
+        const auto* path = imported.GetPtr(id);
+        if (!path) return std::format("Mesh {}", id);
+        const auto stem = std::string_view(*path).substr(0, path->size() - std::string_view(".asset.json").size());
+        return std::format("{}   /   {}", stem.substr(stem.rfind('/') + 1), id);
+    }
+
+    auto OpenScene::ReloadAssets(const Source& source, bool reimport) -> UIntSize
+    {
+        namespace fs = std::filesystem;
+        const auto& files = source.files;
         Containers::Vector<Byte> incoming;
-        const auto candidate = Load(incoming, source.files.pack);
+        decltype(imported) names;
+        UIntSize reused{};
+        if (reimport)
+        {
+            if (!files.assetInputs.Size() || files.boundary.empty())
+                throw std::runtime_error("No asset sources in this project snapshot");
+            IO::LocalFileSystem local;
+            Containers::Vector<IO::Path> inputs;
+            const auto root = fs::canonical(files.boundary);
+            for (const auto& relative : files.assetInputs)
+            {
+                const auto resolved = fs::canonical(root / relative);
+                const auto path = resolved.lexically_relative(root);
+                if (path.empty() || *path.begin() == ".." || !fs::is_regular_file(resolved))
+                    throw std::runtime_error("Asset source outside the project or not a file");
+                inputs.PushBack(Path(resolved));
+            }
+            auto result = Assets::Cook(local, {inputs.data(), inputs.Size()}, {storage.data(), storage.Size()});
+            if (!result) throw std::runtime_error(result.error().CStr());
+            incoming = std::move(result->bytes);
+            reused = result->reused;
+            for (UIntSize i = 0; i < inputs.Size(); ++i)
+                names[result->sourceIds[i].value] = Path(files.assetInputs[i]).View();
+        }
+        const auto candidate = reimport ? *Assets::PackView::Open({incoming.data(), incoming.Size()}) :
+                                          Load(incoming, files.pack);
         if (auto valid = session.ValidateAssets(candidate); !valid) throw std::runtime_error(valid.error().CStr());
         auto ids = MeshIds(candidate);
         storage = std::move(incoming);
         pack = *Assets::PackView::Open({storage.data(), storage.Size()});
         meshes = std::move(ids);
+        imported = std::move(names);
+        return reused;
     }
 
     void OpenScene::Rebuild()
@@ -265,14 +303,17 @@ namespace NGIN::Editor
             frozenCamera = camera;
             frozenViewport = m_sceneViewport;
         }
-        else if (action == Action::ReloadAssets)
+        else if (action == Action::ReloadAssets || action == Action::Reimport)
         {
             try
             {
-                m_scene->ReloadAssets(sources[active]);
+                const bool reimport = action == Action::Reimport;
+                const auto reused = m_scene->ReloadAssets(sources[active], reimport);
                 if (asset && !m_scene->pack.Mesh({asset})) asset = 0;
                 ++m_generation;
-                message = "Reloaded " + sources[active].files.pack.filename().string();
+                message = reimport ? std::format("In memory only   /   {} updated, {} reused     Ctrl R restores the disk pack",
+                                                m_scene->pack.Count() - reused, reused) :
+                                     "Reloaded " + sources[active].files.pack.filename().string();
             }
             catch (const std::exception& e) { message = std::string("Kept current assets. ") + e.what(); }
         }
