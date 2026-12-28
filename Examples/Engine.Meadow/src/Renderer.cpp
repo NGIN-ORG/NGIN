@@ -12,6 +12,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include <numbers>
 #include <span>
@@ -665,6 +666,7 @@ namespace Meadow
             BindingLayout{3, BindingType::SampledTexture}, BindingLayout{4, BindingType::SampledTexture}};
     } // namespace
 
+#include "Surfaces.inl"
 #include "TileRenderer.inl"
 
     struct Renderer::Impl

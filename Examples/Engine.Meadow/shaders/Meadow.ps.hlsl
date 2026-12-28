@@ -3,7 +3,9 @@
 
 Texture2D<float4> albedo : register(t3);
 SamplerState tiled : register(s4);
+#ifndef WORLD_TILE
 Texture2D<float4> relief : register(t5);
+#endif
 Texture2D<float> shadowMap : register(t6);
 Texture2D<float> ridgeMap : register(t7);
 Texture2D<float4> cloudMap : register(t8);
@@ -84,6 +86,9 @@ float3 Perturb(float3 n, float3 localNormal, float3 dx, float3 dy, float2 du, fl
 }
 
 #include "River.hlsli"
+#ifdef WORLD_TILE
+#include "BasinSurface.hlsli"
+#endif
 
 float4 main(Pixel p) : SV_Target0
 {
@@ -95,7 +100,17 @@ float4 main(Pixel p) : SV_Target0
     float3 bump = float3(0,0,1);
     float2 tx = ddx(p.uv), ty = ddy(p.uv);
     if (material == 114) textureColor=albedo.SampleGrad(tiled,p.uv,tx,ty);
-    if (material == 101) textureColor=relief.SampleGrad(tiled,p.uv,tx,ty);
+    float3 properties=float3(1,p.surface.y,.5);
+    if (material==101 || material==119 || material==118)
+    {
+        uint map=material==101?18:material==119?21:24;
+        float2 scale=material==101?float2(1,.5):float2(1,1);
+        float2 uv=p.uv*scale;
+        textureColor=scans[NonUniformResourceIndex(map)].SampleGrad(tiled,uv,tx*scale,ty*scale);
+        float2 xy=scans[NonUniformResourceIndex(map+1)].SampleGrad(tiled,uv,tx*scale,ty*scale).xy;
+        properties=scans[NonUniformResourceIndex(map+2)].SampleGrad(tiled,uv,tx*scale,ty*scale).rgb;
+        bump=TangentNormal(xy,material==118?.64:.97);
+    }
     if (material == 102) textureColor=leafAtlas.SampleGrad(tiled,p.uv,tx,ty);
     if (material == 106) textureColor=bladeAtlas.SampleGrad(tiled,p.uv,tx,ty);
     if (p.camera.w>0)
@@ -120,10 +135,10 @@ float4 main(Pixel p) : SV_Target0
     if (skyView.params.y>0) clip(p.world.y);
 
     uint model = uint(p.surface.x);
-    bool leaf = model == 102 || model == 104;
+    bool leaf = model == 102 || model == 104 || model == 118;
     bool grass = model == 106 || model == 107;
     bool foliage = leaf || grass || model == 114;
-    bool wood = model == 101 || model == 103 || model == 111;
+    bool wood = model == 101 || model == 103 || model == 111 || model==119;
     float3 delta = p.camera.xyz - p.world;
     float distance = max(length(delta), 0.001);
     float3 eye = delta / distance;
@@ -150,16 +165,23 @@ float4 main(Pixel p) : SV_Target0
     normal = normalize(normal);
     if (dot(eye, normal) < 0) normal = -normal;
     float3 surfaceNormal = normal;
+#ifndef WORLD_TILE
     bump.xy *= p.surface.z;
+#endif
     normal = Perturb(normal, bump, dx, dy, du, dv);
     float3 base = textureColor.rgb * p.color.rgb;
     float ao = 1;
+    float rough=p.surface.y;
+#ifdef WORLD_TILE
+    rough=properties.g;
+    ao=properties.r;
+#endif
 
     // Fade fine detail before its footprint crosses a pixel. Grains on the
     // wooden latch must follow its rotating object frame as the gate lifts.
     float3 local = p.localWind.xyz;
     float footprint = max(max(length(dx),length(dy)), 0.0001);
-    if (model == 105 || model == 108 || model==115)
+    if (model == 105 || model == 108)
     {
         float2 at = local.xz + local.y * float2(0.42,1.14);
 #ifdef WORLD_TILE
@@ -183,17 +205,8 @@ float4 main(Pixel p) : SV_Target0
         normal = normalize(normal - (dx * ddx(reliefHeight) + dy * ddy(reliefHeight)) / (footprint * footprint));
     }
 #ifdef WORLD_TILE
-    // At the tree line the same strata run up the slope and over the
-    // shoulder. Blend the perturbed normal as well as the albedo.
     if (model==115 || model==116)
-    {
-        float rock=max(1-smoothstep(.45,.86,abs(surfaceNormal.y)),smoothstep(134,200,local.y));
-        float3 stone=base, worn=normal;
-        Outcrop(stone,worn,local,dx,dy,footprint);
-        float weight=model==116?1:rock;
-        base=lerp(base,stone,weight);
-        normal=normalize(lerp(normal,worn,weight));
-    }
+        BasinGround(p,dx,dy,base,normal,ao,rough);
 #else
     if (model==116 || (model==115 && abs(surfaceNormal.y)<.69))
         Outcrop(base,normal,local,dx,dy,footprint);
@@ -270,6 +283,14 @@ float4 main(Pixel p) : SV_Target0
         float forward = pow(saturate(-viewSun), 4);
         float through = saturate(0.25 - 0.75 * facing);
         transmission = through * (0.43 + 0.48 * forward) * float3(0.98, 1, 0.57);
+#ifdef WORLD_TILE
+        if (model==118)
+        {
+            // Thick midribs transmit less light than the membrane.
+            transmission*=lerp(1.34,.51,properties.b);
+            rough=clamp(rough,.38,.84);
+        }
+#endif
         diffuse = lerp(diffuse, 0.56, grass ? 0.34 : 0.19);
         hemi += ao * float3(0.038,0.063,0.017);
     }
@@ -284,7 +305,7 @@ float4 main(Pixel p) : SV_Target0
     float3 direct = vis * SunlightColor();
     float3 halfVector = normalize(Sun + eye + float3(0,0.0001,0));
     float noH = saturate(dot(normal,halfVector));
-    float rough = clamp(p.surface.y,0.26,1);
+    rough = clamp(rough,0.26,1);
     float wet=skyView.weather.z * lerp(.35,1,saturate(normal.y)) * saturate(1.3-Noise(local.xz*.87));
     if (model==114) wet=0;
     base *= 1-.39*wet;

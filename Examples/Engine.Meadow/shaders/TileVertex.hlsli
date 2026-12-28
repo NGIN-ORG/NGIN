@@ -17,11 +17,11 @@ float3 TilePosition(TileVertex tv,Camera c,float3 eye)
     uint id=tv.material&255;
     m.surface.x=id;
     float3 pos=Place(tv.v,m,c.eyeTime.w*c.params.w);
-    if(id==106 || id==107)
+    if(id==107)
     {
-        float height=id==106?tv.v.wind:tv.v.u;
+        float height=tv.v.u;
         float distance=length(pos-eye);
-        pos.y-=height*smoothstep(18,45,distance)+.45*smoothstep(33,45,distance);
+        pos.y-=height*smoothstep(38,88,distance)+.45*smoothstep(64,88,distance);
     }
     return pos;
 }
@@ -43,7 +43,7 @@ Pixel ProjectTile(uint index)
     o.uv=float2(v.u,v.v);
     o.color=float4(v.r,v.g,v.b,1);
     o.camera=float4(c.eyeTime.xyz,c.upDebug.w);
-    bool masked=model==114 || model==102 || model==106;
+    bool masked=model==114 || model==102 || model==106 || model==118;
     o.surface=float4(model,masked?.68:.84,0,masked?.43:.001);
     o.emissionMetal=tileDraws[6+(tv.material>>8)];
     o.localWind=float4(v.x,v.y,v.z,v.wind);

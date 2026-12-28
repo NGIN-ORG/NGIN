@@ -3,6 +3,7 @@
 #include "../src/Tile.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -10,6 +11,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace
 {
@@ -39,10 +41,7 @@ namespace
         CanopyMap(a);
         CanopyMap(b);
         Check(a.albedo == b.albedo, "Canopy sprays depend on invocation order");
-        for (unsigned y = 0; y < 256; ++y)
-            Check(std::memcmp(a.albedo.data() + y * 512 * 4, kit.albedo.data() + y * 512 * 4, 256 * 4) == 0,
-                  "Individual oak leaf was overwritten");
-        for (int slot = 1; slot < 4; ++slot)
+        for (int slot = 0; slot < 4; ++slot)
         {
             unsigned count{};
             for (int y = 0; y < 256; ++y)
@@ -102,7 +101,88 @@ namespace
             }
         }
         Check(footprint <= 32 * 1024 * 1024, "Canopy exceeded the entire tile upload limit");
+        if (a.individual)
+        {
+            const auto limit = stress ? 8u : tile.level == 0 ? 108u : 16u;
+            Check(footprint <= a.individual * limit * 1024, "Canopy geometry exceeded the per-stem budget");
+        }
         return count;
+    }
+
+    void CheckBranches()
+    {
+        // A medium tree's primary spray anchors must also be present
+        // when the same region is split across four close tiles.
+        using Anchor = std::array<float, 6>;
+        std::vector<Anchor> medium, close;
+        using Point = std::array<float, 3>;
+        std::vector<Point> wood, attachments;
+        std::array<unsigned, 6> leaves{};
+        bool smooth = false, rough = false;
+        auto collect = [&](Tile tile, std::vector<Anchor>& anchors) {
+            Geometry geometry;
+            const unsigned count = BuildCanopy(tile, geometry, CrownMode::Cluster, false);
+            for (const auto& model : geometry.models)
+            {
+                if (model.id == 102)
+                {
+                    for (const auto& v : model.vertices)
+                        anchors.push_back({v.x, v.y, v.z, v.u, v.v, v.wind});
+                    if (tile.level)
+                        for (std::size_t i = 1; i < model.vertices.size(); i += 6)
+                        {
+                            const auto& p = model.vertices[i];
+                            attachments.push_back({p.x, p.y, p.z});
+                        }
+                }
+                if (tile.level && (model.id == 101 || model.id == 119))
+                    for (const auto& v : model.vertices)
+                        wood.push_back({v.x, v.y, v.z});
+                if (model.id != 118)
+                {
+                    if (!tile.level)
+                    {
+                        rough |= model.id == 101;
+                        smooth |= model.id == 119;
+                    }
+                    continue;
+                }
+                Check(!tile.level && model.vertices.size() % 6 == 0, "Invalid individual leaf topology");
+                for (std::size_t k = 0; k < model.vertices.size(); k += 6)
+                {
+                    const auto* v = model.vertices.data() + k;
+                    const auto cell = [](const Vertex& p) { return int(p.u * 3) + 3 * int(p.v * 2); };
+                    const int slot = cell(v[0]);
+                    Check(slot >= 0 && slot < 6, "Invalid leaf cell");
+                    ++leaves[slot];
+                    for (unsigned i = 0; i < 6; ++i)
+                    {
+                        Check(cell(v[i]) == slot && v[i].u > 0 && v[i].u < 1 && v[i].v > 0 && v[i].v < 1,
+                              "Leaf crossed an atlas border");
+                        if (i % 2)
+                            Check(v[i].v < v[i - 1].v && v[i].wind > 0 && v[i - 1].wind == 0,
+                                  "Inverted leaf or detached petiole");
+                    }
+                    const auto fold = std::abs(v[0].x + v[4].x - 2 * v[2].x) + std::abs(v[0].y + v[4].y - 2 * v[2].y) +
+                                      std::abs(v[0].z + v[4].z - 2 * v[2].z);
+                    Check(fold > .01f, "Flat individual leaf");
+                }
+            }
+            return count;
+        };
+        const auto count = collect({-128, 64, 64, 1}, medium);
+        unsigned sum = 0;
+        for (unsigned j = 0; j < 4; ++j)
+            sum += collect({-128.f + float(j % 2) * 32, 64.f + float(j / 2) * 32, 32, 0}, close);
+        Check(sum == count && count > 0 && rough && smooth, "Expected mixed woodland");
+        std::ranges::sort(wood);
+        for (const auto& base : attachments)
+            Check(std::ranges::binary_search(wood, base), "Detached branch at medium distance");
+        for (auto uses : leaves)
+            Check(uses > 0, "Unused leaf scan");
+        std::ranges::sort(medium);
+        std::ranges::sort(close);
+        Check(!medium.empty() && std::ranges::includes(close, medium), "A branch anchor moved on refinement");
     }
 
     void CheckHierarchy(bool stress)
@@ -177,6 +257,7 @@ try
     using namespace Meadow;
     Check(argc == 1 || (argc == 2 && std::string_view(argv[1]) == "--profile"), "Use Population [--profile]");
     CheckCanopyMap();
+    CheckBranches();
     unsigned sector{}, total{}, load{};
     for (int z = -2; z <= 2; ++z)
         for (int x = -1; x <= 1; ++x)

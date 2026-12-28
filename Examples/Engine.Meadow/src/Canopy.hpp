@@ -19,8 +19,8 @@ namespace Meadow
         unsigned proxies{};    // Groups or occupied voxels, not their source population.
     };
 
-    // Keep one quadrant of individual leaves. Bake three branched sprays
-    // into the other quadrants of this player's private copy of the kit.
+    // Bake four branched sprays from the kit. The individual leaves use
+    // a separate scan with three columns and two rows.
     void CanopyMap(Model& leaf);
 
     // Both counts include every logical stem assigned to this half-open tile.

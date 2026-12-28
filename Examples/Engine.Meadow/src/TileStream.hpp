@@ -25,6 +25,8 @@ namespace Meadow
         float detail{1};
         bool mesh{}, cold{};
         bool authored{}, temporal{true};
+        unsigned textureMiB{160};
+        float grass{1.f};
     };
 
     struct StreamEye
@@ -64,6 +66,7 @@ namespace Meadow
 
     struct StreamStats
     {
+        std::uint64_t surfaceBytes{}, grassTriangles{};
         std::uint64_t resident{}, peak{}, uploaded{}, peakUpload{}, draws{}, submitted{};
         unsigned pending{}, peakPending{}, loads{}, evictions{}, stale{}, denied{}, transitions{}, selected{},
             logical{}, pages{}, individual{}, proxies{}, fallback{}, peakFallback{}, meshGroups{}, visible{};

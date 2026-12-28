@@ -139,7 +139,8 @@ namespace
         Storage arena;
         G::Pipeline direct{}, caster{}, mesh{}, motion{}, meshMotion{}, filter{};
         std::unique_ptr<TemporalView> history;
-        Chain crown, leaf, bark, grass;
+        Chain crown, leaf, grass;
+        Surfaces surfaces;
         StreamSettings settings;
         TileStream stream;
         StreamStats stats;
@@ -162,12 +163,22 @@ namespace
             constexpr BindingLayout fades{2, BindingType::ReadBuffer, sizeof(Row)};
             constexpr BindingLayout leaves{12, BindingType::SampledTexture};
             constexpr BindingLayout blades{13, BindingType::SampledTexture};
-            constexpr std::array shadow{View, vertices, fades, Color, CastBindings[4], leaves, blades};
-            constexpr std::array color{View,           vertices,        fades,
-                                       Color,          CastBindings[4], LitBindings[5],
-                                       LitBindings[6], LitBindings[7],  LitBindings[8],
-                                       LitBindings[9], LitBindings[10], LitBindings[11],
-                                       leaves,         blades,          BindingLayout{14, BindingType::ReadBuffer, 4}};
+            constexpr std::array shadow{View, vertices, fades, Color, CastBindings[4], LitBindings[5], leaves, blades};
+            constexpr std::array color{View,
+                                       vertices,
+                                       fades,
+                                       Color,
+                                       CastBindings[4],
+                                       LitBindings[6],
+                                       LitBindings[7],
+                                       LitBindings[8],
+                                       LitBindings[9],
+                                       LitBindings[10],
+                                       LitBindings[11],
+                                       leaves,
+                                       blades,
+                                       BindingLayout{15, BindingType::SampledTexture, 0, Surfaces::Count},
+                                       BindingLayout{42, BindingType::ReadBuffer, 4}};
             auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
             auto pipeline = [&](G::PipelineDesc spec) {
                 Check(SC::ValidatePipeline(spec, gpu.Info().api));
@@ -225,11 +236,11 @@ namespace
             Model bladesMap;
             GrassMap(bladesMap);
             auto cmd = Check(device.Record(G::Queue::Graphics, "Landscape material kit"));
-            bark = Texture(arena, cmd, trees.models[0].albedo, false, false);
             leaf = Texture(arena, cmd, trees.models[1].albedo, false, true);
             crown = Texture(arena, cmd, trees.models.back().albedo, false, true);
             grass = Texture(arena, cmd, bladesMap.albedo, false, true);
             Check(device.Wait(Check(device.Submit(Check(cmd.Close())))));
+            surfaces.Load(arena, kit.parent_path(), settings.textureMiB);
         }
 
         void Prepare(const Camera& view, const Frame& frame)
@@ -292,6 +303,7 @@ namespace
                     std::span(views).first(viewCount), delta,
                     [&](const TilePayload& src) { return std::make_unique<LandscapePage>(device, cmd, src); }, false);
             stats = stream.Stats();
+            stats.surfaceBytes = surfaces.bytes;
             masks[0] = camera.eye;
             for (const auto& selected : stream.Draws())
                 masks[6 + selected.index] = {selected.lower, selected.upper, float(selected.level), selected.error};
@@ -318,6 +330,7 @@ namespace
                                                Binding{slot.tileMasks.gpu},
                                                Binding{.mipChain = crown},
                                                repeat,
+                                               Binding{.mipChain = surfaces.maps[Surfaces::OakLeaf]},
                                                Binding{.mipChain = leaf},
                                                Binding{.mipChain = grass}};
                     Check(cmd.Bind(caster, resources));
@@ -329,7 +342,6 @@ namespace
                                                Binding{slot.tileMasks.gpu},
                                                Binding{.mipChain = crown},
                                                repeat,
-                                               Binding{.mipChain = bark},
                                                Binding{target.shadow},
                                                Binding{target.farShadow},
                                                Binding{target.transmittance},
@@ -338,6 +350,7 @@ namespace
                                                Binding{target.clouds},
                                                Binding{.mipChain = leaf},
                                                Binding{.mipChain = grass},
+                                               Binding{.mipChains = surfaces.maps},
                                                Binding{page.mesh}};
                     const bool clustered = main && page.groups;
                     const auto pipeline =

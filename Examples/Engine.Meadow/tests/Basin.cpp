@@ -8,6 +8,7 @@
 #include <iostream>
 #include <map>
 #include <numeric>
+#include <set>
 #include <stdexcept>
 #include <vector>
 
@@ -21,7 +22,7 @@ namespace
             throw std::runtime_error(message);
     }
 
-    // L1 and L2 retain discrete rocks but omit the loose leaves. For each
+    // L1 and L2 retain discrete rocks but omit the loose gravel. For each
     // connected component, at least one vertex must enter the bank.
     void RockContact(const Model& rock)
     {
@@ -60,6 +61,7 @@ namespace
         std::size_t count = 0;
         for (const auto& model : world.models)
         {
+            Check(model.id != 106, "Grass cards still included in a terrain tile");
             Check(model.worldSpace && !model.indices.empty() && model.indices.size() % 3 == 0, "Invalid triangle set");
             count += model.vertices.size();
             for (auto i : model.indices)
@@ -70,14 +72,90 @@ namespace
                       "Non-finite terrain");
                 if (model.id == 117)
                     Check(v.y == 0 && v.r >= 0, "River level or depth drift");
-                if (model.id == 106 || model.id == 107)
+                if (model.id == 115)
+                    Check(v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= 1 && v.wind <= 0 && v.wind >= -1,
+                          "Invalid path, soil or density weight");
+                if (model.id == 116)
+                    Check(v.u >= 0 && v.u <= 1, "Invalid moss weight");
+                if (model.id == 107)
                     Check(!tile.level && v.wind >= 0 && v.wind <= 1.5f, "Invalid ground cover");
+                if (model.id == 101)
+                    Check(tile.level <= 1 && v.wind == 0, "Fallen branches must stay still");
             }
             if (model.id == 116 && tile.level)
                 RockContact(model);
         }
         peak = std::max(peak, count);
         return world;
+    }
+
+    void GrassPlacement()
+    {
+        Check(GrassDensity(0, -35) == 0 && GrassDensity(-72, 88) == 0, "Grass in water or on trail");
+        Check(GrassDensity(0, 16) > .4f, "Lookout pasture is bare");
+        for (const Tile tile : {Tile{-96, 64, 32, 0}, Tile{0, 0, 32, 0}, Tile{-32, -64, 32, 0}, Tile{0, -64, 64, 1},
+                                Tile{-128, -128, 128, 2}, Tile{-512, -512, 1024, 5}})
+        {
+            Geometry world;
+            GrassGrid grid{};
+            BuildBasin(tile, world, &grid);
+            const auto& ground = world.models.front();
+            const float step = tile.size / 32;
+            for (unsigned x = 0; x <= 32; ++x)
+                for (unsigned z = 0; z <= 32; ++z)
+                {
+                    const auto& sample = grid.samples[z][x];
+                    const float px = tile.x + x * step, pz = tile.z + z * step;
+                    const Vertex *lo = nullptr, *hi = nullptr;
+                    for (const auto& v : ground.vertices)
+                        if (v.x == px)
+                        {
+                            if (v.z <= pz && (!lo || v.z > lo->z || (v.z == lo->z && v.y > lo->y)))
+                                lo = &v;
+                            if (v.z >= pz && (!hi || v.z < hi->z || (v.z == hi->z && v.y > hi->y)))
+                                hi = &v;
+                        }
+                    Check(hi && lo, "Grass sample beyond terrain");
+                    const float t = lo == hi ? 0 : (pz - lo->z) / (hi->z - lo->z);
+                    Check(std::abs(sample.height - std::lerp(lo->y, hi->y, t)) < .0001f &&
+                              std::abs(sample.density + std::lerp(lo->wind, hi->wind, t)) < .0001f,
+                          "Grass sample detached from terrain triangle");
+                    if (!tile.level)
+                        Check(std::abs(sample.density - GrassDensity(px, pz)) < .0001f, "Grass density mismatch");
+                }
+        }
+    }
+
+    void PersistentDetail()
+    {
+        // Every parent trunk and rock vertex must still exist in the union
+        // of the four child tiles even after adding twigs and loose gravel.
+        std::size_t peak{};
+        for (auto anchor : {std::array{-128.f, 64.f}, std::array{0.f, -64.f}})
+        {
+            const auto parent = Sample({anchor[0], anchor[1], 64, 1}, peak);
+            std::set<std::array<float, 4>> children;
+            for (float dx : {0.f, 32.f})
+                for (float dz : {0.f, 32.f})
+                {
+                    const auto child = Sample({anchor[0] + dx, anchor[1] + dz, 32, 0}, peak);
+                    for (const auto& model : child.models)
+                        if (model.id == 116 || model.id == 101)
+                            for (const auto& v : model.vertices)
+                                children.insert({float(model.id), v.x, v.y, v.z});
+                }
+            bool wood = false, moss = false;
+            for (const auto& model : parent.models)
+                if (model.id == 116 || model.id == 101)
+                    for (const auto& v : model.vertices)
+                    {
+                        Check(children.contains({float(model.id), v.x, v.y, v.z}),
+                              "Rock or deadwood moved on refinement");
+                        wood |= model.id == 101;
+                        moss |= model.id == 116 && v.u > .5f;
+                    }
+            Check(moss && (wood || anchor[1] < 0), "Missing moss or trail deadwood");
+        }
     }
 
     auto Edge(const Model& m, bool alongZ, float axis) -> std::vector<Vertex>
@@ -192,6 +270,8 @@ int main()
 try
 {
     Routes();
+    GrassPlacement();
+    PersistentDetail();
     Rebuild({0, 0, 32, 0});
     Rebuild({-128, -128, 128, 2});
     Check(BasinHeight(0, -35) < 0 && BasinWoods(0, -35) == 0, "Invalid channel");
@@ -236,7 +316,7 @@ try
             }
         }
         std::cout << "L" << level << " peak terrain vertices " << peak << "\n";
-        Check(peak < (level == 0   ? 50000
+        Check(peak < (level == 0   ? 26000
                       : level == 1 ? 16000
                       : level == 2 ? 14000
                                    : 4096),

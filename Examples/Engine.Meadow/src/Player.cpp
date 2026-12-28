@@ -80,6 +80,9 @@ namespace Meadow
         auto Parse(int argc, char** argv, const std::filesystem::path& directory) -> Options
         {
             Options o;
+            bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{};
+            StreamSettings preset;
+            unsigned presetShadow = o.shadow;
             o.scene = directory / "alder.scene.json";
             for (int i = 1; i < argc; ++i)
             {
@@ -148,6 +151,44 @@ namespace Meadow
                     o.yaw = Number(next(), -360.f, 360.f) * .017453293f;
                     o.pitch = Number(next(), -89.f, 89.f) * .017453293f;
                 }
+                else if (flag == "--profile")
+                {
+                    o.configured = true;
+                    const std::string_view mode = next();
+                    preset = {};
+                    presetShadow = 2048;
+                    if (mode == "scalable")
+                    {
+                        preset.budgetMiB = 448;
+                        preset.textureMiB = 48;
+                        preset.grass = .55f;
+                        preset.detail = .8f;
+                        presetShadow = 1536;
+                    }
+                    else if (mode == "ultra")
+                    {
+                        preset.budgetMiB = 1536;
+                        preset.grass = 1.5f;
+                        preset.detail = 1.4f;
+                        presetShadow = 4096;
+                    }
+                    else if (mode != "high")
+                        throw std::runtime_error("Choose scalable, high or ultra");
+                }
+                else if (flag == "--textures" || flag == "--grass")
+                {
+                    o.configured = true;
+                    if (flag == "--textures")
+                    {
+                        o.stream.textureMiB = Number(next(), 8u, 1024u);
+                        overrideTextures = true;
+                    }
+                    else
+                    {
+                        o.stream.grass = Number(next(), 0.f, 2.f);
+                        overrideGrass = true;
+                    }
+                }
                 else if (flag == "--crowns" || flag == "--mesh" || flag == "--budget" || flag == "--detail" ||
                          flag == "--cold" || flag == "--tiles" || flag == "--no-temporal")
                 {
@@ -161,9 +202,15 @@ namespace Meadow
                     else if (flag == "--tiles")
                         o.overlay = Number(next(), 0u, 4u);
                     else if (flag == "--budget")
+                    {
                         o.stream.budgetMiB = Number(next(), 64u, 3072u);
+                        overrideBudget = true;
+                    }
                     else if (flag == "--detail")
+                    {
                         o.stream.detail = Number(next(), .5f, 1.7f);
+                        overrideDetail = true;
+                    }
                     else
                     {
                         const std::string_view mode = next();
@@ -220,7 +267,10 @@ namespace Meadow
                 else if (flag == "--height")
                     o.height = Number(next(), 64u, 8192u);
                 else if (flag == "--shadow")
+                {
                     o.shadow = Number(next(), 256u, 8192u);
+                    overrideShadow = true;
+                }
                 else if (flag == "--supersample")
                     o.supersample = true;
                 else if (flag == "--frames")
@@ -243,6 +293,16 @@ namespace Meadow
                 throw std::runtime_error("Use --trace with --world and --benchmark");
             if (o.world)
             {
+                if (!overrideBudget)
+                    o.stream.budgetMiB = preset.budgetMiB;
+                if (!overrideTextures)
+                    o.stream.textureMiB = preset.textureMiB;
+                if (!overrideGrass)
+                    o.stream.grass = preset.grass;
+                if (!overrideDetail)
+                    o.stream.detail = preset.detail;
+                if (!overrideShadow)
+                    o.shadow = presetShadow;
                 if (o.stream.cold && o.verify)
                     throw std::runtime_error("Choose cold streaming or repeat verification");
                 if (o.custom && (!o.shot.empty() || std::abs(o.x) > o.LimitX() || std::abs(o.z) > o.LimitZ()))
@@ -777,6 +837,7 @@ namespace Meadow
         if (options.world)
         {
             const auto stats = renderer.Streaming();
+            std::cout << "Surface bytes " << stats.surfaceBytes << ", grass triangles " << stats.grassTriangles << '\n';
             std::cout << "Area " << (options.Large() ? "3072x5120" : "1024x1024") << " m, logical stems "
                       << stats.logical << " | resident " << stats.pages << ", selected " << stats.selected
                       << ", visible " << stats.visible << ", submitted stems " << stats.individual << ", proxies "

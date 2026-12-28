@@ -1,7 +1,7 @@
 #include "TileVertex.hlsli"
 
 // Meshlet header and payload layout match BuildTileMesh in TileMesh.hpp.
-StructuredBuffer<uint> meshletWords : register(t14);
+StructuredBuffer<uint> meshletWords : register(t42);
 
 // DXC in Vulkan SDK 1.3.250 cannot lower a nested structure in a mesh
 // output array. Keep the Pixel semantics and flatten just its Climate.

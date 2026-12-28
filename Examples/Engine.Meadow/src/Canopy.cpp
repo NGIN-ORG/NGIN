@@ -95,17 +95,19 @@ namespace Meadow
 
         struct Stand
         {
-            Model bark, fronds, crown;
+            Model bark, fronds, crown, leaves, smooth;
             Stand()
             {
                 bark.id = 101;
                 fronds.id = 102;
                 crown.id = 114;
+                leaves.id = 118;
+                smooth.id = 119;
             }
 
             void Append(Geometry& geometry)
             {
-                for (auto* part : {&bark, &fronds, &crown})
+                for (auto* part : {&bark, &smooth, &fronds, &crown, &leaves})
                     if (!part->indices.empty())
                     {
                         part->worldSpace = true;
@@ -114,10 +116,18 @@ namespace Meadow
             }
         };
 
+        enum class Species
+        {
+            Oak,
+            Alder,
+            Poplar
+        };
+
         struct Tree
         {
-            V root, tint, bark;
-            float height, radius, turn, spread;
+            V root, tint, bark, lean;
+            float height, radius, turn, age;
+            Species species;
             unsigned key;
         };
 
@@ -132,15 +142,13 @@ namespace Meadow
             const float age = d.Roll();
             const float h = stress ? d.Roll(6.7f, 9.1f) : (3.4f + 9.8f * std::sqrt(age)) * (narrow ? 1.18f : 1.f);
             const float r = stress ? 3.7f : h * d.Roll(.33f, .49f) * (narrow ? .56f : pale ? .78f : 1);
+            const auto species = narrow ? Species::Poplar : pale ? Species::Alder : Species::Oak;
             const V color = narrow ? V{.63f, .73f, 1.04f} : pale ? V{1.15f, 1.03f, 1.39f} : V{.88f, .92f, .97f};
-            return {V{site.x, y - .21f, site.z},
-                    color * d.Roll(.70f, 1.16f),
-                    pale ? V{1.16f, 1.23f, 1.06f} : V{.68f, .63f, .53f},
-                    h,
-                    r,
-                    d.Roll(0, Tau),
-                    narrow ? .7f : 1.f,
-                    site.key};
+            const auto tint = color * d.Roll(.70f, 1.16f);
+            const auto turn = d.Roll(0, Tau);
+            const V bark = pale ? V{.37f, .34f, .29f} : narrow ? V{.55f, .52f, .58f} : V{.37f, .30f, .26f};
+            const V lean = Axis(turn) * (r * d.Roll(.08f, .28f));
+            return {V{site.x, y - .21f, site.z}, tint, bark, lean, h, r, turn, age, species, site.key};
         }
 
         // The entire silhouette must fit inside the proxy. Inscribing the
@@ -182,8 +190,53 @@ namespace Meadow
             }
         }
 
-        // The top left quadrant of CanopyMap retains an individual oak leaf.
-        // Cluster along a short lateral shoot, alternating the leaf pairs.
+        // A branch changes direction at the fork. The rings on either
+        // side share the same elbow so no cracks open up along the bend.
+        void Limb(Model& wood, V base, V elbow, V end, V tangent, V tint, float radius, float tip, unsigned sides)
+        {
+            const V a = elbow - base, b = end - elbow;
+            const float distance = std::sqrt(NGIN::Math::Dot(a, a));
+            const std::array positions{base, elbow, end};
+            const std::array directions{a, end - base, b};
+            const std::array widths{radius, radius * .61f, tip};
+            const std::array lengths{0.f, distance, distance + std::sqrt(NGIN::Math::Dot(b, b))};
+            for (unsigned ring = 0; ring < 3; ++ring)
+            {
+                const V x = Unit(NGIN::Math::Cross(directions[ring], tangent));
+                const V z = Unit(NGIN::Math::Cross(x, directions[ring]));
+                for (unsigned j = 0; j <= sides; ++j)
+                {
+                    const float u = float(j) / sides;
+                    const V n = x * std::cos(Tau * u) + z * std::sin(Tau * u);
+                    const auto k = VertexAt(wood, positions[ring] + n * widths[ring], n, tint * (.78f + .11f * ring),
+                                            u * std::min(1.f, Tau * radius), lengths[ring] * .66f);
+                    if (ring && j)
+                    {
+                        const unsigned p = k - sides - 1;
+                        wood.indices.insert(wood.indices.end(), {p - 1, p, k, k, k - 1, p - 1});
+                    }
+                }
+            }
+        }
+
+        // Slender shoots end in a point underneath the terminal leaves.
+        void Shoot(Model& wood, V base, V end, V tint, float width)
+        {
+            const V along = end - base;
+            const V x = Unit(NGIN::Math::Cross(along, Up));
+            const V z = Unit(NGIN::Math::Cross(x, along));
+            const auto k =
+                VertexAt(wood, end, Unit(along), tint, width, .55f * std::sqrt(NGIN::Math::Dot(along, along)));
+            for (unsigned j = 0; j < 3; ++j)
+            {
+                const auto n = x * std::cos(Tau * j / 3) + z * std::sin(Tau * j / 3);
+                VertexAt(wood, base + n * width, n, tint * .8f, j * width, 0);
+                wood.indices.insert(wood.indices.end(), {k, k + 1 + j, k + 1 + (j + 1) % 3});
+            }
+        }
+
+        // The scan contains six leaves, three across, with petioles at the
+        // bottom of each cell. Alternate the sides of each lateral shoot.
         void Spray(Model& out, Dice& d, V base, V direction, V tint, unsigned count)
         {
             const auto side = Unit(NGIN::Math::Cross(direction, Up));
@@ -193,25 +246,33 @@ namespace Meadow
                 const V p = base + direction * t;
                 const float spread = d.Roll(.29f, .69f) * (i % 2 ? -1.f : 1.f);
                 const V reach = Unit(direction + side * spread + Up * d.Roll(-.34f, .19f));
-                const V width = Unit(NGIN::Math::Cross(reach, Up) + Up * d.Roll(-.62f, .62f));
+                const V right = Unit(NGIN::Math::Cross(reach, Up));
+                const V width = Unit(right + NGIN::Math::Cross(right, reach) * d.Roll(-.82f, .82f));
                 const V n = Unit(NGIN::Math::Cross(width, reach));
-                const auto length = d.Roll(.13f, .238f);
+                const auto length = d.Roll(.132f, .251f);
                 const auto k = unsigned(out.vertices.size());
-                const V c = tint * d.Roll(.56f, 1.f);
-                for (int j = 0; j < 4; ++j)
+                const V c = tint * d.Roll(.23f, .47f);
+                const auto cell = unsigned(d.Roll() * 6);
+                // Fold around the midrib and twist the leaf tip. Keep the
+                // petiole still at its point of attachment on the shoot.
+                const auto twist = .16f * spread;
+                for (int j = 0; j < 6; ++j)
                 {
-                    const auto a = float(j % 2), b = float(j / 2);
-                    const auto edge = (a - .5f) * length * .78f;
-                    VertexAt(out, p + reach * (length * b) + width * edge, Unit(n + width * (a - .5f)), c,
-                             .003f + a * .494f, .003f + b * .494f, .16f * t + .29f * b);
+                    const auto a = float(j / 2) * .5f, b = float(j % 2);
+                    const auto edge =
+                        width * ((a - .5f) * .7f) + n * (std::abs(a - .5f) * .19f + b * ((a - .5f) * twist - .08f));
+                    VertexAt(out, p + (reach * b + edge) * length, Unit(n + width * (.5f - a) + reach * (b * .19f)), c,
+                             (cell % 3 + .014f + a * .972f) / 3, (cell / 3 + .939f - b * .924f) * .5f,
+                             b * (.12f + .25f * t));
                 }
                 Quad(out, k);
+                Quad(out, k + 2);
             }
         }
 
-        // The three other quadrants carry entire sprays of leaves. Start
+        // The four quadrants of CanopyMap carry entire sprays of leaves. Start
         // each one on the bough and roll it independently around the shoot.
-        void Bough(Model& out, Dice& d, V base, V shoot, float width, V tint)
+        void Bough(Model& out, Dice& d, V base, V shoot, float width, V tint, bool curve = false)
         {
             const auto across = Unit(NGIN::Math::Cross(shoot, Up));
             const auto roll = d.Roll(-1.35f, 1.35f);
@@ -219,45 +280,57 @@ namespace Meadow
             const auto back = Unit(NGIN::Math::Cross(right, shoot));
             const float length = std::sqrt(NGIN::Math::Dot(shoot, shoot));
             width = std::min(.89f * width, 1.08f * length);
-            const unsigned slot = 1u + unsigned(d.Roll() * 3);
-            const auto k = unsigned(out.vertices.size());
+            const unsigned slot = unsigned(d.Roll() * 4);
             // Fold both sides about the main twig. One half can still
             // catch light when the other spans a grazing angle.
-            for (int j = 0; j < 6; ++j)
+            const unsigned steps = curve ? 2 : 1;
+            for (unsigned row = 0; row <= steps; ++row)
             {
-                const float u = float(j / 2) * .5f, t = float(j % 2);
-                const auto edge = right * ((u - .5f) * width) - back * (std::abs(u - .5f) * width * (.28f + .24f * t));
-                const auto n = Unit(edge + shoot * (.27f + .42f * t) + Up * (.44f * width));
-                VertexAt(out, base + shoot * t + edge, n, tint * (.36f + .34f * t),
-                         (slot % 2) * .5f + .003f + u * .494f, (slot / 2) * .5f + .497f - t * .494f, .04f + .24f * t);
+                const float t = float(row) / steps;
+                const auto arch = back * (width * .43f * t * (1 - t));
+                for (unsigned j = 0; j < 3; ++j)
+                {
+                    const float u = j * .5f;
+                    const auto edge =
+                        right * ((u - .5f) * width) - back * (std::abs(u - .5f) * width * (.28f + .24f * t));
+                    const auto n = Unit(edge + shoot * (.27f + .42f * t) + Up * (.44f * width));
+                    const auto index =
+                        VertexAt(out, base + shoot * t + arch + edge, n, tint * (.36f + .34f * t),
+                                 (slot % 2) * .5f + .003f + u * .494f, (slot / 2) * .5f + .497f - t * .494f, .28f * t);
+                    if (row && j)
+                        out.indices.insert(out.indices.end(),
+                                           {index - 4, index - 3, index, index, index - 1, index - 4});
+                }
             }
-            Quad(out, k);
-            Quad(out, k + 2);
         }
 
         void Mature(Stand& meshes, const Tree& tree, bool close)
         {
-            const auto& [root, tint, bark, h, r, turn, spread, key] = tree;
-            const V lean = Axis(turn) * (h * .046f);
-            auto center = [&](float t) { return root + Up * (h * t) + lean * (t * t * 1.6f - .17f * t); };
-            const float radius = h * .021f * spread;
+            const auto& [root, tint, bark, lean, h, r, turn, age, species, key] = tree;
+            const bool oak = species == Species::Oak, alder = species == Species::Alder;
+            const float radius = h * (oak ? .023f : alder ? .018f : .015f) * (.77f + .41f * age);
+            const auto sweep = Axis(turn + 1.57f) * (radius * (oak ? 1.08f : .53f));
+            auto center = [&](float t) {
+                return root + Up * (h * t) + lean * (t * t) + sweep * (std::sin(t * Tau) * (.53f + .47f * age));
+            };
             const unsigned sides = close ? 10 : 4;
             constexpr std::array heights{0.f, .04f, .13f, .27f, .46f, .64f, .82f};
             constexpr std::array widths{1.84f, 1.34f, 1.f, .85f, .74f, .51f, .12f};
-            auto& wood = meshes.bark;
+            auto& wood = oak ? meshes.bark : meshes.smooth;
             unsigned prev{};
             for (unsigned j = 0; j < heights.size(); j += close ? 1 : 3)
             {
                 const auto t = heights[j];
                 const auto ring = unsigned(wood.vertices.size());
+                const auto pivot = center(t);
                 for (unsigned i = 0; i <= sides; ++i)
                 {
                     const float u = float(i) / sides, a = turn + u * Tau + .52f * t;
                     const float ridge = .5f + .5f * std::sin(4 * a + turn);
                     const float relief = .91f + ridge * (.14f + .28f * (1.f - t) * (1.f - t));
                     const V n = Axis(a);
-                    VertexAt(wood, center(t) + n * (radius * widths[j] * relief), n,
-                             bark * (.58f + .14f * ridge + .46f * std::min(t * 6, 1.f)), u, h * t * .58f);
+                    VertexAt(wood, pivot + n * (radius * widths[j] * relief), n,
+                             bark * (.58f + .14f * ridge + .46f * std::min(t * 6, 1.f)), u, h * t * .66f);
                     if (i && j)
                     {
                         const unsigned k = ring + i, p = prev + i;
@@ -267,56 +340,83 @@ namespace Meadow
                 prev = ring;
             }
             if (close)
-                for (int j = 0; j < 4; ++j)
+            {
+                // Root flares bend down to the actual slope. Older trees
+                // throw more and wider buttresses, sometimes with a spur.
+                Dice roots{Mix(key + 2971)};
+                const unsigned count = 3 + unsigned(age * 3) + (alder ? 1u : 0u);
+                for (unsigned j = 0; j < count; ++j)
                 {
-                    const V axis = Axis(turn + j * Tau * .25f);
-                    V end = root + axis * (radius * 4.9f);
-                    end = V{end.X(), BasinHeight(end.X(), end.Z()) - .09f, end.Z()};
-                    Stem(wood, root + Up * (radius * 2.7f), end, Up, bark * .65f, radius * .73f, radius * .14f, 4);
+                    const V axis = Axis(turn + j * Tau / count + roots.Roll(-.26f, .26f));
+                    const V side = NGIN::Math::Cross(Up, axis);
+                    const float length = radius * roots.Roll(4.f, 7.8f);
+                    const auto mid = root + axis * (length * .42f) + side * (radius * roots.Roll(-.64f, .64f));
+                    const auto elbow = V{mid.X(), BasinHeight(mid.X(), mid.Z()) + radius * .42f, mid.Z()};
+                    auto tip = root + axis * length;
+                    tip = V{tip.X(), BasinHeight(tip.X(), tip.Z()) - .08f, tip.Z()};
+                    const auto collar = root + Up * (.21f + radius * roots.Roll(1.87f, 3.8f));
+                    Limb(wood, collar, elbow, tip, side, bark * .78f, radius * roots.Roll(.62f, .98f), radius * .13f,
+                         4);
+                    if (roots.Roll() < age)
+                    {
+                        auto end = tip + side * (radius * roots.Roll(1.31f, 2.77f));
+                        end = V{end.X(), BasinHeight(end.X(), end.Z()) - .05f, end.Z()};
+                        Shoot(wood, elbow, end, bark * .69f, radius * .35f);
+                    }
                 }
+            }
 
-            // Generate identical branch placement at both near resolutions.
-            // Separate streams keep fine twigs from moving the coarse outline.
-            for (unsigned j = 0; j < 8; ++j)
+            // Oak limbs sweep out horizontally. Alder branches hang over
+            // the bank. Poplar limbs rise steeply alongside the trunk.
+            // Both levels use the same end rings on every primary spray.
+            const unsigned boughs = 6 + unsigned(age * 4);
+            const float start = (oak ? .39f : alder ? .37f : .47f) + .067f * (1.f - age);
+            const float slope = alder ? -.058f : oak ? 0.f : .072f;
+            for (unsigned j = 0; j < boughs; ++j)
             {
                 Dice random{Mix(key + 2309 * j)};
-                const bool leader = j >= 6;
+                const bool leader = j + 2 >= boughs;
                 const float a = turn + j * 2.399963f + random.Roll(-.28f, .28f);
                 const auto axis = Axis(a);
                 const auto side = NGIN::Math::Cross(Up, axis);
-                const auto t = leader ? random.Roll(.75f, .84f) : .415f + .042f * j + random.Roll(-.048f, .048f);
-                const auto reach = r * (leader ? .17f : random.Roll(.39f, .64f));
+                const auto t = leader ? random.Roll(.75f, .835f)
+                                      : std::lerp(start, .687f, float(j) / (boughs - 2)) + random.Roll(-.046f, .046f);
+                const auto reach = r * (leader ? random.Roll(.13f, .29f) : random.Roll(.39f, .64f));
                 const auto width = r * random.Roll(.52f, .75f);
                 const auto position = center(t) + axis * reach;
                 const V color = tint * random.Roll(.82f, 1.08f);
-                const V base = center(t - .18f);
-                const V knee = base + axis * (reach * .54f) + Up * (h * .052f);
-                for (int l = 0; l < (close ? 5 : 3); ++l)
+                const float rise = oak ? .153f : alder ? .17f : .238f;
+                const V base = center(t - rise);
+                const float run = reach * random.Roll(.41f, .84f);
+                const float bend = reach * random.Roll(-.27f, .27f);
+                const V knee = base + axis * run + side * bend + Up * (h * rise * random.Roll(.37f, .71f));
+                for (int l = 0; l < 3; ++l)
                 {
                     const float lateral = (l % 2 ? 1.f : -1.f) * random.Roll(.32f, .92f);
-                    const float lift = l == 0  ? random.Roll(.09f, .18f)
-                                       : l < 3 ? random.Roll(-.07f, .11f)
-                                               : random.Roll(-.22f, -.09f);
+                    const float lift = l == 0 ? random.Roll(.09f, .18f) : random.Roll(-.09f, .11f) + slope;
                     const V tip = position + side * (width * (l == 0 ? 0.f : lateral)) +
                                   axis * (width * random.Roll(.32f, .97f)) + Up * (h * lift);
-                    Bough(meshes.fronds, random, knee, tip - knee, width * (leader ? 1.92f : 1.63f), color);
+                    Bough(meshes.fronds, random, knee, tip - knee, width * (leader ? 1.92f : 1.63f), color, close);
                 }
                 if (!close)
                 {
-                    if (j < 3)
-                        Stem(wood, base, position, side, bark, radius * .47f, .025f, 3);
+                    Shoot(wood, base, knee, bark, radius * .51f);
                     continue;
                 }
-                Stem(wood, base, knee, side, bark, radius * .51f, radius * .31f, 5);
-                Stem(wood, knee, position, side, bark, radius * .31f, .027f, 4);
+                Limb(wood, base, knee, position, side, bark, radius * (leader ? .41f : .57f), .021f, 5);
                 for (int fork = 0; fork < (j < 3 ? 2 : 1); ++fork)
                 {
-                    const auto branch =
-                        position + side * (width * (fork ? .54f : -.54f)) - Up * (h * random.Roll(.04f, .13f));
-                    Stem(wood, knee, branch, side, bark, radius * .19f, .021f, 3);
-                    const V twig = axis * .43f + side * (fork ? .24f : -.24f) - Up * .23f;
-                    Stem(wood, branch, branch + twig, side, bark, .022f, .005f, 3);
-                    Spray(meshes.fronds, random, branch, twig, color, 4);
+                    const float sign = fork ? 1.f : -1.f;
+                    const float extent = width * sign * random.Roll(.35f, .71f);
+                    const V branch = position + side * extent - Up * (h * random.Roll(.018f, .125f));
+                    const V elbow = knee + (branch - knee) * .58f + axis * (r * .14f);
+                    Limb(wood, knee, elbow, branch, side, bark, radius * .24f, .014f, 3);
+                    const float length = random.Roll(.31f, .58f);
+                    const V twig = axis * length + side * (.21f * sign) - Up * random.Roll(.06f, .34f);
+                    Shoot(wood, branch, branch + twig, bark, .019f);
+                    Spray(meshes.leaves, random, branch, twig, color, 4);
+                    const V tip = branch + axis * (.39f * width) + twig;
+                    Bough(meshes.fronds, random, elbow, tip - elbow, width, color);
                 }
             }
 
@@ -324,19 +424,22 @@ namespace Meadow
             if (close)
             {
                 Dice d{Mix(key + 3721)};
-                for (int i = 0; i < 2; ++i)
+                const int shoots = 1 + int(d.Roll() * 3);
+                for (int i = 0; i < shoots; ++i)
                 {
                     const auto axis = Axis(turn + i * 2.4f);
                     const auto side = NGIN::Math::Cross(Up, axis);
                     const auto p = center(d.Roll(.12f, .29f));
                     const float length = d.Roll(.57f, 1.11f);
                     const auto q = p + axis * length + Up * d.Roll(.08f, .51f);
-                    Stem(wood, p, q, side, bark, radius * .21f, .016f, 4);
+                    const V elbow = p + (q - p) * .51f + side * d.Roll(-.18f, .18f);
+                    Limb(wood, p, elbow, q, side, bark, radius * .24f, .016f, 4);
                     for (int j = 0; j < 3; ++j)
                     {
                         const V twig = axis * .31f + side * (.27f * (j - 1)) + Up * d.Roll(-.19f, .24f);
-                        Stem(wood, q, q + twig, side, bark, .017f, .004f, 3);
-                        Spray(meshes.fronds, d, q, twig, tint, 7);
+                        const auto base = j == 1 ? elbow : q;
+                        Shoot(wood, base, base + twig, bark, .019f);
+                        Spray(meshes.leaves, d, base, twig, tint, 6);
                     }
                 }
             }
@@ -347,7 +450,7 @@ namespace Meadow
         struct Envelope
         {
             float left{}, right{}, nearZ{}, farZ{}, bottom{}, top{};
-            V tint{};
+            V tint{}, lean{};
             unsigned key{}, count{};
 
             void Insert(const Tree& tree)
@@ -367,6 +470,7 @@ namespace Meadow
                 bottom = std::min(bottom, y);
                 top = std::max(top, y + tree.height);
                 tint = tint + tree.tint;
+                lean = lean + tree.lean;
                 ++count;
             }
         };
@@ -395,14 +499,15 @@ namespace Meadow
                        rz = (group.farZ - group.nearZ) * .5f;
             const auto r = (rx + rz) * .5f;
             const auto color = group.tint * (1.f / group.count);
+            const auto lean = group.lean * (1.f / group.count);
             Dice random{Mix(group.key)};
             const auto turn = random.Roll(0, Tau);
             const auto a = Axis(turn), b = NGIN::Math::Cross(Up, a);
             if (mode == CrownMode::Impostor)
             {
-                Silhouette(m, at, a, b * (r * .14f), color, r * 1.14f, h * 1.06f);
-                Silhouette(m, at, b, a * (r * -.14f), color, r * 1.14f, h * 1.06f);
-                Tuft(m, at + Up * (h * .72f), a, 4.8f, r, r, color);
+                Silhouette(m, at, a, lean + b * (r * .14f), color, r * 1.14f, h * 1.06f);
+                Silhouette(m, at, b, lean + a * (r * -.14f), color, r * 1.14f, h * 1.06f);
+                Tuft(m, at + lean * .61f + Up * (h * .72f), a, 4.8f, r, r, color);
             }
             else if (mode == CrownMode::Voxel)
             {
@@ -415,15 +520,15 @@ namespace Meadow
             }
             else
             {
-                Silhouette(m, at, a, b * (r * .19f), color, r * 1.03f, h * .97f);
+                Silhouette(m, at, a, lean + b * (r * .09f), color, r * 1.03f, h * 1.02f);
                 for (int j = 0; j < 3; ++j)
                 {
                     const V axis = Axis(turn + j * Tau / 3);
                     const bool upper = j == 2;
                     const V offset =
                         axis * (r * (upper ? .12f : .35f)) + Up * ((upper ? .75f : random.Roll(.53f, .62f)) * h);
-                    Tuft(m, at + offset, axis, upper ? 2.6f : random.Roll(.12f, .58f), r * (upper ? .82f : .95f),
-                         upper ? std::min(r, .49f * h) : h * .42f, color);
+                    Tuft(m, at + offset + lean * (upper ? .66f : .32f), axis, upper ? 2.6f : random.Roll(.12f, .58f),
+                         r * (upper ? .82f : .95f), upper ? std::min(r, .49f * h) : h * .42f, color);
                 }
             }
         }
@@ -451,7 +556,7 @@ namespace Meadow
                 const auto axis = Axis(turn);
                 const auto origin = root + Up * (h * .32f), shoot = axis * (r * .7f) + Up * .25f;
                 Stem(meshes.bark, origin, origin + shoot, NGIN::Math::Cross(Up, axis), tree.bark, .031f, .007f, 3);
-                Spray(meshes.fronds, d, origin, shoot, tree.tint, 5);
+                Spray(meshes.leaves, d, origin, shoot, tree.tint, 4);
             }
         }
     } // namespace
@@ -463,7 +568,7 @@ namespace Meadow
 
         const auto source = leaf.albedo;
         Dice d{0x195ac64bu};
-        for (int slot = 1; slot < 4; ++slot)
+        for (int slot = 0; slot < 4; ++slot)
         {
             auto pixel = [&](int x, int y) {
                 return leaf.albedo.data() + 4 * (x + (slot % 2) * 256 + (y + (slot / 2) * 256) * 512);
@@ -515,7 +620,7 @@ namespace Meadow
 
             const float lean = d.Roll(-17.f, 17.f);
             twig(128, 251, lean, -225);
-            const int branches = 13 + slot;
+            const int branches = 14 + slot;
             for (int i = 0; i < branches; ++i)
             {
                 const float t = .09f + .86f * i / (branches - 1);
