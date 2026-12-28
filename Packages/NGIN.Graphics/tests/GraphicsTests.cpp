@@ -150,6 +150,72 @@ namespace
         for (auto texture : levels) Take(device.Destroy(texture));
     }
 
+    void BufferRegions()
+    {
+        auto backend = std::make_unique<Provider>();
+        auto& provider = *backend;
+        Device device(std::move(backend));
+        const auto src = Take(device.CreateBuffer({1024, Memory::Upload}));
+        const auto dst = Take(device.CreateBuffer({1024, Memory::Readback}));
+        const auto work = Take(device.CreateBuffer({1024}));
+        const auto image = Take(device.CreateTexture({16, 2}));
+        const std::array declarations{ResourceAccess{src, Access::CopySource}, ResourceAccess{dst, Access::CopyDest}};
+        for (auto range : {BufferRange{0, 0}, BufferRange{1023, 2}, BufferRange{UINT64_MAX, 1}})
+        {
+            auto cmd = Take(device.Record());
+            Take(cmd.Barrier(src, Access::CopySource, Access::CopySource));
+            CHECK(!cmd.RestrictTo(declarations, std::array{BufferRegion{src, range, 1024}}));
+        }
+        {
+            auto cmd = Take(device.Record());
+            Take(cmd.Barrier(src, Access::CopySource, Access::CopySource));
+            CHECK(!cmd.RestrictTo(declarations, std::array{BufferRegion{src, {4, 4}, 512}}));
+        }
+        {
+            auto cmd = Take(device.Record());
+            Take(cmd.Barrier(src, Access::CopySource, Access::CopySource));
+            Take(cmd.Barrier(dst, Access::CopyDest, Access::CopyDest));
+            Take(cmd.RestrictTo(declarations, std::array{BufferRegion{src, {128, 128}, 1024},
+                                                        BufferRegion{dst, {512, 64}, 1024}}));
+            CHECK(!cmd.CopyBuffer(src, 127, dst, 512, 16));
+            CHECK(!cmd.CopyBuffer(src, 192, dst, 513, 64));
+            Take(cmd.CopyBuffer(src, 192, dst, 512, 64));
+        }
+        {
+            auto cmd = Take(device.Record());
+            Take(cmd.Barrier(src, Access::CopySource, Access::CopySource));
+            Take(cmd.Barrier(image, Access::Undefined, Access::CopyDest));
+            Take(cmd.RestrictTo(std::array{declarations[0], ResourceAccess{image, Access::CopyDest}},
+                                std::array{BufferRegion{src, {512, 256}, 1024}}));
+            CHECK(!cmd.CopyTexture(image, src, 256, true, {}, 512));
+            Take(cmd.CopyTexture(image, src, 256, true, Rect{0, 0, 16, 1}, 512));
+        }
+        const auto copy = [&](Queue queue, Access before, Access next, BufferRange range) {
+            auto cmd = Take(device.Record(queue));
+            Take(cmd.Barrier(work, before, next));
+            Take(cmd.RestrictTo(std::array{ResourceAccess{work, next}}, std::array{BufferRegion{work, range, 1024}}));
+            return Take(cmd.Close());
+        };
+        auto left = Take(device.Submit(copy(Queue::Transfer, Access::Undefined, Access::CopyDest, {0, 512})));
+        auto right = copy(Queue::Compute, Access::CopyDest, Access::CopyDest, {512, 512});
+        CHECK(!device.Submit(std::move(right))); // One writer per physical buffer.
+        auto other = Take(device.Submit(std::move(right), std::array{WaitPoint{left, Access::CopyDest}}));
+        auto read = copy(Queue::Graphics, Access::CopyDest, Access::CopySource, {0, 512});
+        CHECK(!device.Submit(std::move(read)));
+        auto done = Take(device.Submit(std::move(read), std::array{WaitPoint{left, Access::CopySource}}));
+        CHECK(provider.waits.size() == 1 && provider.waits[0].queue == left.queue);
+        auto join = Take(device.Record(Queue::Transfer));
+        Take(join.Barrier(work, Access::CopySource, Access::IndexRead));
+        auto list = Take(join.Close());
+        CHECK(!device.Submit(std::move(list), std::array{WaitPoint{done, Access::IndexRead}}));
+        provider.fail = true;
+        std::array waits{WaitPoint{done, Access::IndexRead}, WaitPoint{other, Access::IndexRead}};
+        CHECK(!device.Submit(std::move(list), waits));
+        provider.fail = false;
+        CHECK(!device.Submit(std::move(list), std::array{WaitPoint{other, Access::IndexRead}}));
+        Take(device.Submit(std::move(list), waits));
+    }
+
     void MipCopies()
     {
         auto backend = std::make_unique<Provider>();
@@ -490,6 +556,7 @@ namespace
 
 int main()
 {
+    BufferRegions();
     FilteredMips();
     MipCopies();
     ComputeSampling();

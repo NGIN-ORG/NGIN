@@ -144,6 +144,9 @@ namespace NGIN::Graphics::Vulkan::Detail
                 {
                     auto barrier = Structure<VkBufferMemoryBarrier2>(VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2);
                     setScopes(barrier);
+                    // The last submitted reader can occupy a disjoint range.
+                    // Also publish earlier copy writes on this physical queue.
+                    if (before == Access::CopySource) barrier.srcAccessMask |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
                     barrier.buffer = static_cast<Buffer&>(object).handle;
                     barrier.size = VK_WHOLE_SIZE;
                     dependency.bufferMemoryBarrierCount = 1;

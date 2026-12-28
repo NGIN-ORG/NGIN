@@ -30,6 +30,20 @@ namespace NGIN::Graphics
         Access access;
     };
 
+    struct BufferRange
+    {
+        std::uint64_t offset, size;
+    };
+
+    /// Restrict one copy declaration to a byte interval. Check the expected
+    /// physical size so a stale graph cannot discard an untracked suffix.
+    struct BufferRegion
+    {
+        Buffer buffer;
+        BufferRange range;
+        std::uint64_t capacity;
+    };
+
     struct Binding
     {
         ResourceHandle resource{};
@@ -114,7 +128,9 @@ namespace NGIN::Graphics
         [[nodiscard]] auto Barrier(ResourceHandle, Access before, Access after) -> Result<void>;
         /// After initial barriers, pin the declared resources and prohibit other
         /// buffers, textures and transitions for the rest of this list.
-        [[nodiscard]] auto RestrictTo(std::span<const ResourceAccess>) -> Result<void>;
+        /// Ranged copies require an initial barrier, even for CopySource -> CopySource.
+        [[nodiscard]] auto RestrictTo(std::span<const ResourceAccess>,
+                                      std::span<const BufferRegion> regions = {}) -> Result<void>;
         [[nodiscard]] auto CopyBuffer(Buffer src, std::uint64_t srcOffset, Buffer dst,
                                       std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void>;
         /// A copy uses the selected 2D view. Row pitch aligns to 256 bytes, buffer offset to 512.

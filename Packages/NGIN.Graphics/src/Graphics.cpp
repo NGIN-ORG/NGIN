@@ -40,6 +40,47 @@ namespace NGIN::Graphics
     {
         enum class Kind { Buffer, Texture, Pipeline };
 
+        // Only split copies need multiple outstanding timelines. Whole uses
+        // join every fragment and go back to the single point fast path.
+        struct CopyHistory
+        {
+            struct Fragment
+            {
+                std::uint64_t first, end;
+                QueuePoint point;
+            };
+            std::vector<Fragment> fragments;
+            QueuePoint writer{};
+
+            auto Apply(BufferRange range, bool write, QueuePoint next, const std::array<NativeWait, 3>& waits) -> bool
+            {
+                const auto ordered = [&](QueuePoint prior) {
+                    return !prior.value || prior.queue == next.queue || waits[prior.queue].value >= prior.value;
+                };
+                // Enhanced barriers allow disjoint copies to overlap, but
+                // even non-overlapping writes can share a cache line.
+                if (write && !ordered(writer)) return false;
+                const auto first = range.offset, end = first + range.size;
+                std::vector<Fragment> remaining;
+                remaining.reserve(fragments.size() + 2);
+                for (const auto& fragment : fragments)
+                {
+                    if (first >= fragment.end || end <= fragment.first)
+                    {
+                        remaining.push_back(fragment);
+                        continue;
+                    }
+                    if (!ordered(fragment.point)) return false;
+                    if (fragment.first < first) remaining.push_back({fragment.first, first, fragment.point});
+                    if (fragment.end > end) remaining.push_back({end, fragment.end, fragment.point});
+                }
+                remaining.push_back({first, end, next});
+                fragments = std::move(remaining);
+                if (write) writer = next;
+                return true;
+            }
+        };
+
         struct Resource
         {
             std::shared_ptr<NativeSwapchain> owner;
@@ -56,6 +97,7 @@ namespace NGIN::Graphics
             std::vector<BindingLayout> layout;
             Access state = Access::Undefined;
             QueuePoint lastUse{};
+            std::unique_ptr<CopyHistory> copies;
             std::atomic<bool> destroyed = false;
 
             auto Supports(Access access) const -> bool
@@ -82,6 +124,8 @@ namespace NGIN::Graphics
             Access first;
             Access current;
             bool declared = false;
+            bool transitioned = false;
+            BufferRange range{};
         };
 
         struct Payload
@@ -246,6 +290,7 @@ namespace NGIN::Graphics
             std::uint32_t queue;
             Payload payload;
             bool restricted = false;
+            bool accessed = false;
             Resource* target = nullptr;
             bool depth = false;
             Resource* pipeline = nullptr;
@@ -274,11 +319,19 @@ namespace NGIN::Graphics
 
             auto Get(ResourceHandle handle, Kind kind, Access required) -> Result<Resource*>
             {
+                accessed = true;
                 auto resource = Pin(handle, required);
                 if (!resource) return std::unexpected(resource.error());
                 if ((*resource)->kind != kind || (kind != Kind::Pipeline && !(*resource)->Supports(required)))
                     return Invalid("Incompatible resource kind or access");
                 return *resource;
+            }
+
+            auto Contains(Buffer handle, std::uint64_t offset, std::uint64_t bytes) const -> bool
+            {
+                if (!restricted) return true;
+                const auto& range = payload.uses.at((std::uint64_t(handle.generation) << 32) | handle.slot).range;
+                return !range.size || (offset >= range.offset && Fits(range.size, offset - range.offset, bytes));
             }
         };
     }
@@ -554,7 +607,14 @@ namespace NGIN::Graphics
         for (const auto& dep : dependencies)
             if (dep.value) nativeWaits.push_back(dep);
 
-        std::unordered_map<Resource*, Access> states;
+        const QueuePoint point{context.id, queue, timeline.submitted + 1};
+        struct Pending
+        {
+            Access access;
+            QueuePoint last;
+            std::unique_ptr<CopyHistory> copies;
+        };
+        std::unordered_map<Resource*, Pending> states;
         std::vector<Encoder*> encoders;
         for (const auto& list : lists)
         {
@@ -568,17 +628,37 @@ namespace NGIN::Graphics
                 if (resource->kind == Kind::Pipeline) continue;
                 if (resource->owner && (resource->destroyed || queue != Info().queues[0]))
                     return State("Swapchain image expired or submitted on a non-graphics queue");
-                auto [it, first] = states.try_emplace(resource, resource->state);
-                if (it->second != use.first) return State("Submitted access disagrees with resource state");
-                const auto last = resource->lastUse;
-                if (first && last.value && last.queue != queue && dependencies[last.queue].value < last.value)
+                auto [it, first] = states.try_emplace(resource, resource->state, resource->lastUse, nullptr);
+                auto& state = it->second;
+                if (first && resource->copies) state.copies = std::make_unique<CopyHistory>(*resource->copies);
+                if (state.access != use.first) return State("Submitted access disagrees with resource state");
+                if (state.copies && !use.transitioned) return State("Buffer range join requires a barrier");
+                if (!state.copies && state.last.value && state.last.queue != queue &&
+                    dependencies[state.last.queue].value < state.last.value)
                     return State("Missing cross-queue dependency");
-                it->second = use.current;
+                const auto capacity = resource->buffer.size;
+                // A transition from a shader, index or host access into the
+                // copy domain is a whole-buffer synchronization point.
+                const bool split = r->restricted && use.range.size && (use.first == Access::Undefined ||
+                    use.first == Access::CopySource || use.first == Access::CopyDest);
+                if (split && !state.copies)
+                {
+                    state.copies = std::make_unique<CopyHistory>();
+                    if (state.last.value) state.copies->fragments.push_back({0, capacity, state.last});
+                }
+                if (state.copies)
+                {
+                    const auto range = split ? use.range : BufferRange{0, capacity};
+                    if (!state.copies->Apply(range, use.current == Access::CopyDest, point, dependencies))
+                        return State("Missing cross-queue buffer range dependency");
+                    if (!split) state.copies.reset();
+                }
+                state.access = use.current;
+                state.last = point;
             }
         }
 
         // Allocate retention storage before crossing the native submission boundary.
-        const QueuePoint point{context.id, queue, timeline.submitted + 1};
         auto& batch = timeline.pending.emplace_back();
         batch.value = point.value;
         batch.payloads.reserve(lists.size());
@@ -588,10 +668,11 @@ namespace NGIN::Graphics
             timeline.pending.pop_back();
             return std::unexpected(result.error());
         }
-        for (const auto& [resource, access] : states)
+        for (auto& [resource, state] : states)
         {
-            resource->state = access;
+            resource->state = state.access;
             resource->lastUse = point;
+            resource->copies = std::move(state.copies);
         }
         for (auto& list : lists)
         {
@@ -688,15 +769,18 @@ namespace NGIN::Graphics
         if (result)
         {
             const auto key = (std::uint64_t(handle.generation) << 32) | handle.slot;
-            m_recording->payload.uses.at(key).current = after;
+            auto& use = m_recording->payload.uses.at(key);
+            use.current = after;
+            use.transitioned = true;
             m_recording->pipeline = nullptr;
         }
         return result;
     }
 
-    auto CommandRecorder::RestrictTo(std::span<const ResourceAccess> declarations) -> Result<void>
+    auto CommandRecorder::RestrictTo(std::span<const ResourceAccess> declarations,
+                                     std::span<const BufferRegion> regions) -> Result<void>
     {
-        if (!m_recording || m_recording->target || m_recording->restricted)
+        if (!m_recording || m_recording->target || m_recording->restricted || m_recording->accessed)
             return State("Expected a recorder after its initial barriers");
         auto& recording = *m_recording;
         // The preamble can only contain resources from the declaration.
@@ -712,6 +796,18 @@ namespace NGIN::Graphics
         }
         if (recording.payload.uses.size() != declarations.size())
             return State("Initial barriers reference undeclared resources");
+        for (const auto& [buffer, range, capacity] : regions)
+        {
+            const auto it = recording.payload.uses.find((std::uint64_t(buffer.generation) << 32) | buffer.slot);
+            if (buffer.device != recording.context->id || it == recording.payload.uses.end())
+                return Invalid("Range for an undeclared buffer");
+            auto& use = it->second;
+            if (use.resource->kind != Kind::Buffer || !use.transitioned || use.range.size ||
+                (use.current != Access::CopySource && use.current != Access::CopyDest) ||
+                capacity != use.resource->buffer.size || !Fits(capacity, range.offset, range.size))
+                return Invalid("Expected one bounded range per transitioned copy buffer");
+            use.range = range;
+        }
         recording.restricted = true;
         return {};
     }
@@ -724,7 +820,8 @@ namespace NGIN::Graphics
         if (!from) return std::unexpected(from.error());
         auto to = m_recording->Get(dst, Kind::Buffer, Access::CopyDest);
         if (!to) return std::unexpected(to.error());
-        if (!Fits((*from)->buffer.size, srcOffset, bytes) || !Fits((*to)->buffer.size, dstOffset, bytes))
+        if (!Fits((*from)->buffer.size, srcOffset, bytes) || !Fits((*to)->buffer.size, dstOffset, bytes) ||
+            !m_recording->Contains(src, srcOffset, bytes) || !m_recording->Contains(dst, dstOffset, bytes))
             return Invalid("Buffer copy out of range");
         return m_recording->context->Invoke([&] {
             return m_recording->payload.encoder->CopyBuffer(*(*from)->native, srcOffset, *(*to)->native, dstOffset, bytes);
@@ -750,7 +847,8 @@ namespace NGIN::Graphics
         const auto width = ((std::uint64_t(area.width) + block - 1) / block) * BytesPerBlock(desc.format);
         const auto rows = (std::uint64_t(area.height) + block - 1) / block;
         if (pitch % 256 || pitch < width || offset % 512 ||
-            !Fits((*b)->buffer.size, offset, std::uint64_t(pitch) * rows))
+            !Fits((*b)->buffer.size, offset, std::uint64_t(pitch) * rows) ||
+            !m_recording->Contains(buffer, offset, std::uint64_t(pitch) * rows))
             return Invalid("Texture copy requires a 256-byte pitch, 512-byte offset and enough padded rows");
         return m_recording->context->Invoke([&] {
             return m_recording->payload.encoder->CopyTexture(*(*t)->native, *(*b)->native, pitch, toTexture, area, offset);
