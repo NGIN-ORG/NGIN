@@ -1,4 +1,5 @@
 #include "CookInput.hpp"
+#include <NGIN/Assets/Collision.hpp>
 #include <NGIN/Assets/Cook.hpp>
 #include <NGIN/Assets/Meshlets.hpp>
 
@@ -18,10 +19,27 @@ namespace
     using Containers::Vector;
 
     // An optional offline pass over a finished pack. The CookAssets action
-    // still owns exactly one .ngap, independently of any meshlet consumer.
+    // still owns exactly one .ngap, independently of any sidecar consumer.
     void Sidecar(IO::IFileSystem& fs, int argc, char** argv)
     {
-        if (argc != 5 || IO::Path(argv[2]).Extension() != "ngap" || IO::Path(argv[4]).Extension() != "ngml")
+        const bool collision = std::string_view(argv[1]) == "--collision";
+        CollisionOptions options;
+        if (collision)
+        {
+            if ((argc != 5 && argc != 6) || IO::Path(argv[2]).Extension() != "ngap" ||
+                IO::Path(argv[4]).Extension() != "ngcl")
+                throw std::runtime_error("Usage: ngin-asset-cooker --collision pack.ngap mesh-id output.ngcl "
+                                         "[box|sphere|capsule|hull|compound|triangles]");
+            const std::string_view kind = argc == 6 ? argv[5] : "box";
+            if (kind == "box") options.kind = CollisionKind::Box;
+            else if (kind == "sphere") options.kind = CollisionKind::Sphere;
+            else if (kind == "capsule") options.kind = CollisionKind::Capsule;
+            else if (kind == "hull") options.kind = CollisionKind::Hull;
+            else if (kind == "compound") options.kind = CollisionKind::Compound;
+            else if (kind == "triangles") options.kind = CollisionKind::Triangles;
+            else throw std::runtime_error("Unknown collision shape");
+        }
+        else if (argc != 5 || IO::Path(argv[2]).Extension() != "ngap" || IO::Path(argv[4]).Extension() != "ngml")
             throw std::runtime_error("Usage: ngin-asset-cooker --meshlets pack.ngap mesh-id output.ngml");
         const std::string_view value = argv[3];
         const auto end = value.data() + value.size();
@@ -29,16 +47,30 @@ namespace
         const auto [p, ec] = std::from_chars(value.data(), end, id.value);
         if (ec != std::errc{} || p != end || !id.value) throw std::runtime_error("Invalid mesh ID");
         IO::FileView storage;
-        if (!storage.Open(IO::Path(argv[2]))) throw std::runtime_error("Cannot open meshlet source pack");
+        if (!storage.Open(IO::Path(argv[2]))) throw std::runtime_error("Cannot open sidecar source pack");
         const auto pack = PackView::Open(storage.Data());
         if (!pack) throw std::runtime_error(std::string(pack.error()));
+        const auto publish = [&](std::span<const Byte> bytes) {
+            if (auto result = IO::WriteAllBytesAtomic(fs, IO::Path(argv[4]), bytes, {.createParentDirectories = true}); !result)
+                throw std::runtime_error(result.error().message.CStr());
+        };
+        if (collision)
+        {
+            const auto output = CookCollision(*pack, id, options);
+            if (!output) throw std::runtime_error(std::string(output.error()));
+            const auto check = ReadCollision(*pack, id, *output);
+            if (!check) throw std::runtime_error(std::string(check.error()));
+            publish(*output);
+            std::cout << check->shapes.size() << " collision parts, " << check->stats.triangles << " triangles, "
+                      << output->size() << " sidecar bytes\n";
+            return;
+        }
         auto output = CookMeshlets(*pack, id);
         if (!output) throw std::runtime_error(std::string(output.error()));
         const std::span<const Byte> bytes{output->data(), output->Size()};
         const auto check = ReadMeshlets(*pack, id, bytes);
         if (!check) throw std::runtime_error(std::string(check.error()));
-        if (auto result = IO::WriteAllBytesAtomic(fs, IO::Path(argv[4]), bytes, {.createParentDirectories = true}); !result)
-            throw std::runtime_error(result.error().message.CStr());
+        publish(bytes);
         std::cout << check->meshlets.Size() << " meshlets, " << check->levels.Size() << " levels, "
                   << bytes.size() << " sidecar bytes\n";
     }
@@ -107,7 +139,8 @@ int main(int argc, char** argv)
     try
     {
         NGIN::IO::LocalFileSystem fs;
-        if (argc > 1 && std::string_view(argv[1]) == "--meshlets") Sidecar(fs, argc, argv);
+        if (argc > 1 && (std::string_view(argv[1]) == "--meshlets" || std::string_view(argv[1]) == "--collision"))
+            Sidecar(fs, argc, argv);
         else Publish(fs, Parse(fs, argc, argv));
         return 0;
     }

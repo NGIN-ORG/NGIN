@@ -13,3 +13,8 @@ the resulting pack with the same reader a player uses.
 The [optional meshlet pass](../../docs/guides/ngin-assets.md#cook-optional-meshlets)
 prepares conservative bounds, border-preserving levels and matching local and
 indexed draws for a single mesh revision. It leaves the original pack intact.
+
+The [collision pass](../../docs/guides/ngin-assets.md#cook-collision-proxies)
+builds query shapes from the same mesh or a custom recipe. The player can
+load the revision-checked sidecar, place it and sweep a capsule against
+it independently of render detail.

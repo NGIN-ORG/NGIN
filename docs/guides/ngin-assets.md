@@ -197,6 +197,97 @@ The reader validates every chunk at open. Large-world streaming, external
 import formats, scene object identity and editor round trips are separate
 roadmap work.
 
+## Cook collision proxies
+
+The optional collision pass reads an existing mesh and writes a separate
+`.ngcl` file with owned query geometry. Run the fixture tests first, then
+cook the trunk and crown as separate convex parts.
+
+```sh
+./build/assets/ngin-asset-cooker --collision build/assets/tests/scratch/clean.ngap 102 build/assets/tree.ngcl compound
+```
+
+The last argument chooses `box` (default), `sphere`, `capsule`, `hull`,
+`compound` or `triangles`. The cooker validates the new file in memory
+before atomically replacing its destination. Stage both the pack and
+sidecar. Rebuild the sidecar when the mesh revision changes, including
+changes inherited from textures.
+
+[Collision.hpp](../../Packages/NGIN.Assets/include/NGIN/Assets/Collision.hpp)
+is available through the default `NGIN.Assets` library. Call `InspectMesh`
+on a `MeshView` or `IndexedGeometry` for local bounds, source bytes,
+material count, topology diagnostics and a suggested starting shape.
+Boundary and winding counts use source indices, so split UV seams count
+as boundaries. UV degeneracy is available on packed meshes.
+
+| Shape | Fitting method and limits |
+| --- | --- |
+| Box | Axis-aligned bounds with a 1 mm thickness on flat axes. |
+| Sphere | Centre of the bounds and distance to the farthest vertex. |
+| Capsule | Longest bounds axis, maximum radial distance and shortened centre segment where the end caps still cover the points. |
+| Hull | One convex solid. Requires noncoplanar points and can close openings. |
+| Compound | Partition disconnected components, split at re-entrant face planes and fit a hull per piece. Designed for small, closed collision sources with up to 8,192 input triangles. Simplify dense render geometry first. |
+| Triangles | Two-sided static surfaces. Explicitly rejected for moving bodies. |
+| Custom | Supply an ordered span of artist-authored parts via `CollisionOptions::custom`. The CLI only generates automatic shapes. Keep this recipe separately for reimport. |
+
+Build a candidate in memory with `BuildCollision`, then use `CookCollision`
+on the final pack with the same options. The default limits are 16 parts and
+64 vertices per hull. The maximums are 128 and 256. A failure returns a
+diagnostic instead of closing a hole to meet a budget. A connected arch
+in the [fixture](../../Packages/NGIN.Assets/tests/CollisionTests.cpp)
+needs three hulls to leave room for a capsule. Inspect the result on your
+own geometry. Complex, non-manifold or noisy surfaces may need a custom
+proxy. For moving concave objects set `moving = true` and choose `Compound`
+or supply a custom set of convex parts.
+
+`CollisionStats` counts explicit proxy vertices, triangles and active shape
+storage. For a single automatic shape, `fitError` measures the deepest
+source vertex or triangle centroid inside the proxy in metres. This
+sampled measure can miss small gaps. Custom recipes and multi-part outputs
+leave it at zero. Author custom parts in local metres before applying the
+recipe scale. Give each persistent part a unique nonzero `id`. Part order,
+identity, layer, enabled state and trigger status survive re-cooking.
+New source meshes must keep those intended parts aligned. The cook cannot
+infer artist intent if the underlying geometry moves.
+
+### Query a placed instance
+
+Use the same collider across render LODs, animation and streaming changes.
+`ReadCollision` validates the mesh ID, revision, format, checksum and shape
+data. It returns owned geometry. `TransformCollision` places a copy in the
+chosen simulation frame, correcting mirrored winding. Rotated boxes become
+hulls. Round shapes conservatively expand under nonuniform scales and shear.
+Apply the transform to the original local proxy at each new pose.
+
+```cpp
+using namespace NGIN;
+using V = Math::Vector3F;
+
+auto BlocksPath(const Assets::Collision& placed) -> bool
+{
+    const V feet{0, .25f, 2}, head{0, 1.65f, 2}, travel{0, 0, -4};
+    const auto hit = Assets::SweepCapsule(placed, feet, head, .22f, travel);
+    return hit.has_value();
+}
+```
+
+The segment endpoints are the centres of the capsule hemispheres. Both
+`Raycast` and `SweepCapsule` take a finite displacement. A hit includes
+the earliest travel fraction, surface point, outward normal and part index.
+Initial overlap gives fraction zero. For translating obstacles use relative
+displacement and add the obstacle's displacement times the hit fraction
+to the returned point. Rotating obstacles need updated poses between
+simulation steps. Queries skip disabled parts and, by default, triggers.
+Use `CollisionFilter` to select layer bits and include triggers.
+
+The query implementation uses bounds rejection and closest-point
+conservative advancement against primitives and individual triangles.
+It provides contact queries without a rigid-body solver or spatial index.
+The application owns response and world-level broad-phase selection.
+The little-endian NGCL v1 payload stores the mesh identity, revision,
+fit metric, part records and explicit geometry. It follows the same
+trusted-content model as NGAP.
+
 ## Cook optional meshlets
 
 The standalone cooker accepts an existing pack, a mesh ID and an output path.
