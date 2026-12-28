@@ -22,7 +22,7 @@ namespace Forest
                    NGIN::UInt64* source = nullptr) const;
         static void BuildSite(Site site, const Grove& grove, TriangleSink sink, void* context);
         [[nodiscard]] auto Floor(float x, float z, float terrain) const -> float;
-        [[nodiscard]] auto Lights() const -> const std::array<LanternLight, 3>& { return m_lights; }
+        [[nodiscard]] auto Lights() const -> const Lanterns& { return m_lights; }
         [[nodiscard]] auto BrookSamples() const -> std::span<const Vec3>
         {
             return {m_brook.begin(), m_brook.Size()};
@@ -33,7 +33,7 @@ namespace Forest
         void Place();
         NGIN::World::Snapshot m_sites;
         NGIN::Scene::Landscape m_landscape;
-        std::array<LanternLight, 3> m_lights{};
+        Lanterns m_lights{};
         NGIN::Containers::Vector<Vec3> m_brook;
         struct Walkway
         {

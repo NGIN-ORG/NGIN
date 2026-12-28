@@ -10,7 +10,7 @@ struct Camera
     float4 lightUp;
     float4 viewport;
     float4 amber;
-    float4 lamps[3];
+    float4 lamps[32];
     float4 shadowCenters;
     float4 brush;
     float4 temporal;

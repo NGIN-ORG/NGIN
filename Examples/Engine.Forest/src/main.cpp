@@ -318,6 +318,23 @@ namespace Forest
             auto full = game.Extract(o.width, o.height);
             full.culling = false;
             const auto cullError = Changed(initial, reference(full));
+            if (!game.Voxel())
+            {
+                auto lamp = game.Extract(o.width,o.height);
+                lamp.lamps = {};
+                const auto unlit = reference(lamp);
+                const LanternLight light{lamp.eye + lamp.forward * 1.98f, {1,1,1}};
+                lamp.lamps.front() = light;
+                const auto first = reference(lamp);
+                lamp.lamps.front() = {};
+                lamp.lamps.back() = light;
+                const auto last = reference(lamp);
+                const auto error = Changed(first,last);
+                const auto lit = Changed(unlit,last);
+                std::cout << "Cluster light 32 changed " << lit << " pixels, light 1 difference " << error << '\n';
+                if (!lit || error > o.width*o.height/1000)
+                    throw std::runtime_error("Light grid lost a lantern or changed its influence");
+            }
             if (!game.Voxel() && !o.taa && !o.hiz && !o.mesh)
             {
                 // Force two independent cold populations, so the second view

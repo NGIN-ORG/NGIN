@@ -34,6 +34,8 @@ namespace Forest
         Vec3 tint{}; // Linear RGB. Empty slots emit no light.
     };
 
+    using Lanterns = std::array<LanternLight,32>;
+
     struct Frame
     {
         Vec3 eye, forward;
@@ -43,7 +45,7 @@ namespace Forest
         std::span<const Sprite> sprites;
         std::span<const Glyph> hud;
         bool culling = true;
-        std::array<LanternLight, 3> lamps{};
+        Lanterns lamps{};
         bool indirect = true;
         unsigned debug{};
     };

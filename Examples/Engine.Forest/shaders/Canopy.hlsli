@@ -29,7 +29,6 @@ Surface ShadeVertex(uint id)
     o.lightRight = cam.lightRight.xyz * cam.lightRight.w;
     o.lightUp = cam.lightUp.xyz * cam.lightRight.w;
     o.amber = cam.amber;
-    o.lamps = cam.lamps;
     o.previousTime = float4(0,0,0,cam.eyeTime.w);
 #ifdef WRITE_MOTION
     if (cam.temporal.z != 0)

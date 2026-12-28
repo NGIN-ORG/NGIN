@@ -12,7 +12,6 @@ struct Surface
     nointerpolation float3 lightUp : TEXCOORD8;
     nointerpolation float4 amber : TEXCOORD9;
     float4 canopy : TEXCOORD10; // Foliage coordinates, reciprocal viewport extent.
-    nointerpolation float4 lamps[3] : TEXCOORD11;
-    float4 previousTime : TEXCOORD14; // Previous clip X, Y, W and scene clock.
-    float4 localLight : TEXCOORD15;
+    float4 previousTime : TEXCOORD11; // Previous clip X, Y, W and scene clock.
+    float4 localLight : TEXCOORD12;
 };

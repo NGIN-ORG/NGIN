@@ -3,6 +3,7 @@
 Texture2D<float> shadowMap : register(t2);
 Texture2D<float> contactMap : register(t3);
 Texture2D<float4> surfaceMap : register(t8);
+Texture2D<float4> lightGrid : register(t11);
 
 float Visibility(Texture2D<float> depthMap, float3 light, float bias, float size)
 {
@@ -224,15 +225,23 @@ float4 main(Surface i
     if (layer == 1 && leaf)
         c *= .73 + .59*Grain(i.world.xz*1.17 + i.world.y*.59);
     if (wing) c += albedo * (localSky + sunlight * visible * saturate(-diffuse) * .52);
-    [unroll] for (int lamp = 0; lamp < 3; ++lamp)
+    float linearDepth = 17.6 / (.1 + i.position.z * 175.9);
+    uint slice = min(15u, uint(max(0, floor(log2(linearDepth*10) * (16 / log2(1760.))))));
+    uint2 tile = min(uint2(31,17), uint2(i.position.xy * i.canopy.zw * float2(32,18)));
+    uint4 bytes = uint4(lightGrid.Load(int3(tile.x,1+tile.y+18*slice,0)));
+    uint lights = bytes.x | (bytes.y<<8) | (bytes.z<<16) | (bytes.w<<24);
+    [loop] while (lights)
     {
-        float3 offset = i.lamps[lamp].xyz - i.world;
+        uint index = firstbitlow(lights);
+        lights &= lights-1;
+        float4 lamp = lightGrid.Load(int3(index,0,0));
+        float3 offset = lamp.xyz - i.world;
         float square = dot(offset, offset);
-        float weight = saturate(1 - square * .19);
+        float weight = saturate(1 - square / 16);
         float cosine = saturate(dot(n, offset) * rsqrt(.001 + square));
-        uint packedTint = uint(i.lamps[lamp].w);
+        uint packedTint = uint(lamp.w);
         float3 tint = float3(packedTint & 255, (packedTint >> 8) & 255, packedTint >> 16) / 255.0;
-        c += albedo * float3(1,.37,.075) * tint * (1.2 * weight * weight * cosine / (.13 + square));
+        c += albedo * float3(1,.37,.075) * tint * (1.64 * weight * weight * cosine / (.13 + square));
     }
     if (i.material == 11) c = i.tint.rgb * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.previousTime.w*3));
     if (i.material == 12)
@@ -296,7 +305,6 @@ float4 main(Surface i
     // Reproject only covered samples. The previous clip coordinates have
     // been perspective interpolated at the current pixel before division.
     float2 oldUV = i.previousTime.xy * float2(.5, -.5) / max(.1,i.previousTime.z) + .5;
-    float linearDepth = 17.6 / (.1 + i.position.z * 175.9);
     motion = float4(clamp(oldUV - i.position.xy * i.canopy.zw, -2, 2), i.previousTime.z, linearDepth);
 #endif
     if (debug == 1) return float4(n * .5 + .5,1);

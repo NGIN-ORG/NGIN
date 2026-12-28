@@ -39,6 +39,15 @@ namespace
 
     void CheckLandmarkTint()
     {
+        NGIN::World::Snapshot crowd;
+        crowd.objects.PushBack({1, {Woodland}});
+        for (unsigned i = 0; i < 32; ++i) crowd.objects.PushBack({i+2, {Lantern}});
+        Check(Pack(Route(crowd,{}).Lights().back().tint) != 0, "Last lantern missing");
+        crowd.objects.PushBack({34, {Lantern}});
+        bool rejected = false;
+        try { (void)Route(crowd,{}); }
+        catch (const std::runtime_error&) { rejected = true; }
+        Check(rejected, "Light grid overflow ignored");
         const Route route("tint.scene.json");
         const Game game(false, &route);
         const auto& lamps = route.Lights();

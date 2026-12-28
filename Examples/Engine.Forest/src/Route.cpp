@@ -334,7 +334,7 @@ namespace Forest
                 if (!std::isfinite(value)) throw std::runtime_error("Route transform exceeds renderer range");
             if (site.mesh.value == Lantern && Visible(site.tint))
             {
-                if (lights == m_lights.size()) throw std::runtime_error("Briar supports three lantern lights");
+                if (lights == m_lights.size()) throw std::runtime_error("Briar supports up to 32 visible lanterns");
                 const auto p = pose.Translation();
                 const auto& tint = site.tint.channels;
                 m_lights[lights++] = {{p.X(), p.Y(), p.Z()}, {tint[0], tint[1], tint[2]}};

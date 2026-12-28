@@ -18,7 +18,7 @@ namespace
         G::Format format;
         NGIN::World::Snapshot snapshot;
         NGIN::Scene::Landscape landscape;
-        std::array<LanternLight, 3> lights{};
+        Lanterns lights{};
         NGIN::Memory::Scoped<Grove> grove;
 
         Preview(G::Device& device, G::Format output) : renderer(device, 2048), gpu(device), format(output) {}

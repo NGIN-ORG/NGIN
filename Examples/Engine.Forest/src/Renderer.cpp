@@ -29,14 +29,14 @@ namespace Forest
             Row eyeTime, forwardTan, rightAspect, upGroups, sunShadow, lightRight, lightUp;
             float width, height, sunlight, wind;
             AmberLight amber;
-            std::array<Row, 3> lamps;
+            std::array<Row, 32> lamps;
             std::array<float, 4> shadowCenters;
             Row brush;
             std::array<float, 4> temporal{};
             std::array<float, 4> region{1, 1, 0, 0};
             std::array<unsigned, 4> pages{};
         };
-        static_assert(sizeof(View) == 272 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        static_assert(sizeof(View) == 736 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
         constexpr unsigned CameraBytes = 2 * sizeof(View);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
@@ -71,9 +71,8 @@ namespace Forest
                 return std::round(along / step) * step;
             };
             const auto projectile = !frame.sprites.empty() && frame.sprites.front().kind == 1;
-            // RGB8 is exactly representable in a float. Keep the existing
-            // three float4 interpolators for all lantern positions and tints.
-            std::array<Row, 3> lamps;
+            // RGB8 remains exactly representable in the RGBA32F light table.
+            std::array<Row, 32> lamps;
             for (unsigned i = 0; i < lamps.size(); ++i)
                 lamps[i] = {frame.lamps[i].position, float(Pack(frame.lamps[i].tint))};
             return {{frame.eye, frame.seconds},
@@ -171,12 +170,12 @@ namespace Forest
         std::optional<ShadowKey> previousShadow;
         Format format{};
         Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{}, prepass{};
-        Pipeline temporal;
+        Pipeline temporal, cluster;
         std::array<Texture, 2> motion, history;
         Texture horizontal, bloom;
         std::array<Pipeline, 2> shadows;
         std::array<Texture, 2> shadowMaps;
-        Texture radiance, depth, capture;
+        Texture radiance, depth, capture, lightGrid;
         Buffer pixels;
 
         auto Create(PipelineDesc desc) -> Pipeline
@@ -440,9 +439,12 @@ namespace Forest
                                      .label = i ? "Local sun depth" : "Distant sun depth",
                                      .depth = DepthMode::LessEqual, .maskedDepth = true});
             constexpr BindingLayout surface{8, BindingType::SampledTexture};
+            constexpr BindingLayout lights{11, BindingType::SampledTexture};
+            const std::array bins{geometry[0], BindingLayout{1, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
+            cluster = Create({.compute = Shader("Lights.cs"), .bindings = bins, .label = "Cluster lights"});
             const std::array materials{geometry[0], geometry[1], shadowRead,
                                        BindingLayout{3, BindingType::SampledTexture},
-                                       BindingLayout{5, BindingType::ReadBuffer, sizeof(Probe)}, mask, foliageSampler, surface, forest, herbs};
+                                       BindingLayout{5, BindingType::ReadBuffer, sizeof(Probe)}, mask, foliageSampler, surface, forest, herbs, lights};
             const std::array motionTarget{ColorTarget{Format::RGBA16Float}};
             const auto extra = std::span(motionTarget).first(taa ? 1 : 0);
             lit = Create({.vertex = Shader(taa ? "Motion.vs" : "Forest.vs"),
@@ -459,7 +461,7 @@ namespace Forest
                 meshCull = Create({.compute = Shader(hiz ? "DepthMeshCull.cs" : "MeshCull.cs"),
                                    .bindings = cullBindings, .label = "Meshlet expansion"});
                 const std::array layout{materials[0], materials[1], materials[2], materials[3],
-                                        BindingLayout{4, BindingType::ReadBuffer, 4}, materials[4], mask, foliageSampler, surface, forest, herbs};
+                                        BindingLayout{4, BindingType::ReadBuffer, 4}, materials[4], mask, foliageSampler, surface, forest, herbs, lights};
                 meshLit = Create({.fragment = Shader(taa ? "Motion.ps" : "Forest.ps"),
                                   .bindings = layout,
                                   .colorFormat = Format::RGBA16Float,
@@ -561,6 +563,7 @@ namespace Forest
                 history = pair(w, h, Format::RGBA16Float, "Lighting history");
             }
             radiance = texture(w, h, Format::RGBA16Float, "HDR lighting");
+            lightGrid = targets.Keep(device.CreateTexture({32, 1 + 18*16, Format::RGBA32Float, "Clustered lanterns", true}));
             const auto glowLayers = pair((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom intermediates");
             horizontal = glowLayers[0];
             bloom = glowLayers[1];
@@ -628,7 +631,7 @@ namespace Forest
             Require(graph.Import(indices, Access::IndexRead));
             Require(graph.Import(slot.bounds, Access::ComputeRead, slot.boundsReady));
             Require(graph.Import(output, initial));
-            for (auto tex : {radiance, depth, shadowMaps[0], shadowMaps[1], horizontal, bloom})
+            for (auto tex : {radiance, depth, lightGrid, shadowMaps[0], shadowMaps[1], horizontal, bloom})
                 Require(graph.Import(tex, rendered ? Access::FragmentRead : Access::Undefined));
             Require(graph.Import(slot.sprites, slot.done ? Access::VertexRead : Access::Undefined));
             Require(graph.Import(slot.hud, slot.done ? Access::VertexRead : Access::Undefined));
@@ -675,6 +678,12 @@ namespace Forest
                            }});
                 Require(slot.pyramid->AddPasses(graph, seed, slot.built ? Access::ComputeRead : Access::Undefined));
             }
+            graph.Add({"Bin lanterns", Queue::Graphics,
+                       {{slot.view, Access::ComputeRead}, {lightGrid, Access::ComputeWrite}},
+                       [&](CommandRecorder& cmd, const RG::Resources&) {
+                           Require(cmd.Bind(cluster,std::array{Binding{slot.view},Binding{lightGrid}}));
+                           return cmd.Dispatch(4,3,16);
+                       }});
             RG::Pass visibility{"Cull triangle clusters",
                        Queue::Compute,
                        {{slot.view, Access::ComputeRead},
@@ -789,6 +798,7 @@ namespace Forest
                         {indices, Access::IndexRead},
                         {shadowMaps[0], Access::FragmentRead},
                         {shadowMaps[1], Access::FragmentRead},
+                        {lightGrid, Access::FragmentRead},
                         {slot.sprites, Access::VertexRead},
                         {radiance, Access::ColorAttachment},
                         {depth, Access::DepthWrite},
@@ -796,7 +806,8 @@ namespace Forest
                         {slot.count, Access::IndirectRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
                            const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMaps[0]},
-                                                   Binding{shadowMaps[1]}, Binding{probes}, mask, sampler, detail, Binding{woods}, Binding{understory}};
+                                                   Binding{shadowMaps[1]}, Binding{probes}, mask, sampler, detail,
+                                                   Binding{woods}, Binding{understory}, Binding{lightGrid}};
                            if (taa)
                                Require(cmd.BeginAttachments(std::array{ColorAttachment{radiance}, ColorAttachment{motion[next]}},
                                                             {depth, 0}));
@@ -805,7 +816,8 @@ namespace Forest
                            if (meshPath && frame.culling)
                            {
                                const std::array packets{shaded[0], shaded[1], shaded[2], shaded[3],
-                                                        Binding{slot.arguments}, shaded[4], mask, sampler, detail, Binding{woods}, Binding{understory}};
+                                                        Binding{slot.arguments}, shaded[4], mask, sampler, detail,
+                                                        Binding{woods}, Binding{understory}, Binding{lightGrid}};
                                Require(cmd.Bind(meshLit, packets));
                                // X also serves as the count. Both native APIs cap it
                                // at one command, so an empty visible list dispatches none.
