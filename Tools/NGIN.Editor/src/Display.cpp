@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <format>
 #include <iostream>
 #include <thread>
 
@@ -49,6 +50,58 @@ namespace NGIN::Editor
             if (options.d3d12) return Require(G::D3D12::CreateDevice(options.device));
 #endif
             return Require(G::Vulkan::CreateDevice(options.device));
+        }
+
+        auto CaptureGraph(const RenderGraph::Plan& plan, UInt64 frame, std::span<const G::QueuePoint> points,
+                          std::span<const G::GpuTiming> samples) -> Controller::CapturedGraph
+        {
+            const auto report = Require(plan.Inspect(points, samples));
+            Controller::CapturedGraph result;
+            result.frame = frame;
+            result.logical = report.logicalBytes;
+            result.physical = report.textureBytes + report.bufferBytes;
+            constexpr std::array queues{"Graphics", "Compute", "Transfer"};
+            constexpr std::array access{"Undefined", "Copy source", "Copy destination", "Compute read", "Compute write",
+                "Vertex read", "Index read", "Indirect read", "Color attachment", "Fragment read", "Present",
+                "Host read", "Depth read", "Depth write"};
+            for (const auto& pass : plan.Passes())
+            {
+                Controller::CapturedGraph::Pass row;
+                row.name = pass.name;
+                row.queue = queues.at(UIntSize(pass.queue));
+                if (const auto ns = report.passNanoseconds[result.passes.Size()]) row.us = *ns * .001;
+                row.waits = pass.externalWaits.size();
+                row.barriers = pass.barriers.size();
+                for (const auto& edge : pass.dependencies) row.dependencies.PushBack(edge.pass);
+                for (const auto& resource : pass.resources)
+                {
+                    Controller::CapturedGraph::Use use;
+                    use.name = std::format("Imported   #{}", resource.handle.slot);
+                    use.access = access.at(UIntSize(resource.access));
+                    for (const auto& b : pass.barriers)
+                        if (b.handle == resource.handle)
+                            use.access = std::format("{} → {}", access.at(UIntSize(b.before)), access.at(UIntSize(b.after)));
+                    for (const auto& t : plan.TextureLifetimes())
+                        if (t.texture == resource.handle)
+                        {
+                            use.name = std::format("T{}   {}   {}×{}", t.slot, t.desc.label, t.desc.width, t.desc.height);
+                            use.first = t.firstPass;
+                            use.last = t.lastPass;
+                            use.transient = true;
+                        }
+                    for (const auto& b : plan.BufferLifetimes())
+                        if (b.buffer == resource.handle)
+                        {
+                            use.name = std::format("B{}   {}   {} B", b.slot, b.desc.label, b.desc.size);
+                            use.first = b.firstPass;
+                            use.last = b.lastPass;
+                            use.transient = true;
+                        }
+                    row.uses.PushBack(std::move(use));
+                }
+                result.passes.PushBack(std::move(row));
+            }
+            return result;
         }
 
         class Display
@@ -205,9 +258,9 @@ namespace NGIN::Editor
                     auto plan = Require(graph.Compile({&output, 1}));
                     const auto group = app.desktop.GroupOf(Panel::Details);
                     const bool inspect = group >= 0 && app.desktop.nodes[group].active == Panel::Details;
-                    const bool timing = inspect && m_device.Info().gpuTimestamps;
+                    const bool timing = inspect && !app.capture.passes.Size() && m_device.Info().gpuTimestamps;
                     if (timing) Require(m_device.SetGpuTiming(true));
-                    Require(plan.Execute(m_device));
+                    auto points = Require(plan.Execute(m_device));
                     if (timing) Require(m_device.SetGpuTiming(false));
                     if (inspect)
                     {
@@ -228,10 +281,30 @@ namespace NGIN::Editor
                                 for (const auto& pass : passes) stats.passes.PushBack({pass.name});
                             }
                         }
+                        // Only the explicit snapshot waits. Live counters can
+                        // trail the viewport by several submissions.
+                        if (timing && app.capture.requested)
+                            for (const auto point : points) Require(m_device.Wait(point));
+                        const auto samples = timing ? Require(m_device.DrainGpuTimings()) : std::vector<G::GpuTiming>{};
+                        if (app.capture.requested)
+                        {
+                            app.capture = CaptureGraph(plan, m_frame, points, samples);
+                            app.Reflow();
+                        }
                         if (timing)
-                            for (const auto& sample : Require(m_device.DrainGpuTimings()))
-                                for (auto& pass : stats.passes)
-                                    if (sample.label == pass.name) pass.us = sample.nanoseconds * .001;
+                        {
+                            m_timingFrames[m_frame % m_timingFrames.size()] = std::move(points);
+                            for (const auto& sample : samples)
+                                for (const auto& frame : m_timingFrames)
+                                {
+                                    const auto it = std::ranges::find(frame, sample.point);
+                                    if (it == frame.end()) continue;
+                                    const auto i = UIntSize(it - frame.begin());
+                                    if (i < stats.passes.Size() && stats.passes[i].name == sample.label)
+                                        stats.passes[i].us = sample.nanoseconds * .001;
+                                    break;
+                                }
+                        }
                     }
                 }
                 else if (app.viewport.width) app.metrics = {};
@@ -268,6 +341,7 @@ namespace NGIN::Editor
             UInt64 m_mesh{};
             Containers::Vector<R::Instance> m_instances;
             std::array<G::QueuePoint, 3> m_slots{};
+            std::array<std::vector<G::QueuePoint>, 4> m_timingFrames;
             UInt64 m_generation{}, m_frame{};
         };
 
@@ -459,12 +533,28 @@ namespace NGIN::Editor
             if (!app.metrics.draws || !app.metrics.passes.Size() ||
                 (device.Info().gpuTimestamps && app.metrics.passes[0].us < 0))
                 throw std::runtime_error("Missing pass inspector samples");
+            app.Invoke(Action::CaptureGraph);
+            (void)Capture(device, display, app);
+            if (!app.capture.passes.Size() || !app.capture.passes[0].uses.Size() ||
+                (device.Info().gpuTimestamps && app.capture.passes[0].us < 0))
+                throw std::runtime_error("Missing captured pass resources or timing");
+            const auto held = app.capture.frame;
+            (void)Capture(device, display, app);
+            if (held != app.capture.frame) throw std::runtime_error("Frame snapshot was overwritten");
+            app.Invoke(Action::CaptureGraph);
             if (!app.camera.orthographic)
             {
                 app.Invoke(Action::Overlay, UInt64(Controller::Overlay::Levels));
                 for (int i = 0; i < 6; ++i) (void)Capture(device, display, app);
                 if (!app.metrics.tested || !app.metrics.visible || !app.metrics.draws)
                     throw std::runtime_error("Missing meshlet decisions. " + app.message);
+                app.Invoke(Action::CaptureGraph);
+                (void)Capture(device, display, app);
+                app.Invoke(Action::PassStep, 1);
+                if (app.capture.selected != 1 || app.capture.logical < app.capture.physical)
+                    throw std::runtime_error("Pass stepping or graph memory accounting failed");
+                (void)Capture(device, display, app);
+                app.Invoke(Action::CaptureGraph);
                 app.Invoke(Action::Freeze);
                 const auto initial = app.camera;
                 const auto visible = app.metrics.visible;

@@ -78,13 +78,13 @@ namespace NGIN::Editor
 
         struct Page
         {
-            const Controller& app;
+            Controller& app;
             std::shared_ptr<Chrome> chrome;
             std::vector<Views::View> children;
             const float w, h;
             Previews& previews;
 
-            Page(const Controller& state, Previews& images)
+            Page(Controller& state, Previews& images)
                 : app(state), chrome(std::make_shared<Chrome>(state)), w(state.width), h(state.height), previews(images)
             {
                 children.push_back(Views::Custom(chrome, Bounds({0, 0, w, h})));
@@ -370,13 +370,57 @@ namespace NGIN::Editor
 
             void Details(Editor::Rect p, std::string_view api)
             {
-                float y = p.y + 80;
+                const auto top = p.y + (app.previewLit ? 80.f : 111.f);
+                const auto height = p.y + p.h - top;
+                if (height <= 0) return;
+                float y = top - app.detailsOffset;
+                DetailRows(p, api, top, y);
+                app.detailsLimit = std::max(0.f, y + app.detailsOffset - top - height);
+                app.detailsOffset = std::min(app.detailsOffset, app.detailsLimit);
+                if (app.detailsLimit > 0)
+                {
+                    const auto h = height * height / (height + app.detailsLimit);
+                    Box(p.x + p.w - 6, top + (height - h) * app.detailsOffset / app.detailsLimit, 3, h, Dim, 2);
+                }
+            }
+
+            void DetailRows(Editor::Rect p, std::string_view api, float top, float& y)
+            {
                 const auto item = [&](std::string_view name, std::string_view value) {
-                    if (y + 40 > p.y + p.h) return;
-                    Label(p.x + 14, y, p.w - 28, name, Dim, 12);
-                    Label(p.x + 14, y + 17, p.w - 28, value, White, 13);
+                    if (y >= top && y + 40 <= p.y + p.h)
+                    {
+                        Label(p.x + 14, y, p.w - 28, name, Dim, 12);
+                        Label(p.x + 14, y + 17, p.w - 28, value, White, 13);
+                    }
                     y += 49;
                 };
+                const auto& capture = app.capture;
+                if (capture.passes.Size())
+                {
+                    const auto& pass = capture.passes[capture.selected];
+                    item(std::format("Frame {}    /    Pass {} of {}", capture.frame, capture.selected + 1,
+                                     capture.passes.Size()), pass.name);
+                    item(pass.queue, pass.us < 0 ? "GPU timing unavailable" : std::format("{:.2f} µs", pass.us));
+                    item("Graph memory", std::format("{:.1f} KiB   {:.1f} KiB reused", capture.physical / 1024.,
+                         (capture.logical - capture.physical) / 1024.));
+                    item("Synchronization", std::format("{} barriers   {} external waits", pass.barriers, pass.waits));
+                    for (auto i : pass.dependencies)
+                        item(std::format("After pass {}", i + 1), capture.passes[i].name);
+                    for (const auto& use : pass.uses)
+                    {
+                        item(use.name, use.access);
+                        if (!use.transient) continue;
+                        if (y - 10 >= top && y <= p.y + p.h)
+                        {
+                            const auto step = (p.w - 28) / capture.passes.Size();
+                            Box(p.x + 14, y - 10, p.w - 28, 4, Line);
+                            Box(p.x + 14 + step * use.first, y - 10, step * (use.last - use.first + 1), 4, Dim);
+                            Box(p.x + 14 + step * capture.selected, y - 10, step, 4, Gold);
+                        }
+                        y += 9;
+                    }
+                    return;
+                }
                 const auto id = app.InspectMesh();
                 if (app.previewLit)
                 {
@@ -411,10 +455,12 @@ namespace NGIN::Editor
                     item("Viewport", std::format("{} draws, {} bytes uploaded", app.metrics.draws, app.metrics.uploadBytes));
                     for (const auto& pass : app.metrics.passes)
                     {
-                        if (y + 22 > p.y + p.h) break;
-                        Label(p.x + 14, y, p.w - 106, pass.name, Paper, 12);
-                        Label(p.x + p.w - 92, y, 78, pass.us < 0 ? "—" : std::format("{:.1f} µs", pass.us),
-                              Muted, 12, false, TextAlignment::End);
+                        if (y >= top && y + 22 <= p.y + p.h)
+                        {
+                            Label(p.x + 14, y, p.w - 106, pass.name, Paper, 12);
+                            Label(p.x + p.w - 92, y, 78, pass.us < 0 ? "—" : std::format("{:.1f} µs", pass.us),
+                                  Muted, 12, false, TextAlignment::End);
+                        }
                         y += 22;
                     }
                     y += 8;
@@ -512,6 +558,12 @@ namespace NGIN::Editor
                 if (over) Box(x, y, a, b, Hover, 2);
                 switch (c.action)
                 {
+                case Action::CaptureGraph:
+                    Box(x,y,a,b,app.capture.passes.Size() ? Selected : (over ? Hover : Rail),2);
+                    caption(app.capture.requested ? "Cancel capture" : app.capture.passes.Size() ?
+                            "Return to live" : "Capture frame", ink, 12);
+                    break;
+                case Action::PassStep: caption(c.id ? "→" : "←", ink, 16); break;
                 case Action::Overlay: case Action::Freeze:
                 {
                     if (app.previewLit)
@@ -911,6 +963,8 @@ namespace NGIN::Editor
                 case Action::Grid: tip = "Toggle work grid   G"; break;
                 case Action::Frame: tip = "Focus on selection   F"; break;
                 case Action::Preview: tip = "Switch between the lit scene and the cooked editing mesh   F8"; break;
+                case Action::CaptureGraph: tip = "Capture the next viewport graph or return to live measurements"; break;
+                case Action::PassStep: tip = "Step through the captured GPU passes"; break;
                 case Action::Play: tip = "Start or stop play   F5"; break;
                 default: break;
                 }
@@ -999,7 +1053,7 @@ namespace NGIN::Editor
         };
     }
 
-    auto Panels(const Controller& app, std::string_view api, Previews& previews) -> UI::Views::View
+    auto Panels(Controller& app, std::string_view api, Previews& previews) -> UI::Views::View
     {
         previews.Begin();
         Page page(app, previews);

@@ -203,7 +203,22 @@ source hierarchy intact while linked. See [inheritance and recovery](../../docs/
 
 ## Inspect a frame
 
-Open Details (Ctrl+6) while the Scene view is visible. Select a 3D mesh
+Open Details (Ctrl+6) while the Scene view is visible. Scroll to inspect
+pass timings, source paths and the selected object's material and geometry.
+In the lit forest, use Normals, Materials, Distance or LOD to inspect the
+provider. The counters and GPU timing are requested only while Details is
+visible. Use **Edit mesh** for the cooked pipeline.
+
+Choose **Capture frame** in a cooked 2D or 3D view to hold one viewport
+graph while the scene continues rendering. The capture waits for its own
+GPU submissions when timing is available. Step through passes with the
+arrows to inspect dependencies, external waits, barriers and resource
+access. T and B identify transient texture and buffer slots. Bars span
+their first through last use, with the selected pass in amber. Memory
+counts graph-local payload and excludes imported resources and driver
+overhead. **Return to live** resumes rolling measurements.
+
+Select a 3D mesh
 and click LOD to isolate all instances of that mesh. The panel reports
 delayed GPU decisions for the selected instance and total draws for the
 isolated set. Green indicates full detail, amber and violet indicate

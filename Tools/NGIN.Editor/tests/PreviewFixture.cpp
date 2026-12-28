@@ -42,9 +42,12 @@ namespace
         if (!point) return "Unable to submit provider fixture";
         context.last = *point;
         context.object = frame.snapshot.objects[0].id;
-        if (!frame.diagnostics) return "Missing host diagnostics";
-        frame.diagnostics->cells = 1;
-        frame.diagnostics->trees = frame.landscape.trees.Size();
+        if (frame.diagnostics)
+        {
+            frame.diagnostics->cells = 1;
+            frame.diagnostics->trees = frame.landscape.trees.Size();
+        }
+        else if (frame.view != Editor::PreviewView::Lit) return "Diagnostic view without active inspector";
         return nullptr;
     }
     catch (...) { return "Provider fixture raised an exception"; }

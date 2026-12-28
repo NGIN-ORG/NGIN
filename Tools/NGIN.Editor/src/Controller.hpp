@@ -62,7 +62,7 @@ namespace NGIN::Editor
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
-        Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink
+        Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -138,7 +138,7 @@ namespace NGIN::Editor
         Tool tool{};
         bool snap{}, draggingTab{};
         UIntSize assetScroll{};
-        float inspectorOffset{}, inspectorLimit{};
+        float inspectorOffset{}, inspectorLimit{}, detailsOffset{}, detailsLimit{};
         UInt64 tintOwner{};
         TintPicker tintPicker;
         UInt64 asset{}, dragRow{};
@@ -185,6 +185,29 @@ namespace NGIN::Editor
             UInt64 mesh{}, visible{}, tested{}, maxLevel{};
             Containers::Vector<Pass> passes;
         } metrics;
+        // Own only display values. Record callbacks, handles and transient
+        // resources expire as soon as the captured frame retires.
+        struct CapturedGraph
+        {
+            struct Use
+            {
+                std::string name, access;
+                UIntSize first{}, last{};
+                bool transient{};
+            };
+            struct Pass
+            {
+                std::string name, queue;
+                F64 us{-1};
+                UIntSize waits{}, barriers{};
+                Containers::Vector<UIntSize> dependencies;
+                Containers::Vector<Use> uses;
+            };
+            bool requested{};
+            UIntSize selected{};
+            UInt64 frame{}, logical{}, physical{};
+            Containers::Vector<Pass> passes;
+        } capture;
 
     private:
         void Open(UIntSize index);

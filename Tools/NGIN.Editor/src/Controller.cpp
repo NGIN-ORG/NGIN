@@ -249,6 +249,8 @@ namespace NGIN::Editor
         active = index;
         land = {};
         tileBrush = erasing = false;
+        capture = {};
+        detailsOffset = detailsLimit = 0;
         metrics = {};
         overlay = {};
         frozen = false;
@@ -397,6 +399,8 @@ namespace NGIN::Editor
         {
             if (!previewAvailable || camera.orthographic) return;
             previewLit = !previewLit;
+            capture = {};
+            detailsOffset = 0;
             previewView = {};
             previewHit = {};
             previewPick = nullptr;
@@ -407,10 +411,25 @@ namespace NGIN::Editor
         }
         else if (action == Action::Overlay)
         {
+            capture = {};
+            detailsOffset = 0;
             if (previewLit && id <= UInt64(PreviewView::Levels)) previewView = PreviewView(id);
             else if (!previewLit && id <= UInt64(Overlay::Bounds)) overlay = Overlay(id);
             frozen = false;
             metrics = {};
+        }
+        else if (action == Action::CaptureGraph && !previewLit)
+        {
+            if (capture.passes.Size() || capture.requested) capture = {};
+            else if (!Snapshot().objects.Size()) message = "Add a mesh to inspect a frame";
+            else capture.requested = true;
+            detailsOffset = 0;
+        }
+        else if (action == Action::PassStep && capture.passes.Size())
+        {
+            if (id && capture.selected + 1 < capture.passes.Size()) ++capture.selected;
+            else if (!id && capture.selected) --capture.selected;
+            detailsOffset = 0;
         }
         else if (action == Action::Freeze && InspectMesh())
         {

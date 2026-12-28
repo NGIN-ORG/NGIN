@@ -134,6 +134,17 @@ namespace NGIN::Editor
                 add(i == 5 ? (previewLit ? Action::Preview : Action::Freeze) : Action::Overlay,
                     p.x + 10 + col * (i%3), p.y + 9 + 31 * (i / 3), col - 2, 29, previewLit || active, i);
             }
+            if (!previewLit && p.h >= 114)
+            {
+                const bool held = capture.passes.Size() != 0;
+                add(Action::CaptureGraph, p.x + 10, p.y + 73, p.w - (held ? 92 : 20), 28,
+                    held || capture.requested || Snapshot().objects.Size());
+                if (held)
+                {
+                    add(Action::PassStep, p.x + p.w - 79, p.y + 73, 33, 28, capture.selected > 0);
+                    add(Action::PassStep, p.x + p.w - 43, p.y + 73, 33, 28, capture.selected + 1 < capture.passes.Size(), 1);
+                }
+            }
         }
         if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
         {

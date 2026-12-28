@@ -466,6 +466,8 @@ namespace NGIN::Editor
             if (Area(Panel::Projects).Contains(x,y)) projectScroll = Offset(projectScroll, input.wheel, sources.Size(), Capacity(Panel::Projects));
             if (Area(Panel::Assets).Contains(x,y)) assetScroll = Offset(assetScroll, input.wheel, m_scene->visibleMeshes.Size(), Capacity(Panel::Assets));
             if (Area(Panel::Inspector).Contains(x,y)) inspectorOffset += -input.wheel * 34;
+            if (Area(Panel::Details).Contains(x,y))
+                detailsOffset = std::clamp(detailsOffset - input.wheel * 44, 0.f, detailsLimit);
             Reflow();
         }
         if (!click || !hit.enabled) return false;

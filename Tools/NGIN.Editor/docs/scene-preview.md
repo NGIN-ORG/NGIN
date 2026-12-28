@@ -72,7 +72,9 @@ unsupported scene before changing the target. Drain outstanding work in
 device and keeps the library loaded until device teardown completes.
 
 Version 2 supplies a requested inspection view and an optional diagnostics
-output. Fill the counters for this draw and leave `gpuUs` negative when
+output. When Details is hidden, the host requests the normal lit view and
+passes a null output. Skip instrumentation in that case. Otherwise fill
+the counters for this draw and leave `gpuUs` negative when
 timestamps are unavailable. An optional `pick` callback receives a world-space
 ray with unit direction. Return true for a definitive answer, using object
 ID zero on a miss. Return false to defer to the cooked mesh. Keep IDs and
