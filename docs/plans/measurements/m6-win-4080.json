@@ -1,0 +1,220 @@
+{
+  "date": "2026-12-28",
+  "source": "e4718756422142fe0857220e65fe1d7bc93ae378",
+  "machine": {
+    "system": "Windows 11 Pro",
+    "cpu": "Intel Core i7-13700KF",
+    "gpu": "NVIDIA GeForce RTX 4080",
+    "driver": "617.42",
+    "compiler": "clang-cl 22.1.8",
+    "cmake": "3.31.4",
+    "configuration": "Release",
+    "python": "3.11.9",
+    "node": "22.21.1",
+    "vulkanValidation": "Khronos 1.4.372",
+    "excludedLayer": "VK_LAYER_OWE_EXTMEM"
+  },
+  "tests": {
+    "editor": 38,
+    "assets": 6,
+    "cli": 67,
+    "cliAssertions": 764,
+    "cliTemp": "LocalAppData/NGIN/Tests"
+  },
+  "settings": {
+    "shadow": 2048,
+    "benchmarkFrames": 240,
+    "warmup": 8,
+    "verificationWidth": 1440,
+    "verificationHeight": 810,
+    "replayTicks": 540,
+    "fixedHz": 60
+  },
+  "output": {
+    "bench-d3d12-2560": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "Alder Reach 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 302.803 fps | p50 3.2392 ms, p95 4.2116 ms, p99 4.4767 ms, max 5.0284 ms",
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "Alder Reach 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 301.897 fps | p50 3.3293 ms, p95 4.1969 ms, p99 4.409 ms, max 4.5612 ms"
+    ],
+    "bench-vulkan-2560": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | Vulkan | 134 instances",
+      "Alder Reach 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 313.639 fps | p50 3.2375 ms, p95 4.0628 ms, p99 4.2819 ms, max 4.3179 ms",
+      "Alder Reach | NVIDIA GeForce RTX 4080 | Vulkan | 134 instances",
+      "Alder Reach 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 313.022 fps | p50 3.2141 ms, p95 4.0232 ms, p99 4.4063 ms, max 4.9552 ms"
+    ],
+    "bench-d3d12-1440": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "Alder Reach 1440x810 | 8 warm-up frames, 240 unpaced Present intervals | 434.519 fps | p50 2.194 ms, p95 3.25 ms, p99 4.0431 ms, max 4.076 ms",
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "Alder Reach 1440x810 | 8 warm-up frames, 240 unpaced Present intervals | 436.361 fps | p50 2.1709 ms, p95 3.4169 ms, p99 3.6839 ms, max 3.8441 ms"
+    ],
+    "bench-d3d12-1440-ss": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "Alder Reach 1440x810 | 8 warm-up frames, 240 unpaced Present intervals | 292.551 fps | p50 3.4029 ms, p95 4.3685 ms, p99 4.9423 ms, max 5.7626 ms",
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "Alder Reach 1440x810 | 8 warm-up frames, 240 unpaced Present intervals | 296.021 fps | p50 3.379 ms, p95 4.3373 ms, p99 4.7521 ms, max 5.4186 ms"
+    ],
+    "meadow-native": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "0.25 px centre-ray shift | absolute 8-bit luma delta | mean 5.17738, p95 22, p99 46, >32 26563/1166400",
+      "Identical repeat image, 494983 pixels changed with the animation clock"
+    ],
+    "meadow": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "0.25 px centre-ray shift | absolute 8-bit luma delta | mean 4.86868, p95 20, p99 38, >32 18368/1166400",
+      "Identical repeat image, 491061 pixels changed with the animation clock"
+    ],
+    "edge": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "0.25 px centre-ray shift | absolute 8-bit luma delta | mean 3.19157, p95 14, p99 29, >32 8467/1166400",
+      "Identical repeat image, 357186 pixels changed with the animation clock"
+    ],
+    "crown": [
+      "Vulkan validation warning: Layer \"VK_LAYER_OWE_EXTMEM\" forced disabled because name matches filter of env var 'VK_LOADER_LAYERS_DISABLE'.",
+      "Alder Reach | NVIDIA GeForce RTX 4080 | Vulkan | 134 instances",
+      "0.25 px centre-ray shift | absolute 8-bit luma delta | mean 3.73356, p95 14, p99 32, >32 11505/1166400",
+      "Identical repeat image, 266594 pixels changed with the animation clock"
+    ],
+    "lift": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "tick=175 x=0.0000 z=6.3491 lift=27 contacts=55 evictions=0 returns=0 won=false"
+    ],
+    "jump": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "tick=280 x=0.0000 z=0.6740 lift=56 contacts=58 evictions=0 returns=0 won=false"
+    ],
+    "win": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "tick=540 x=0.0000 z=-8.6760 lift=56 contacts=58 evictions=1 returns=0 won=true"
+    ],
+    "play-window": [
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "tick=540 x=0.0000 z=-8.6760 lift=56 contacts=58 evictions=1 returns=0 won=true"
+    ],
+    "Meadow-d3d12": [
+      "NGIN Editor | NVIDIA GeForce RTX 4080 | Alder Reach",
+      "Lit view | Position preview to offscreen GPU completion, 60 samples, p95 6.1389 ms",
+      "Live preview camera changed 580105 pixels, F8 changed 579322",
+      "Position preview to offscreen GPU completion, 60 samples, p95 9.9633 ms",
+      "Restored identical editor image after 30 play ticks, 6516 viewport pixels changed",
+      "Verified 3 projects and restored the original viewport"
+    ],
+    "Meadow-vulkan": [
+      "Vulkan validation warning: Layer \"VK_LAYER_OWE_EXTMEM\" forced disabled because name matches filter of env var 'VK_LOADER_LAYERS_DISABLE'.",
+      "NGIN Editor | NVIDIA GeForce RTX 4080 | Alder Reach",
+      "Lit view | Position preview to offscreen GPU completion, 60 samples, p95 7.1698 ms",
+      "Live preview camera changed 580106 pixels, F8 changed 579324",
+      "Position preview to offscreen GPU completion, 60 samples, p95 9.5545 ms",
+      "Restored identical editor image after 30 play ticks, 6516 viewport pixels changed",
+      "Verified 3 projects and restored the original viewport"
+    ],
+    "Briar-d3d12": [
+      "NGIN Editor | NVIDIA GeForce RTX 4080 | Briar | The bell crossing",
+      "271416 core triangles, 4242 core clusters",
+      "Lit view | Position preview to offscreen GPU completion, 60 samples, p95 9.0004 ms",
+      "Live preview camera changed 580129 pixels, F8 changed 579321",
+      "Position preview to offscreen GPU completion, 60 samples, p95 6.6209 ms",
+      "Restored identical editor image after 30 play ticks, 8241 viewport pixels changed",
+      "Verified 3 projects and restored the original viewport"
+    ],
+    "Briar-vulkan": [
+      "Vulkan validation warning: Layer \"VK_LAYER_OWE_EXTMEM\" forced disabled because name matches filter of env var 'VK_LOADER_LAYERS_DISABLE'.",
+      "NGIN Editor | NVIDIA GeForce RTX 4080 | Briar | The bell crossing",
+      "271416 core triangles, 4242 core clusters",
+      "Lit view | Position preview to offscreen GPU completion, 60 samples, p95 9.1796 ms",
+      "Live preview camera changed 580129 pixels, F8 changed 579322",
+      "Position preview to offscreen GPU completion, 60 samples, p95 6.8475 ms",
+      "Restored identical editor image after 30 play ticks, 8241 viewport pixels changed",
+      "Verified 3 projects and restored the original viewport"
+    ],
+    "oak-reimport": [
+      "Oak 16 0.74",
+      "Reimported oak 16 0.33",
+      "Reimport followed by undo restored oak"
+    ],
+    "cook": [
+      "Original kit and repeat cooks matched. Missing and truncated inputs preserved the last good cook."
+    ],
+    "override": [
+      "Closed tick=540 x=0.0000 z=6.3491 lift=0 contacts=330 evictions=0 returns=0 won=false",
+      "No jump tick=540 x=0.0000 z=0.4801 lift=56 contacts=225 evictions=0 returns=0 won=false",
+      "Replay tick=540 x=0.0000 z=-8.6760 lift=56 contacts=58 evictions=1 returns=0 won=true",
+      "Return tick=860 x=0.0000 z=8.9240 lift=56 contacts=1 evictions=1 returns=1 won=true",
+      "Save, migration, invalid input and gate re-entry passed"
+    ],
+    "parity": [
+      "Closed tick=540 x=0.0000 z=6.3491 lift=0 contacts=330 evictions=0 returns=0 won=false",
+      "No jump tick=540 x=0.0000 z=0.4801 lift=56 contacts=225 evictions=0 returns=0 won=false",
+      "Replay tick=540 x=0.0000 z=-8.6760 lift=56 contacts=58 evictions=1 returns=0 won=true",
+      "Return tick=860 x=0.0000 z=8.9240 lift=56 contacts=1 evictions=1 returns=1 won=true",
+      "Save, migration, invalid input and gate re-entry passed",
+      "Closed tick=540 x=0.0000 z=6.3491 lift=0 contacts=330 evictions=0 returns=0 won=false",
+      "No jump tick=540 x=0.0000 z=0.4801 lift=56 contacts=225 evictions=0 returns=0 won=false",
+      "Replay tick=540 x=0.0000 z=-8.6760 lift=56 contacts=58 evictions=1 returns=0 won=true",
+      "Return tick=860 x=0.0000 z=8.9240 lift=56 contacts=1 evictions=1 returns=1 won=true",
+      "Save, migration, invalid input and gate re-entry passed",
+      "Alder Reach | NVIDIA GeForce RTX 4080 | D3D12 | 134 instances",
+      "tick=540 x=0.0000 z=-8.6760 lift=56 contacts=58 evictions=1 returns=0 won=true",
+      "{'eye': [0, 1.5800000429153442, 6.399977684020996], 'project': True, 'status': 'E  Lift the gate', 'tick': '120'}",
+      "{'eye': [0, 1.5800000429153442, 6.349110126495361], 'project': True, 'status': 'E  Lift the gate', 'tick': '148'}",
+      "{'eye': [0, 1.5800000429153442, 6.349110126495361], 'project': True, 'status': 'Gate opening', 'tick': '149'}",
+      "{'eye': [0, 1.5800000429153442, 1.8290143013000488], 'project': True, 'status': 'J  Jump the fallen log', 'tick': '259'}",
+      "{'eye': [0, 1.6559722423553467, 1.7740143537521362], 'project': True, 'status': 'J  Jump the fallen log', 'tick': '260'}",
+      "{'eye': [0, 1.5800000429153442, -4.825984001159668], 'project': True, 'status': 'Find orange survey marker 06', 'tick': '380'}",
+      "{'eye': [0, 1.5800000429153442, -8.67597770690918], 'project': True, 'status': 'Survey 06 reached', 'tick': '450'}",
+      "{'eye': [0, 1.5800000429153442, -8.67597770690918], 'project': True, 'status': 'Survey 06 reached', 'tick': '540'}",
+      "Editor, game and headless simulation agree"
+    ]
+  },
+  "sha256": {
+    "build/players/Engine.Meadow/stage/bin/Engine.Meadow.exe": "d53e312cbbb387ff8807554a8f426591a357852b22743444494033303c5c507f",
+    "build/players/Meadow.Preview/stage/plugins/Meadow.Preview.dll": "aee8006085a386517b458a629b8cd4f0f4effd4b784d189c1d03a60b37928fab",
+    "build/players/Meadow.Replay/stage/bin/Meadow.Replay.exe": "4acacfe5aa37fc2a6db1174ad74efad3e22ec3a86cff3ce0219ee3fb9d199c5c",
+    "build/editor/app/stage/bin/NGIN.Editor.exe": "b915c18ceeaa05fb7a4c3c6a660138829aa5a48f74c0b35d6c2e1892b50e61bb",
+    "build/players/Engine.Meadow/stage/content.ngap": "beb4e51e925ac7f683fd205b433602b804e40115b20ba2b2fd39cdd512cd1341",
+    "build/players/Meadow.Replay/stage/content.ngap": "beb4e51e925ac7f683fd205b433602b804e40115b20ba2b2fd39cdd512cd1341",
+    "build/players/Engine.Meadow/stage/alder.scene.json": "c24850f719c4a6d2f33365430ecbe2c18dbb06998b410603d1360be7c13304bd",
+    "build/players/Engine.Meadow/stage/trees.bin": "cfdaabf8f7a7375722d20c25cd93c29c40dd876c9faab96c5b6267319d885f6d",
+    "build/m6/assets-55y0dwyk/alder.scene.json.baked.ngap": "c2b2c6386c9f6c3d76b60a4b7703606e518a5f64a7e38191bec056a34258a3d8",
+    "build/m6/assets-55y0dwyk/alder.scene.json.109.ngcl": "0e6719b521a9c27a4d04e85e0c41c14ba26bf0da13578552894743a8118dbc31",
+    "docs/journal/m6/gate.recipes.json": "ee08739d4106282f14e645d470f2e124c3db2d4343cd270b5ca637c8af8d7b4a",
+    "build/m6/bench-d3d12-2560.log": "ed93ecb1faf16b33e9d1db11ab08a3e052202fbedd69b0fa984b3c68cab81a2a",
+    "build/m6/bench-vulkan-2560.log": "98dfb3a796f893d47e88e577a733b3450e4b47d88d635441b05971f83a1c64b9",
+    "build/m6/bench-d3d12-1440.log": "4747b2916c0b1477ef38dd45126a996c82b84cf883742f0ce90b3a0e5a545968",
+    "build/m6/bench-d3d12-1440-ss.log": "d34a41fb2dc880c5f28184734bbd523cb6d34452647eff0559bd8319038b4e0b",
+    "build/m6/meadow-native.log": "c3979f828326ed869e0ac47cfee3185edb619ba49e29a16dc7061bbf3a5c7697",
+    "build/m6/meadow.log": "98eb410d3acd4d6f6f85eec5b3bb87636537196f0afb187c4ad681165d7cc8b0",
+    "build/m6/edge.log": "1eb745c9e71562dc637188b93a3788a1f38a9e49091371fa461d401414230987",
+    "build/m6/crown.log": "0354d49d483a501f476ef2aa1fc81b9d1ff1309d9f599db5441af7395668558c",
+    "build/m6/lift.log": "8321498bd291a04f9fdbafa50953463914c399384c3f36f7b2f49131b2113003",
+    "build/m6/jump.log": "2a54c0ba5d8abdffa275e4e7d18736e919096f826777db83e681e287a9513fea",
+    "build/m6/win.log": "6a16314cfd3b56d5fcb5feeec915493fc9d0cc617ca62dc094fbf036ae6ee9e3",
+    "build/m6/play-window.log": "6a16314cfd3b56d5fcb5feeec915493fc9d0cc617ca62dc094fbf036ae6ee9e3",
+    "build/m6/Meadow-d3d12.log": "6e4728687313368a2f3f00cf403579b5aa7d3be504c4b216dfe1a21352a9bb22",
+    "build/m6/Meadow-vulkan.log": "a73e36eb9daf94cdd72ed1ec2eb3b32b4f913048c6691272555c70519f9e4f08",
+    "build/m6/Briar-d3d12.log": "edb9b9116a043495ad6adafd7fe4b67a47c900b7651e107e9517c967fe4a829e",
+    "build/m6/Briar-vulkan.log": "18884aa50b7b62e24d44ab5a89c2a15c5bad996b1f12955d4d120443aea8b421",
+    "build/m6/oak-reimport.log": "3db83ec871cf482687528fafe67f01b6a6420e23fcd3cec2015c059162135421",
+    "build/m6/cook.log": "460068e07df56fda8325b0d6c996440eb9f90574c499e6b5f01f692e7e69fe52",
+    "build/m6/override.log": "a1f46b12a744512827f2788a66e70c89b2babfb4d3d1da5c7d4e6cafec7ae6f8",
+    "build/m6/parity.log": "ded9c813d3b7d3001df1016fe156d82210fece74657fde4e6ceea0ad29c1431b",
+    "build/m6/asset-tests.log": "aa8662805e117db375c0d537f02f545877152f110804c346e404c9461c4b3bf9",
+    "build/m6/final.log": "0c7b0ebb59ec973308d942b285aa04d9c8d32e5c0cc80bf06e8f944b6f3332cd",
+    "build/m6/cli-isolated.log": "5cc9c217f44e13fceeea8741f0ae593367676b61fc2b6a58f4cb0c8d4045ef08",
+    "build/m6/cli-workspace.log": "78174f6e913c8e8385bc8430a61e0ca7259a5c8e534e221a4f90756776932180",
+    "build/m6/cli.log": "1e2fbb7278a157471c413c11e4e47818b5b53713cbe2b4f5d5a9c36590a6cf08",
+    "build/m6/cli-repeat.log": "0f998e1eca85a866c3991a996e73aca57d0f90cfbb8942e603d263151815ab62",
+    "docs/journal/m6/crown-compare.png": "d787b06725629465e68997f60e6cc58cb699426caf647f28cce2b448b8125cca",
+    "docs/journal/m6/crown.png": "7085b7eb0b3e100414dc15796921e067cf6aa4cf0c94969ab788549355f0ba57",
+    "docs/journal/m6/edge.png": "8786fbd61cb234322fd46ba5cb2d8405136230533a17ccd91031db7608be7063",
+    "docs/journal/m6/editor-graph.png": "fdb8434cbc26c0cc233c8387d52bcb24e43f6abaa0bce27947484d59f7617f35",
+    "docs/journal/m6/editor-material.png": "cc8ce79f00c23ad07a0faa43d2cbe6bedaee3df6b25b525f1421b3c6aba677f3",
+    "docs/journal/m6/editor-mesh.png": "540be8c4bf5cc22ba4b9aea647a1f9206e3d465a57946aa9415a44aedea810ae",
+    "docs/journal/m6/first-crown.png": "690066a76fd2a4ecb14acde4e3b0892c6c6f589da9788ef85fd951ede7e227be",
+    "docs/journal/m6/jump.png": "3b3c799d7588b36f4213947879ddd350d614a8bf2565e185cc436c758ed73b99",
+    "docs/journal/m6/lift-before.png": "781342f11faaa5b95b6280c8aeed95285b2b272b5b9567d7b3f9ae3e102d6181",
+    "docs/journal/m6/lift.png": "0e90231b0a5b3c5ed46ca25fb37e79280e1b2dfaae6d103bbbc0d6dbc8945d37",
+    "docs/journal/m6/meadow.png": "6fe8ec734aa4c8491a30fe0ef0eda75caf51e92d606f0bcfa35fc902b15ae28a"
+  }
+}

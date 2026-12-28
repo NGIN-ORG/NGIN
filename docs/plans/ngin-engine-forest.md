@@ -1,17 +1,17 @@
 # NGIN engine roadmap
 
-**M5.1 is ready for Windows review.** Try the [command palette and local MCP
-adapter](../guides/ngin-editor-automation.md). The [first offline tree
-trial](../journal/m51-trees/README.md) found a wind attribute conversion
-problem before runtime import. Next is M6, a realistic meadow with its own
-gameplay and rendering pipeline. Keep Briar and Mosslight playable as
-independent, stylized examples.
+**M6 is ready for Windows review.** Walk [Alder Reach](../../Examples/Engine.Meadow/README.md)
+in its player or open the native editor with `-Scene Meadow`. Compare the
+[meadow edge and oak crown](../journal/m6.md) in motion before accepting the art.
+The [material and mesh editors](../guides/ngin-editor-assets.md) work through
+the [command host and MCP adapter](../guides/ngin-editor-automation.md).
+Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What should we implement next? | [Delivery milestones](#delivery-milestones) and [M6 meadow and tools](#m6-second-production-project) |
+| What should we implement next? | [Delivery milestones](#delivery-milestones) and [M7 lighting and weather](#m7-lighting-and-weather) |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -45,7 +45,7 @@ to an exact player, editor, content revision and machine.
 
 ## Delivery milestones
 
-This is the single sequence for new work. M6 onward is proposed. Each row
+This is the single sequence for new work. M7 onward is proposed. Each row
 ends with a reviewable build and a decision about what can safely become a
 shared contract. A failed gate stays open even when later experiments start.
 
@@ -93,6 +93,16 @@ includes the licence, source recipes, offline renders and a float control.
 Carry those controls into the M6 artist-edit and import tests.
 
 ### M6 Second production project
+
+The [Windows review](measurements/m6-review.md) records the route, controls,
+reimport, collision and replay checks. At tick 540 the separate player,
+headless simulation and native preview all reached marker 06. The
+[journal](../journal/m6.md) compares early and revised frames. Artist
+approval of canopy motion, ground contact and distant silhouettes remains
+open. The private tree kit, camera-scale backdrop and CPU material graph
+are experiments. Revisit their limits before adopting them for M7 or M8.
+
+The original review criteria follow.
 
 Give the new project a small objective. Follow a meadow path, lift a gate,
 cross a fallen log and reach a survey marker. Restore the opened gate after
