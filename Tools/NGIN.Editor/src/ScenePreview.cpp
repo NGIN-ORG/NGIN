@@ -1,0 +1,126 @@
+#include "ScenePreview.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace NGIN::Editor
+{
+    auto LoadPreviewModule(const Options& options) -> PreviewModule
+    {
+        const auto& file = options.previewLibrary;
+        if (file.empty()) return {};
+        if (!file.is_absolute() || !std::filesystem::is_regular_file(file))
+            throw std::runtime_error("Expected a trusted preview library at " + file.string());
+        const auto path = file.generic_u8string();
+        return PreviewModule(std::in_place, std::string_view(reinterpret_cast<const char*>(path.data()), path.size()));
+    }
+
+    ScenePreview::ScenePreview(const PreviewModule& library, Controller& app, Graphics::Device& device,
+                               const Options& options)
+        : m_app(app), m_device(device), m_strict(!options.device.presentation || options.frames)
+    {
+        if (!library) return;
+        m_provider = library->Resolve<GetPreviewProvider>(PreviewEntry)();
+        if (!m_provider || m_provider->version != PreviewProvider::Version || !m_provider->create ||
+            !m_provider->draw || !m_provider->destroy || !m_provider->groundHeight)
+            throw std::runtime_error("Incompatible scene preview provider");
+        // Only the explicit source may use this code. Workspace metadata and
+        // authored scenes cannot name a module or opt another product into it.
+        for (; m_source < app.sources.Size(); ++m_source)
+        {
+            const auto& source = app.sources[m_source];
+            if (source.pipeline == Pipeline::ThreeD && source.files.scene == options.previewScene) break;
+        }
+        if (m_source == app.sources.Size()) throw std::runtime_error("Preview source is unavailable");
+        Update(0);
+    }
+
+    ScenePreview::~ScenePreview()
+    {
+        Disable();
+    }
+
+    void ScenePreview::Release()
+    {
+        if (m_context) m_provider->destroy(m_context);
+        m_context = nullptr;
+    }
+
+    void ScenePreview::Disable()
+    {
+        Release();
+        m_provider = nullptr;
+        m_app.groundHeight = nullptr;
+        m_app.previewAvailable = m_app.previewLit = false;
+    }
+
+    void ScenePreview::Update(F64 seconds)
+    {
+        if (!m_provider) return;
+        if (m_app.active != m_source)
+        {
+            // Controller::Open clears the previous source's flags and callbacks.
+            Release();
+            return;
+        }
+        if (!m_app.previewAvailable)
+        {
+            Release();
+            m_app.groundHeight = m_provider->groundHeight;
+            m_app.previewAvailable = m_app.previewLit = true;
+            const auto& keys = m_app.Document().Document().landscape.camera;
+            if (keys.Size()) m_app.Seek(F64(keys[0].tick));
+            m_app.Reflow();
+            m_seconds = m_tick = 0;
+            m_running = false;
+        }
+        const auto& land = m_app.land;
+        if (m_app.Playing()) m_seconds = m_app.Snapshot().tick * World::World::FixedSeconds;
+        else if (land.running || m_running || m_tick != land.tick) m_seconds = land.tick / 60.;
+        else if (m_app.previewLit) m_seconds += seconds;
+        m_tick = land.tick;
+        m_running = land.running;
+    }
+
+    auto ScenePreview::Failed(const char* reason) -> bool
+    {
+        // The text is borrowed from the module until the next call.
+        const auto message = std::string("Lit preview unavailable. ") + reason;
+        Release();
+        if (m_strict) throw std::runtime_error(message);
+        m_app.Invoke(Action::Preview);
+        m_app.message = message;
+        return false;
+    }
+
+    auto ScenePreview::Draw(const Graphics::AcquiredImage& image) -> bool
+    {
+        const auto& v = m_app.viewport;
+        if (!m_provider || !m_app.previewLit || m_app.active != m_source || !v.width || !v.height) return false;
+        const auto w = image.desc.width, h = image.desc.height;
+        const auto pixel = [](F64 value, F64 size, UInt32 extent) {
+            return UInt32(std::round(std::clamp(value / size, 0., 1.) * extent));
+        };
+        const auto x = pixel(v.x, m_app.width, w), y = pixel(v.y, m_app.height, h);
+        const auto right = pixel(v.x + v.width, m_app.width, w), bottom = pixel(v.y + v.height, m_app.height, h);
+        if (right <= x || bottom <= y) return false;
+        if (!m_context || m_format != image.desc.format)
+        {
+            Release();
+            m_format = image.desc.format;
+            if (auto error = m_provider->create(m_device, m_format, m_context)) return Failed(error);
+            if (!m_context) return Failed("Provider returned an empty context");
+        }
+        const auto& camera = m_app.camera;
+        const auto eye = camera.Origin();
+        const auto forward = camera.Direction(v, Math::Vector2D{v.x + .5 * v.width, v.y + .5 * v.height});
+        // In-progress brush samples are drawn by the editor. Rebuild the
+        // authored terrain only at the stroke's transaction boundary.
+        const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
+            m_app.Document().Document().landscape, {eye.X(), eye.Y(), eye.Z()},
+            {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds};
+        if (auto error = m_provider->draw(m_context, frame)) return Failed(error);
+        return true;
+    }
+}

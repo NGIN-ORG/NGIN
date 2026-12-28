@@ -11,8 +11,8 @@ endforeach()
 
 add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Layout.cpp src/Landscape.cpp src/Interaction.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp)
 target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGIN::Platform::Input NGIN::Base::Serialization)
-add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp src/Previews.cpp)
-target_link_libraries(NGIN.Editor PRIVATE EditorModel NGIN::Platform NGIN::Renderer::TwoD NGIN::Renderer::ThreeD
+add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp src/Previews.cpp src/ScenePreview.cpp)
+target_link_libraries(NGIN.Editor PRIVATE EditorModel NGIN::Base::IO NGIN::Platform NGIN::Renderer::TwoD NGIN::Renderer::ThreeD
     NGIN::UI::Renderer::Graphics NGIN::Graphics::Vulkan)
 set(apis vulkan)
 if(WIN32)
@@ -30,6 +30,11 @@ endforeach()
 add_custom_command(OUTPUT "${pack}" COMMAND ngin_asset_cooker --output "${pack}" ${sources}
     DEPENDS ngin_asset_cooker ${sources} VERBATIM)
 add_custom_target(EditorAssets ALL DEPENDS "${pack}")
+# This test module draws onto the same device as the editor. Its static
+# Graphics dependency must be suitable for linking into a shared object.
+set_property(TARGET NGIN.Graphics PROPERTY POSITION_INDEPENDENT_CODE ON)
+add_library(EditorPreviewFixture MODULE tests/PreviewFixture.cpp)
+target_link_libraries(EditorPreviewFixture PRIVATE NGIN::Editor NGIN::World NGIN::Graphics)
 foreach(test Transform Viewport Controller Workspace Docking)
     add_executable(Editor${test}Tests tests/${test}Tests.cpp)
     target_link_libraries(Editor${test}Tests PRIVATE EditorModel)
@@ -45,6 +50,11 @@ foreach(test Transform Viewport Controller Workspace Docking)
 endforeach()
 
 set(flags)
+add_test(NAME Editor.Preview.Relative COMMAND NGIN.Editor --preview-library relative)
+set_tests_properties(Editor.Preview.Relative PROPERTIES PASS_REGULAR_EXPRESSION "requires an absolute path")
+add_test(NAME Editor.Preview.Flat COMMAND NGIN.Editor --scene "${content}/quad.scene.json" --pack "${pack}"
+    --2d --preview-library "$<TARGET_FILE:NGIN.Editor>")
+set_tests_properties(Editor.Preview.Flat PROPERTIES PASS_REGULAR_EXPRESSION "needs a 3D")
 if(NGIN_EDITOR_VALIDATION)
     list(APPEND flags --validation)
 endif()
@@ -52,6 +62,10 @@ if(NGIN_EDITOR_SOFTWARE)
     list(APPEND flags --allow-software)
 endif()
 foreach(api IN LISTS apis)
+    add_test(NAME Editor.${api}.Preview COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
+        --pack "${pack}" --preview-library "$<TARGET_FILE:EditorPreviewFixture>" --verify ${flags})
+    set_tests_properties(Editor.${api}.Preview PROPERTIES TIMEOUT 90
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     foreach(view grove quad)
         set(args --${api} --scene "${content}/${view}.scene.json" --pack "${pack}" ${flags})
         if(view STREQUAL quad)
@@ -69,6 +83,10 @@ foreach(api IN LISTS apis)
         add_test(NAME Editor.${api}.Docking COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
             --pack "${pack}" --verify-docking ${flags})
         set_tests_properties(Editor.${api}.Docking PROPERTIES RUN_SERIAL TRUE TIMEOUT 90
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
+        add_test(NAME Editor.${api}.PreviewDocking COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
+            --pack "${pack}" --preview-library "$<TARGET_FILE:EditorPreviewFixture>" --verify-docking ${flags})
+        set_tests_properties(Editor.${api}.PreviewDocking PROPERTIES RUN_SERIAL TRUE TIMEOUT 90
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     endif()
 endforeach()

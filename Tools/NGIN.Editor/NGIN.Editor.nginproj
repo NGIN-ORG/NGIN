@@ -6,6 +6,7 @@
       <Library Name="Inspector" />
     </Package>
     <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="IO" />
       <Library Name="Serialization" />
     </Package>
     <Package Name="NGIN.World" Version="0.1" />

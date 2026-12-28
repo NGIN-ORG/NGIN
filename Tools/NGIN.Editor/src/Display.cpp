@@ -1,6 +1,7 @@
 #include "Display.hpp"
 #include "Guides.hpp"
 #include "Panels.hpp"
+#include "ScenePreview.hpp"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
@@ -52,8 +53,8 @@ namespace NGIN::Editor
         class Display
         {
         public:
-            Display(G::Device& device, G::Format format)
-                : m_device(device), m_format(format), m_ui(Check(UI::CreateGraphicsRenderer(device, format))),
+            Display(G::Device& device, G::Format format, ScenePreview& preview)
+                : m_device(device), m_format(format), m_preview(preview), m_ui(Check(UI::CreateGraphicsRenderer(device, format))),
                   m_text(Check(UI::NativeTextSystem::Create(*m_ui)))
             {
                 m_text->SetResourcesInvalidatedCallback([invalidate = m_surface.Invalidator()] {
@@ -148,7 +149,8 @@ namespace NGIN::Editor
                 Require(m_device.Submit(Require(begin.Close())));
                 m_ui->OnSubmitted();
 
-                if (app.viewport.width && app.Snapshot().objects.Size())
+                if (m_preview.Draw(image)) app.metrics = {};
+                else if (app.viewport.width && app.Snapshot().objects.Size())
                 {
                     // Place camera NDC in the client viewport. Opaque native panels
                     // cover the margins. Projection and picking use the same rectangle.
@@ -239,6 +241,7 @@ namespace NGIN::Editor
         private:
             G::Device& m_device;
             G::Format m_format;
+            ScenePreview& m_preview;
             std::unique_ptr<UI::IGraphicsRenderer> m_ui;
             Previews m_previews{*m_ui};
             std::unique_ptr<UI::NativeTextSystem> m_text;
@@ -313,11 +316,52 @@ namespace NGIN::Editor
                       << " samples, p95 " << samples[56] << " ms\n";
         }
 
-        void Offscreen(Controller& app, G::Device& device, const Options& options)
+        void CheckProvider(Controller& app, G::Device& device, Display& display, ScenePreview& preview, Image& before)
+        {
+            if (app.active != preview.SourceIndex())
+            {
+                app.Invoke(Action::Project, preview.SourceIndex());
+                preview.Update(0);
+                before = Capture(device, display, app);
+            }
+            if (!app.previewAvailable || !app.previewLit || !app.groundHeight)
+                throw std::runtime_error("Preview provider did not bind to its scene");
+            const auto view = app.viewport;
+            const auto compare = [&](const Image& sample) {
+                UIntSize changed{};
+                for (UInt32 y = 0; y < Height; ++y)
+                    for (UInt32 x = 0; x < Width; ++x)
+                        if (view.Contains(Math::Vector2D{x + .5, y + .5}) && sample[y * Width + x] != before[y * Width + x])
+                            ++changed;
+                if (changed < view.width * view.height * .05)
+                    throw std::runtime_error("Preview did not respond to the camera or shading mode");
+                return changed;
+            };
+            const auto camera = app.camera;
+            app.camera.Orbit(Math::Vector2D{84, -27});
+            const auto moved = compare(Capture(device, display, app));
+            app.camera = camera;
+            Platform::InputFrame input;
+            input.focused = true;
+            input.Set(Platform::Key::F8, true);
+            app.Update(input, 0);
+            if (app.previewLit || !app.previewAvailable) throw std::runtime_error("Preview toggle failed");
+            const auto toggled = compare(Capture(device, display, app));
+            std::cout << "Live preview camera changed " << moved << " pixels, F8 changed " << toggled << '\n';
+            // Repeat all normal edit, play, reload, project and GPU checks with
+            // the standard pipeline. Animation cannot affect reference pixels.
+            preview.Disable();
+            if (app.active) app.Invoke(Action::Project, 0);
+            else app.Invoke(Action::Reload);
+            if (app.active || !app.message.empty()) throw std::runtime_error("Cannot restore initial scene");
+            before = Capture(device, display, app);
+        }
+
+        void Offscreen(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
         {
             app.Resize(Width, Height);
-            Display display(device, G::Format::RGBA8);
-            const auto before = Capture(device, display, app);
+            Display display(device, G::Format::RGBA8, preview);
+            auto before = Capture(device, display, app);
             if (!options.capture.empty())
             {
                 if (options.capture.extension() != ".ppm") throw std::runtime_error("Expected a .ppm capture path");
@@ -328,6 +372,7 @@ namespace NGIN::Editor
                 if (!out) throw std::runtime_error("Cannot write editor capture");
             }
             if (!options.verify) return;
+            if (!options.previewLibrary.empty()) CheckProvider(app, device, display, preview, before);
             CheckPreview(app, device, display);
             if (Capture(device, display, app) != before)
                 throw std::runtime_error("Cancel did not restore the authored view");
@@ -448,7 +493,7 @@ namespace NGIN::Editor
                        !input.Presses().empty() || !input.TextInput().empty() || input.Released(Platform::Key::MouseLeft);
             }
 
-            void Present(Controller& app, G::Device& device)
+            void Present(Controller& app, G::Device& device, ScenePreview& preview)
             {
                 if (!width || !height) return;
                 const auto& frame = app.desktop.windows[app.host];
@@ -470,7 +515,7 @@ namespace NGIN::Editor
                 auto acquired = chain->Acquire();
                 if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || SurfaceChanged(acquired.error()))) return;
                 const auto image = Require(std::move(acquired));
-                if (!display) display = std::make_unique<Display>(device, image.desc.format);
+                if (!display) display = std::make_unique<Display>(device, image.desc.format, preview);
                 if (image.desc.width != width || image.desc.height != height)
                     app.Resize(image.desc.width, image.desc.height);
                 display->Draw(app, image, G::Access::Present);
@@ -484,7 +529,7 @@ namespace NGIN::Editor
 
         // Each OS window owns its swapchain, retained UI, fonts and submission
         // fences. All of them share one document and a single simulation clock.
-        void Window(Controller& app, G::Device& device, const Options& options)
+        void Window(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
         {
             Platform::Window::UseMonitorScale();
             std::array<std::unique_ptr<NativeFrame>, WindowCount> frames;
@@ -559,7 +604,9 @@ namespace NGIN::Editor
                 const auto now = Clock::now();
                 const auto dt = std::chrono::duration<double>(now - last).count();
                 last = now;
-                if (!options.frames && !repaint && !app.NeedsContinuousFrames() &&
+                const auto group = app.desktop.GroupOf(Panel::View);
+                const bool animate = app.previewLit && group >= 0 && app.desktop.nodes[group].active == Panel::View;
+                if (!options.frames && !repaint && !animate && !app.NeedsContinuousFrames() &&
                     now - lastPresent < std::chrono::milliseconds(250))
                 {
                     std::this_thread::sleep_for(std::chrono::milliseconds(8));
@@ -572,6 +619,7 @@ namespace NGIN::Editor
                 // A detached viewport can still be visible with the main frame minimized.
                 app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
+                preview.Update(drawable ? dt : 0.);
                 if (app.replaceWindows)
                 {
                     // A recalled window can share a slot with an unrelated old frame.
@@ -583,7 +631,7 @@ namespace NGIN::Editor
                 {
                     if (!frames[i] || (i && windows[i].root < 0)) continue;
                     app.UseWindow(i);
-                    frames[i]->Present(app, device);
+                    frames[i]->Present(app, device, preview);
                 }
                 lastPresent = now;
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -604,9 +652,13 @@ namespace NGIN::Editor
 
     void Run(Controller& app, const Options& options)
     {
+        // The module outlives the device, including deferred releases of any
+        // native work submitted through provider code. Its context dies first.
+        const auto library = LoadPreviewModule(options);
         auto device = CreateDevice(options);
+        ScenePreview preview(library, app, *device, options);
         std::cout << "NGIN Editor | " << device->Info().adapter << " | " << app.Title() << '\n';
-        if (options.device.presentation) Window(app, *device, options);
-        else Offscreen(app, *device, options);
+        if (options.device.presentation) Window(app, *device, options, preview);
+        else Offscreen(app, *device, options, preview);
     }
 }

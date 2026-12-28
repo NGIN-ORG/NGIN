@@ -40,6 +40,13 @@ namespace
             else if (arg == "--workspace") workspace = next();
             else if (arg == "--product") snapshots.EmplaceBack(next());
             else if (arg == "--extra-3d") { extra = next(); extraPack = next(); }
+            else if (arg == "--preview-library")
+            {
+                if (!options.previewLibrary.empty()) throw std::runtime_error("Specify only one preview library");
+                options.previewLibrary = next();
+                if (!options.previewLibrary.is_absolute())
+                    throw std::runtime_error("--preview-library requires an absolute path to a trusted native module");
+            }
             else if (arg == "--open-extra") openExtra = true;
             else if (arg == "--2d") flat = true;
             else if (arg == "--vulkan") options.d3d12 = false;
@@ -103,6 +110,12 @@ namespace
         else if (!scene.empty() && !pack.empty() && workspace.empty() && !snapshots.Size())
             sources.PushBack({scene.filename().string(), {scene, pack}, flat ? Pipeline::TwoD : Pipeline::ThreeD});
         else throw std::runtime_error("Supply --workspace workspace.json --product product.json or --scene file --pack file [--2d]");
+        if (!options.previewLibrary.empty())
+        {
+            if (inspect || (extra.empty() && (scene.empty() || flat)))
+                throw std::runtime_error("--preview-library needs a 3D --scene or --extra-3d source and a display");
+            options.previewScene = extra.empty() ? scene : extra;
+        }
         return sources;
     }
 
