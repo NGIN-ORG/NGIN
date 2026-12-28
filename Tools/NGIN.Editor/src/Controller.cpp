@@ -169,9 +169,14 @@ namespace NGIN::Editor
         prefabRoot = prefabSource = 0;
         prefabProject.clear();
         edit.objects.Clear();
+        meshUses.Clear();
         // Transform commands never change membership or draw order.
         for (const auto& object : session.Document().objects)
-            if (object.mesh.value) edit.objects.PushBack({object.id, object.mesh, {}, {}});
+            if (object.mesh.value)
+            {
+                edit.objects.PushBack({object.id, object.mesh, {}, {}});
+                ++meshUses[object.mesh.value];
+            }
         std::ranges::sort(edit.objects, {}, &World::Instance::id);
     }
 

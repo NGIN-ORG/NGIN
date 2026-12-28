@@ -33,7 +33,22 @@ namespace NGIN::Editor
         const auto h = Area(panel).h;
         if (panel == Panel::Tree) return Room(h - 46, 28);
         if (panel == Panel::Projects) return Room(h - 9, 33);
-        return Room(h - 46, 43);
+        return Room(h - 46, AssetRowHeight());
+    }
+
+    auto Controller::AssetRowHeight() const -> float
+    {
+        const auto p = Area(Panel::Assets);
+        return p.h >= 344 && p.w >= 208 ? 69.f : 43.f;
+    }
+
+    auto Controller::Showing(Panel panel) const -> bool
+    {
+        const auto group = desktop.GroupOf(panel);
+        const auto owner = desktop.HostOf(panel);
+        if (group < 0 || owner < 0 || desktop.nodes[group].active != panel) return false;
+        const auto maximized = desktop.windows[owner].maximized;
+        return maximized < 0 || maximized == group;
     }
 
     auto Controller::HierarchyCapacity() const -> UIntSize { return Capacity(Panel::Tree); }
@@ -41,8 +56,7 @@ namespace NGIN::Editor
     auto Controller::InspectMesh() const -> UInt64
     {
         if (camera.orthographic || (overlay != Overlay::Levels && overlay != Overlay::Overdraw)) return 0;
-        const auto group = desktop.GroupOf(Panel::Details);
-        if (group < 0 || desktop.nodes[group].active != Panel::Details) return 0;
+        if (!Showing(Panel::Details)) return 0;
         const auto* object = Document().Find(Document().Selected());
         return object ? object->mesh.value : 0;
     }
@@ -218,9 +232,14 @@ namespace NGIN::Editor
             if (!r.w) return;
             const auto id = UInt64(panel);
             const auto x = expanded ? r.x + 8. : r.x + r.w - 135.;
-            controls.PushBack({Action::Find, id, {x, r.y + 6., expanded ? r.w - 16. : 30., 28}, edit});
+            const auto canImport = panel == Panel::Assets && r.w >= 210 && sources[active].files.assetInputs.Size();
+            const auto reserve = canImport ? 68. : 0.;
+            controls.PushBack({Action::Find, id, {x, r.y + 6., expanded ? r.w - 16. - reserve : 30., 28}, edit});
             if (panel == Panel::Tree ? expanded : !m_scene->assetFilter.empty())
-                controls.PushBack({Action::ClearFind, id, {r.x + r.w - 36., r.y + 6., 28, 28}, edit});
+                controls.PushBack({Action::ClearFind, id, {r.x + r.w - 36. - reserve, r.y + 6., 28, 28}, edit});
+            if (canImport)
+                controls.PushBack({m_scene->imported.Size() ? Action::ReloadAssets : Action::Reimport,
+                                   0, {r.x + r.w - 71., r.y + 6., 63, 28}, true});
         };
         const auto tree = Area(Panel::Tree);
         const bool searching = m_search == Panel::Tree || !m_scene->treeFilter.empty();
@@ -245,8 +264,18 @@ namespace NGIN::Editor
             }
         list(Panel::Projects, Action::Project, projectScroll, sources.Size(), 5, 33,
              [](UIntSize i) { return i; }, edit);
-        list(Panel::Assets, Action::Asset, assetScroll, m_scene->visibleMeshes.Size(), 41, 43,
+        const auto step = AssetRowHeight();
+        list(Panel::Assets, Action::Asset, assetScroll, m_scene->visibleMeshes.Size(), 41, step,
              [&](UIntSize i) { return m_scene->visibleMeshes[i]; }, edit);
+        const auto assets = Area(Panel::Assets);
+        if (assets.w >= 192)
+            for (auto i = assetScroll; i < std::min(assetScroll + Capacity(Panel::Assets), m_scene->visibleMeshes.Size()); ++i)
+            {
+                const auto mesh = m_scene->visibleMeshes[i];
+                if (m_scene->meshUses.Contains(mesh))
+                    controls.PushBack({Action::AssetUse, mesh, {assets.x + assets.w - 54.,
+                                       assets.y + 41. + (i - assetScroll) * step + (step - 27.) / 2., 44, 26}, edit});
+            }
     }
 
     void Controller::MenuControls()

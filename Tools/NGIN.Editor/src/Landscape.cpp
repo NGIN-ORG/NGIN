@@ -20,11 +20,7 @@ namespace NGIN::Editor
     auto Controller::PaintInScene() const -> bool
     {
         if (!land.paintScene || Playing() || camera.orthographic || InspectMesh()) return false;
-        const auto group = desktop.GroupOf(Panel::Landscape);
-        const auto owner = desktop.HostOf(Panel::Landscape);
-        if (group < 0 || owner < 0 || desktop.nodes[group].active != Panel::Landscape) return false;
-        const auto maximized = desktop.windows[owner].maximized;
-        return maximized < 0 || maximized == group;
+        return Showing(Panel::Landscape);
     }
 
     auto Controller::Ground(F32 x, F32 z) const -> F32

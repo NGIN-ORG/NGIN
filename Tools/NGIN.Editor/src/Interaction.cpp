@@ -34,6 +34,7 @@ namespace NGIN::Editor
         }
         Apply(m_scene->session.Select(selection.Size() ? selection[selection.Size() - 1] : 0));
         inspectorOffset = 0;
+        if (!capture.passes.Size()) detailsOffset = 0;
         Reflow();
     }
 
@@ -146,6 +147,21 @@ namespace NGIN::Editor
             }
             break;
         case Action::Asset: asset = id; break;
+        case Action::AssetUse:
+        {
+            UInt64 next{};
+            for (const auto& obj : Snapshot().objects)
+                if (obj.mesh.value == id)
+                {
+                    if (!next) next = obj.id;
+                    if (obj.id > doc.Selected()) { next = obj.id; break; }
+                }
+            if (!next) break;
+            asset = id;
+            Select(next, false);
+            Focus();
+            break;
+        }
         case Action::Assign:
             if (asset) Apply(doc.SetMesh({asset}, m_scene->pack));
             else { desktop.Show(Panel::Assets); message = "Select a mesh in Assets, then click the mesh field to assign it"; }

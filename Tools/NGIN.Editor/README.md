@@ -43,6 +43,15 @@ landmarks. The editor can switch between a lightweight cooked view and a
 [live scene preview](docs/scene-preview.md) when a provider is available.
 Use **Lit** in the Scene toolbar or press F8.
 
+## Browse scene assets
+
+Open **Assets** and use Ctrl+F to find a mesh by name or ID. Click its
+usage count to select and frame the next object using it. A taller dock
+or floating panel expands the thumbnails and shows texture resolution.
+In projects with source inputs, **Import** previews the current source
+files in memory. **Restore** switches back to the cooked pack. A failed
+preview keeps the previous assets and edits.
+
 ## Paint tiles
 
 In a 2D project, choose a mesh in **Assets** and press **B** or choose
@@ -198,8 +207,8 @@ An unlinked parent can contain linked child instances. Copying that parent
 as a prefab preserves their links. Select the child to refresh its own
 source. Select the parent to refresh the entire group from its template.
 Links survive a save and reopen. The engine can read the scene without
-editor software. Keep the
-source hierarchy intact while linked. See [inheritance and recovery](../../docs/guides/ngin-editor-commands.md#linked-scene-prefabs).
+editor software. Keep the source hierarchy intact while linked.
+See [inheritance and recovery](../../docs/guides/ngin-editor-commands.md#linked-scene-prefabs).
 
 ## Inspect a frame
 
@@ -218,8 +227,7 @@ their first through last use, with the selected pass in amber. Memory
 counts graph-local payload and excludes imported resources and driver
 overhead. **Return to live** resumes rolling measurements.
 
-Select a 3D mesh
-and click LOD to isolate all instances of that mesh. The panel reports
+Select a 3D mesh and click LOD to isolate all instances. The panel reports
 delayed GPU decisions for the selected instance and total draws for the
 isolated set. Green indicates full detail, amber and violet indicate
 coarser levels. Overdraw blends 12.5% amber for each surviving fragment

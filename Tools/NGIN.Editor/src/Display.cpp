@@ -256,8 +256,7 @@ namespace NGIN::Editor
                     else work = Require(m_pipeline->AddViews(graph, {&view, 1}));
                     const G::ResourceHandle output = image.texture;
                     auto plan = Require(graph.Compile({&output, 1}));
-                    const auto group = app.desktop.GroupOf(Panel::Details);
-                    const bool inspect = group >= 0 && app.desktop.nodes[group].active == Panel::Details;
+                    const bool inspect = app.Showing(Panel::Details);
                     const bool timing = inspect && !app.capture.passes.Size() && m_device.Info().gpuTimestamps;
                     if (timing) Require(m_device.SetGpuTiming(true));
                     auto points = Require(plan.Execute(m_device));

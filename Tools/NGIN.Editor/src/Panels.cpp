@@ -190,14 +190,15 @@ namespace NGIN::Editor
                     {
                         Box(p.x, p.y, p.w, 38, Pane);
                         Box(p.x + 111, p.y + 9, 1, 20, Line);
-                        const float occupied = app.previewAvailable && !app.camera.orthographic ? 330 : 255;
+                        const float occupied = app.previewAvailable || app.camera.orthographic ? 330 : 255;
                         if (p.w > occupied + 112)
                         {
                             const auto camera = app.camera.orthographic ? "Orthographic" : "Perspective";
                             const auto text = app.flying ? std::format("Fly   {:.1f} m/s", app.flightSpeed) :
                                 app.Playing() ? std::format("{}   /   {}", app.paused ? "Paused" : "Play",
                                                      app.Snapshot().tick) : std::string(camera);
-                            Label(p.x + 168, p.y + 10, p.w - occupied, text, app.Playing() || app.flying ? Gold : Muted, 12);
+                            Label(p.x + (app.camera.orthographic ? 238 : 168), p.y + 10, p.w - occupied, text,
+                                  app.Playing() || app.flying ? Gold : Muted, 12);
                         }
                         if (app.Playing()) Box(p.x, p.y + 38, p.w, p.h - 38, Gold, 0, 2);
                         break;
@@ -482,12 +483,12 @@ namespace NGIN::Editor
                 item("Texture revision", std::format("{:016X}", texture.revision));
             }
 
-            void Thumbnail(float x, float y, UInt64 id)
+            void Thumbnail(float x, float y, UInt64 id, float side = 28)
             {
                 if (!id) { Cube(x + 13, y + 13, Dim); return; }
                 const auto handle = previews.Get(app.Scene().pack, id, app.camera.orthographic);
-                if (handle) chrome->shapes.PushBack({{x,y,28,28}, {}, 0, 0, handle});
-                else Cube(x + 13, y + 13, Dim);
+                if (handle) chrome->shapes.PushBack({{x,y,side,side}, {}, 0, 0, handle});
+                else Cube(x + side / 2, y + side / 2, Dim);
             }
 
             auto Name(UInt64 id) const -> std::string_view
@@ -831,13 +832,29 @@ namespace NGIN::Editor
                           current ? Gold : Dim, 12, true, TextAlignment::End);
                     break;
                 }
+                case Action::ReloadAssets: case Action::Reimport:
+                    Box(x, y, a, b, over ? Hover : Rail, 2);
+                    caption(c.action == Action::ReloadAssets ? "Restore" : "Import", ink, 12);
+                    break;
+                case Action::AssetUse:
+                    caption(std::format("{}×", app.Scene().meshUses.Get(c.id)), over ? Gold : Muted, 12);
+                    break;
                 case Action::Asset:
                 {
                     if (app.asset == c.id) Box(x, y, a, b, Selected, 2);
-                    Thumbnail(x+9,cy-13,c.id);
+                    const bool large = b > 50;
+                    const float side = large ? 54 : 28;
+                    Thumbnail(x + 7, cy - side / 2, c.id, side);
                     const auto mesh = *app.Scene().pack.Mesh({c.id});
-                    Label(x+48, cy-16, a-56, app.Scene().MeshName(c.id), White, 13, true);
-                    Label(x+48, cy+1, a-56, std::format("{} triangles", mesh.indexCount/3), Dim, 11);
+                    const float left = side + 19, inset = large ? 24 : 16;
+                    const float width = a - left - (a >= 180 && app.Scene().meshUses.Contains(c.id) ? 48 : 6);
+                    Label(x + left, cy - inset, width, app.Scene().MeshName(c.id), White, 13, true);
+                    Label(x + left, cy - inset + 17, width, std::format("{} triangles", mesh.indexCount/3), Dim, 11);
+                    if (large)
+                    {
+                        const auto t = *app.Scene().pack.Texture(mesh.texture);
+                        Label(x + left, cy + 10, width, std::format("{} × {} px", t.width, t.height), Dim, 11);
+                    }
                     break;
                 }
                 case Action::Rename:
@@ -943,6 +960,9 @@ namespace NGIN::Editor
                 case Action::Find: tip = "Filter this list by name or ID   Ctrl F"; break;
                 case Action::ClearFind: tip = "Clear the filter"; break;
                 case Action::Asset: tip = "Drag into Scene to place, or onto a hierarchy row or mesh field to assign"; break;
+                case Action::AssetUse: tip = "Frame the next scene object using this mesh"; break;
+                case Action::Reimport: tip = "Preview project asset sources in memory   Ctrl Shift R"; break;
+                case Action::ReloadAssets: tip = "Restore the last cooked pack   Ctrl R"; break;
                 case Action::TileBrush: tip = "Paint tiles   B      Drag to paint      Shift drag to erase"; break;
                 case Action::Assign: tip = "Assign the mesh selected in Assets"; break;
                 case Action::Tint: tip = "Open or close the color picker"; break;

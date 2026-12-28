@@ -558,8 +558,18 @@ namespace
         Check(app.Scene().visibleMeshes.Size() == 1 && app.asset == 102 &&
               app.Scene().visibleRows.Size() == app.Scene().rows.Size(), "Asset search changed the hierarchy");
         click(Action::ClearFind, UInt64(Panel::Assets));
+        const auto browseCamera = app.camera;
+        const auto previous = app.Document().Selected();
+        Check(app.Scene().meshUses.Get(102) == 3, "Asset references");
+        click(Action::AssetUse, 102);
+        const auto reference = app.Document().Selected();
+        click(Action::AssetUse, 102);
+        Check(reference != previous && reference != app.Document().Selected() && !app.Document().Dirty(),
+              "Browse matching mesh instances without editing");
+        app.camera = browseCamera;
         drag(Action::Asset, 101, Button(app, Action::Select, 2));
-        Check(app.Document().Find(2)->mesh.value == 101 && app.Snapshot().objects.Size() == 3,
+        Check(app.Document().Find(2)->mesh.value == 101 && app.Snapshot().objects.Size() == 3 &&
+              app.Scene().meshUses.Get(101) == 1 && app.Scene().meshUses.Get(102) == 2,
               "Drop asset onto a hierarchy object");
         click(Action::Undo);
         drag(Action::Asset, 102, Math::Vector2D{600,430});
@@ -616,6 +626,10 @@ namespace
         key(Key::Digit9);
         input.Set(Key::Control, false);
         Check(app.Area(Panel::Details).w && app.Area(Panel::Assets).w, "Render layout shortcut");
+        app.Invoke(Action::Maximize, UInt64(Panel::Assets));
+        Check(app.AssetRowHeight() > 56 && !app.Showing(Panel::Details), "Expanded asset view or hidden inspection");
+        app.Invoke(Action::Maximize, UInt64(Panel::Assets));
+        Check(app.Showing(Panel::Details), "Details visibility after restoring layout");
         click(Action::WindowMenu);
         click(Action::RecallLayout);
         Check(app.replaceWindows && app.desktop.Save() == bookmarked && !app.Document().Dirty(),

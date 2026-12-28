@@ -122,8 +122,7 @@ namespace NGIN::Editor
         // In-progress brush samples are drawn by the editor. Rebuild the
         // authored terrain only at the stroke's transaction boundary.
         m_app.previewStats = {};
-        const auto group = m_app.desktop.GroupOf(Panel::Details);
-        const bool inspect = group >= 0 && m_app.desktop.nodes[group].active == Panel::Details;
+        const bool inspect = m_app.Showing(Panel::Details);
         const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
             m_app.Document().Document().landscape, {eye.X(), eye.Y(), eye.Z()},
             {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,

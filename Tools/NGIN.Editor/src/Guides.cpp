@@ -341,8 +341,7 @@ namespace NGIN::Editor
             Disc(paint, app.mouse, 2.5f, Ink(0xffbf72));
             return;
         }
-        const auto group = app.desktop.GroupOf(Panel::Details);
-        if (group >= 0 && app.desktop.nodes[group].active == Panel::Details)
+        if (app.Showing(Panel::Details))
         {
             if (app.InspectMesh()) return;
             if (app.overlay == Controller::Overlay::Bounds)

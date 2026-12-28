@@ -43,6 +43,7 @@ namespace NGIN::Editor
         Containers::FlatHashMap<UInt64, bool> folded;
         Containers::Vector<UIntSize> visibleRows;
         Containers::Vector<UInt64> visibleMeshes;
+        Containers::FlatHashMap<UInt64, UIntSize> meshUses;
         std::string treeFilter, assetFilter, prefabProject;
         void Filter();
         UInt64 structure{}, prefabRoot{}, prefabSource{};
@@ -62,7 +63,7 @@ namespace NGIN::Editor
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
-        Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep
+        Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -105,6 +106,8 @@ namespace NGIN::Editor
         [[nodiscard]] auto Generation() const -> UInt64 { return m_generation; }
         [[nodiscard]] auto HierarchyCapacity() const -> UIntSize;
         [[nodiscard]] auto Capacity(Panel panel) const -> UIntSize;
+        [[nodiscard]] auto AssetRowHeight() const -> float;
+        [[nodiscard]] auto Showing(Panel panel) const -> bool;
         [[nodiscard]] auto InspectMesh() const -> UInt64;
         [[nodiscard]] auto SceneViewport() const -> Viewport { return m_sceneViewport; }
         enum class Overlay { Scene, Levels, Overdraw, Motion, Bounds };
