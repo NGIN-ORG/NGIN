@@ -52,13 +52,19 @@ flag starts the character at the entry with that gate state.
 After [staging on Windows](#run-on-windows), start at the closed doors.
 Press **O** and watch the stripe of sunlight on the floor. Turn around and
 use **L** to switch the lanterns. Use **J/K** to rotate the sun. In Sponza,
-look at the ceiling of the arcade beside the colored curtains.
+look at the ceiling of the arcade beside the colored curtains. Choose
+**emission** and press **L** to toggle four colored globes. Compare the
+vault and the wall under the window. This shot lowers sunlight to 0.16
+unless you supply `--intensity`. The emitters respond to `--emission`
+independently of the chapel's `--lamps` control.
 
 ```powershell
 & $game --d3d12 --demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud 0.1
 & $game --d3d12 --demo chapel
 & $game --d3d12 --demo chapel --shot exterior
 & $game --d3d12 --demo sponza --shot arcade
+& $game --d3d12 --demo sponza --shot emission
+& $game --d3d12 --demo sponza --at -10 3.9 1.53 80 -2
 & $game --d3d12 --world reach --shot trail --gi surface
 ```
 
@@ -73,7 +79,7 @@ player demos.
 
 | Option | Selection |
 | --- | --- |
-| `--demo sponza --shot` | `atrium` (default), `arcade` or `gallery`. [Crytek Sponza by Frank Meinl, adapted for NGIN under CC BY 3.0](content/sponza-NOTICE.txt). |
+| `--demo sponza --shot` | `atrium` (default), `arcade`, `gallery` or `emission`. [Crytek Sponza by Frank Meinl, adapted for NGIN under CC BY 3.0](content/sponza-NOTICE.txt). |
 | `--demo chapel --shot` | `sanctuary` (default), `door` or `exterior`. [Stone and timber sources](content/chapel-NOTICE.txt). |
 | `--door` | Chapel opening fraction from 0 to 1. Set lamp and emissive strengths independently with `--lamps` and `--emission` from 0 to 10. |
 | `--gi` | `ambient`, `surface`, `indirect`, `patches`, `direct` or the still-only `reference`. The false colors identify spatial patches. Black can indicate missing slots or the distance cutoff. |
@@ -96,6 +102,22 @@ foreach ($mode in 'ambient','surface','reference') {
 python -I Examples/Engine.Meadow/tests/Lighting.py d3d12
 python -I Examples/Engine.Meadow/tests/Lighting.py vulkan
 ```
+
+### Measuring stability
+
+Use `--sequence 64` to capture successive live frames with the scene clock
+held fixed. This preserves sampling variation, jitter and history. The
+optional `--slide` specifies total lateral travel in metres, from −10 to
+10. Output is a stream of 2–600 concatenated P6 images. A 64-frame
+640 × 360 capture occupies about 42 MiB. Use with a world or demo,
+separately from `--film`, `--verify`, `--cold` and the still-only reference.
+
+```powershell
+& $game --d3d12 --demo sponza --shot arcade --width 640 --height 360 --sequence 64 --capture build/arcade.ppm
+& $game --d3d12 --demo sponza --at -10 3.9 1.53 80 -2 --width 640 --height 360 --sequence 64 --slide 0.6 --capture build/aisle.ppm
+```
+
+See the [motion comparison and measurements](../../docs/journal/m86-stability.md).
 
 ## Alder Basin
 

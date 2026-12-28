@@ -3,7 +3,8 @@
 **M8.6.1 through M8.6.3 are ready for Windows review.** Open the
 [woodland chapel and Sponza](../../Examples/Engine.Meadow/README.md#surface-cache-lighting).
 Move the doors, turn off the lanterns and compare the arcade with the
-[per-pixel reference](../journal/m86.md). Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
+[per-pixel reference](../journal/m86.md). Review the [live stability fixes
+and colored emission](../journal/m86-stability.md). Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
 or watch the [90-second flight](../journal/m85/basin.mp4).
 Open the native editor with `-Scene Basin` to pin a viewpoint, visit
 another ridge and inspect the active level transitions. Review silhouettes,
@@ -227,6 +228,11 @@ cover the first three steps. Stop here for visual review.
    hits, a chapel with movable doors and a moving forest ray scene.
    The native Basin preview and MCP can switch lighting modes. Check for
    missing shadows near thin walls and lag on fast moves.
+
+The [M8.6.3 follow-up](../journal/m86-stability.md) adds a colored-emission
+gallery and a live sequence test. Use it alongside the still reference
+for future changes. Inspect the receding arcade floor, the color on stone
+when toggling emission and the time it takes the vault to settle.
 
 **Deferred.** M8.6.4 would compare experimental Radiance Cascades with
 the surface cache under equal time and ray budgets. M8.6.5 would decide
