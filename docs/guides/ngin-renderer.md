@@ -38,6 +38,17 @@ machine. The providers supported here are Vulkan and Direct3D 12.
   flat face normals in camera-relative world space and uses fixed directional
   and hemispherical lighting.
 
+For [authored mesh materials](ngin-assets.md#author-a-material), `Create3D`
+selects [Surface](../../Packages/NGIN.Renderer.3D/shaders/Surface.ps.hlsl).
+It handles mixed palette and material draws in the same pipeline. The
+standard template uses [GGX and Smith visibility](https://google.github.io/filament/Filament.md.html)
+with a directional key and hemispherical sky. Foliage adds backlighting.
+The unlit template applies tint and emission. Supply camera-relative positions
+for view-dependent highlights. UV gradients define the tangent frame and
+constant UVs fall back to the geometric normal. Texture IDs share uploads
+across meshes. The 2D and meshlet inspection paths use base textures and
+instance tint only.
+
 ## Record a frame
 
 The abbreviated example uses a host `Require` helper to propagate failures
@@ -120,12 +131,16 @@ different queues. Use slot assignment to identify actual reuse. Use
 `Plan::PassTimings` with the submitted queue points and drained device
 timestamps for measured GPU intervals.
 
-To supply custom 3D lighting, pass `Create3DWithFragment` an offline
+To supply custom 3D lighting, pass `Create3DWithFragment` a compiled
 `ShaderCompiler::Shader` for the active API. The factory checks its
 resource bindings against the 3D pipeline. Match the
 [vertex outputs](../../Packages/NGIN.Renderer.3D/shaders/ThreeD.hlsli)
 and sample the albedo at t2 with the s3 sampler. The custom fragment
 shader owns the material and coverage calculation.
+To access the cooked parameters use the `NGIN_SURFACE` varyings and bind
+both the normal and ORM maps at t5 and t6. The vertex stage reads the
+parameter block and texture presence flags at t4. Test those flags before
+using a map. Slots for absent maps alias the base texture.
 
 ### Lifetime and failures
 

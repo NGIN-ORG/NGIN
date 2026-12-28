@@ -45,7 +45,8 @@ namespace
         return {id, mesh, Math::AffineMatrix3F{size, 0, 0, x, 0, size, 0, y, 0, 0, size, z}};
     }
 
-    auto Scene(G::Device& device, const char* path, G::Buffer readback, bool depth, G::Texture imported) -> RG::Plan
+    auto Scene(G::Device& device, const char* path, G::Buffer readback, bool depth, G::Texture imported,
+               bool mapped) -> RG::Plan
     {
         IO::FileView file;
         Check(file.Open(IO::Path(path)).has_value(), "Cannot map reference pack");
@@ -59,7 +60,7 @@ namespace
             Check(bad.error().message.contains("201"), bad.error().message.c_str());
         }
         auto uploads = Require(device.Record());
-        const std::array meshes{Quad, depth ? Tree : Overlay, Quad};
+        const std::array meshes{Quad, depth ? Tree : Overlay, mapped ? Assets::AssetId{105} : Quad};
         auto pipeline = Require((depth ? Renderer::Create3D : Renderer::Create2D)(
             device, uploads, G::Format::RGBA8, *pack, meshes));
         Require(device.Submit(Require(uploads.Close())));
@@ -99,7 +100,9 @@ namespace
         {
             // The checker is submitted last, behind the center of the tree.
             const std::array scene{Place(1, Tree, 0, -1.6f, -5), Place(2, Quad, 0, -1.6f, -6, 3.2f)};
-            Require(pipeline->AddPasses(graph, target, view, scene));
+            auto instances = std::vector(scene.begin(), scene.end());
+            if (mapped) instances.push_back(Place(3, {105}, 0, -.5f, -4));
+            Require(pipeline->AddPasses(graph, target, view, instances));
         }
         else
         {
@@ -239,14 +242,14 @@ namespace
         if (depth) Check(covered == 512, "Expected 50 percent depth coverage");
     }
 
-    void Test(G::Device& device, const char* path, bool depth, bool preserve)
+    void Test(G::Device& device, const char* path, bool depth, bool preserve, bool mapped = false)
     {
         auto buffer = Require(device.CreateBuffer({sizeof(Image), G::Memory::Readback, "Reference readback"}));
         G::Texture imported{};
         if (preserve) imported = Require(device.CreateTexture({Size, Size, G::Format::RGBA8, "Host color"}));
         // Pack mapping, pipeline, graph and input matrices have already expired
         // when Execute records the plan. Release the plan before waiting too.
-        const auto points = Require(Scene(device, path, buffer, depth, imported).Execute(device));
+        const auto points = Require(Scene(device, path, buffer, depth, imported, mapped).Execute(device));
         Require(device.Wait(points.back()));
         if (preserve) Require(device.Destroy(imported));
         Image image{};
@@ -255,7 +258,11 @@ namespace
 
         for (UInt32 y = 0; y < Size; ++y)
             for (UInt32 x = 0; x < Size; ++x)
-                Match(image, x, y, depth ? Grove(x, y, preserve) : Checker(x, y, preserve));
+                // The normal points away from the key and ORM occludes the sky.
+                // Only emission should remain in front of the palette-shaded scene.
+                if (mapped && x >= 56 && x < 72 && y >= 56 && y < 72)
+                    Match(image, x, y, {51, 26, 77, 255});
+                else Match(image, x, y, depth ? Grove(x, y, preserve) : Checker(x, y, preserve));
     }
 }
 
@@ -280,6 +287,7 @@ try
     Check(bool(device), "Unsupported renderer API");
     MaterialViews(*device, argv[2], false);
     MaterialViews(*device, argv[2], true);
+    Test(*device, argv[2], true, false, true);
     TestMeshlets(*device, argv[2]);
     for (bool preserve : {false, true})
     {

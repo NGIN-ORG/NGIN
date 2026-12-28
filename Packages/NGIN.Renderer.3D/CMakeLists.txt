@@ -15,4 +15,5 @@ target_include_directories(NGIN.Renderer.3D PUBLIC include)
 target_link_libraries(NGIN.Renderer.3D PUBLIC NGIN::Renderer)
 ngin_compile_shaders(NGIN.Renderer.3D BUNDLE RendererThreeDShaders
     shaders/ThreeD.vs.hlsl shaders/ThreeD.ps.hlsl shaders/Select.cs.hlsl shaders/Compact.cs.hlsl
+    shaders/Surface.vs.hlsl shaders/Surface.ps.hlsl
     shaders/Meshlet.vs.hlsl shaders/Overdraw.ps.hlsl)

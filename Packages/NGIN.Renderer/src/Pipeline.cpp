@@ -28,6 +28,8 @@ namespace NGIN::Renderer::Detail
             G::Buffer vertices, indices;
             G::Texture texture;
             UInt32 indexCount;
+            G::Buffer material{};
+            G::Texture normal{}, orm{};
         };
 
         struct Resident
@@ -124,8 +126,10 @@ namespace NGIN::Renderer::Detail
                 if (auto r = cmd.BeginRendering(color, rendering, depth); !r) return r;
                 for (const auto& [mesh, transforms, count] : batches)
                 {
-                    const G::Binding bindings[] = {{mesh.vertices}, {transforms}, {mesh.texture}, {}};
-                    if (auto r = cmd.Bind(assets.pipeline, bindings); !r) return r;
+                    const G::Binding bindings[] = {{mesh.vertices}, {transforms}, {mesh.texture}, {},
+                                                   {mesh.material}, {mesh.normal}, {mesh.orm}};
+                    const auto size = mesh.material.device ? std::size(SurfaceBindings) : std::size(CookedBindings);
+                    if (auto r = cmd.Bind(assets.pipeline, {bindings, size}); !r) return r;
                     if (auto r = cmd.SetIndexBuffer(mesh.indices); !r) return r;
                     if (auto r = cmd.DrawIndexed({mesh.indexCount, count, 0, 0, 0}); !r) return r;
                 }
@@ -269,10 +273,12 @@ namespace NGIN::Renderer::Detail
                         copies.push_back({batch.transforms, Access::CopyDest});
                         draws.push_back({batch.transforms, Access::VertexRead});
                         const RG::ResourceUse resources[] = {{batch.mesh.vertices, Access::VertexRead},
-                            {batch.mesh.indices, Access::IndexRead}, {batch.mesh.texture, Access::FragmentRead}};
+                            {batch.mesh.indices, Access::IndexRead}, {batch.mesh.texture, Access::FragmentRead},
+                            {batch.mesh.material, Access::VertexRead}, {batch.mesh.normal, Access::FragmentRead},
+                            {batch.mesh.orm, Access::FragmentRead}};
                         for (auto use : resources)
                         {
-                            if (used.Contains(use.handle.slot)) continue;
+                            if (!use.handle.device || used.Contains(use.handle.slot)) continue;
                             used.Insert(use.handle.slot, true);
                             if (!imported.Contains(use.handle.slot))
                             {
@@ -299,7 +305,7 @@ namespace NGIN::Renderer::Detail
 
     auto CreateCooked(G::Device& device, G::CommandRecorder& uploads, const G::PipelineDesc& desc,
                       const G::Rendering& rendering, const Assets::PackView& pack,
-                      std::span<const Assets::AssetId> meshes) -> Result<std::unique_ptr<Pipeline>>
+                      std::span<const Assets::AssetId> meshes, bool surface) -> Result<std::unique_ptr<Pipeline>>
     {
         auto assets = std::make_shared<Resident>(device);
         assets->label = desc.label;
@@ -311,25 +317,43 @@ namespace NGIN::Renderer::Detail
         assets->pipeline = *pipeline;
 
         Containers::FlatHashMap<UInt64, G::Texture> textures;
+        const auto resolve = [&](Assets::AssetId id) -> Result<G::Texture>
+        {
+            if (const auto* image = textures.GetPtr(id.value)) return *image;
+            const auto view = pack.Texture(id);
+            if (!view) return Invalid("Missing cooked texture " + std::to_string(id.value));
+            auto image = Texture(assets->handles, uploads, *view);
+            if (image) textures.Insert(id.value, *image);
+            return image;
+        };
         for (auto id : meshes)
         {
             if (assets->meshes.Contains(id.value)) continue;
             const auto view = pack.Mesh(id);
             if (!view) return Invalid("Missing cooked mesh " + std::to_string(id.value));
-            auto& image = textures[view->texture.value];
-            if (image == G::Texture{})
-            {
-                const auto texture = pack.Texture(view->texture);
-                if (!texture) return Invalid("Missing cooked texture " + std::to_string(view->texture.value));
-                auto uploaded = Texture(assets->handles, uploads, *texture);
-                if (!uploaded) return std::unexpected(uploaded.error());
-                image = *uploaded;
-            }
+            auto image = resolve(view->texture);
+            if (!image) return std::unexpected(image.error());
             auto vertices = Geometry(assets->handles, uploads, view->vertices, Access::VertexRead);
             if (!vertices) return std::unexpected(vertices.error());
             auto indices = Geometry(assets->handles, uploads, view->indices, Access::IndexRead);
             if (!indices) return std::unexpected(indices.error());
-            assets->meshes.Insert(id.value, Mesh{*vertices, *indices, image, view->indexCount});
+            Mesh mesh{*vertices, *indices, *image, view->indexCount};
+            if (surface)
+            {
+                const auto& m = view->material;
+                const Surface record{m.parameters, UInt32(m.shading), m.normal.value != 0, m.orm.value != 0, 0};
+                auto buffer = Geometry(assets->handles, uploads, std::as_bytes(std::span(&record, 1)), Access::VertexRead);
+                if (!buffer) return std::unexpected(buffer.error());
+                mesh.material = *buffer;
+                // Every descriptor must be valid even when a map is disabled.
+                auto normal = resolve(m.normal.value ? m.normal : view->texture);
+                if (!normal) return std::unexpected(normal.error());
+                auto orm = resolve(m.orm.value ? m.orm : view->texture);
+                if (!orm) return std::unexpected(orm.error());
+                mesh.normal = *normal;
+                mesh.orm = *orm;
+            }
+            assets->meshes.Insert(id.value, mesh);
         }
         return std::make_unique<CookedPipeline>(std::move(assets));
     }
