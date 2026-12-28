@@ -284,6 +284,63 @@ namespace
         Check(!empty[1] && planted[1] && planted[2], "Hand-placed birch lost to scatter exclusion");
     }
 
+    void DensePaint(bool exhaustive)
+    {
+        using NGIN::Scene::Biome;
+        using NGIN::Scene::Tree;
+        struct Counts
+        {
+            unsigned base{}, detail{};
+        };
+        const auto count = [](void* data, Vec3, Vec3, Vec3, Vec3, unsigned material, Vec3) {
+            auto& out = *static_cast<Counts*>(data);
+            ++(material & Detail ? out.detail : out.base);
+        };
+        bool overflow = false;
+        // A lowered birch grove also stresses the wettest fern populations.
+        struct Paint { Biome biome; float raise{}; };
+        for (const auto [biome, raise] : {Paint{Biome::Birch}, Paint{Biome::Spruce}, Paint{Biome::Autumn},
+                                         Paint{Biome::Meadow}, Paint{Biome::Natural}, Paint{Biome::Birch, -8}})
+        {
+            unsigned horizon = 0, near = 0, far = 0, tested = 0;
+            Cell densest{};
+            const auto test = [&](Cell cell) {
+                const float x = float(cell.x * Cell::Side), z = float(cell.z * Cell::Side);
+                NGIN::Scene::Landscape land;
+                land.strokes.PushBack({x + 8, z + 8, 4096, raise, 2, false, biome});
+                for (unsigned i = 0; i < 8; ++i)
+                    land.trees.PushBack({i + 1, x + 2 + 4*(i%4), z + 4 + 8*(i/4), Tree::Birch, 2.5f});
+                Check(land.Valid(), "Dense paint fixture violates landscape limits");
+                Counts full, coarse, proxy;
+                const auto population = Grow(cell, true, count, &full, land, true);
+                Grow(cell, false, count, &coarse, land, true);
+                Grow(cell, false, count, &proxy, land, true, true);
+                Check(full.base == coarse.base && !coarse.detail && !proxy.detail,
+                      "Forced biome changed the permanent layer at refinement");
+                if (cell.Wild())
+                    Check(population.trees && proxy.base >= 128 + (8 + population.trees)*30,
+                          "Dense planting lost a tree on the horizon");
+                if (full.detail > near) densest = cell;
+                near = std::max(near, full.detail);
+                far = std::max(far, coarse.base);
+                horizon = std::max(horizon, proxy.base);
+                ++tested;
+            };
+            if (exhaustive)
+                for (int z = -Cell::Radius; z < Cell::Radius; ++z)
+                    for (int x = -Cell::Radius; x < Cell::Radius; ++x) test({x,z});
+            else
+                // Include the peaks from --dense for broadleaf, meadow and natural cover.
+                for (Cell cell : {Cell{19,19}, Cell{10,26}, Cell{5,-16}, Cell{0,0}, Cell{-32,31}, Cell{12,-8},
+                                  Cell{9,-7}, Cell{-9,15}, Cell{-2,2}, Cell{30,-32}, Cell{31,31}}) test(cell);
+            std::printf("Dense biome %u, raise %g, %u cells, peak triangles near %u at (%d,%d), far %u, horizon %u\n",
+                        unsigned(biome), raise, tested, near, densest.x, densest.z, far, horizon);
+            overflow |= 3*near > Stream::NearCapacity || 3*far > Stream::FarCapacity ||
+                        3*horizon > Stream::HorizonCapacity;
+        }
+        Check(!overflow, "Dense paint overflowed a geometry page");
+    }
+
     void Valley()
     {
         struct Flora { unsigned water{}, blooms{}, granite{}, spears{}, broadLeaves{}, knees{}; };
@@ -355,6 +412,7 @@ int main(int argc, char** argv)
         StableLayers();
         Strokes();
         ForestEdits();
+        DensePaint(argc == 2 && std::string_view(argv[1]) == "--dense");
         Valley();
         Wildlife();
         Streaming();
