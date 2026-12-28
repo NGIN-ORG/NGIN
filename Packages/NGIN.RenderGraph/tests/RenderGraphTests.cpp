@@ -1,4 +1,5 @@
 #include <NGIN/RenderGraph/RenderGraph.hpp>
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 
@@ -7,8 +8,73 @@ using namespace NGIN::RenderGraph;
 
 #define CHECK(test) do { if (!(test)) { std::cerr << __LINE__ << ": " #test "\n"; std::abort(); } } while (false)
 
+static void CopyIntervals()
+{
+    const auto record = [](CommandRecorder&, const Resources&) -> Result<void> { return {}; };
+    const Buffer buffer{{1, 25, 3}};
+    const BufferRange left{0, 64}, right{64, 64}, both{48, 32};
+    const auto depends = [](const Plan& plan, std::size_t next, std::size_t prev) {
+        const auto& edges = plan.Passes()[next].dependencies;
+        return std::ranges::find(edges, prev, &Dependency::pass) != edges.end();
+    };
+    Graph edits;
+    CHECK(!edits.ImportBuffer(buffer, 0, Access::Undefined));
+    CHECK(edits.ImportBuffer(buffer, 128, Access::Undefined));
+    edits.Add({"Discarded", Queue::Transfer, {{buffer, Access::CopyDest, false, left}}, record});
+    edits.Add({"Left", Queue::Transfer, {{buffer, Access::CopyDest, false, left}}, record});
+    CHECK(!edits.Compile(std::array<ResourceHandle, 1>{buffer})); // Missing right half.
+    edits.Add({"Inspect left", Queue::Graphics, {{buffer, Access::CopySource, false, left}}, record, true});
+    edits.Add({"Right", Queue::Compute, {{buffer, Access::CopyDest, false, right}}, record});
+    const auto exportPlan = edits.Compile(std::array<ResourceHandle, 1>{buffer});
+    CHECK(exportPlan && exportPlan->Passes().size() == 3 && exportPlan->Passes()[0].name == "Left");
+    CHECK(depends(*exportPlan, 1, 0) && depends(*exportPlan, 2, 0) && !depends(*exportPlan, 2, 1));
+    edits.Add({"Patch", Queue::Transfer, {{buffer, Access::CopyDest, true, both}}, record});
+    edits.Add({"Join", Queue::Graphics, {{buffer, Access::IndexRead}}, record, true});
+    const auto merged = edits.Compile();
+    CHECK(merged && merged->Passes().size() == 5);
+    CHECK(depends(*merged, 3, 1) && depends(*merged, 3, 2));
+    CHECK(depends(*merged, 4, 1) && depends(*merged, 4, 2) && depends(*merged, 4, 3));
+    CHECK(merged->Passes()[3].regions.at(0).range.offset == 48);
+
+    Graph holes;
+    const auto scratch = *holes.CreateBuffer({128});
+    holes.Add({"Initial", Queue::Graphics, {{scratch, Access::CopyDest, false, left}}, record});
+    holes.Add({"Cross uninitialized data", Queue::Transfer, {{scratch, Access::CopySource, false, both}}, record, true});
+    CHECK(!holes.Compile());
+    for (auto range : {BufferRange{0, 0}, BufferRange{128, 1}, BufferRange{2, UINT64_MAX}})
+    {
+        Graph bounds;
+        CHECK(bounds.ImportBuffer(buffer, 128, Access::CopySource));
+        bounds.Add({"Invalid region", Queue::Transfer, {{buffer, Access::CopySource, false, range}}, record, true});
+        CHECK(!bounds.Compile());
+    }
+    Graph invalid;
+    CHECK(invalid.Import(buffer, Access::CopySource));
+    invalid.Add({"Unsized copy", Queue::Transfer, {{buffer, Access::CopySource, false, left}}, record, true});
+    CHECK(!invalid.Compile());
+
+    Graph concurrent;
+    CHECK(concurrent.ImportBuffer(buffer, 128, Access::CopySource, QueuePoint{1, 1, 4}));
+    concurrent.Add({"Read left", Queue::Graphics, {{buffer, Access::CopySource, false, left}}, record, true, {1}});
+    concurrent.Add({"Write right", Queue::Transfer, {{buffer, Access::CopyDest, false, right}}, record, true});
+    const auto reordered = concurrent.Compile();
+    CHECK(reordered && reordered->Passes()[0].name == "Write right");
+    for (const auto& pass : reordered->Passes()) CHECK(pass.externalWaits.at(0).point.value == 4);
+    concurrent.Add({"No partial shader views", Queue::Compute, {{buffer, Access::ComputeRead, false, left}}, record, true});
+    CHECK(!concurrent.Compile());
+
+    Graph overwritten;
+    CHECK(overwritten.ImportBuffer(buffer, 128, Access::Undefined));
+    overwritten.Add({"Full", Queue::Transfer, {{buffer, Access::CopyDest}}, record});
+    overwritten.Add({"Patch", Queue::Compute, {{buffer, Access::CopyDest, false, right}}, record});
+    overwritten.Add({"Only left survives", Queue::Graphics, {{buffer, Access::CopySource, false, left}}, record, true});
+    const auto culled = overwritten.Compile();
+    CHECK(culled && culled->Passes().size() == 2 && culled->Passes().front().name == "Full");
+}
+
 int main()
 {
+    CopyIntervals();
     const ResourceHandle a{1, 1, 1}, b{1, 2, 1}, c{1, 3, 1};
     const auto record = [](CommandRecorder&, const Resources&) -> Result<void> { return {}; };
     Graph graph;

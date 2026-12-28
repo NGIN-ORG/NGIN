@@ -50,6 +50,44 @@ namespace NGIN::RenderGraph
                    a == Access::DepthWrite;
         }
 
+        auto Copy(Access a) -> bool
+        {
+            return a == Access::CopySource || a == Access::CopyDest;
+        }
+
+        // Split only at declared byte boundaries. Memory cost depends on the
+        // number of ranges in the graph, never on a buffer's physical size.
+        struct Partition
+        {
+            std::vector<std::uint64_t> cuts;
+            std::size_t base{};
+
+            auto Build(std::size_t start, std::uint64_t capacity) -> std::size_t
+            {
+                base = start;
+                if (cuts.empty()) return start + 1;
+                cuts.push_back(0);
+                cuts.push_back(capacity);
+                std::ranges::sort(cuts);
+                cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+                return start + cuts.size() - 1;
+            }
+
+            struct Segment
+            {
+                std::optional<std::size_t> producer, previous;
+            };
+
+            auto Select(std::span<Segment> all, std::optional<BufferRange> range = {}) const -> std::span<Segment>
+            {
+                if (cuts.empty()) return all.subspan(base, 1);
+                if (!range) return all.subspan(base, cuts.size() - 1);
+                const auto first = std::ranges::lower_bound(cuts, range->offset);
+                const auto end = std::lower_bound(first, cuts.end(), range->offset + range->size);
+                return all.subspan(base + std::size_t(first - cuts.begin()), std::size_t(end - first));
+            }
+        };
+
         void AddUnique(std::vector<std::size_t>& list, std::size_t value)
         {
             if (std::ranges::find(list, value) == list.end()) list.push_back(value);
@@ -75,6 +113,15 @@ namespace NGIN::RenderGraph
         return {};
     }
 
+    auto Graph::ImportBuffer(Buffer buffer, std::uint64_t bytes, Access initial, std::optional<QueuePoint> ready)
+        -> Result<void>
+    {
+        if (!bytes) return Invalid("Missing buffer capacity");
+        if (auto result = Import(buffer, initial, ready); !result) return result;
+        m_inputs.back().capacity = bytes;
+        return {};
+    }
+
     auto Graph::CreateTexture(TextureDesc desc) -> Result<Texture>
     {
         if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA16Float)
@@ -90,7 +137,8 @@ namespace NGIN::RenderGraph
         if (!desc.size || desc.memory != Memory::Device) return Invalid("Invalid transient device buffer descriptor");
         Buffer buffer{NextHandle()};
         m_indices.emplace(buffer, m_inputs.size());
-        m_inputs.push_back({buffer, Access::Undefined, {}, {}, std::move(desc)});
+        const auto capacity = desc.size;
+        m_inputs.push_back({buffer, Access::Undefined, {}, {}, std::move(desc), capacity});
         return buffer;
     }
 
@@ -118,13 +166,31 @@ namespace NGIN::RenderGraph
     {
         const auto count = m_passes.size();
         std::vector<std::vector<std::size_t>> needs(count);
-        std::vector<std::optional<std::size_t>> producer(m_inputs.size());
         std::vector<std::size_t> roots;
         const auto index = [&](ResourceHandle handle) {
             const auto it = m_indices.find(handle);
             return it == m_indices.end() ? m_inputs.size() : it->second;
         };
 
+        std::vector<Partition> partitions(m_inputs.size());
+        for (const auto& pass : m_passes)
+            for (const auto& use : pass.uses)
+            {
+                if (!use.range) continue;
+                const auto r = index(use.handle);
+                if (r == m_inputs.size() || !m_inputs[r].capacity || !Copy(use.access))
+                    return Invalid(pass.name + ": ranges require a sized buffer and copy access");
+                const auto [offset, size] = *use.range;
+                const auto capacity = m_inputs[r].capacity;
+                if (!size || offset >= capacity || size > capacity - offset)
+                    return Invalid(pass.name + ": buffer range exceeds capacity or is empty");
+                partitions[r].cuts.push_back(offset);
+                partitions[r].cuts.push_back(offset + size);
+            }
+        std::size_t segments = 0;
+        for (std::size_t i = 0; i < m_inputs.size(); ++i)
+            segments = partitions[i].Build(segments, m_inputs[i].capacity);
+        std::vector<Partition::Segment> versions(segments);
         std::vector<std::size_t> seen(m_inputs.size(), count);
         // Data edges determine liveness. Ordering an overwrite after a dead writer
         // must not by itself pull that writer into the frame.
@@ -149,21 +215,31 @@ namespace NGIN::RenderGraph
                 if (m_inputs[r].buffer && (use.access == Access::DepthWrite || use.access == Access::ColorAttachment ||
                     use.access == Access::Present || use.access == Access::HostRead || use.access == Access::FragmentRead))
                     return Invalid(pass.name + ": invalid transient device buffer access");
-                if (!Writes(use.access) || use.preserve)
+                for (auto& segment : partitions[r].Select(versions, use.range))
                 {
-                    if (producer[r]) AddUnique(needs[i], *producer[r]);
-                    else if (m_inputs[r].initial == Access::Undefined)
-                        return Invalid(pass.name + ": read before first write");
+                    if (!Writes(use.access) || use.preserve)
+                    {
+                        if (segment.producer) AddUnique(needs[i], *segment.producer);
+                        else if (m_inputs[r].initial == Access::Undefined)
+                            return Invalid(pass.name + ": read before first write");
+                    }
+                    if (Writes(use.access)) segment.producer = i;
                 }
-                if (Writes(use.access)) producer[r] = i;
             }
         }
         for (auto output : outputs)
         {
             const auto r = index(output);
             if (!output.device) return Invalid("Cannot export a transient resource");
-            if (r == m_inputs.size() || !producer[r]) return Invalid("Export has no producer");
-            roots.push_back(*producer[r]);
+            if (r == m_inputs.size()) return Invalid("Unknown export");
+            const auto prior = roots.size();
+            for (const auto& segment : partitions[r].Select(versions))
+            {
+                if (segment.producer) roots.push_back(*segment.producer);
+                else if (m_inputs[r].initial == Access::Undefined)
+                    return Invalid("Export has an uninitialized region");
+            }
+            if (roots.size() == prior) return Invalid("Export has no producer");
         }
         std::vector<bool> live(count);
         while (!roots.empty())
@@ -175,9 +251,18 @@ namespace NGIN::RenderGraph
             roots.insert(roots.end(), needs[id].begin(), needs[id].end());
         }
 
-        // Chain surviving uses in declaration order, including read -> write.
-        // This conservative whole-resource ordering also covers ownership changes.
-        std::vector<std::optional<std::size_t>> last(m_inputs.size());
+        // Add ordering edges only after culling. An earlier writer can be
+        // completely dead even when it overlaps a surviving write.
+        std::vector<std::vector<Dependency>> hazards(count);
+        struct Tracking
+        {
+            Access access;
+            std::optional<std::size_t> writer;
+            std::size_t last{};
+            bool ranged{};
+        };
+        std::vector<Tracking> tracking(m_inputs.size());
+        for (std::size_t r = 0; r < m_inputs.size(); ++r) tracking[r].access = m_inputs[r].initial;
         std::vector<std::vector<std::size_t>> consumers(count);
         std::vector<std::size_t> indegree(count);
         std::priority_queue<std::size_t, std::vector<std::size_t>, std::greater<>> ready;
@@ -186,9 +271,28 @@ namespace NGIN::RenderGraph
             if (!live[i]) continue;
             for (const auto& use : m_passes[i].uses)
             {
-                auto& previous = last[index(use.handle)];
-                if (previous) AddUnique(needs[i], *previous);
-                previous = i;
+                const auto r = index(use.handle);
+                auto& state = tracking[r];
+                const auto wait = [&](std::size_t previous) {
+                    AddUnique(needs[i], previous);
+                    AddDependency(hazards[i], previous, use.access);
+                };
+                // Crossing from shader or host access into the copy domain
+                // establishes one whole-buffer synchronization point.
+                const bool split = use.range && (state.access == Access::Undefined || Copy(state.access));
+                for (auto& segment : partitions[r].Select(versions, split ? use.range : std::nullopt))
+                {
+                    if (segment.previous) wait(*segment.previous);
+                    segment.previous = i;
+                }
+                if (!split) state.writer.reset();
+                else if (Writes(use.access))
+                {
+                    // D3D12 permits only one writer, even in disjoint ranges.
+                    if (state.writer) wait(*state.writer);
+                    state.writer = i;
+                }
+                state.access = use.access;
             }
             indegree[i] = needs[i].size();
             for (auto d : needs[i]) consumers[d].push_back(i);
@@ -197,7 +301,6 @@ namespace NGIN::RenderGraph
 
         auto layout = std::make_shared<Detail::Layout>();
         Plan plan(layout);
-        std::vector<std::optional<std::size_t>> previous(m_inputs.size());
         auto states = m_inputs;
         std::vector<std::size_t> positions(count);
         while (!ready.empty())
@@ -206,22 +309,25 @@ namespace NGIN::RenderGraph
             ready.pop();
             positions[i] = plan.m_passes.size();
             const auto& source = m_passes[i];
-            ScheduledPass pass{source.name, source.queue, {}, {}, {}, {}, source.record};
+            ScheduledPass pass{source.name, source.queue, {}, {}, {}, {}, source.record, {}};
             for (auto d : source.after) AddDependency(pass.dependencies, positions[d], Access::Undefined);
+            for (auto edge : hazards[i]) AddDependency(pass.dependencies, positions[edge.pass], edge.consumer);
             for (const auto& use : source.uses)
             {
                 const auto r = index(use.handle);
                 pass.resources.push_back({use.handle, use.access});
                 auto& state = states[r];
-                if (previous[r]) AddDependency(pass.dependencies, *previous[r], use.access);
-                previous[r] = positions[i];
+                auto& history = tracking[r];
+                history.last = positions[i];
                 if (state.ready)
                 {
                     pass.externalWaits.push_back({*state.ready, use.access});
-                    state.ready.reset();
+                    if (!use.range) state.ready.reset();
                 }
-                if (state.initial != use.access || Writes(use.access))
+                if (use.range) pass.regions.push_back({Buffer{use.handle}, *use.range, state.capacity});
+                if (state.initial != use.access || Writes(use.access) || use.range || history.ranged)
                     pass.barriers.push_back({use.handle, state.initial, use.access});
+                history.ranged = use.range.has_value();
                 state.initial = use.access;
             }
             plan.m_passes.push_back(std::move(pass));
@@ -240,6 +346,7 @@ namespace NGIN::RenderGraph
         {
             std::size_t lastUse;
             Access lastAccess;
+            bool exclusive;
         };
         std::vector<Physical> textures, buffers;
         for (std::size_t i = 0; i < plan.m_passes.size(); ++i)
@@ -261,13 +368,17 @@ namespace NGIN::RenderGraph
                     const auto [entry, first] = layout->slots.try_emplace(barrier.handle,
                         Detail::Layout::Slot{slots.size(), input.buffer.has_value()});
                     auto& slot = entry->second.index;
-                    if (first && reuseTransients)
+                    // A split buffer can have several independent first and
+                    // last users. Keep it dedicated instead of adding waits.
+                    const bool exclusive = !partitions[r].cuts.empty();
+                    if (first && reuseTransients && !exclusive)
                     {
                         for (std::size_t k = 0; k < slots.size(); ++k)
                         {
                             const auto prev = slots[k].lastUse;
                             const auto prevQueue = static_cast<std::size_t>(plan.m_passes[prev].queue);
-                            if (clock[prevQueue] < prev + 1 || !Compatible(allocations[k], desc)) continue;
+                            if (slots[k].exclusive || clock[prevQueue] < prev + 1 || !Compatible(allocations[k], desc))
+                                continue;
 
                             // Reuse keeps the native state. A direct edge also satisfies
                             // the device's last-use validation across logical queues.
@@ -283,7 +394,7 @@ namespace NGIN::RenderGraph
                         slots.emplace_back();
                     }
                     // Reserve the entire lifetime, including later reads without barriers.
-                    slots[slot] = {positions[*last[r]], barrier.after};
+                    slots[slot] = {tracking[r].last, barrier.after, exclusive};
                     if (first) lifetimes.push_back({handle, desc, slot, i, slots[slot].lastUse});
                 };
                 if (input.buffer)
@@ -375,7 +486,9 @@ namespace NGIN::RenderGraph
         auto declarations = step.resources;
         for (auto& use : declarations)
             use.handle = resources.Resolve(use.handle);
-        if (auto result = recorder->RestrictTo(declarations); !result) return std::unexpected(result.error());
+        auto regions = step.regions;
+        for (auto& region : regions) region.buffer = resources[region.buffer];
+        if (auto result = recorder->RestrictTo(declarations, regions); !result) return std::unexpected(result.error());
         if (auto result = step.record(*recorder, resources); !result) return std::unexpected(result.error());
         return recorder->Close();
     }

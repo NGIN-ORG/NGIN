@@ -58,6 +58,48 @@ namespace
         Take(device.Destroy(src));
         Take(device.Destroy(dst));
     }
+
+    void SplitCopies(Device& device)
+    {
+        std::array<std::byte, 1024> expected{}, actual{};
+        for (std::size_t i = 0; i < expected.size(); ++i)
+            expected[i] = std::byte((i * 13 + (i >> 7)) & 255);
+        const auto src = Take(device.CreateBuffer({expected.size(), Memory::Upload}));
+        const auto dst = Take(device.CreateBuffer({expected.size(), Memory::Readback}));
+        Graph graph;
+        Take(graph.ImportBuffer(src, expected.size(), Access::CopySource));
+        Take(graph.ImportBuffer(dst, expected.size(), Access::CopyDest));
+        Take(device.Write(src, 0, expected));
+        const auto scratch = Take(graph.CreateBuffer({expected.size()}));
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            const BufferRange range{512u * i, 512};
+            graph.Add({"Upload half", Queue::Transfer,
+                {{src, Access::CopySource, false, range}, {scratch, Access::CopyDest, false, range}},
+                [=](CommandRecorder& cmd, const Resources& resources) {
+                    if (cmd.CopyBuffer(src, 512 - range.offset, resources[scratch], range.offset, range.size))
+                        throw std::runtime_error("Copy read outside declared half");
+                    return cmd.CopyBuffer(src, range.offset, resources[scratch], range.offset, range.size);
+                }});
+            graph.Add({"Read half", Queue::Graphics,
+                {{scratch, Access::CopySource, false, range}, {dst, Access::CopyDest, false, range}},
+                [=](CommandRecorder& cmd, const Resources& resources) {
+                    return cmd.CopyBuffer(resources[scratch], range.offset, dst, range.offset, range.size);
+                }});
+        }
+        graph.Add({"Join", Queue::Compute, {{dst, Access::HostRead}},
+            [](CommandRecorder&, const Resources&) -> Result<void> { return {}; }, true});
+        const auto plan = Take(graph.Compile());
+        if (plan.Passes().size() != 5 || plan.Passes()[2].dependencies.size() != 1 ||
+            plan.Passes()[2].dependencies.front().pass != 0)
+            throw std::runtime_error("Reader of first half blocked the independent second upload");
+        const auto points = Take(plan.Execute(device));
+        for (const auto& point : points) Take(device.Wait(point));
+        Take(device.Read(dst, 0, actual));
+        if (actual != expected) throw std::runtime_error("Byte range readback mismatch");
+        Take(device.Destroy(src));
+        Take(device.Destroy(dst));
+    }
 }
 
 int main(int argc, char** argv)
@@ -81,7 +123,8 @@ int main(int argc, char** argv)
         else throw std::runtime_error("Unknown provider");
         RoundTrip(*device, false);
         RoundTrip(*device, true);
-        std::cout << device->Info().adapter << " matched both scratch layouts\n";
+        SplitCopies(*device);
+        std::cout << device->Info().adapter << " matched both scratch layouts and split copies\n";
     }
     catch (const std::exception& error)
     {

@@ -47,6 +47,7 @@ namespace NGIN::RenderGraph
         Graphics::ResourceHandle handle;
         Graphics::Access access;
         bool preserve = false; // write needs the previous contents
+        std::optional<Graphics::BufferRange> range{}; // byte interval for copies
     };
 
     using RecordPass = std::function<Graphics::Result<void>(Graphics::CommandRecorder&, const Resources&)>;
@@ -83,6 +84,7 @@ namespace NGIN::RenderGraph
         std::vector<Dependency> dependencies;
         std::vector<Graphics::WaitPoint> externalWaits;
         RecordPass record;
+        std::vector<Graphics::BufferRegion> regions;
     };
 
     struct TextureLifetime
@@ -131,12 +133,15 @@ namespace NGIN::RenderGraph
         std::vector<BufferLifetime> m_buffers;
     };
 
-    /// Whole-resource access declarations. Each write defines a new version.
+    /// Each write defines a new version of its declared interval.
     class Graph
     {
     public:
         [[nodiscard]] auto Import(Graphics::ResourceHandle, Graphics::Access initial,
                                   std::optional<Graphics::QueuePoint> ready = {}) -> Graphics::Result<void>;
+        /// Declare the actual byte capacity for range-aware copies.
+        [[nodiscard]] auto ImportBuffer(Graphics::Buffer, std::uint64_t bytes, Graphics::Access initial,
+                                        std::optional<Graphics::QueuePoint> ready = {}) -> Graphics::Result<void>;
         /// Graph-local handle. Resolve it through Resources inside a pass.
         [[nodiscard]] auto CreateTexture(Graphics::TextureDesc) -> Graphics::Result<Graphics::Texture>;
         /// Frame-local device memory. Import host-visible buffers instead.
@@ -157,6 +162,7 @@ namespace NGIN::RenderGraph
             std::optional<Graphics::QueuePoint> ready;
             std::optional<Graphics::TextureDesc> texture;
             std::optional<Graphics::BufferDesc> buffer;
+            std::uint64_t capacity = 0;
         };
         std::uint64_t m_device = 0;
         std::unordered_map<Graphics::ResourceHandle, std::size_t, Detail::HandleHash> m_indices;
