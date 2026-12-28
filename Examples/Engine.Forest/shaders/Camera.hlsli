@@ -17,13 +17,20 @@ struct Camera
     float4 region;
 };
 
-float4 Project(Camera cam, float3 world)
+float3 ProjectXYW(Camera cam, float3 world)
 {
     float3 d = world - cam.eyeTime.xyz;
     float z = dot(cam.forwardTan.xyz, d);
     float2 xy = float2(dot(cam.rightAspect.xyz, d) / cam.rightAspect.w, dot(cam.upGroups.xyz, d));
+    return float3(xy / cam.forwardTan.w + cam.temporal.xy * z, z);
+}
+
+float4 Project(Camera cam, float3 world)
+{
+    float3 clipXYW = ProjectXYW(cam, world);
+    float z = clipXYW.z;
     // Reversed depth from 10 cm to the fog horizon. Match LinearDepth.
-    return float4(xy / cam.forwardTan.w + cam.temporal.xy * z, .1 * (72 - z) / 71.9, z);
+    return float4(clipXYW.xy, .1 * (72 - z) / 71.9, z);
 }
 
 float2 LightUV(Camera cam, float3 world, bool detail)

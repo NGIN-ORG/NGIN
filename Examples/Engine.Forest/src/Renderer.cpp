@@ -170,7 +170,7 @@ namespace Forest
         std::optional<ShadowKey> previousShadow;
         Format format{};
         Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{}, prepass{};
-        Pipeline velocity, meshVelocity, temporal;
+        Pipeline temporal;
         std::array<Texture, 2> motion, history;
         Texture horizontal, bloom;
         std::array<Pipeline, 2> shadows;
@@ -406,12 +406,15 @@ namespace Forest
             const std::array materials{geometry[0], geometry[1], shadowRead,
                                        BindingLayout{3, BindingType::SampledTexture},
                                        BindingLayout{5, BindingType::ReadBuffer, sizeof(Probe)}, mask, foliageSampler, surface};
-            lit = Create({.vertex = Shader("Forest.vs"),
-                          .fragment = Shader("Forest.ps"),
+            const std::array motionTarget{ColorTarget{Format::RGBA16Float}};
+            const auto extra = std::span(motionTarget).first(taa ? 1 : 0);
+            lit = Create({.vertex = Shader(taa ? "Motion.vs" : "Forest.vs"),
+                          .fragment = Shader(taa ? "Motion.ps" : "Forest.ps"),
                           .bindings = materials,
                           .colorFormat = Format::RGBA16Float,
                           .label = "Canopy",
-                          .depth = DepthMode::GreaterEqual});
+                          .depth = DepthMode::GreaterEqual,
+                          .additionalColors = extra});
             const auto& info = device.Info();
             if (requestMesh && info.meshShaders && info.maxMeshVertices >= 96 && info.maxMeshPrimitives >= 32 &&
                 info.meshLimits.maxSize[0] >= 32 && info.meshLimits.maxInvocations >= 32)
@@ -420,32 +423,16 @@ namespace Forest
                                    .bindings = cullBindings, .label = "Meshlet expansion"});
                 const std::array layout{materials[0], materials[1], materials[2], materials[3],
                                         BindingLayout{4, BindingType::ReadBuffer, 4}, materials[4], mask, foliageSampler, surface};
-                meshLit = Create({.fragment = Shader("Forest.ps"),
+                meshLit = Create({.fragment = Shader(taa ? "Motion.ps" : "Forest.ps"),
                                   .bindings = layout,
                                   .colorFormat = Format::RGBA16Float,
                                   .label = "Canopy meshlets",
                                   .depth = DepthMode::GreaterEqual,
-                                  .mesh = Shader("Forest.ms")});
+                                  .mesh = Shader(taa ? "Motion.ms" : "Forest.ms"),
+                                  .additionalColors = extra});
             }
             if (taa)
             {
-                velocity = Create({.vertex = Shader("Motion.vs"),
-                                   .fragment = Shader("Motion.ps"),
-                                   .bindings = coverage,
-                                   .colorFormat = Format::RGBA16Float,
-                                   .label = "Wind and camera motion",
-                                   .depth = DepthMode::GreaterEqual});
-                if (meshLit.device)
-                {
-                    const std::array layout{geometry[0], geometry[1], BindingLayout{4, BindingType::ReadBuffer, 4},
-                                            mask, foliageSampler};
-                    meshVelocity = Create({.fragment = Shader("Motion.ps"),
-                                           .bindings = layout,
-                                           .colorFormat = Format::RGBA16Float,
-                                           .label = "Meshlet motion",
-                                           .depth = DepthMode::GreaterEqual,
-                                           .mesh = Shader("Motion.ms")});
-                }
                 const std::array layout{BindingLayout{0, BindingType::SampledTexture},
                                         BindingLayout{1, BindingType::SampledTexture},
                                         BindingLayout{2, BindingType::SampledTexture},
@@ -683,6 +670,7 @@ namespace Forest
                                   .sampling = {std::min(4u, device.Info().maxAnisotropy), true}};
             const std::array covered{vertexBindings[0], vertexBindings[1], mask, sampler};
             const auto addMasked = [&](RG::Pass pass, bool shade = false) {
+                if (shade && taa) pass.uses.push_back({motion[frameNumber % 2], Access::ColorAttachment});
                 if (shade)
                     for (auto texture : materialsTile) pass.uses.push_back({texture, Access::FragmentRead});
                 for (auto texture : leaves) pass.uses.push_back({texture, Access::FragmentRead});
@@ -739,30 +727,18 @@ namespace Forest
                                    Require(cmd.BeginRendering(history[prior]));
                                    return cmd.EndRendering();
                                }});
-                addMasked({"Motion vectors",
-                           Queue::Graphics,
-                           {{slot.view, Access::VertexRead}, {mesh, Access::VertexRead}, {indices, Access::IndexRead},
-                            {slot.arguments, drawRead}, {slot.count, Access::IndirectRead},
-                            {motion[next], Access::ColorAttachment}, {depth, Access::DepthWrite}},
-                           [&](CommandRecorder& cmd, const RG::Resources&) {
-                               Require(cmd.BeginRendering(motion[next], {.clearDepth = 0}, depth));
-                               Require(cmd.SetIndexBuffer(indices));
-                               if (meshPath && frame.culling)
-                               {
-                                   const std::array packets{vertexBindings[0], vertexBindings[1], Binding{slot.arguments}, mask, sampler};
-                                   Require(cmd.Bind(meshVelocity, packets));
-                                   Require(cmd.DispatchMeshIndirectCount(slot.count, slot.count, 1));
-                               }
-                               else
-                               {
-                                   Require(cmd.Bind(velocity, covered));
-                                   if (frame.culling)
-                                       Require(cmd.DrawIndexedIndirectCount(slot.arguments, slot.count, groupCount));
-                                   else drawAll(cmd);
-                               }
-                               return cmd.EndRendering();
-                           }});
             }
+            const auto atmosphere = [&](CommandRecorder& cmd) {
+                Require(cmd.Bind(sky, std::span(vertexBindings).first(1)));
+                Require(cmd.DrawIndexed(full));
+                if (!frame.sprites.empty())
+                {
+                    const std::array bindings{Binding{slot.view}, Binding{slot.sprites}};
+                    Require(cmd.Bind(sprite, bindings));
+                    Require(cmd.DrawIndexed({6, unsigned(frame.sprites.size()), solidCount + 3, 0, 0}));
+                }
+                return cmd.EndRendering();
+            };
             addMasked({"Grove",
                        Queue::Graphics,
                        {{slot.view, Access::VertexRead},
@@ -779,7 +755,10 @@ namespace Forest
                        [&](CommandRecorder &cmd, const RG::Resources &) {
                            const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMaps[0]},
                                                    Binding{shadowMaps[1]}, Binding{probes}, mask, sampler, detail};
-                           Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
+                           if (taa)
+                               Require(cmd.BeginAttachments(std::array{ColorAttachment{radiance}, ColorAttachment{motion[next]}},
+                                                            {depth, 0}));
+                           else Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
                            Require(cmd.SetIndexBuffer(indices));
                            if (meshPath && frame.culling)
                            {
@@ -797,16 +776,19 @@ namespace Forest
                                    Require(cmd.DrawIndexedIndirectCount(slot.arguments, slot.count, groupCount));
                                else drawAll(cmd);
                            }
-                           Require(cmd.Bind(sky, std::span(vertexBindings).first(1)));
-                           Require(cmd.DrawIndexed(full));
-                           if (!frame.sprites.empty())
-                           {
-                               const std::array bindings{Binding{slot.view}, Binding{slot.sprites}};
-                               Require(cmd.Bind(sprite, bindings));
-                               Require(cmd.DrawIndexed({6, unsigned(frame.sprites.size()), solidCount + 3, 0, 0}));
-                           }
-                           return cmd.EndRendering();
+                           return taa ? cmd.EndRendering() : atmosphere(cmd);
                        }}, true);
+            if (taa)
+                graph.Add({"Sky and sprites",
+                           Queue::Graphics,
+                           {{indices, Access::IndexRead}, {slot.view, Access::VertexRead}, {slot.sprites, Access::VertexRead},
+                            {radiance, Access::ColorAttachment, true}, {depth, Access::DepthWrite, true}},
+                           [&](CommandRecorder &cmd, const RG::Resources &) {
+                               Require(cmd.BeginAttachments(std::array{ColorAttachment{radiance, {}, true}},
+                                                            {depth, 0, true}));
+                               Require(cmd.SetIndexBuffer(indices));
+                               return atmosphere(cmd);
+                           }});
             if (taa)
                 graph.Add({"Temporal resolve",
                            Queue::Graphics,

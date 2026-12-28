@@ -28,9 +28,13 @@ Surface ShadeVertex(uint id)
     o.lightUp = cam.lightUp.xyz * cam.lightRight.w;
     o.amber = cam.amber;
     o.lamps = cam.lamps;
-    o.seconds = cam.eyeTime.w;
+    o.previousTime = float4(0,0,0,cam.eyeTime.w);
+#ifdef WRITE_MOTION
+    if (cam.temporal.z != 0)
+        o.previousTime.xyz = ProjectXYW(view[1], Wind(v, view[1]));
+#endif
     // Project on the widest plane of each leaf in its rest pose so the
     // markings follow the branch without stretching along steep needles.
-    o.canopy = LeafUV(v,id);
+    o.canopy = float4(LeafUV(v,id), 1.0 / cam.viewport.xy);
     return o;
 }

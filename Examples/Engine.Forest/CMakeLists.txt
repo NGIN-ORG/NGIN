@@ -85,7 +85,10 @@ foreach(api IN LISTS apis)
         FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     add_test(NAME Forest.${api}.Camera COMMAND Engine.Forest --${api} ${flags} --camera-route
         --trail-step 345 --capture "${CMAKE_CURRENT_BINARY_DIR}/bridge-${api}.ppm")
-    set_tests_properties(Forest.${api}.Camera PROPERTIES TIMEOUT 90
+    add_test(NAME Forest.${api}.Kingfisher COMMAND Engine.Forest --${api} ${flags} --camera-route --taa
+        --scene "${CMAKE_CURRENT_SOURCE_DIR}/content/kingfisher.scene.json" --trail-step 258
+        --capture "${CMAKE_CURRENT_BINARY_DIR}/kingfisher-${api}.ppm")
+    set_tests_properties(Forest.${api}.Camera Forest.${api}.Kingfisher PROPERTIES TIMEOUT 90
         FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
     set_tests_properties(Forest.${api}.HiZ Forest.${api}.MeshHiZ PROPERTIES TIMEOUT 120
         FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")

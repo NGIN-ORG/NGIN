@@ -148,7 +148,11 @@ float3 WingScales(float3 color, float2 uv, float footprint)
     return lerp(color * .84, lerp(pigment, float3(1,.93,.79), spot), detail);
 }
 
-float4 main(Surface i) : SV_Target0
+float4 main(Surface i
+#ifdef WRITE_MOTION
+            , out float4 motion : SV_Target1
+#endif
+            ) : SV_Target0
 {
     float3 eye = i.eyeDay.xyz;
     float day = i.eyeDay.w;
@@ -165,7 +169,7 @@ float4 main(Surface i) : SV_Target0
         n = folded * rsqrt(max(dot(folded,folded), 1e-22));
         if (dot(n,v) < 0) n = -n;
     }
-    float veins = LeafCoverage(i.canopy, i.material);
+    float veins = LeafCoverage(i.canopy.xy, i.material);
     bool leaf = i.material == 2 || i.material == 3 || i.material == 5 || i.material == 13 || i.material == 14 || i.material == 16 || i.material == 17;
     float diffuse = dot(n, sun);
     uint w, h;
@@ -182,7 +186,7 @@ float4 main(Surface i) : SV_Target0
             visible = lerp(nearVis, visible, smoothstep(.76, .974, edge));
         }
     }
-    float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy, n, i.material, distance, footprint) * veins;
+    float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy.xy, n, i.material, distance, footprint) * veins;
     float rough = i.material == 10 ? .33 : leaf ? .59 : i.material == 9 ? .57 : i.material == 6 ? .73 : .84;
     n = Relief(n, i.world, i.material, footprint, albedo, rough);
     float3 sky = lerp(float3(.17,.21,.46), float3(.29,.44,.61), day);
@@ -190,7 +194,7 @@ float4 main(Surface i) : SV_Target0
     if (leaf) ambient = lerp(ambient, sky, .46);
     float glow = pow(saturate(dot(-v,sun)), 6);
     float3 sunlight = lerp(float3(2.04,.52,.15), float3(3.35,2.17,.92), day);
-    if (wing) albedo = WingScales(albedo, i.canopy, footprint);
+    if (wing) albedo = WingScales(albedo, i.canopy.xy, footprint);
     float metal = i.material == 10 ? .83 : 0;
     float3 direct = Direct(n, v, sun, albedo, rough, metal);
     if (leaf)
@@ -217,14 +221,14 @@ float4 main(Surface i) : SV_Target0
         float3 tint = float3(packedTint & 255, (packedTint >> 8) & 255, packedTint >> 16) / 255.0;
         c += albedo * float3(1,.37,.075) * tint * (1.2 * weight * weight * cosine / (.13 + square));
     }
-    if (i.material == 11) c = i.tint.rgb * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.seconds*3));
+    if (i.material == 11) c = i.tint.rgb * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.previousTime.w*3));
     if (i.material == 12)
     {
-        float2 current = i.world.xz + float2(-.42,.037) * i.seconds;
+        float2 current = i.world.xz + float2(-.42,.037) * i.previousTime.w;
         float2 uv = current * float2(3.4,8.5);
         float fine = 1 - smoothstep(.019,.12,footprint);
         float swell = Grain(uv*.36 + Grain(uv.yx*.64));
-        float ripple = Grain(uv + swell) + (Grain(uv.yx * 2.37 + i.seconds * .8) - .5) * .56 * fine;
+        float ripple = Grain(uv + swell) + (Grain(uv.yx * 2.37 + i.previousTime.w * .8) - .5) * .56 * fine;
         float3 waterNormal = normalize(float3((swell - .5) * .24, 1, (ripple - .5) * (.105 + .18*fine)));
         float fresnel = .035 + .94 * pow(1 - saturate(dot(waterNormal,v)), 4.2);
         float3 reflected = reflect(-v, waterNormal);
@@ -275,5 +279,12 @@ float4 main(Surface i) : SV_Target0
     // Preserve the shaft contribution separately for filtering at display
     // time. Opaque sprites write alpha one, naturally occluding the shafts.
     float shaft = lerp(.5, 1, day) * (.009 + glow * .43) * scatter * (1 - exp(-.145*distance));
+#ifdef WRITE_MOTION
+    // Reproject only covered samples. The previous clip coordinates have
+    // been perspective interpolated at the current pixel before division.
+    float2 oldUV = i.previousTime.xy * float2(.5, -.5) / max(.1,i.previousTime.z) + .5;
+    float linearDepth = 7.2 / (.1 + i.position.z * 71.9);
+    motion = float4(clamp(oldUV - i.position.xy * i.canopy.zw, -2, 2), i.previousTime.z, linearDepth);
+#endif
     return float4(c, 1 - shaft * (1-smoothstep(42,69,distance)));
 }
