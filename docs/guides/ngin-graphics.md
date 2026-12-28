@@ -308,10 +308,19 @@ at creation and submit the consumer with
 `WaitPoint{ready, Access::ComputeRead}`. Subsequent queue changes also
 require the ordinary dependency on the last use.
 
-Create a replacement to change the triangles. Destroy the old handle
-after recording its last use. The normal submission pins keep the
-geometry alive while the GPU reads it. Only the build command retains
-its input and scratch allocations. The separate
+For changing positions, opt in with
+`device.CreateAccelerationStructure(positions, &ready, true)`, then call
+`device.RefitAccelerationStructure(scene, updatedPositions, &ready)`.
+Refit updates both levels into new storage and returns a separate handle.
+Keep the same triangle count and order. The API checks count and finite
+positions. The caller preserves triangle identity. Both handles can be
+queried or refitted again. Pass the new ready point to the first consumer
+on another queue. Reads of the source may overlap the refit.
+
+Build a new structure when topology changes. Destroy the old handle
+after recording its last use. Command lists retain the source and result
+through GPU completion. Budget for both until the refit retires. Only
+the build or refit command retains its input and scratch. The separate
 [D3D12 refit experiment](../../Examples/Hello.Graphics/README.md#measure-inline-ray-shadows)
 uses its own device. In-place refit and procedural geometry are outside
 the portable API.

@@ -187,7 +187,13 @@ namespace NGIN::Graphics
         /// Opaque triangle list in world space. Copies vertices and submits the immutable
         /// build on Graphics. Pass ready to capture a dependency for another queue.
         [[nodiscard]] auto CreateAccelerationStructure(std::span<const std::array<float, 3>> vertices,
-                                                       QueuePoint* ready = nullptr) -> Result<AccelerationStructure>;
+                                                       QueuePoint* ready = nullptr, bool allowUpdate = false)
+            -> Result<AccelerationStructure>;
+        /// Requires an update-enabled source and the same triangle order and count.
+        /// Builds into separate storage. Both handles remain queryable and refittable.
+        [[nodiscard]] auto RefitAccelerationStructure(AccelerationStructure source,
+                                                      std::span<const std::array<float, 3>> vertices,
+                                                      QueuePoint* ready = nullptr) -> Result<AccelerationStructure>;
         [[nodiscard]] auto CreateTexture(const TextureDesc&) -> Result<Texture>;
         /// Disjoint single-mip 2D views in mip + layer * mips order. Destroy each handle independently.
         [[nodiscard]] auto CreateTextureSet(const TextureDesc& base, std::uint32_t mips, std::uint32_t layers = 1)
@@ -211,6 +217,8 @@ namespace NGIN::Graphics
 
     private:
         friend class TextureTable;
+        auto BuildAccelerationStructure(std::span<const std::array<float, 3>>, QueuePoint*, bool,
+                                        const AccelerationStructure*) -> Result<AccelerationStructure>;
         void Account(ResourceHandle, const std::shared_ptr<Detail::TextureCharge>&);
         std::shared_ptr<Detail::Context> m_context;
     };

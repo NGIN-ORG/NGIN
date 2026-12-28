@@ -74,7 +74,8 @@ namespace NGIN::Graphics
         }
         virtual auto Barrier(NativeResource&, Access before, Access after) -> Result<void> = 0;
         /// A dedicated graphics recording owns all temporary input and scratch allocations.
-        virtual auto BuildAccelerationStructure(std::span<const std::array<float, 3>>) -> Result<NativePtr>
+        virtual auto BuildAccelerationStructure(std::span<const std::array<float, 3>>, bool, const NativeResource*)
+            -> Result<NativePtr>
         {
             return std::unexpected(Error{ErrorCode::Unsupported, "Inline ray queries unavailable"});
         }

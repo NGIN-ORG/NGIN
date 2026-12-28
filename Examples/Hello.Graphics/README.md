@@ -183,9 +183,11 @@ ctest --test-dir build/graphics --output-on-failure --no-tests=error
 The [triangle fixture](tests/RayQuery.cpp) builds an opaque triangle list
 and checks nearest-hit IDs, distances and a miss through the same
 [compute shader](tests/Triangles.ray.cs.hlsl) on Vulkan and D3D12. It
-also checks reflection, malformed inputs, resource lifetime and the
-dependency between graphics and compute. CTest skips adapters without
-usable inline queries.
+also moves a triangle and restores it using two successive out-of-place
+refits. All three handles must retain their own hit results. The test
+checks reflection, malformed inputs, topology changes, resource lifetime
+and the dependency between graphics and compute. CTest skips adapters
+without usable inline queries.
 
 ```powershell
 cmake -S Examples/Hello.Graphics -B build/rays86 -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_GRAPHICS_EXAMPLE_RAY_QUERIES=ON -DNGIN_GRAPHICS_EXAMPLE_VALIDATION=ON

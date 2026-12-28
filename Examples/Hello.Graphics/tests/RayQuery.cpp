@@ -73,11 +73,21 @@ try
     PipelineDesc clear{.compute = SC::FindShader("ClearHits.cs", SC::FormatFor(api)), .bindings = std::span(layout).last(1)};
     Require(SC::ValidatePipeline(clear, api));
     auto prepare = Require(gpu.CreatePipeline(clear));
-    std::array<std::uint32_t, 6> hits{};
-    auto data = Require(gpu.CreateBuffer({sizeof(hits), Memory::Device, "Ray hits"}));
+    using Hits = std::array<std::uint32_t, 6>;
+    std::array<Hits, 3> hits{};
+    auto data = Require(gpu.CreateBuffer({sizeof(Hits), Memory::Device, "Ray hits"}));
     auto output = Require(gpu.CreateBuffer({sizeof(hits), Memory::Readback, "Ray readback"}));
     QueuePoint ready{};
-    auto scene = Require(gpu.CreateAccelerationStructure(vertices, &ready));
+    auto fixed = Require(gpu.CreateAccelerationStructure(vertices));
+    if (gpu.RefitAccelerationStructure(fixed, vertices)) throw std::runtime_error("Accepted refit without opt-in");
+    Require(gpu.Destroy(fixed));
+    auto scene = Require(gpu.CreateAccelerationStructure(vertices, nullptr, true));
+    if (gpu.RefitAccelerationStructure(scene, std::span(vertices).first(3)) || gpu.RefitAccelerationStructure(scene, invalid))
+        throw std::runtime_error("Accepted changed topology or non-finite vertex");
+    auto shifted = vertices;
+    for (auto& vertex : std::span(shifted).last(3)) vertex[0] += 1;
+    auto moved = Require(gpu.RefitAccelerationStructure(scene, shifted));
+    auto restored = Require(gpu.RefitAccelerationStructure(moved, vertices, &ready));
     {
         auto invalidBinding = Require(gpu.Record());
         if (invalidBinding.Bind(pipeline, std::array{Binding{data}, Binding{data}}))
@@ -90,17 +100,28 @@ try
     // The first pass has no ray descriptors. Its pool cannot serve the query pass.
     Require(cmd.Bind(prepare, std::array{Binding{data}}));
     Require(cmd.Dispatch(1));
-    Require(cmd.Barrier(data, Access::ComputeWrite, Access::ComputeWrite));
-    Require(cmd.Bind(pipeline, std::array{Binding{scene}, Binding{data}}));
-    Require(cmd.Dispatch(1));
-    Require(cmd.Barrier(data, Access::ComputeWrite, Access::CopySource));
-    Require(cmd.CopyBuffer(data, 0, output, 0, sizeof(hits)));
+    std::uint64_t offset{};
+    for (auto geometry : {scene, moved, restored})
+    {
+        Require(cmd.Barrier(data, offset ? Access::CopySource : Access::ComputeWrite, Access::ComputeWrite));
+        Require(cmd.Bind(pipeline, std::array{Binding{geometry}, Binding{data}}));
+        Require(cmd.Dispatch(1));
+        Require(cmd.Barrier(data, Access::ComputeWrite, Access::CopySource));
+        Require(cmd.CopyBuffer(data, 0, output, offset, sizeof(Hits)));
+        offset += sizeof(Hits);
+    }
     Require(cmd.Barrier(output, Access::CopyDest, Access::HostRead));
     auto list = Require(cmd.Close());
     if (gpu.Info().queues[0] != gpu.Info().queues[1] && gpu.Submit(std::move(list)))
         throw std::runtime_error("Missing build dependency accepted");
     const auto done = Require(gpu.Submit(std::move(list), std::array{WaitPoint{ready, Access::ComputeRead}}));
+    // Refit may overlap a read of its source on another queue.
+    auto next = Require(gpu.RefitAccelerationStructure(restored, shifted, &ready));
+    Require(gpu.Destroy(next));
+    Require(gpu.Destroy(restored));
+    Require(gpu.Destroy(moved));
     Require(gpu.Destroy(scene));
+    if (gpu.RefitAccelerationStructure(scene, vertices)) throw std::runtime_error("Accepted stale refit source");
     {
         auto stale = Require(gpu.Record());
         if (stale.Bind(pipeline, std::array{Binding{scene}, Binding{data}}))
@@ -110,10 +131,13 @@ try
     Require(gpu.Destroy(prepare));
     Require(gpu.Destroy(data));
     Require(gpu.Wait(done));
+    Require(gpu.Wait(ready));
     Require(gpu.Read(output, 0, std::as_writable_bytes(std::span(hits))));
     Require(gpu.Destroy(output));
-    if (hits != std::array{1u, 300u, 2u, 200u, 0u, 0u}) throw std::runtime_error("Incorrect nearest hit, distance or miss");
-    std::cout << argv[1] << " matched triangle IDs, distances and miss on " << gpu.Info().adapter << '\n';
+    const Hits original{1, 300, 2, 200, 0, 0};
+    if (hits[0] != original || hits[1] != Hits{1, 300, 1, 300, 2, 200} || hits[2] != original)
+        throw std::runtime_error("Incorrect nearest hit, distance or miss across refits");
+    std::cout << argv[1] << " matched triangle IDs, distances and miss across refits on " << gpu.Info().adapter << '\n';
     return 0;
 }
 catch (const std::exception& e)

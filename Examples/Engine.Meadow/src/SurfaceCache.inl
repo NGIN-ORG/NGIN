@@ -18,14 +18,22 @@ namespace
     {
         Storage arena;
         G::Buffer hits{};
+        G::AccelerationStructure acceleration{};
         G::ResourceHandle trace{};
         unsigned nodes{};
         std::array<int, 2> cell;
 
-        RayRegion(G::Device& gpu, const RayScene& scene, bool hardware, std::array<int, 2> at) : arena(gpu), cell(at)
+        RayRegion(G::Device& gpu, const RayScene& scene, bool hardware, std::array<int, 2> at, bool dynamic,
+                  const RayRegion* previous = nullptr)
+            : arena(gpu), cell(at)
         {
             if (hardware)
-                trace = arena.Keep(gpu.CreateAccelerationStructure(scene.Vertices()));
+            {
+                const auto vertices = scene.Vertices();
+                acceleration = arena.Keep(previous ? gpu.RefitAccelerationStructure(previous->acceleration, vertices)
+                                                   : gpu.CreateAccelerationStructure(vertices, nullptr, dynamic));
+                trace = acceleration;
+            }
             auto cmd = Check(gpu.Record(G::Queue::Graphics, "GI geometry upload"));
             hits = arena.Upload(cmd, std::as_bytes(std::span(scene.triangles)), Access::ComputeRead, "Ray materials");
             if (!hardware)
@@ -188,14 +196,14 @@ namespace
                 auto data = pending.get();
                 if (loading == cell)
                 {
-                    rays = std::make_unique<RayRegion>(gpu, data, hardware, cell);
+                    rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
                     generation = 0;
                 }
             }
             if (!rays || (f.settle && cell != rays->cell))
             {
                 auto data = PrepareRays(architecture, cell, world != nullptr, stress, chapel, hardware);
-                rays = std::make_unique<RayRegion>(gpu, data, hardware, cell);
+                rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
             }
             if (cell != rays->cell && !pending.valid())
             {
@@ -203,6 +211,20 @@ namespace
                 pending =
                     std::async(std::launch::async, PrepareRays, architecture, cell, true, stress, chapel, hardware);
             }
+        }
+
+        void MoveDoors(const RayScene& architecture)
+        {
+            // Do not publish a background region that used the old door state.
+            if (pending.valid())
+                pending.get();
+            if (rays)
+            {
+                const auto cell = rays->cell;
+                auto data = PrepareRays(architecture, cell, true, false, true, hardware);
+                rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, true, rays.get());
+            }
+            generation = 0;
         }
 
         void Begin(G::CommandRecorder& cmd, const Targets& target, G::Texture velocity, bool firstVelocity)

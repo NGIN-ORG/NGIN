@@ -567,7 +567,7 @@ namespace Meadow
         }
 
         void Offscreen(Renderer& renderer, const Options& o, const Snapshot& objects, const Pack& pack,
-                       const Landscape& scene)
+                       const Landscape& scene, const std::filesystem::path& directory)
         {
             if (o.filmRate)
             {
@@ -606,6 +606,17 @@ namespace Meadow
             {
                 if (renderer.Capture(frame, o.width, o.height).rgba != image.rgba)
                     throw std::runtime_error("Identical Meadow input did not reproduce the image");
+                if (o.stream.chapel)
+                {
+                    renderer.ReplaceArchitecture(BuildChapel(directory, o.door > .5f ? 0.f : 1.f));
+                    const auto moved = renderer.Capture(frame, o.width, o.height);
+                    if (o.shot == "door" && moved.rgba == image.rgba)
+                        throw std::runtime_error("Chapel door did not move");
+                    renderer.ReplaceArchitecture(BuildChapel(directory, o.door));
+                    if (renderer.Capture(frame, o.width, o.height).rgba != image.rgba)
+                        throw std::runtime_error("Chapel lighting differed after restoring the door");
+                    std::cout << "Restored identical chapel after moving both doors\n";
+                }
                 CheckSubpixel(renderer, frame, image);
                 if (o.Demo())
                 {
@@ -1032,7 +1043,7 @@ namespace Meadow
         if (options.device.presentation)
             Window(*gpu, renderer, options, objects, pack, landscape, directory);
         else
-            Offscreen(renderer, options, objects, pack, landscape);
+            Offscreen(renderer, options, objects, pack, landscape, directory);
         const auto [nearCount, farCount] = renderer.ShadowUpdates();
         if (options.timings)
         {

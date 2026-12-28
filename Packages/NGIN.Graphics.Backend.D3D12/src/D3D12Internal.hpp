@@ -149,7 +149,8 @@ namespace NGIN::Graphics::D3D12::Detail
         auto BeginTiming() -> Result<void> override;
         auto ReadTiming() -> Result<NativeTimestamps> override;
         auto Barrier(NativeResource&, Access before, Access after) -> Result<void> override;
-        auto BuildAccelerationStructure(std::span<const std::array<float, 3>>) -> Result<NativePtr> override;
+        auto BuildAccelerationStructure(std::span<const std::array<float, 3>>, bool, const NativeResource*)
+            -> Result<NativePtr> override;
         auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t) -> Result<void> override;
         auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool, Rect, std::uint64_t) -> Result<void> override;
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override;

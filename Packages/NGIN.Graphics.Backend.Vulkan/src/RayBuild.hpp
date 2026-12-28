@@ -49,7 +49,8 @@ namespace NGIN::Graphics::Vulkan::Detail
             return address;
         }
 
-        auto Record(VkCommandBuffer cmd, std::span<const std::array<float, 3>> vertices) -> Result<NativePtr>
+        auto Record(VkCommandBuffer cmd, std::span<const std::array<float, 3>> vertices, bool allowUpdate,
+                    const RayScene* source) -> Result<NativePtr>
         {
             auto& context = *input.context;
             const auto count = static_cast<uint32_t>(vertices.size() / 3);
@@ -85,13 +86,18 @@ namespace NGIN::Graphics::Vulkan::Detail
                                VkAccelerationStructureKHR& output, uint32_t primitives) -> Result<void>
             {
                 build.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
-                build.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+                if (allowUpdate) build.flags |= VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
+                build.mode = source ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR :
+                                      VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+                if (source)
+                    build.srcAccelerationStructure = build.type == VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR ?
+                        source->top : source->bottom;
                 build.geometryCount = 1;
                 auto sizes = Structure<VkAccelerationStructureBuildSizesInfoKHR>(
                     VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR);
                 context.accelerationSizes(context.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
                                           &build, &primitives, &sizes);
-                scratchSize = std::max(scratchSize, sizes.buildScratchSize);
+                scratchSize = std::max(scratchSize, source ? sizes.updateScratchSize : sizes.buildScratchSize);
                 auto data = Allocate(storage, sizes.accelerationStructureSize, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR);
                 if (!data) return std::unexpected(data.error());
                 auto create = Structure<VkAccelerationStructureCreateInfoKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR);
@@ -146,7 +152,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             vkCmdPipelineBarrier2(cmd, &dependency);
             range.primitiveCount = 1;
             context.buildAcceleration(cmd, 1, &top, &ranges);
-            barrier.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+            barrier.dstStageMask |= VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
             barrier.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
             vkCmdPipelineBarrier2(cmd, &dependency);
             return scene;

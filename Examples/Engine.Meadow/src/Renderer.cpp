@@ -1018,9 +1018,13 @@ namespace Meadow
         if (!r.tiles || !r.tiles->settings.chapel)
             throw std::runtime_error("Door changes require a loaded chapel");
         auto landscape = std::move(r.tiles);
+        auto cache = std::move(r.cache);
         Load(data);
         landscape->history.reset();
         r.tiles = std::move(landscape);
+        if (cache)
+            cache->MoveDoors(r.architecture);
+        r.cache = std::move(cache);
     }
 
     void Renderer::SetLighting(const Lighting& settings)

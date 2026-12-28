@@ -140,7 +140,8 @@ namespace NGIN::Graphics::D3D12::Detail
         return NativeTimestamps{ticks[0], ticks[1], m_periodNs, 64};
     }
 
-    auto CommandEncoder::BuildAccelerationStructure(std::span<const std::array<float, 3>> vertices) -> Result<NativePtr>
+    auto CommandEncoder::BuildAccelerationStructure(std::span<const std::array<float, 3>> vertices,
+                                                     bool allowUpdate, const NativeResource* source) -> Result<NativePtr>
     {
         if (vertices.size() / 3 > D3D12_RAYTRACING_MAX_PRIMITIVES_PER_BOTTOM_LEVEL_ACCELERATION_STRUCTURE)
             return Failure(DXGI_ERROR_UNSUPPORTED, "Triangle count exceeds DXR limit");
@@ -164,12 +165,20 @@ namespace NGIN::Graphics::D3D12::Detail
                            ComPtr<ID3D12Resource>& output) -> Result<void>
         {
             build.Inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+            if (allowUpdate) build.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE;
             build.Inputs.NumDescs = 1;
             build.Inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
             D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO sizes{};
             m_device->GetRaytracingAccelerationStructurePrebuildInfo(&build.Inputs, &sizes);
             if (!sizes.ResultDataMaxSizeInBytes) return Failure(E_INVALIDARG, "Invalid DXR geometry");
-            scratchSize = std::max(scratchSize, sizes.ScratchDataSizeInBytes);
+            scratchSize = std::max(scratchSize, source ? sizes.UpdateScratchDataSizeInBytes : sizes.ScratchDataSizeInBytes);
+            if (source)
+            {
+                const auto& original = static_cast<const RayScene&>(*source);
+                const bool top = build.Inputs.Type == D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
+                build.SourceAccelerationStructureData = (top ? original.top : original.bottom)->GetGPUVirtualAddress();
+                build.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+            }
             D3D12_HEAP_PROPERTIES heap{};
             heap.Type = D3D12_HEAP_TYPE_DEFAULT;
             heap.CreationNodeMask = heap.VisibleNodeMask = 1;
@@ -216,7 +225,12 @@ namespace NGIN::Graphics::D3D12::Detail
         group.pGlobalBarriers = &between;
         m_commands->Barrier(1, &group);
         m_commands->BuildRaytracingAccelerationStructure(&top, 0, nullptr);
-        // ExecuteCommandLists ends this build recording before the first consumer.
+        // Publish the top level to both compute queries and subsequent refits.
+        const D3D12_GLOBAL_BARRIER publish{build, build | D3D12_BARRIER_SYNC_COMPUTE_SHADING,
+            D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE,
+            D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ};
+        group.pGlobalBarriers = &publish;
+        m_commands->Barrier(1, &group);
         return scene;
     }
 

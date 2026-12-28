@@ -109,10 +109,11 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return stages | m_transitionSources[static_cast<std::size_t>(consumer)];
             }
 
-            auto BuildAccelerationStructure(std::span<const std::array<float, 3>> vertices) -> Result<NativePtr> override
+            auto BuildAccelerationStructure(std::span<const std::array<float, 3>> vertices, bool allowUpdate,
+                                            const NativeResource* source) -> Result<NativePtr> override
             {
                 m_build = std::make_unique<RayBuild>(m_context);
-                return m_build->Record(Handle(), vertices);
+                return m_build->Record(Handle(), vertices, allowUpdate, static_cast<const RayScene*>(source));
             }
 
             auto Barrier(NativeResource& object, Access before, Access after) -> Result<void> override

@@ -100,6 +100,7 @@ namespace NGIN::Graphics
             TextureDesc texture;
             ResourceHandle previousMip{};
             std::uint32_t mipsRemaining = 1;
+            std::uint32_t refittableVertices = 0;
             bool compute = false;
             bool mesh = false;
             bool task = false;
@@ -144,6 +145,7 @@ namespace NGIN::Graphics
         struct Payload
         {
             std::unordered_map<std::uint64_t, Use> uses;
+            std::shared_ptr<Resource> refitSource;
             std::unique_ptr<Encoder> encoder;
             std::string timingLabel;
         };
@@ -434,7 +436,20 @@ namespace NGIN::Graphics
     }
 
     auto Device::CreateAccelerationStructure(std::span<const std::array<float, 3>> vertices,
-                                              QueuePoint* ready) -> Result<AccelerationStructure>
+                                             QueuePoint* ready, bool allowUpdate) -> Result<AccelerationStructure>
+    {
+        return BuildAccelerationStructure(vertices, ready, allowUpdate, nullptr);
+    }
+
+    auto Device::RefitAccelerationStructure(AccelerationStructure source, std::span<const std::array<float, 3>> vertices,
+                                            QueuePoint* ready) -> Result<AccelerationStructure>
+    {
+        return BuildAccelerationStructure(vertices, ready, true, &source);
+    }
+
+    auto Device::BuildAccelerationStructure(std::span<const std::array<float, 3>> vertices, QueuePoint* ready,
+                                            bool allowUpdate, const AccelerationStructure* source)
+        -> Result<AccelerationStructure>
     {
         if (vertices.empty() || vertices.size() % 3 || vertices.size() > UINT32_MAX)
             return Invalid("Expected complete triangles with a 32-bit vertex count");
@@ -442,16 +457,32 @@ namespace NGIN::Graphics
         for (const auto& v : vertices)
             if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]))
                 return Invalid("Acceleration structure vertices must be finite");
-        auto cmd = Record(Queue::Graphics, "Build triangle acceleration structure");
+        std::shared_ptr<Resource> original;
+        if (source)
+        {
+            std::lock_guard lock(m_context->mutex);
+            original = m_context->Lookup(*source);
+            if (!original || original->kind != Kind::AccelerationStructure || !original->refittableVertices)
+                return Invalid("Refit requires an update-enabled acceleration structure on this device");
+            if (original->refittableVertices != vertices.size())
+                return Invalid("Refit must preserve triangle count");
+        }
+        auto cmd = Record(Queue::Graphics, source ? "Refit triangle acceleration structure" :
+                                                   "Build triangle acceleration structure");
         if (!cmd) return std::unexpected(cmd.error());
+        // The only write to the source was its build on this same queue. Other
+        // queues may still be reading it. Pin without changing their dependencies.
+        cmd->m_recording->payload.refitSource = original;
         auto native = m_context->Invoke([&] {
-            return cmd->m_recording->payload.encoder->BuildAccelerationStructure(vertices);
+            return cmd->m_recording->payload.encoder->BuildAccelerationStructure(
+                vertices, allowUpdate, original ? original->native.get() : nullptr);
         });
         if (!native) return std::unexpected(native.error());
         auto list = cmd->Close();
         if (!list) return std::unexpected(list.error());
         auto resource = std::make_shared<Resource>();
         resource->kind = Kind::AccelerationStructure;
+        if (allowUpdate) resource->refittableVertices = static_cast<std::uint32_t>(vertices.size());
         resource->native = std::move(*native);
         // The build changes Undefined to ComputeRead. Submission pins both levels
         // even when the owner destroys the handle before the GPU reaches it.
