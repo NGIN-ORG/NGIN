@@ -1,6 +1,9 @@
 # NGIN engine roadmap
 
-**M8.5 is ready for Windows review.** Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
+**M8.6.1 through M8.6.3 are ready for Windows review.** Open the
+[woodland chapel and Sponza](../../Examples/Engine.Meadow/README.md#surface-cache-lighting).
+Move the doors, turn off the lanterns and compare the arcade with the
+[per-pixel reference](../journal/m86.md). Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
 or watch the [90-second flight](../journal/m85/basin.mp4).
 Open the native editor with `-Scene Basin` to pin a viewpoint, visit
 another ridge and inspect the active level transitions. Review silhouettes,
@@ -13,9 +16,9 @@ Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What should we implement next? | [M8.5 visual review](#m85-alder-basin-at-walking-height) and [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds) |
+| What should we implement next? | [M8.6 lighting review](#m86-dynamic-diffuse-light) before choosing the next experiment or [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -49,7 +52,7 @@ to an exact player, editor, content revision and machine.
 
 ## Delivery milestones
 
-This is the single sequence for new work. M9 onward is proposed. Each row
+This is the single sequence for new work. M8.6.4 onward is proposed. Each row
 ends with a reviewable build and a decision about what can safely become a
 shared contract. A failed gate stays open even when later experiments start.
 
@@ -59,6 +62,7 @@ shared contract. A failed gate stays open even when later experiments start.
 | M6 · Second production project | Play and edit an original realistic meadow and woodland edge. Use material, mesh and collision tools on cooked assets. | A 32 m scene runs in the native editor, its own player and a headless gameplay replay. Review close-ups in motion, reimport a tree and restore a save. |
 | M7 · Lighting and weather | Explore a 256 m ravine with moving canopy shadows, clouds, fog, cliffs and water. Visit a second realistic scene on a wet harbor at dusk. | Walk from shade to sun, fly across the ravine and move indoors from the quay on both Windows APIs. Approve stills and moving shots with measured feature costs. |
 | M8 · Large worlds | Expand from a detailed 1 km² sector toward a 15 km² landscape. Test a separate synthetic population at the same extent. | Traverse continuously in both directions, including off-route drops and cold starts. Demonstrate bounded memory, stable detail and measured quality profiles. |
+| M8.6 · Dynamic diffuse light | Trace indirect light from the sun, sky, local and emissive sources. | Change the chapel door, inspect Sponza and walk the trail on both Windows APIs. Compare with a per-pixel control and measure frame cost. |
 | M9 · World authoring | Shape roads, rivers, zones, habitats and landmarks with editable rules. | Reroute a road across tiles, preserve a hand-placed oak, undo and reproduce the cook from a clean checkout. |
 | M10 · Effects authoring | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
 | M11 · Networked game | Run an authoritative multiplayer scenario with optional client prediction. | Two clients interact across streaming boundaries, recover from loss and reconnect to consistent state. The offline game still runs without networking. |
@@ -207,6 +211,28 @@ Review the blade-to-tuft handoff while walking down the hill, the motion
 of individual leaves against the sky, distant crown silhouettes and ridge
 detail. Keep visual approval separate from timing and coverage checks.
 Resolve these observations before starting the first M9 authoring zones.
+
+### M8.6 Dynamic diffuse light
+
+The [journal](../journal/m86.md) and [player guide](../../Examples/Engine.Meadow/README.md#surface-cache-lighting)
+cover the first three steps. Stop here for visual review.
+
+1. **M8.6.1** introduced inline triangle queries and out-of-place refits
+   on D3D12 and Vulkan, a compute fallback, ray materials and inspection
+   views. Sponza provides a familiar indoor control.
+2. **M8.6.2** added a bounded world-space surface cache for the changing
+   sky and sun. Compare it with the original ambient model and the slower
+   128-path still reference.
+3. **M8.6.3** added multi-bounce diffuse transport, local lights, emissive
+   hits, a chapel with movable doors and a moving forest ray scene.
+   The native Basin preview and MCP can switch lighting modes. Check for
+   missing shadows near thin walls and lag on fast moves.
+
+**Deferred.** M8.6.4 would compare experimental Radiance Cascades with
+the surface cache under equal time and ray budgets. M8.6.5 would decide
+which profiles to support after motion, memory and cross-device measurements.
+Neither experiment blocks reviewing these three scenes. The forest retains
+its ambient default pending that decision.
 
 ### M9 through M11
 

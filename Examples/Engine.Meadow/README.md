@@ -1,6 +1,7 @@
-# Alder Basin, River Tarn and Alder Reach
+# Sponza, the woodland chapel and Alder Basin
 
-Start with [Alder Basin](#alder-basin) for the M8.5 large-world flight or
+Start with the [M8.6 lighting demos](#surface-cache-lighting) to open the
+chapel doors or explore Sponza. Choose [Alder Basin](#alder-basin) for the M8.5 large-world flight or
 [River Tarn](#river-tarn) for the M7 lighting flight. Launch without a
 shot for the playable M6 course.
 
@@ -45,6 +46,56 @@ Player saves default to `alder.save` in the working directory. Supply
 `--save path` for a different file. Save version 2 records the character's
 motion, the lift in progress, clock and objective. Loading a v1 latch
 flag starts the character at the entry with that gate state.
+
+## Surface cache lighting
+
+After [staging on Windows](#run-on-windows), start at the closed doors.
+Press **O** and watch the stripe of sunlight on the floor. Turn around and
+use **L** to switch the lanterns. Use **J/K** to rotate the sun. In Sponza,
+look at the ceiling of the arcade beside the colored curtains.
+
+```powershell
+& $game --d3d12 --demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud 0.1
+& $game --d3d12 --demo chapel
+& $game --d3d12 --demo chapel --shot exterior
+& $game --d3d12 --demo sponza --shot arcade
+& $game --d3d12 --world reach --shot trail --gi surface
+```
+
+WASD moves, right drag looks, Q/E changes height, Shift accelerates, R
+returns to the camera and Esc exits. **I** cycles surface GI, indirect,
+patches, direct and ambient. The two standalone demos start with surface GI.
+The landscape keeps ambient lighting by default. In the native editor,
+open Basin and search for GI in the command palette or use the
+[view.gi commands](../../docs/guides/ngin-editor-automation.md).
+These are transient viewport settings. The chapel and Sponza ship as
+player demos.
+
+| Option | Selection |
+| --- | --- |
+| `--demo sponza --shot` | `atrium` (default), `arcade` or `gallery`. [Crytek Sponza by Frank Meinl, adapted for NGIN under CC BY 3.0](content/sponza-NOTICE.txt). |
+| `--demo chapel --shot` | `sanctuary` (default), `door` or `exterior`. [Stone and timber sources](content/chapel-NOTICE.txt). |
+| `--door` | Chapel opening fraction from 0 to 1. Set lamp and emissive strengths independently with `--lamps` and `--emission` from 0 to 10. |
+| `--gi` | `ambient`, `surface`, `indirect`, `patches`, `direct` or the still-only `reference`. The false colors identify spatial patches. Black can indicate missing slots or the distance cutoff. |
+| `--tracer` | `auto` prefers inline ray queries. Force `hardware` or `compute` for comparison. Start with `--rays 1 --bounces 1` on slower hardware. |
+| `--patches` | A power of two from 16384 to 524288. Default 131072. |
+| `--rays` | 1–64 paths per winning patch. Default 4 live, 32 for hardware stills and 8 for compute stills. |
+| `--bounces` | 1–4 path segments, default 2. |
+
+Use the same camera and resolution for the three controls. Reference mode
+traces 128 samples per receiving pixel and requires hardware queries, no
+supersampling or overlay, and at most 960 × 540 pixels. It shares the
+scene approximation with the cache. See the [journal](../../docs/journal/m86.md)
+for comparisons and the limits of these measurements.
+
+```powershell
+foreach ($mode in 'ambient','surface','reference') {
+    & $game --d3d12 --demo sponza --shot arcade --width 960 --height 540 --gi $mode --capture "arcade-$mode.ppm"
+}
+& $game --vulkan --demo chapel --shot door --door 0 --width 960 --height 540 --verify --validation
+python -I Examples/Engine.Meadow/tests/Lighting.py d3d12
+python -I Examples/Engine.Meadow/tests/Lighting.py vulkan
+```
 
 ## Alder Basin
 

@@ -21,6 +21,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M7 · Moving light](m7.md) | Can one moving sky light the slope, canopy and river convincingly? |
 | [M8 · Beyond the bend](m8.md) | Can we fly down into a stand of trees without seeing their detail change? |
 | [M8.5 · Below the canopy](m85.md) | What happens when the viewer walks right up to a leaf? |
+| [M8.6 · Open the doors](m86.md) | How much of the light in an arcade, chapel and forest can we recover from a small set of surface samples? |
 
 ## How to keep the record
 

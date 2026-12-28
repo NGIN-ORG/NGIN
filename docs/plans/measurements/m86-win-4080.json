@@ -1,0 +1,281 @@
+{
+  "revision": "b4a7ca004afcb49b5a7abd6c2af38ccdfa6b09cb",
+  "device": "Windows 11 x64, Core i7-13700KF, NVIDIA RTX 4080, 617.42, clang-cl Release",
+  "executableSha256": "C395A9106A9AAF10DD484F5CDFC82841A42E1A6FEE0F6E766596FFCF209A3A16",
+  "archiveSha256": "E94411F7CA1B4068FF9AC8FED15F23707D550A8E4B664AEF19D1046D6B0C0E8B",
+  "captures": [
+    {
+      "image": "sRef.png",
+      "arguments": "--d3d12 --validation --demo sponza --shot arcade --gi reference --width 960 --height 540 --capture sRef.ppm",
+      "sha256": "2957C0E36CA5BE79C8D7582A41F7575AD009A75EB01756AB337EA12A93EFC19C"
+    },
+    {
+      "image": "sCache.png",
+      "arguments": "--d3d12 --validation --demo sponza --shot arcade --gi surface --width 960 --height 540 --capture sCache.ppm",
+      "sha256": "025C08D5D8E0E590F59D8DA18F4410C5836F3BE055D19D1FBCDBCE946201411E"
+    },
+    {
+      "image": "sAmb.png",
+      "arguments": "--d3d12 --validation --demo sponza --shot arcade --gi ambient --width 960 --height 540 --capture sAmb.ppm",
+      "sha256": "EB8E5307DFBC4973C4400079D6AB76241FFE8F5F4CBE4C53519672F114F9C135"
+    },
+    {
+      "image": "sDirect.png",
+      "arguments": "--d3d12 --validation --demo sponza --shot arcade --gi direct --width 960 --height 540 --capture sDirect.ppm",
+      "sha256": "45A9D00CDA42DF59AC8ABFBF162CDECB68749B63E50FD7B6A1B2B00C2BC8090D"
+    },
+    {
+      "image": "sPatch.png",
+      "arguments": "--d3d12 --validation --demo sponza --shot arcade --gi patches --width 960 --height 540 --capture sPatch.ppm",
+      "sha256": "A2670C1A4981B3AD327EFBE671C6C8670627A936621BAD22C02BA6CAB1A0F772"
+    },
+    {
+      "image": "sInd.png",
+      "arguments": "--d3d12 --validation --demo sponza --shot arcade --gi indirect --width 960 --height 540 --capture sInd.ppm",
+      "sha256": "F65283C58B1FA38F8471CDFE723A659DC97B98B8C496D9627CA0980F86DF6D6C"
+    },
+    {
+      "image": "cRef.png",
+      "arguments": "--d3d12 --validation --demo chapel --gi reference --width 960 --height 540 --capture cRef.ppm",
+      "sha256": "40C4C457BA0BB3801613CF337EC0E3D43C74176368459C83046AEF47AE3B73F5"
+    },
+    {
+      "image": "cCache.png",
+      "arguments": "--d3d12 --validation --demo chapel --gi surface --width 960 --height 540 --capture cCache.ppm",
+      "sha256": "F1340CA57ADF53CB3B428A7773B72FCFD53DEC59D387285EB9B3023E6EE2FE54"
+    },
+    {
+      "image": "cAmb.png",
+      "arguments": "--d3d12 --validation --demo chapel --gi ambient --width 960 --height 540 --capture cAmb.ppm",
+      "sha256": "5F48CB9E4D14A4EE90C8D18915E9FE30828F265059DFA6341BC52C55709EB53F"
+    },
+    {
+      "image": "cDirect.png",
+      "arguments": "--d3d12 --validation --demo chapel --gi direct --width 960 --height 540 --capture cDirect.ppm",
+      "sha256": "D354A91FC03ECCF37B5F7C022AD72B8394F46AE4D2AA82D31A692DDC6F23609E"
+    },
+    {
+      "image": "cNoLamp.png",
+      "arguments": "--d3d12 --validation --demo chapel --lamps 0 --emission 0 --width 960 --height 540 --capture cNoLamp.ppm",
+      "sha256": "D91635D0629FCB3D242378A630AA1A6F7ECA1C1AB4DE3EFA6EAEF3C184FD1585"
+    },
+    {
+      "image": "cEmit.png",
+      "arguments": "--d3d12 --validation --demo chapel --lamps 0 --emission 1 --width 960 --height 540 --capture cEmit.ppm",
+      "sha256": "036B7E0E7E281DFDEA02FE308621C906FA6678E4660A5B74C953B224C0178B34"
+    },
+    {
+      "image": "bCache.png",
+      "arguments": "--d3d12 --validation --world reach --gi surface --shot trail --width 960 --height 540 --capture bCache.ppm",
+      "sha256": "47F90E69487B9D8CECA4624595720A2B5D380EFCE30371E6E1F4A8EB276EED87"
+    },
+    {
+      "image": "bRef.png",
+      "arguments": "--d3d12 --validation --world reach --gi reference --shot trail --width 960 --height 540 --capture bRef.ppm",
+      "sha256": "F787B26DC36979E9E0DC94CBCB798808E85D3EB65B41228BA34D4DDA04D5D2F8"
+    },
+    {
+      "image": "bAmb.png",
+      "arguments": "--d3d12 --validation --world reach --gi ambient --shot trail --width 960 --height 540 --capture bAmb.ppm",
+      "sha256": "F9895C5FB63FA27878392653B33E91F28B3583784C33B34E903FEEA8F3FF9A27"
+    },
+    {
+      "image": "door0.png",
+      "arguments": "--d3d12 --validation --demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud 0.1 --width 1280 --height 720 --capture door0.ppm",
+      "sha256": "7F92415924BE1B4FD8F185657A51EA160BBD59A653F15E4886306AAA77B548AE"
+    },
+    {
+      "image": "door1.png",
+      "arguments": "--d3d12 --validation --demo chapel --shot door --door 1 --azimuth 10 --elevation 24 --cloud 0.1 --width 1280 --height 720 --capture door1.ppm",
+      "sha256": "0BC449064D8C5DA0556B750B0B50733F8E08EFEB16500E632159245CA51E67C5"
+    },
+    {
+      "image": "outer.png",
+      "arguments": "--d3d12 --validation --demo chapel --shot exterior --width 1280 --height 720 --capture outer.ppm",
+      "sha256": "E3E7B91B5B8C54E7D8C10D8DA115FF569B14347158A62348163AEBE900F3EC96"
+    },
+    {
+      "image": "aisle.png",
+      "arguments": "--d3d12 --validation --demo chapel --width 1280 --height 720 --capture aisle.ppm",
+      "sha256": "EFE95AD42B0543FE78110A2B348C80D889893903CB6CE32E56923A4A399EAD90"
+    },
+    {
+      "image": "arcade.png",
+      "arguments": "--d3d12 --validation --demo sponza --shot arcade --width 1280 --height 720 --capture arcade.ppm",
+      "sha256": "6695149E167271E5DB2B1580D03A81363F53175A5A82A39C38287A81C9B0CB9E"
+    }
+  ],
+  "benchmarks": [
+    {
+      "run": "final86-sponza-ambient",
+      "arguments": "--demo sponza --shot arcade --gi ambient --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 25 instances",
+        "Sponza 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 604.858 fps | p50 1.4658 ms, p95 2.5661 ms, p99 3.2407 ms, max 3.3442 ms",
+        "Sun shadow updates | near 248, distant 120",
+        "Scene triangles submitted per frame across all views | 645324"
+      ]
+    },
+    {
+      "run": "final86-sponza-surface",
+      "arguments": "--demo sponza --shot arcade --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 25 instances",
+        "Surface cache | hardware | patches 131072, rays 4, bounces 2",
+        "Sponza 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 418.991 fps | p50 2.3523 ms, p95 3.0711 ms, p99 3.2696 ms, max 3.521 ms",
+        "GI dispatch and composite GPU | samples 248, p50 0.601088 ms, p95 1.15507 ms",
+        "Sun shadow updates | near 248, distant 120",
+        "Scene triangles submitted per frame across all views | 645324"
+      ]
+    },
+    {
+      "run": "final86-chapel-ambient",
+      "arguments": "--demo chapel --gi ambient --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Chapel | NVIDIA GeForce RTX 4080 | D3D12 | 6 instances",
+        "Chapel 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 93.0514 fps | p50 10.719 ms, p95 11.4054 ms, p99 11.8861 ms, max 12.3618 ms",
+        "Surface bytes 169171008, grass triangles 1501536",
+        "Area 1024x1024 m, logical stems 36523 | resident 193, selected 144, visible 63, submitted stems 2142, proxies 16005, mesh groups 0",
+        "Streaming bytes 362843240, peak 362843240, upload 362843240, largest batch 12561376",
+        "Loads 193, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 24, blending 18",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 9254872"
+      ]
+    },
+    {
+      "run": "final86-chapel-surface",
+      "arguments": "--demo chapel --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Chapel | NVIDIA GeForce RTX 4080 | D3D12 | 6 instances",
+        "Surface cache | hardware | patches 131072, rays 4, bounces 2",
+        "Chapel 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 85.2552 fps | p50 11.7128 ms, p95 12.4878 ms, p99 13.0414 ms, max 13.2582 ms",
+        "GI dispatch and composite GPU | samples 248, p50 0.735232 ms, p95 0.937984 ms",
+        "Surface bytes 169171008, grass triangles 1501536",
+        "Area 1024x1024 m, logical stems 36523 | resident 193, selected 144, visible 63, submitted stems 2142, proxies 16005, mesh groups 0",
+        "Streaming bytes 362843240, peak 362843240, upload 362843240, largest batch 12561376",
+        "Loads 193, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 24, blending 18",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 9254872"
+      ]
+    },
+    {
+      "run": "final86-trail-ambient",
+      "arguments": "--world reach --shot trail --gi ambient --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 137.072 fps | p50 7.2502 ms, p95 7.9979 ms, p99 8.3593 ms, max 8.4368 ms",
+        "Surface bytes 169171008, grass triangles 1624390",
+        "Area 3072x5120 m, logical stems 474244 | resident 351, selected 218, visible 88, submitted stems 2365, proxies 28861, mesh groups 0",
+        "Streaming bytes 584857116, peak 584857116, upload 584857116, largest batch 12528620",
+        "Loads 351, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 31, blending 15",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 11989055"
+      ]
+    },
+    {
+      "run": "final86-trail-surface",
+      "arguments": "--world reach --shot trail --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Surface cache | hardware | patches 131072, rays 4, bounces 2",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 123.938 fps | p50 8.0245 ms, p95 8.8526 ms, p99 9.73 ms, max 12.0835 ms",
+        "GI dispatch and composite GPU | samples 248, p50 0.61952 ms, p95 1.12333 ms",
+        "Surface bytes 169171008, grass triangles 1624390",
+        "Area 3072x5120 m, logical stems 474244 | resident 351, selected 218, visible 88, submitted stems 2365, proxies 28861, mesh groups 0",
+        "Streaming bytes 584857116, peak 584857116, upload 584857116, largest batch 12570976",
+        "Loads 351, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 31, blending 15",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 11989055"
+      ]
+    },
+    {
+      "run": "final86-flight-ambient",
+      "arguments": "--world reach --shot flight --gi ambient --d3d12 --trace build/rim/final86-flight-ambient.csv --width 2560 --height 1440 --gpu-timings --benchmark 2000",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 2000 unpaced Present intervals | 124.586 fps | p50 7.7228 ms, p95 14.1274 ms, p99 15.0269 ms, max 16.7649 ms",
+        "Surface bytes 169171008, grass triangles 1623814",
+        "Area 3072x5120 m, logical stems 474244 | resident 399, selected 218, visible 87, submitted stems 2365, proxies 28170, mesh groups 0",
+        "Streaming bytes 802633964, peak 805305192, upload 3946665396, largest batch 12580512",
+        "Loads 1941, evictions 1542, stale 35, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 40, blending 15",
+        "Sun shadow updates | near 2008, distant 2008",
+        "Scene triangles submitted per frame across all views | 7665146"
+      ],
+      "traceSha256": "AE44046FBC34CFDA9AFEC37ACB873080FB313BA3756ACB892EE58D7F894A67A5",
+      "over16ms67": 1
+    },
+    {
+      "run": "final86-flight-surface",
+      "arguments": "--world reach --shot flight --gi surface --d3d12 --trace build/rim/final86-flight-surface.csv --width 2560 --height 1440 --gpu-timings --benchmark 2000",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Surface cache | hardware | patches 131072, rays 4, bounces 2",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 2000 unpaced Present intervals | 112.859 fps | p50 8.5216 ms, p95 14.9569 ms, p99 16.588 ms, max 50.7339 ms",
+        "GI dispatch and composite GPU | samples 661, p50 0.223232 ms, p95 0.77824 ms",
+        "Surface bytes 169171008, grass triangles 1623814",
+        "Area 3072x5120 m, logical stems 474244 | resident 399, selected 218, visible 87, submitted stems 2365, proxies 28170, mesh groups 0",
+        "Streaming bytes 802633964, peak 805306108, upload 3964411752, largest batch 12580512",
+        "Loads 1943, evictions 1544, stale 34, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 40, blending 15",
+        "Sun shadow updates | near 2008, distant 2008",
+        "Scene triangles submitted per frame across all views | 7666229"
+      ],
+      "traceSha256": "0909AB10C45D4F938908278667C0372B188312F557081743C9E3046FB7F4CC98",
+      "over16ms67": 20
+    },
+    {
+      "run": "solo86-flight-ambient",
+      "arguments": "--world reach --shot flight --gi ambient --d3d12 --trace build/rim/solo86-flight-ambient.csv --width 2560 --height 1440 --gpu-timings --benchmark 2000",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 2000 unpaced Present intervals | 124.634 fps | p50 7.6962 ms, p95 14.0655 ms, p99 14.9745 ms, max 16.6169 ms",
+        "Surface bytes 169171008, grass triangles 1623814",
+        "Area 3072x5120 m, logical stems 474244 | resident 399, selected 218, visible 87, submitted stems 2365, proxies 28170, mesh groups 0",
+        "Streaming bytes 802633964, peak 805306000, upload 3958737688, largest batch 12580512",
+        "Loads 1943, evictions 1544, stale 30, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 40, blending 15",
+        "Sun shadow updates | near 2008, distant 2008",
+        "Scene triangles submitted per frame across all views | 7665736"
+      ],
+      "traceSha256": "5CCC667E3A9A8CA6C9DEC4350413ECF7AB5922F700B4321EB72BCF59C7613E79",
+      "over16ms67": 0
+    },
+    {
+      "run": "solo86-flight-surface",
+      "arguments": "--world reach --shot flight --gi surface --d3d12 --trace build/rim/solo86-flight-surface.csv --width 2560 --height 1440 --gpu-timings --benchmark 2000",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Surface cache | hardware | patches 131072, rays 4, bounces 2",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 2000 unpaced Present intervals | 118.171 fps | p50 8.2859 ms, p95 14.7358 ms, p99 15.5741 ms, max 23.0028 ms",
+        "GI dispatch and composite GPU | samples 661, p50 0.221184 ms, p95 0.626688 ms",
+        "Surface bytes 169171008, grass triangles 1623814",
+        "Area 3072x5120 m, logical stems 474244 | resident 399, selected 218, visible 87, submitted stems 2365, proxies 28170, mesh groups 0",
+        "Streaming bytes 802633964, peak 805305192, upload 3955593060, largest batch 12580512",
+        "Loads 1944, evictions 1545, stale 31, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 40, blending 15",
+        "Sun shadow updates | near 2008, distant 2008",
+        "Scene triangles submitted per frame across all views | 7665623"
+      ],
+      "traceSha256": "AB239F0DC066E0C360EEB6A355030DB2631681E56E68789D9137C2E5F52E5EFA",
+      "over16ms67": 6
+    }
+  ],
+  "notes": "final86-flight-surface overlapped validation of another process. Use solo86 for the isolated flight pair. Raw CSV hashes identify local untracked traces. Other camera timings are single runs.",
+  "validation": {
+    "d3d12": [
+      "--demo sponza --shot arcade mean absolute RGB error, ambient 26.016, cache 3.766",
+      "--demo chapel mean absolute RGB error, ambient 32.547, cache 4.199",
+      "--world reach --shot trail mean absolute RGB error, ambient 8.102, cache 1.274",
+      "Two traversal methods, mean absolute RGB difference 0.000",
+      "Lighting checks passed on d3d12"
+    ],
+    "vulkan": [
+      "--demo sponza --shot arcade mean absolute RGB error, ambient 26.043, cache 3.758",
+      "--demo chapel mean absolute RGB error, ambient 32.549, cache 4.164",
+      "--world reach --shot trail mean absolute RGB error, ambient 8.099, cache 1.268",
+      "Two traversal methods, mean absolute RGB difference 0.000",
+      "Lighting checks passed on vulkan"
+    ],
+    "editor": [
+      "Alder Basin d3d12 streaming, teleport, pinned view, overlays, GI and saved edits passed",
+      "Alder Basin vulkan streaming, teleport, pinned view, overlays, GI and saved edits passed"
+    ]
+  }
+}

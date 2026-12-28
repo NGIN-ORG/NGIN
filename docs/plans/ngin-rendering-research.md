@@ -171,16 +171,17 @@ cannot qualify the general geometry path.
 
 Start from [Graphics capabilities and limits](../guides/ngin-graphics.md#qualification-boundary)
 and [M4.6 measurements](measurements/m46-review.md). Explicit image residency
-and mip selection are useful today. Hardware sparse residency, GPU ray queries,
-acceleration structure management and a production path tracer each require
-separate capability checks, tests and budgets. Keep all experimental providers
-optional and give each one a removal condition.
+and mip selection are useful today. [M8.6](../journal/m86.md) added optional
+inline triangle queries, acceleration structure builds and refits on D3D12
+and Vulkan. Hardware sparse residency and a production path tracer still
+require separate capability checks, tests and budgets. Keep experimental
+providers optional and give each one a removal condition.
 
 | When | Evidence | NGIN decision and test |
 | --- | --- | --- |
 | First measured bandwidth bottleneck | [Real-time meshlet decompression](https://www.sciencedirect.com/science/article/pii/S0097849325001335) decodes compressed clusters in a mesh shader. | Compare offline packed data, compute expansion and native mesh decode. Include build time, crack checks, indexed fallback, upload bandwidth and GPU occupancy. Drop if memory saved fails to offset lost throughput. |
 | Texture pressure persists after mip streaming | [Variable-rate texture compression](https://arxiv.org/abs/2510.08166) explores random-access JPEG sampling. | Compare conventional block-compressed mip pages first. Test new codecs on color only, measuring filtering, alpha edges, cache behavior and shader time. Preserve normal and mask accuracy. |
-| First traced lighting experiment | [DDGI](https://research.nvidia.com/publication/2019-05_dynamic-diffuse-global-illumination-ray-traced-irradiance-fields) and [Split Radiance Cascades](https://arxiv.org/abs/2607.20384) offer different spatial and angular sampling strategies. Split RC uses sparse world probes and apportions ray results by hit distance. | Compare diffuse bounce against existing probes and a canopy extinction model. Keep the simpler solution unless the harder cases improve within budget. The paper's example time is specific to its scene and device. |
+| After the surface cache review | [DDGI](https://research.nvidia.com/publication/2019-05_dynamic-diffuse-global-illumination-ray-traced-irradiance-fields) and [Split Radiance Cascades](https://arxiv.org/abs/2607.20384) offer different spatial and angular sampling strategies. Split RC uses sparse world probes and apportions ray results by hit distance. | Compare with the M8.6 cache on the same ray scenes. Keep the simpler solution unless the harder cases improve within budget. The paper's example time is specific to its scene and device. |
 | Many moving local lights | [ReSTIR-sampled shadow maps](https://research.nvidia.com/labs/rtr/publication/zhang2025many-light/) select a subset for detailed shadows. | Try in the harbor at night after clustered lights and cached maps. Skip for a daylight scene dominated by one sun. |
 | Ray count limits quality | [Variable Rate Ray Tracing](https://advances.realtimerendering.com/s2026/index.html) reallocates a frame's rays. [Adaptive sampling](https://balint.io/fssa/) couples sampling to reconstruction. | Compare uniform rays, a bounded scheduler and adaptive reconstruction at equal ray count and equal time. Measure disocclusions, fireflies, foliage and worst frames. A fixed ray count still allows variable traversal cost. |
 | Animated acceleration structure updates dominate | [AMD tetrahedral cages](https://gpuopen.com/learn/ray-tracing-massive-amounts-animated-geometry/) map rays to shared rest geometry. The [research implementation](https://gpuopen.com/learn/amd-worldmotion-tetcageapi/) supplies examples. | Try static proxies, lower-rate updates and rigid branches before cages. Measure preprocessing, error against rasterized wind, seams, memory, traversal and update times. A geometry demonstration cannot establish full lighting or game performance. |
@@ -196,16 +197,16 @@ results and NGIN measurements as separate evidence.
 
 ### Lighting comparison
 
-Use an isolated test scene derived from [Porto Lume](../../Examples/Graphics.Harbor/README.md)
-with a small interior, emissive panel, opening door and moving light. Add an
-outdoor strip with a bright meadow, opaque cliff, dense overhang, moving
-leaves and a shaded trunk. Keep the original harbor regression intact.
+Use [the chapel, Sponza arcade and Alder Basin trail](../../Examples/Engine.Meadow/README.md#surface-cache-lighting)
+as the indoor, mixed and outdoor controls. The chapel supplies a moving
+occluder, switchable lanterns and an exterior in a streamed clearing. Keep
+the original [harbor regression](../../Examples/Graphics.Harbor/README.md) intact.
 
 1. Capture high-sample references at fixed camera poses and short moving
    sequences. Match camera, materials, lights, exposure and geometry. If the
    reference uses a DCC renderer, document any shading differences first.
-2. Run current probe lighting, probes plus canopy visibility, DDGI and Split
-   RC with matched inputs. For traced cases compare both equal ray budgets
+2. Run ambient lighting and surface GI first. Compare candidate methods
+   such as Split RC or DDGI on matched inputs. Compare equal ray budgets
    and equal elapsed GPU time. Vary only the indirect component. Track the
    linear diffuse contribution and final display output.
 3. Report leakage through the closed door, contact loss, canopy color bleeding,
