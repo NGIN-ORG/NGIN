@@ -376,6 +376,23 @@ namespace NGIN::Editor
             CheckPreview(app, device, display);
             if (Capture(device, display, app) != before)
                 throw std::runtime_error("Cancel did not restore the authored view");
+            if (const auto* selected = app.Document().Find(app.Document().Selected()); selected && selected->mesh.value)
+            {
+                app.Invoke(Action::Tint);
+                const auto picker = Capture(device, display, app);
+                const auto square = std::ranges::find(app.controls, Action::Saturation, &Control::action);
+                if (square == app.controls.end()) throw std::runtime_error("Missing material picker");
+                const auto at = [&](float u, float v) {
+                    return picker.at(UIntSize(square->box.y + square->box.height*v) * Width +
+                                     UIntSize(square->box.x + square->box.width*u));
+                };
+                const auto light = at(.09f, .1f), dark = at(.09f, .9f), hue = at(.9f, .1f);
+                if (std::ranges::min(light) < 160 || std::ranges::min(dark) > 80 || std::ranges::min(hue) > 80)
+                    throw std::runtime_error("Saturation and value gradients did not reach the rendered inspector");
+                app.Invoke(Action::Tint);
+                if (Capture(device, display, app) != before)
+                    throw std::runtime_error("Closing the picker changed the scene");
+            }
             app.Invoke(Action::Play);
             Platform::InputFrame input;
             input.focused = true;

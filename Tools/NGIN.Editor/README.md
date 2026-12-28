@@ -134,7 +134,7 @@ to start with the terrain layout and ignore saved preferences.
 | Drag an Assets row into Scene | Place a mesh. Select an asset and click the inspector mesh field to replace the current one. |
 | Click a field, type, Enter or Tab | Apply a local value. Tab advances to the next field. |
 | Drag a field horizontally | Preview values and commit one command on release. Escape cancels. |
-| Tint and opacity | Edit linear RGBA multipliers between 0 and 1 on a mesh. Tab cycles channels. The 2D renderer blends alpha and the 3D renderer uses ordered coverage. |
+| Tint and opacity | Click the swatch to choose a hue, drag in the square for saturation and value, or change opacity on the checkerboard strip. Esc cancels a drag. Tab cycles numeric linear RGBA fields between 0 and 1. The 2D renderer blends alpha and the 3D renderer uses ordered coverage. |
 | Matrix / reset arrow | Edit the affine entries directly or restore the identity transform. |
 | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z | Undo or redo a command. |
 | Ctrl+S | Save the current document. |

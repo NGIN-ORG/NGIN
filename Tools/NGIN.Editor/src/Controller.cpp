@@ -167,6 +167,7 @@ namespace NGIN::Editor
         matrix = false;
         scroll = assetScroll = 0;
         inspectorOffset = 0;
+        tintOwner = 0;
         asset = 0;
         selection.Clear();
         if (Document().Selected()) selection.PushBack(Document().Selected());
@@ -319,6 +320,15 @@ namespace NGIN::Editor
             case Action::Redo: if (doc.CanRedo()) Apply(doc.Redo()); break;
             case Action::Select: Select(id, false); break;
             case Action::Matrix: matrix = !matrix; break;
+            case Action::Tint:
+                tintOwner = tintOwner ? 0 : doc.Selected();
+                if (tintOwner)
+                {
+                    tintPicker = {};
+                    Reflow();
+                    inspectorOffset = std::max(inspectorOffset, inspectorLimit - (m_scene->prefabRoot ? 81.f : 0.f));
+                }
+                break;
             case Action::Reset: Apply(doc.SetLocal({})); break;
             case Action::Field: StartDrag(Axis::None, int(id)); break;
             case Action::TerrainMode: case Action::MapOrigin: case Action::MapCamera: case Action::Strength: case Action::Angle:
@@ -333,6 +343,8 @@ namespace NGIN::Editor
     void Controller::Abort()
     {
         if (Document().Editing()) Apply(m_scene->session.Cancel());
+        if (m_tintDrag.action != Action::None) tintPicker = m_beforeTint;
+        m_tintDrag = {};
         m_axis = Axis::None;
         m_field = -1;
         m_typed.clear();
@@ -361,7 +373,27 @@ namespace NGIN::Editor
     void Controller::Drag()
     {
         auto& doc = m_scene->session;
-        if (m_axis != Axis::None)
+        if (m_tintDrag.action != Action::None)
+        {
+            const auto& box = m_tintDrag.box;
+            const auto u = float(std::clamp((mouse.X() - box.x) / box.width, 0., 1.));
+            const auto v = float(std::clamp((mouse.Y() - box.y) / box.height, 0., 1.));
+            auto tint = m_tint;
+            if (m_tintDrag.action == Action::Opacity)
+                tint.channels[3] = u;
+            else
+            {
+                if (m_tintDrag.action == Action::Hue) tintPicker.hue = v;
+                else
+                {
+                    tintPicker.saturation = u;
+                    tintPicker.value = 1 - v;
+                }
+                tint = tintPicker.Sample(m_tint.channels[3]);
+            }
+            Apply(doc.PreviewTint(tint));
+        }
+        else if (m_axis != Axis::None)
         {
             Math::AffineMatrix3D change;
             const auto index = UIntSize(m_axis) - 1;
@@ -449,6 +481,7 @@ namespace NGIN::Editor
             }
         }
         if (!Apply(doc.Commit())) return false;
+        m_tintDrag = {};
         m_axis = Axis::None;
         m_field = -1;
         m_held = m_scrub = false;

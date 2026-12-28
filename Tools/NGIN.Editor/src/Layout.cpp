@@ -95,6 +95,7 @@ namespace NGIN::Editor
             return;
         }
         const auto& doc = Document();
+        if (tintOwner && (tintOwner != doc.Selected() || !doc.Find(tintOwner)->mesh.value)) tintOwner = 0;
         const bool edit = !Playing();
         if (!host)
         {
@@ -138,7 +139,8 @@ namespace NGIN::Editor
             const auto fields = Properties();
             const auto rows = fields.matrix ? 4u : 3u;
             const auto material = doc.Find(doc.Selected())->mesh.value != 0;
-            inspectorLimit = std::max(0.f, (material ? 295.f : 230.f) + rows * 65 +
+            const float pickerHeight = tintOwner ? 140.f : 0.f;
+            inspectorLimit = std::max(0.f, (material ? 295.f : 230.f) + rows * 65 + pickerHeight +
                                            (m_scene->prefabRoot ? 81.f : 0.f) - p.h);
             inspectorOffset = std::clamp(inspectorOffset, 0.f, inspectorLimit);
             const auto x = p.x + 14, y = p.y - inspectorOffset;
@@ -158,13 +160,21 @@ namespace NGIN::Editor
             field(Action::ClearMesh, x + p.w - 58, base, 30, 42, edit && doc.Find(doc.Selected())->mesh.value);
             if (material)
             {
+                field(Action::Tint, x, base + 48, p.w - 28, 27, edit);
                 const auto width = (p.w - 24) / 4;
                 for (unsigned i = 0; i < 4; ++i)
                     field(Action::Field, x + i * width, base + 82, width - 4, 30, edit, 12 + i);
+                if (tintOwner)
+                {
+                    if (m_tintDrag.action == Action::None) tintPicker.Read(doc.Find(tintOwner)->tint);
+                    field(Action::Saturation, x, base + 124, p.w - 54, 100, edit);
+                    field(Action::Hue, x + p.w - 45, base + 124, 17, 100, edit);
+                    field(Action::Opacity, x, base + 234, p.w - 28, 16, edit);
+                }
             }
             if (m_scene->prefabRoot)
             {
-                const auto top = base + (material ? 132 : 67);
+                const auto top = base + (material ? 132 : 67) + pickerHeight;
                 const auto enable = edit && m_scene->prefabSource;
                 field(Action::SourceObject, x, top, p.w-28, 27, enable);
                 field(Action::RefreshLink, x, top+30, stride-4, 29, enable);

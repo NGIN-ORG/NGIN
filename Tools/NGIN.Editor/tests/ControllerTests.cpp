@@ -229,6 +229,39 @@ namespace
         key(Key::F5);
         click(Action::Undo);
         Check(app.Snapshot() == moved, "Undo material override");
+        click(Action::Tint);
+        click(Action::Hue);
+        Check(app.Snapshot() == moved && std::abs(app.tintPicker.hue - .5f) < .02f,
+              "Changing hue at zero saturation affected the document");
+        const auto square = Button(app, Action::Saturation);
+        move(square);
+        input.Set(Key::MouseLeft, true);
+        send();
+        const auto color = app.Snapshot().objects[0].tint.channels;
+        Check(app.Document().Editing() && std::abs(color[0] - .25f) < .02f &&
+              std::abs(color[1] - .5f) < .02f && std::abs(color[2] - .5f) < .02f,
+              "Hue and saturation failed to preview cyan");
+        move(square + Math::Vector2D{30, 20});
+        send();
+        input.Set(Key::MouseLeft, false);
+        send();
+        const auto tinted = app.Snapshot();
+        click(Action::Opacity);
+        Check(std::abs(app.Snapshot().objects[0].tint.channels[3] - .5f) < .01f, "Opacity click");
+        click(Action::Undo);
+        Check(app.Snapshot() == tinted, "Opacity undo");
+        move(Button(app, Action::Hue));
+        input.Set(Key::MouseLeft, true);
+        send();
+        move(square + Math::Vector2D{0,-300});
+        send();
+        key(Key::Escape);
+        input.Set(Key::MouseLeft, false);
+        send();
+        Check(app.Snapshot() == tinted && !app.Document().Editing(), "Picker cancel");
+        click(Action::Undo);
+        Check(app.Snapshot() == moved, "Color drag created multiple commands");
+        click(Action::Tint);
         click(Action::Field, 3);
         key(Key::Digit9);
         key(Key::Digit0);

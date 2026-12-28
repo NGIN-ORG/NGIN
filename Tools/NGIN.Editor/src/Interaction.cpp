@@ -339,6 +339,17 @@ namespace NGIN::Editor
             Reflow();
         }
         if (!click || !hit.enabled) return false;
+        if (hit.action == Action::Hue || hit.action == Action::Saturation || hit.action == Action::Opacity)
+        {
+            StartDrag(Axis::None, -1);
+            if (!Document().Editing()) return true;
+            m_tintDrag = hit;
+            m_beforeTint = tintPicker;
+            m_scrub = true;
+            Drag();
+            if (!held) Finish();
+            return true;
+        }
         if (hit.action == Action::Surface || hit.action == Action::Timeline)
         {
             land.running = false;

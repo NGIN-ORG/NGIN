@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Transform.hpp"
+#include "TintPicker.hpp"
 #include "Docking.hpp"
 #include "Viewport.hpp"
 #include "Workspace.hpp"
@@ -47,6 +48,7 @@ namespace NGIN::Editor
         Reset, Close, SaveFirst, Discard, Cancel,
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, SaveLayout, RecallLayout, Arrange, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
+        Tint, Saturation, Hue, Opacity,
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle
@@ -119,6 +121,8 @@ namespace NGIN::Editor
         bool snap{}, draggingTab{};
         UIntSize assetScroll{};
         float inspectorOffset{}, inspectorLimit{};
+        UInt64 tintOwner{};
+        TintPicker tintPicker;
         UInt64 asset{}, dragRow{};
         Containers::Vector<UInt64> selection;
         struct LandscapeTools
@@ -197,6 +201,8 @@ namespace NGIN::Editor
         Math::Vector2D m_last{};
         Fields m_fields{};
         Scene::Tint m_tint{};
+        Control m_tintDrag;
+        TintPicker m_beforeTint;
         Axis m_axis{};
         int m_field{-1};
         bool m_scrub{}, m_held{}, m_step{};

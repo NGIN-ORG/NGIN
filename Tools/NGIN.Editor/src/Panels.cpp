@@ -29,6 +29,7 @@ namespace NGIN::Editor
             float radius{};
             float weight{}; // positive for a stroke, negative for a line segment
             TextureHandle texture{};
+            UIntSize gradient{};
         };
 
         // One custom element holds editor guides and chrome. Native text labels
@@ -39,6 +40,7 @@ namespace NGIN::Editor
             bool overlay{};
             const Controller& app;
             Containers::Vector<Shape> shapes;
+            Containers::Vector<LinearGradient> gradients;
 
             auto Measure(CustomElementContext&, SizeConstraints available) -> UIResult<Size> override
             {
@@ -53,6 +55,7 @@ namespace NGIN::Editor
                     const auto box = shape.rect;
                     const auto radius = CornerRadius::Uniform(Dp{shape.radius});
                     if (shape.texture) paint.Image(shape.texture, box);
+                    else if (shape.gradient) paint.FillGradient(box, radius, gradients[shape.gradient - 1]);
                     else if (shape.weight < 0)
                         paint.Line({box.x, box.y}, {box.width, box.height}, -shape.weight, shape.color);
                     else if (shape.weight > 0) paint.StrokeRounded(box, radius, shape.weight, shape.color);
@@ -89,6 +92,13 @@ namespace NGIN::Editor
             void Box(float x, float y, float width, float height, Color color, float r = 0, float stroke = 0)
             {
                 chrome->shapes.PushBack({{x, y, width, height}, color, r, stroke});
+            }
+
+            void Ramp(float x, float y, float width, float height, Color from, Color to,
+                      GradientDirection direction = GradientDirection::Horizontal)
+            {
+                chrome->gradients.PushBack({from, to, direction});
+                chrome->shapes.PushBack({{x, y, width, height}, {}, 0, 0, {}, chrome->gradients.Size()});
             }
 
             void Stroke(float x, float y, float u, float v, Color color, float thickness = 1.5f)
@@ -234,12 +244,6 @@ namespace NGIN::Editor
                 {
                     Box(p.x, y + end - 9, p.w, 1, Line);
                     Label(x, y + end, p.w - 28, "Mesh", White, 14, true);
-                }
-                if (object->mesh.value && inside(end + 85))
-                {
-                    Label(x, y + end + 85, p.w - 64, "Tint and opacity", Paper, 13);
-                    const auto& t = object->tint.channels;
-                    Box(x + p.w - 54, y + end + 87, 26, 13, {t[0], t[1], t[2], 1}, 2);
                 }
                 if (app.inspectorLimit > 0)
                 {
@@ -407,6 +411,51 @@ namespace NGIN::Editor
             {
                 for (const auto& row : app.Scene().rows) if (row.id == id) return row.name;
                 return {};
+            }
+
+            void TintControl(Action action, float x, float y, float w, float h, Color ink)
+            {
+                const auto& picker = app.tintPicker;
+                const auto& tint = app.Document().Find(app.Document().Selected())->tint.channels;
+                const auto color = [](float hue) {
+                    const auto rgba = TintPicker{hue, 1, 1}.Sample(1).channels;
+                    return Color{rgba[0], rgba[1], rgba[2], 1};
+                };
+                const auto marker = [&](float u, float v, float width, float height) {
+                    Box(u-1, v-1, width+2, height+2, Base, 2, 1);
+                    Box(u, v, width, height, White, 1, 1.5f);
+                };
+                if (action == Action::Tint)
+                {
+                    const auto cy = y + h / 2;
+                    Label(x, cy - 10, w - 76, "Tint and opacity", Paper, 13);
+                    Box(x+w-66, cy-8, 44, 16, {tint[0], tint[1], tint[2], 1}, 2);
+                    const float d = app.tintOwner ? -2.f : 2.f;
+                    Stroke(x+w-13, cy-d, x+w-9, cy+d, ink);
+                    Stroke(x+w-9, cy+d, x+w-5, cy-d, ink);
+                }
+                else if (action == Action::Saturation)
+                {
+                    Ramp(x, y, w, h, {1,1,1,1}, color(picker.hue));
+                    Ramp(x, y, w, h, {0,0,0,0}, {0,0,0,1}, GradientDirection::Vertical);
+                    const auto u = x+w*picker.saturation, v = y+h*(1-picker.value);
+                    Box(u-6, v-6, 12, 12, Base, 6, 2);
+                    Box(u-5, v-5, 10, 10, White, 5, 1.5f);
+                }
+                else if (action == Action::Hue)
+                {
+                    for (int i = 0; i < 6; ++i)
+                        Ramp(x, y+i*h/6, w, h/6, color(i/6.f), color((i+1)/6.f), GradientDirection::Vertical);
+                    marker(x-2, y+h*picker.hue-2, w+4, 4);
+                }
+                else
+                {
+                    Box(x, y, w, h, Dim);
+                    for (int i = 0; i*8 < w; ++i)
+                        Box(x+i*8, y+8*(i%2), std::min(w-i*8, 8.f), 8, Line);
+                    Ramp(x, y, w, h, {0,0,0,0}, {tint[0],tint[1],tint[2],1});
+                    marker(x+w*tint[3]-2, y-2, 4, h+4);
+                }
             }
 
             void Button(const Control& c)
@@ -686,6 +735,9 @@ namespace NGIN::Editor
                     Label(x+37,cy-10,a-43,mesh ? std::format("Mesh {}", mesh) : "Choose mesh", Paper, 13);
                     break;
                 }
+                case Action::Tint: case Action::Saturation: case Action::Hue: case Action::Opacity:
+                    TintControl(c.action, x, y, a, b, ink);
+                    break;
                 case Action::Field:
                 {
                     const auto focus = int(c.id) == app.ActiveField();
@@ -751,6 +803,10 @@ namespace NGIN::Editor
                 case Action::Create: tip = "Create a root object   Ctrl N"; break;
                 case Action::Asset: tip = "Drag into the scene to place a mesh or select one to assign it"; break;
                 case Action::Assign: tip = "Assign the mesh selected in Assets"; break;
+                case Action::Tint: tip = "Open or close the color picker"; break;
+                case Action::Saturation: tip = "Saturation and value      Esc   Cancel"; break;
+                case Action::Hue: tip = "Hue      Esc   Cancel"; break;
+                case Action::Opacity: tip = "Opacity      Esc   Cancel"; break;
                 case Action::ClearMesh: tip = "Remove the mesh from this object"; break;
                 case Action::Rename: tip = "Rename   F2"; break;
                 case Action::Parent: if (hover.enabled) tip = "Detach from parent and keep world pose"; break;
