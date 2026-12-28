@@ -1,4 +1,5 @@
 #include <NGIN/RenderGraph/RenderGraph.hpp>
+#include <NGIN/ShaderCompiler/Graphics.hpp>
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -13,6 +14,57 @@ namespace
     {
         if (!result) throw std::runtime_error(result.error().message);
         return std::move(result).value();
+    }
+
+    void DispatchGrids(Device& device)
+    {
+        namespace SC = NGIN::ShaderCompiler;
+        const std::array writes{BindingLayout{0, BindingType::WriteBuffer, 4},
+                                BindingLayout{1, BindingType::WriteBuffer, 4}};
+        const auto pipeline = [&](const char* name, unsigned bindings) {
+            const PipelineDesc desc{.compute = SC::FindShader(name, SC::FormatFor(device.Info().api)),
+                                    .bindings = std::span(writes).first(bindings), .label = name};
+            Require(SC::ValidatePipeline(desc, device.Info().api));
+            return Require(device.CreatePipeline(desc));
+        };
+        const auto prepare = pipeline("PrepareGrid.cs", 2);
+        const auto visit = pipeline("VisitGrid.cs", 1);
+        std::array<std::uint32_t, 24> cells{};
+        Graph graph;
+        const auto args = Require(graph.CreateBuffer({2 * sizeof(DispatchArguments), Memory::Device, "Grids"}));
+        const auto values = Require(graph.CreateBuffer({sizeof(cells), Memory::Device, "Visits"}));
+        const auto host = Require(device.CreateBuffer({sizeof(cells), Memory::Readback, "Saved visits"}));
+        Require(graph.ImportBuffer(host, sizeof(cells), Access::CopyDest));
+        graph.Add({"Build grids", Queue::Graphics, {{args, Access::ComputeWrite}, {values, Access::ComputeWrite}},
+                   [=](CommandRecorder& cmd, const Resources& resources) {
+                       Require(cmd.Bind(prepare, std::array{Binding{resources[values]}, Binding{resources[args]}}));
+                       return cmd.Dispatch(1);
+                   }});
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            graph.Add({i ? "Visit volume" : "Visit origin", Queue::Compute,
+                       {{args, Access::IndirectRead}, {values, Access::ComputeWrite, true}},
+                       [=](CommandRecorder& cmd, const Resources& resources) {
+                           Require(cmd.Bind(visit, std::array{Binding{resources[values]}}));
+                           return cmd.DispatchIndirect(resources[args], i * sizeof(DispatchArguments));
+                       }});
+        }
+        graph.Add({"Save visits", Queue::Transfer, {{values, Access::CopySource}, {host, Access::CopyDest}},
+                   [=](CommandRecorder& cmd, const Resources& resources) {
+                       return cmd.CopyBuffer(resources[values], 0, host, 0, sizeof(cells));
+                   }});
+        graph.Add({"Read visits", Queue::Transfer, {{host, Access::HostRead}},
+                   [](CommandRecorder&, const Resources&) -> Result<void> { return {}; }, true});
+        auto plan = Require(graph.Compile());
+        auto points = Require(plan.Execute(device));
+        Require(device.Destroy(prepare));
+        Require(device.Destroy(visit));
+        Require(device.Wait(points.back()));
+        Require(device.Read(host, 0, std::as_writable_bytes(std::span(cells))));
+        Require(device.Destroy(host));
+        for (unsigned i = 0; i < cells.size(); ++i)
+            if (cells[i] != (i == 0 ? 2 : i + 1)) throw std::runtime_error("Wrong indirect compute grid");
+        std::cout << "Matched GPU-generated 1x1x1 and 2x3x4 indirect dispatches on transient buffers\n";
     }
 
     auto Render(Device& device, bool reuse)
@@ -63,6 +115,7 @@ namespace
 
 void TestTransients(NGIN::Graphics::Device& device)
 {
+    DispatchGrids(device);
     const auto reference = Render(device, false);
     if (Render(device, true) != reference)
         throw std::runtime_error("Transient texture reuse changed output");

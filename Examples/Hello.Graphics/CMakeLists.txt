@@ -19,6 +19,7 @@ if(NGIN_GRAPHICS_EXAMPLE_OPENGL)
     set(shader_options OPENGL)
 endif()
 ngin_compile_shaders(Hello.Graphics ${shader_options} shaders/Cull.cs.hlsl shaders/Scene.vs.hlsl shaders/Scene.ps.hlsl
+    shaders/PrepareGrid.cs.hlsl shaders/VisitGrid.cs.hlsl
     shaders/Resolve.ps.hlsl shaders/Fullscreen.vs.hlsl shaders/Materials.ps.hlsl
     shaders/Grove.vs.hlsl shaders/Grove.ps.hlsl shaders/GroveCull.cs.hlsl shaders/Grove.as.hlsl
     shaders/Grove.ms.hlsl shaders/GroveWide.ms.hlsl shaders/GroveAmplified.ms.hlsl shaders/Depth.cs.hlsl)

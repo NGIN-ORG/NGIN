@@ -40,7 +40,7 @@ the feature checks. Each failed comparison exits with a nonzero status.
 | `--meshlets` | [Compare a conifer meshlet](src/Meshlets.cpp) on counted indexed, direct mesh, counted mesh and task-amplified paths. Unsupported stages fall back to indexed drawing. |
 | `--depth` | [Reduce a 9 × 7 reversed depth view](src/Depth.cpp) to 5 × 4 tiles on the compute queue. Sample mip 1 in layer 1, check odd edges and verify ranged uploads and readbacks on two sibling views. |
 | `--materials` | [Stream 4,096 textures](src/Materials.cpp) through a non-uniform array. Replace alternating pages while three versions are in flight. Compare every texel in all three outputs. This test requires a 4,096-entry sampled texture table. |
-| `--transients` | [Render two images](src/Transients.cpp) and check every pixel twice. The second run reuses a single physical texture across graphics and copy work. |
+| `--transients` | [Generate two compute grids](src/Transients.cpp) in a transient buffer, dispatch both indirectly and check all 24 output cells. Render two images and verify every pixel with and without physical texture reuse. |
 | `--present` | The [optional window test](tests/Presentation.cpp) opens two Win32 or XCB windows, records the retained Settings panel, presents 24 frames with up to three in flight and rebuilds chains after resize. |
 
 The default test compares 64 fully clipped, 64 fully visible and 100,032
@@ -49,6 +49,14 @@ It checks the indirect arguments, count buffer and sorted visible IDs exactly.
 Each occupied 4×4 cell must have a green center pixel. Empty centers must be
 black. A mismatch between depth and HDR color resolves to magenta. The
 readbacks and CPU waits are deliberate correctness checks.
+
+The [indirect compute check](../../docs/guides/ngin-graphics.md#dispatch-a-gpu-generated-compute-grid)
+uses a [producer shader](shaders/PrepareGrid.cs.hlsl) to write a 1 × 1 × 1
+grid at byte zero and a 2 × 3 × 4 grid at byte 12. The
+[consumer](shaders/VisitGrid.cs.hlsl) increments each cell by its one-based
+index. Only the origin belongs to both grids. The result exercises offset
+selection, a graphics-to-compute wait and a second write that depends on
+the first.
 
 ## Compare native mesh dispatch
 

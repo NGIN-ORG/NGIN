@@ -230,6 +230,12 @@ namespace NGIN::Graphics
     };
     static_assert(sizeof(DrawIndexedArguments) == 20);
 
+    struct DispatchArguments
+    {
+        std::uint32_t x, y = 1, z = 1;
+    };
+    static_assert(sizeof(DispatchArguments) == 12);
+
     struct DispatchMeshArguments
     {
         std::uint32_t x, y = 1, z = 1;

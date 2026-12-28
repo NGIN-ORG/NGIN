@@ -43,6 +43,11 @@ namespace
             -> Result<void> override { return {}; }
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override { return {}; }
         auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override { return {}; }
+        auto DispatchIndirect(NativeResource&, std::uint64_t offset) -> Result<void> override
+        {
+            CHECK(offset == sizeof(DispatchArguments));
+            return {};
+        }
         auto BeginRendering(std::span<const NativeColor>, NativeDepth) -> Result<void> override { return {}; }
         auto Scissor(Rect) -> Result<void> override { return {}; }
         auto SetIndexBuffer(NativeResource&) -> Result<void> override { return {}; }
@@ -359,6 +364,45 @@ namespace
         Take(device.Wait(Take(device.Submit(Take(cmd.Close())))));
     }
 
+    void IndirectCompute()
+    {
+        Device device(std::make_unique<Provider>());
+        const std::array code{std::byte{1}};
+        const auto pipeline = Take(device.CreatePipeline({.compute = code}));
+        const auto args = Take(device.CreateBuffer({2 * sizeof(DispatchArguments)}));
+        const auto upload = Take(device.CreateBuffer({24, Memory::Upload}));
+        const auto shortBuffer = Take(device.CreateBuffer({8}));
+        auto invalid = Take(device.Record());
+        Take(invalid.Bind(pipeline, {}));
+        CHECK(!invalid.DispatchIndirect(upload));
+        CHECK(!invalid.DispatchIndirect(shortBuffer));
+        Take(device.Destroy(shortBuffer));
+        auto cmd = Take(device.Record(Queue::Compute));
+        CHECK(!cmd.DispatchIndirect(args));
+        Take(cmd.Barrier(args, Access::Undefined, Access::ComputeWrite));
+        Take(cmd.Bind(pipeline, {}));
+        CHECK(!cmd.DispatchIndirect(args));
+        Take(cmd.Barrier(args, Access::ComputeWrite, Access::IndirectRead));
+        CHECK(!cmd.DispatchIndirect(args)); // A transition invalidates the prior pipeline binding.
+        Take(cmd.Bind(pipeline, {}));
+        CHECK(!cmd.DispatchIndirect(shortBuffer));
+        CHECK(!cmd.DispatchIndirect(args, 2));
+        CHECK(!cmd.DispatchIndirect(args, 16));
+        CHECK(!cmd.DispatchIndirect(args, UINT64_MAX - 3));
+        Take(cmd.DispatchIndirect(args, sizeof(DispatchArguments)));
+        auto list = Take(cmd.Close());
+        CHECK(!cmd.DispatchIndirect(args));
+        Take(device.Wait(Take(device.Submit(std::move(list)))));
+
+        auto pass = Take(device.Record());
+        Take(pass.RestrictTo({}));
+        Take(pass.Bind(pipeline, {}));
+        CHECK(!pass.DispatchIndirect(args));
+        Take(device.Destroy(upload));
+        Take(device.Destroy(args));
+        Take(device.Destroy(pipeline));
+    }
+
     void MeshDispatch()
     {
         const std::array code{std::byte{1}};
@@ -641,6 +685,7 @@ int main()
     FilteredMips();
     MipCopies();
     ComputeSampling();
+    IndirectCompute();
     MeshDispatch();
     Timing();
     TextureLimits();

@@ -199,6 +199,16 @@ namespace NGIN::Graphics::OpenGL
                 return {};
             }
 
+            auto DispatchIndirect(NativeResource& args, std::uint64_t offset) -> Result<void> override
+            {
+                ops.EmplaceBack([id = BufferId(args), offset](const State&) {
+                    glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, id);
+                    glDispatchComputeIndirect(GLintptr(offset));
+                    glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, 0);
+                });
+                return {};
+            }
+
             auto BeginRendering(std::span<const NativeColor> colors, NativeDepth depth) -> Result<void> override
             {
                 const auto& desc = static_cast<TextureResource*>(colors.empty() ? depth.target : colors[0].target)->desc;

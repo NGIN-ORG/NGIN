@@ -73,10 +73,11 @@ namespace NGIN::Graphics::D3D12::Detail
     }
 
     auto CommandEncoder::Initialize(ID3D12Device& device, ID3D12CommandSignature& signature,
-                                    ID3D12CommandSignature* mesh) -> Result<void>
+                                    ID3D12CommandSignature& compute, ID3D12CommandSignature* mesh) -> Result<void>
     {
         m_device = &device;
         m_signature = &signature;
+        m_computeSignature = &compute;
         m_meshSignature = mesh;
         {
             const std::lock_guard lock(m_pool.mutex);
@@ -334,6 +335,12 @@ namespace NGIN::Graphics::D3D12::Detail
     auto CommandEncoder::Dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) -> Result<void>
     {
         m_commands->Dispatch(x, y, z);
+        return {};
+    }
+
+    auto CommandEncoder::DispatchIndirect(NativeResource& args, std::uint64_t offset) -> Result<void>
+    {
+        m_commands->ExecuteIndirect(m_computeSignature, 1, Buffer(args), offset, nullptr, 0);
         return {};
     }
 

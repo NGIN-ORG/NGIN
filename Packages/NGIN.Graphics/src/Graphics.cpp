@@ -1002,6 +1002,20 @@ namespace NGIN::Graphics
         return m_recording->context->Invoke([&] { return m_recording->payload.encoder->Dispatch(x, y, z); });
     }
 
+    auto CommandRecorder::DispatchIndirect(Buffer args, std::uint64_t byteOffset) -> Result<void>
+    {
+        if (!m_recording || !m_recording->pipeline || !m_recording->pipeline->compute)
+            return State("Indirect dispatch requires a compute pipeline");
+        if (byteOffset % 4) return Invalid("Dispatch offset requires four-byte alignment");
+        auto source = m_recording->Get(args, Kind::Buffer, Access::IndirectRead);
+        if (!source) return std::unexpected(source.error());
+        if (!Fits((*source)->buffer.size, byteOffset, sizeof(DispatchArguments)))
+            return Invalid("Dispatch arguments exceed the buffer");
+        return m_recording->context->Invoke([&] {
+            return m_recording->payload.encoder->DispatchIndirect(*(*source)->native, byteOffset);
+        });
+    }
+
     auto CommandRecorder::BeginRendering(Texture target, const Rendering& rendering, Texture depth) -> Result<void>
     {
         const ColorAttachment color{target, rendering.clearColor, rendering.preserve};

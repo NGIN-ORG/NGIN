@@ -74,6 +74,7 @@ namespace NGIN::Graphics
                                  std::uint32_t rowPitch, bool toTexture, Rect region, std::uint64_t offset) -> Result<void> = 0;
         virtual auto Bind(NativeResource& pipeline, std::span<const NativeBinding>) -> Result<void> = 0;
         virtual auto Dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) -> Result<void> = 0;
+        virtual auto DispatchIndirect(NativeResource& args, std::uint64_t byteOffset) -> Result<void> = 0;
         virtual auto BeginRendering(std::span<const NativeColor>, NativeDepth) -> Result<void> = 0;
         virtual auto Scissor(Rect) -> Result<void> = 0;
         virtual auto SetIndexBuffer(NativeResource&) -> Result<void> = 0; // uint32

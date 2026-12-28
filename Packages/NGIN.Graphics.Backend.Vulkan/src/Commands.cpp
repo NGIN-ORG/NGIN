@@ -258,6 +258,13 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return {};
             }
 
+            auto DispatchIndirect(NativeResource& args, std::uint64_t offset) -> Result<void> override
+            {
+                static_assert(sizeof(DispatchArguments) == sizeof(VkDispatchIndirectCommand));
+                vkCmdDispatchIndirect(Handle(), static_cast<Buffer&>(args).handle, offset);
+                return {};
+            }
+
             auto BeginRendering(std::span<const NativeColor> colors, NativeDepth depth) -> Result<void> override
             {
                 const auto& texture = static_cast<Texture&>(*(colors.empty() ? depth.target : colors.front().target));

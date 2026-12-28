@@ -140,6 +140,9 @@ namespace NGIN::Graphics
                                        std::optional<Rect> region = {}, std::uint64_t bufferOffset = 0) -> Result<void>;
         [[nodiscard]] auto Bind(Pipeline, std::span<const Binding>) -> Result<void>;
         [[nodiscard]] auto Dispatch(std::uint32_t x, std::uint32_t y = 1, std::uint32_t z = 1) -> Result<void>;
+        /// Read one DispatchArguments at a four-byte aligned offset in an IndirectRead device buffer.
+        /// The producer must bound all three counts to at most 65,535 groups per axis.
+        [[nodiscard]] auto DispatchIndirect(Buffer args, std::uint64_t byteOffset = 0) -> Result<void>;
         /// Pass an empty color handle and a D32Float depth texture for a depth-only pass.
         [[nodiscard]] auto BeginRendering(Texture target, const Rendering& = {}, Texture depth = {}) -> Result<void>;
         /// Explicit load/store per target, ordered by shader output location.

@@ -79,6 +79,27 @@ or [Vulkan queue properties](https://docs.vulkan.org/spec/latest/chapters/querie
 They give no GPU durations on their own. [Briar's trace](../../Examples/Engine.Forest/README.md#compare-frame-delivery)
 measures the host side of presentation.
 
+## Dispatch a GPU-generated compute grid
+
+Write one `DispatchArguments` record per grid, using three unsigned 32-bit
+group counts in X, Y, Z order. Transition the device buffer from
+`Access::ComputeWrite` to `Access::IndirectRead`, bind the consumer compute
+pipeline and call `cmd.DispatchIndirect(buffer, byteOffset)`. The offset
+defaults to zero and must be a multiple of four. The recorder verifies
+that all 12 bytes fit. The producer owns the counts and must bound them
+to at most 65,535 groups per axis and to the capacity of its outputs.
+The CPU never reads the record to validate its values.
+
+Declare the whole argument buffer for indirect access in the render graph.
+The byte offset chooses one grid at execution time. Each grid starts its
+group IDs at zero. Use separate passes for dependent writes and preserve
+the previous contents of a read-modify-write output. The
+[transient buffer example](../../Examples/Hello.Graphics/src/Transients.cpp)
+generates two grids on the graphics queue and consumes them on the compute
+queue. The providers use [Vulkan indirect dispatch](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdDispatchIndirect.html),
+[D3D12 ExecuteIndirect](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-executeindirect)
+or the [OpenGL dispatch indirect buffer](https://registry.khronos.org/OpenGL/specs/gl/glspec46.core.pdf#page=387).
+
 ## Choose a geometry path
 
 Use `DeviceInfo::meshShaders` for usable native mesh support and
