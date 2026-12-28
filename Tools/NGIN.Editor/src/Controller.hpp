@@ -68,7 +68,7 @@ namespace NGIN::Editor
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
         Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse, ProjectJob,
-        OpenCopy, ForgetDraft, Palette, Count
+        OpenCopy, ForgetDraft, Palette, ReloadShaders, Count
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -191,7 +191,7 @@ namespace NGIN::Editor
         Viewport viewport{};
         Math::Vector2D mouse{};
         float width{}, height{}, scale{1};
-        bool quit{}, paused{}, grid{true}, matrix{}, reloadShaders{};
+        bool quit{}, paused{}, grid{true}, matrix{}, reloadShaders{}, shaderReloadAvailable{};
         std::string message;
         struct Metrics
         {

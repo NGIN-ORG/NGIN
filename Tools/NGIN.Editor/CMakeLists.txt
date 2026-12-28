@@ -57,7 +57,7 @@ find_package(Python3 3.11 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     set(mcp "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/McpTests.py"
         --editor "$<TARGET_FILE:NGIN.Editor>" --scene "${content}/grove.scene.json" --pack "${pack}")
-    add_test(NAME Editor.MCP COMMAND ${mcp})
+    add_test(NAME Editor.MCP COMMAND ${mcp} --native "$<TARGET_FILE:EditorCommandTests>")
     set_tests_properties(Editor.MCP PROPERTIES TIMEOUT 90)
     if(WIN32 AND NGIN_EDITOR_WINDOW)
         add_test(NAME Editor.LiveMCP COMMAND ${mcp} --live)

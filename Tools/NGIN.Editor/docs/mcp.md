@@ -143,13 +143,17 @@ edits and external effects persist. Check a running job separately.
 
 The [integration fixture](../tests/McpTests.py) copies the source into a
 temporary directory. It exercises two independent clients and compares
-saved data across protocol versions. Add `--live` for two editing clients
-and a read-only reviewer sharing a D3D12 editor on Windows.
+saved data across protocol versions. The optional `--native` fixture also
+types the same values through the inspector and compares canonical saved
+bytes. Use `--live` for two editing clients and a read-only reviewer
+sharing a D3D12 editor on Windows. The live test posts a Ctrl+Z shortcut
+to its own window, checks the undo from a second client and has the first
+client redo the edit.
 
 ```powershell
 $inputs = @('--editor','build/editor-win/NGIN.Editor.exe',
             '--scene','Examples/Engine.Scene/content/grove.scene.json',
             '--pack','build/editor-win/content.ngap')
-python -I Tools/NGIN.Editor/tests/McpTests.py @inputs
+python -I Tools/NGIN.Editor/tests/McpTests.py @inputs --native build/editor-win/EditorCommandTests.exe
 python -I Tools/NGIN.Editor/tests/McpTests.py @inputs --live
 ```

@@ -488,6 +488,11 @@ namespace NGIN::Editor
         {
             EditCommand(action, id);
         }
+        else if (action == Action::ReloadShaders)
+        {
+            if (shaderReloadAvailable) reloadShaders = true;
+            else message = "Launch with --shader-path to enable live 3D lighting";
+        }
         else if (action == Action::Preview)
         {
             if (!previewAvailable || camera.orthographic) return;
@@ -888,7 +893,7 @@ namespace NGIN::Editor
             if (!Finish()) return;
         }
         if (pressed(Key::F8)) { Invoke(Action::Preview); return; }
-        if (down(Key::Control) && down(Key::Shift) && pressed(Key::F5)) { reloadShaders = true; return; }
+        if (down(Key::Control) && down(Key::Shift) && pressed(Key::F5)) { Invoke(Action::ReloadShaders); return; }
         if (!Playing() && !camera.orthographic && input.focused && !Dragging() && menu == Action::None &&
             viewport.Contains(mouse) && down(Key::Shift) && down(Key::MouseRight))
         {

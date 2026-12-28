@@ -855,6 +855,7 @@ namespace NGIN::Editor
         {
             Platform::Window::UseMonitorScale();
             LiveLighting lighting(options, device);
+            app.shaderReloadAvailable = !options.shaderPath.empty();
             std::array<std::unique_ptr<NativeFrame>, WindowCount> frames;
             bool restored = false;
             if (!options.layout.empty())

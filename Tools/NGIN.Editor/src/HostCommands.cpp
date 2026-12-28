@@ -66,6 +66,7 @@ namespace NGIN::Editor
             case A::Reload: case A::Project: return app.Document().Dirty() ? "Save changes first" : "";
             case A::TileBrush: return app.camera.orthographic ? "" : "Requires a 2D viewport";
             case A::Preview: return app.previewAvailable ? "" : "No live renderer";
+            case A::ReloadShaders: return app.shaderReloadAvailable ? "" : "Launch with --shader-path to enable live 3D lighting";
             case A::CaptureGraph: if (app.previewLit || !app.Snapshot().objects.Size()) return "Requires a cooked mesh"; break;
             case A::PassStep: return app.capture.passes.Size() ? "" : "Capture a frame first";
             case A::Freeze: return app.InspectMesh() ? "" : "Select a diagnostic overlay";
@@ -186,6 +187,7 @@ namespace NGIN::Editor
         button(A::Preview, "view.preview", "Toggle live preview", "F8");
         button(A::Freeze, "view.freeze", "Freeze visibility");
         button(A::CaptureGraph, "view.capture", "Capture or release frame graph");
+        button(A::ReloadShaders, "view.reloadShaders", "Recompile live 3D lighting", "Ctrl Shift F5", Access::Jobs);
         button(A::ReloadAssets, "assets.reload", "Reload cooked assets", "Ctrl R");
         button(A::Reimport, "assets.reimport", "Reimport assets in memory", "Ctrl Shift R");
         button(A::SaveLayout, "window.save", "Save window layout", {}, Access::Save);

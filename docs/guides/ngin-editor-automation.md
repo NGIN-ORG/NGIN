@@ -69,6 +69,7 @@ operations still require an `arguments` object.
 | `scene.edit.preview`, `scene.edit.diff`, `scene.edit.commit`, `scene.edit.cancel` | Inspect the [grouped transform and tint workflow](ngin-editor-commands.md#drive-a-scene-through-the-editor) |
 | `window.list`, `window.dock`, `window.resize`, `view.setCamera` | Discover panel and split identities, then arrange a view |
 | `view.capture`, `view.diagnostics` | Request frame graph inspection and read graph and pass metrics after rendering |
+| `view.reloadShaders` | Request a rebuild of the lighting shader configured at launch with `--shader-path`. Requires a live watcher and the jobs grant. The native shortcut is Ctrl+Shift+F5. |
 | `play.toggle`, `play.pause`, `play.step` | In a headless host, explicitly step simulation. In a window, pause before checking exact ticks. |
 | `project.job`, `project.status`, `project.cancel` | Observe the latest supervised task. Cancel by job ID. Only a configured project host can launch work. |
 

@@ -10,10 +10,75 @@ using namespace NGIN;
 using namespace NGIN::Editor;
 namespace JSON = NGIN::Serialization::JSON;
 
+namespace
+{
+    // McpTests.py supplies a disposable copy with a unit-basis pine at X=0.
+    // Drive individual inspector fields independently of the remote batch code.
+    void SaveFromInspector(const char* pack, const char* scene)
+    {
+        using Platform::Key;
+        const auto check = [](bool ok, const char* why) { if (!ok) throw std::runtime_error(why); };
+        Containers::Vector<Source> sources;
+        sources.PushBack({"Grove", {scene, pack}, Pipeline::ThreeD});
+        Controller app(std::move(sources));
+        Platform::InputFrame input;
+        input.focused = true;
+        const auto press = [&](Key key, bool ctrl = false) {
+            input.Set(Key::Control, ctrl);
+            input.Set(key, true);
+            input.Set(key, false);
+            app.Update(input, 0);
+            input.BeginFrame();
+        };
+        const auto field = [&](UInt64 index, std::initializer_list<Key> value) {
+            for (const auto& item : app.controls)
+            {
+                if (item.action != Action::Field || item.id != index || !item.enabled) continue;
+                const auto box = item.box;
+                input.MoveTo(float(box.x + box.width / 2), float(box.y + box.height / 2));
+                press(Key::MouseLeft);
+                for (auto digit : value) press(digit);
+                press(Key::Enter);
+                return;
+            }
+            throw std::runtime_error("Missing native inspector field");
+        };
+        constexpr UInt64 id = 9007199254741017ULL;
+        app.Invoke(Action::Select, id);
+        check(app.Selected(id), "Inspector did not select the 64-bit target");
+        const auto original = app.Snapshot();
+        field(0, {Key::Digit1});
+        field(12, {Key::Period, Key::Digit5});
+        field(13, {Key::Period, Key::Digit2, Key::Digit5});
+        const auto edited = app.Snapshot();
+        check(edited != original && app.Document().Dirty(), "Inspector did not apply edits");
+        for (int i = 0; i < 3; ++i) press(Key::Z, true);
+        check(app.Snapshot() == original && !app.Document().Dirty(), "Inspector undo did not restore original");
+        for (int i = 0; i < 3; ++i) press(Key::Y, true);
+        check(app.Snapshot() == edited && app.Document().Dirty(), "Inspector redo diverged");
+        press(Key::S, true);
+        check(!app.Document().Dirty(), "Native save failed");
+        app.Invoke(Action::Reload);
+        check(app.Snapshot() == edited && !app.Document().CanUndo(), "Native reload diverged");
+        press(Key::F5);
+        press(Key::Space);
+        const auto tick = app.Snapshot().tick;
+        press(Key::F6);
+        check(app.Playing() && app.paused && app.Snapshot().tick == tick + 1, "Native step failed");
+        press(Key::F5);
+        check(app.Snapshot() == edited && !app.Document().Dirty(), "Native play changed authored state");
+    }
+}
+
 int main(int argc, char** argv)
 try
 {
     if (argc != 4) return 2;
+    if (std::string_view(argv[1]) == "--native-copy")
+    {
+        SaveFromInspector(argv[2], argv[3]);
+        return 0;
+    }
     const auto check = [](bool ok, std::string_view what) { if (!ok) throw std::runtime_error(std::string(what)); };
     Containers::Vector<Source> sources;
     sources.PushBack({"Grove",{std::filesystem::path(argv[2]) / "grove.scene.json",argv[1]}, Pipeline::ThreeD});
@@ -46,6 +111,14 @@ try
     check(send(prepare("view.setCamera","cam",R"({"distance":33,"fov":-5})")).contains("\"ok\":false") && app.camera.distance != 33,"Partial camera edit");
     check(send(prepare("view.grid","three",R"({"path":"../other"})")).contains("\"ok\":false"),"Unexpected argument");
     check(send(prepare("scene.save","four"),Access::Edit).contains("denied"),"Edit grant saved file");
+    check(send(prepare("view.reloadShaders","no-shader"),Access::Jobs).contains("unavailable") && !app.reloadShaders,
+          "Shader reload requires a configured watcher");
+    app.shaderReloadAvailable = true;
+    check(send(prepare("view.reloadShaders","denied-shader"),Access::Edit).contains("denied") && !app.reloadShaders,
+          "Edit grant compiled shaders");
+    check(send(prepare("view.reloadShaders","shader"),Access::Jobs).contains("\"ok\":true") && app.reloadShaders,
+          "Shader reload request failed");
+    app.shaderReloadAvailable = app.reloadShaders = false;
     check(send(prepare("project.job","five",R"({"index":0})"),Access::Edit).contains("denied"),"Edit grant launched job");
     check(send(R"({"command":"editor.state","command":"view.grid","arguments":{}})").contains("\"ok\":false"),"Duplicate key");
     auto stale = prepare("view.grid","six");

@@ -1,6 +1,7 @@
 #include "../src/Controller.hpp"
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -48,6 +49,16 @@ namespace
             key(Key::MouseLeft);
         };
         const auto initialCamera = app.camera;
+        app.shaderReloadAvailable = true;
+        input.Set(Key::Control, true);
+        input.Set(Key::Shift, true);
+        key(Key::F5);
+        input.Set(Key::Control, false);
+        input.Set(Key::Shift, false);
+        Check(app.reloadShaders && !app.Playing() &&
+              app.commands.Dispatch(app, R"({"command":"editor.history","arguments":{}})", Access::Read, "test")
+                  .contains("view.reloadShaders"), "Shader shortcut bypassed command routing");
+        app.shaderReloadAvailable = app.reloadShaders = false;
         key(Key::F8);
         Check(!app.previewLit, "Unavailable renderer activated");
         app.previewAvailable = true;
@@ -225,6 +236,13 @@ namespace
         send();
         click(Action::Select, 1);
         Check(doc.Selected() == 1 && !doc.Dirty(), "Selecting the root changed the scene");
+        const auto observed = Serialization::JSON::Parse(app.commands.Dispatch(app,
+            R"({"command":"editor.state","arguments":{}})", Access::Read, "test"));
+        const auto state = *observed->Root().TryObject();
+        const auto request = std::format(
+            R"({{"command":"scene.edit.apply","document":{},"revision":{},"requestId":"from-idle",)"
+            R"("arguments":{{"edits":[{{"id":"1","translate":[1,0,0]}}]}}}})",
+            Quote(*state.Find("document")->TryString()), Quote(*state.Find("revision")->TryString()));
         const auto start = app.Snapshot();
         const auto handle = app.camera.Handles(app.viewport, app.Pivot())[0];
         move(handle.end);
@@ -235,11 +253,17 @@ namespace
             move(handle.end + (handle.end - handle.start) * (i * .06));
             send();
         }
-        Check(doc.Editing() && app.Snapshot() != start, "Root gizmo failed to preview descendants");
+        Check(doc.Editing() && doc.Dirty() && app.Snapshot() != start, "Root gizmo failed to preview descendants");
+        const auto dragged = app.Snapshot();
+        const auto reject = app.commands.Dispatch(app, request, Access::Edit, "test");
+        Check((reject.contains("\"conflict\"") || reject.contains("\"unavailable\"")) &&
+              doc.Editing() && app.Snapshot() == dragged && doc.Dirty(), "Remote edit interrupted a local drag");
         input.Set(Key::MouseLeft, false);
         send();
         const auto moved = app.Snapshot();
         Check(doc.Dirty() && !doc.Editing(), "Drag did not commit");
+        Check(app.commands.Dispatch(app, request, Access::Edit, "test").contains("\"conflict\"") &&
+              app.Snapshot() == moved, "Stale edit overwrote a released drag");
         click(Action::Undo);
         Check(app.Snapshot() == start && !doc.CanUndo(), "Drag created multiple commands");
         click(Action::Redo);

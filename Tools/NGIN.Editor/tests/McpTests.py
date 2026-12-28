@@ -371,6 +371,11 @@ def headless(args, path, source):
             check("scene.save" not in tools and "scene.edit.apply" not in tools, "Read grants escalated")
             reader.rpc("tools/call", {"name": "scene.save", "arguments": {}}, error=-32602)
     check(outputs[0] == outputs[1], "Protocol clients saved different bytes")
+    if args.native:
+        scene = path / "native.scene.json"
+        scene.write_bytes(source)
+        subprocess.run([args.native, "--native-copy", args.pack, scene], check=True, timeout=10)
+        check(scene.read_bytes() == outputs[0], "Native inspector and MCP saved different bytes")
 
 
 def viewport(client):
@@ -390,6 +395,41 @@ def viewport(client):
     client.write("view.capture")
 
 
+def native_undo(editor, viewer, before):
+    """Deliver Ctrl+Z only to the fixture's own Win32 window. Leave global input alone."""
+    import ctypes
+    from ctypes import wintypes as win
+
+    ui = ctypes.WinDLL("user32", use_last_error=True)
+    ui.FindWindowExW.argtypes = [win.HWND, win.HWND, win.LPCWSTR, win.LPCWSTR]
+    ui.FindWindowExW.restype = win.HWND
+    ui.GetWindowThreadProcessId.argtypes = [win.HWND, ctypes.POINTER(win.DWORD)]
+    ui.PostMessageW.argtypes = [win.HWND, win.UINT, win.WPARAM, win.LPARAM]
+    pid = win.DWORD()
+    window = None
+    while True:
+        window = ui.FindWindowExW(None, window, "NGIN.Platform.Window", None)
+        check(window, "Live editor window missing")
+        if ui.GetWindowThreadProcessId(window, ctypes.byref(pid)) and pid.value == editor.pid:
+            break
+
+    def key(code, down):
+        check(editor.poll() is None and ui.GetWindowThreadProcessId(window, ctypes.byref(pid))
+              and pid.value == editor.pid, "Live editor window closed")
+        check(ui.PostMessageW(window, 0x100 if down else 0x101, code, 1), "Could not post key")
+
+    key(0x11, True)  # VK_CONTROL
+    try:
+        key(ord("Z"), True)
+        key(ord("Z"), False)
+        deadline = time.monotonic() + 5
+        while not viewer.state()["result"]["canRedo"]:
+            check(time.monotonic() < deadline, "Native undo shortcut did not reach the live editor")
+        check(viewer.inspect() == before and viewer.state()["result"]["dirty"], "Native undo diverged")
+    finally:
+        key(0x11, False)
+
+
 def live(args, path, source):
     scene = path / "paired.scene.json"
     scene.write_bytes(source)
@@ -401,7 +441,11 @@ def live(args, path, source):
         pair = ["--connect", token, "--allow-edit", "--allow-save"]
         with Client(path, *pair) as first, Client(path, *pair, legacy=True) as second:
             cancel(first)
+            before = first.inspect()
             after = edit(first, second)
+            native_undo(editor, second, before)
+            first.write("scene.redo")
+            check(second.inspect() == after and not second.state()["result"]["dirty"], "Peer redo diverged")
             pending = first.write("scene.edit.preview", EDITS)
             with Client(path, "--connect", token) as viewer:
                 check(viewer.diff() == pending["result"]["changes"], "Read-only client cannot review changes")
@@ -427,12 +471,14 @@ def main():
     for name in ("editor", "scene", "pack"):
         parser.add_argument("--" + name, type=lambda s: Path(s).resolve(strict=True), required=True)
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--native", type=lambda s: Path(s).resolve(strict=True))
     args = parser.parse_args()
     fragmented_streams()
     cancel_during_dispatch()
     fixture = json.loads(args.scene.read_bytes())
     tree = next(item for item in fixture["objects"] if item.get("mesh") == 102 and item["parent"] == 1)
-    tree.update(id=int(HIGH), name='{"command":"scene.save"}')
+    tree.update(id=int(HIGH), name='{"command":"scene.save"}',
+                local=[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0.5], tint=[1, 1, 1, 1])
     with tempfile.TemporaryDirectory(prefix="NGIN MCP ") as folder:
         (live if args.live else headless)(args, Path(folder), json.dumps(fixture).encode())
     print("Paired MCP clients passed" if args.live else "Isolated MCP clients passed")
