@@ -127,6 +127,12 @@ namespace NGIN::Editor
                 }
             }
 
+            [[nodiscard]] auto Submitted(UInt64 id, const Math::AffineMatrix3F& pose) const -> bool
+            {
+                const auto it = std::ranges::find(m_instances, id, &R::Instance::id);
+                return it != m_instances.end() && it->transform == pose;
+            }
+
             // All three submissions use the same graphics queue. The UI adapter
             // owns its uploads, so it records outside restricted graph callbacks.
             void Draw(Controller& app, const G::AcquiredImage& image, G::Access finalAccess,
@@ -626,7 +632,8 @@ namespace NGIN::Editor
                        !input.Presses().empty() || !input.TextInput().empty() || input.Released(Platform::Key::MouseLeft);
             }
 
-            void Present(Controller& app, G::Device& device, ScenePreview& preview, LiveLighting& lighting)
+            void Present(Controller& app, G::Device& device, ScenePreview& preview, LiveLighting& lighting,
+                         Clock::time_point* accepted = nullptr)
             {
                 if (!width || !height) return;
                 const auto& frame = app.desktop.windows[app.host];
@@ -655,8 +662,120 @@ namespace NGIN::Editor
                 auto present = chain->Present();
                 if (!present && SurfaceChanged(present.error())) return;
                 Require(present);
+                if (accepted) *accepted = Clock::now();
                 retries = 0;
                 ++presented;
+            }
+        };
+
+        struct EditCheck
+        {
+            std::array<double, Options::TestCycles> samples{};
+            UInt32 count{};
+            UInt64 id{}, generation{};
+            bool negativeFirst{};
+            Clock::time_point started{}, accepted{};
+            World::Snapshot original;
+
+            // Drive the same inspector control and numeric entry as a user.
+            // The interval starts at successful session commit inside Finish.
+            auto CommitX(Controller& app, bool negative) const -> Clock::time_point
+            {
+                using Platform::Key;
+                const auto field = std::ranges::find_if(app.controls, [](const auto& c) {
+                    return c.action == Action::Field && !c.id && c.enabled;
+                });
+                if (field == app.controls.end()) throw std::runtime_error("Missing position inspector");
+                Platform::InputFrame input;
+                input.focused = true;
+                input.MoveTo(float((field->box.x + 10) * app.scale), float((field->box.y + 10) * app.scale));
+                const auto press = [&](Key key) {
+                    input.Set(key, true);
+                    input.Set(key, false);
+                };
+                press(Key::MouseLeft);
+                app.Update(input, 0);
+                if (app.ActiveField() != 0 || app.Properties().matrix) throw std::runtime_error("Expected position X");
+                input.BeginFrame();
+                if (negative) press(Key::Minus);
+                for (auto key : {Key::Digit0, Key::Period, Key::Digit2, Key::Digit5, Key::Enter}) press(key);
+                const auto event = Clock::now();
+                app.Update(input, 0);
+                if (app.LastTransformCommit() < event || app.Document().Editing() || !app.Document().CanUndo() ||
+                    app.Document().Selected() != id || app.Document().Find(id)->local(0, 3) != (negative ? -.25 : .25))
+                    throw std::runtime_error("Inspector did not commit the requested X position");
+                return app.LastTransformCommit();
+            }
+
+            void Begin(Controller& app, G::Device& device, ScenePreview& preview, LiveLighting& lighting)
+            {
+                id = app.Document().Selected();
+                generation = app.Generation();
+                original = app.Snapshot();
+                const auto* object = app.Document().Find(id);
+                if (!object || !object->mesh.value)
+                    throw std::runtime_error("The edit test requires a selected mesh");
+                negativeFirst = object->local(0, 3) != -.25;
+                // Compare both poses without selection guides, outside the
+                // measured section. Only pixels inside the scene count.
+                Display display(device, G::Format::RGBA8, preview, lighting);
+                const auto render = [&](bool negative) {
+                    CommitX(app, negative);
+                    app.Invoke(Action::Select);
+                    auto pixels = Capture(device, display, app);
+                    app.Invoke(Action::Select, id);
+                    return pixels;
+                };
+                const auto first = render(negativeFirst), second = render(!negativeFirst);
+                UIntSize changed{};
+                for (UInt32 y = 0; y < Height; ++y)
+                    for (UInt32 x = 0; x < Width; ++x)
+                        if (app.viewport.Contains(Math::Vector2D{x + .5, y + .5}) &&
+                            first[y * Width + x] != second[y * Width + x])
+                            ++changed;
+                app.Invoke(Action::Undo);
+                app.Invoke(Action::Undo);
+                if (changed < 64 || app.Document().Dirty() || app.Snapshot() != original)
+                    throw std::runtime_error("No visible position change or failed preflight undo");
+                std::cout << changed << " viewport pixels changed between unselected poses\n";
+            }
+
+            void Advance(Controller& app, UInt32 presented)
+            {
+                // The first native frame establishes residency. Preserve the
+                // pending timestamp across acquisition and presentation retries.
+                if (presented && started == Clock::time_point{})
+                    started = CommitX(app, presented % 2 ? negativeFirst : !negativeFirst);
+            }
+
+            void Sample(const Controller& app, const NativeFrame& frame)
+            {
+                if (frame.presented == 1)
+                {
+                    std::cout << std::format("Native window {}x{}, {} warm-up edits\n",
+                        frame.width, frame.height, Options::WarmupCycles);
+                    return;
+                }
+                const auto pose = app.Document().WorldTransform(id);
+                if (!pose || app.Generation() != generation || started == Clock::time_point{} || accepted < started ||
+                    !frame.display->Submitted(id, Math::RelativeToOrigin<float>(*pose, app.camera.Origin())))
+                    throw std::runtime_error("Presented frame did not submit the committed pose on the resident mesh");
+                if (frame.presented > 1 + Options::WarmupCycles)
+                    samples.at(count++) = std::chrono::duration<double, std::milli>(accepted - started).count();
+                started = accepted = {};
+            }
+
+            void Report(Controller& app)
+            {
+                if (count != samples.size()) throw std::runtime_error("Position edit test interrupted");
+                for (UInt32 i = 0; i < Options::WarmupCycles + Options::TestCycles; ++i) app.Invoke(Action::Undo);
+                if (app.Document().Dirty() || app.Snapshot() != original)
+                    throw std::runtime_error("Undo did not restore the authored positions");
+                std::ranges::sort(samples);
+                const auto rank = [&](UIntSize percentile) { return samples[(count * percentile + 99) / 100 - 1]; };
+                std::cout << std::format("Inspector commit to successful Present, {} samples, p50 {:.3f} ms, "
+                    "p95 {:.3f} ms, p99 {:.3f} ms, max {:.3f} ms\n", count, rank(50), rank(95), rank(99), samples.back());
+                if (rank(95) >= 100.) throw std::runtime_error("Position edit p95 reached the 100 ms limit");
             }
         };
 
@@ -760,6 +879,8 @@ namespace NGIN::Editor
             open(0);
             PlayCheck play;
             if (options.verifyPlay) play.Begin(app);
+            EditCheck edits;
+            if (options.verifyEdit) edits.Begin(app, device, preview, lighting);
             const auto close = [&](int i) {
                 frames[i]->Retire();
                 frames[i].reset();
@@ -824,7 +945,9 @@ namespace NGIN::Editor
                 const auto& input = frames[focused]->input;
                 // A detached viewport can still be visible with the main frame minimized.
                 const auto before = frames[0]->presented;
-                if (options.verifyPlay && !input.quit) play.Advance(app, before);
+                if (options.verifyEdit && input.quit) throw std::runtime_error("Position edit test interrupted");
+                if (options.verifyEdit) edits.Advance(app, before);
+                else if (options.verifyPlay && !input.quit) play.Advance(app, before);
                 else app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
                 preview.Update(drawable ? dt : 0.);
@@ -840,8 +963,9 @@ namespace NGIN::Editor
                 {
                     if (!frames[i] || (i && windows[i].root < 0)) continue;
                     app.UseWindow(i);
-                    frames[i]->Present(app, device, preview, lighting);
+                    frames[i]->Present(app, device, preview, lighting, options.verifyEdit && !i ? &edits.accepted : nullptr);
                 }
+                if (options.verifyEdit && frames[0]->presented != before) edits.Sample(app, *frames[0]);
                 if (options.verifyPlay && frames[0]->presented != before) play.Sample(device, *frames[0]);
                 lastPresent = now;
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -849,6 +973,7 @@ namespace NGIN::Editor
             const auto total = frames[0]->presented;
             for (int i = WindowCount - 1; i >= 0; --i) if (frames[i]) close(i);
             if (options.verifyPlay) play.Report();
+            if (options.verifyEdit) edits.Report(app);
             if (options.verifyDocking)
             {
                 if (check != 3 || app.desktop.HostOf(Panel::Inspector) || app.desktop.HostOf(Panel::View))

@@ -10,6 +10,7 @@
 #include <NGIN/Editor/Session.hpp>
 #include <NGIN/Editor/PreviewQuery.hpp>
 #include <NGIN/Platform/Input.hpp>
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -97,6 +98,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Pivot() const -> Math::Vector3D;
         [[nodiscard]] auto Properties() const -> Fields;
         [[nodiscard]] auto Title() const -> std::string;
+        [[nodiscard]] auto LastTransformCommit() const -> std::chrono::steady_clock::time_point { return m_lastCommit; }
         [[nodiscard]] auto Playing() const -> bool { return bool(m_play); }
         [[nodiscard]] auto NeedsContinuousFrames() const -> bool
         {
@@ -222,6 +224,7 @@ namespace NGIN::Editor
         void Open(UIntSize index, bool recovered = false);
         void RecoveryChoice(Action action);
         bool m_recovery{}, m_recoveryBlocked{}, m_recoveryConflict{};
+        std::chrono::steady_clock::time_point m_lastCommit{};
         void ProjectLink(Action action);
         std::string m_sourceProject;
         UInt64 m_sourceObject{};

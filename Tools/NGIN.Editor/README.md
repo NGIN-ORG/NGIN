@@ -356,6 +356,44 @@ at configure time. Omit `-DNGIN_EDITOR_WINDOW=ON` without a desktop. Set
 [session tests](../../docs/guides/ngin-editor-commands.md#run-the-focused-tests)
 separately for persistence, conflict handling and history.
 
+### Windows property edit latency
+
+Run the focused tests from the repository root or use the second command
+to measure D3D12 without validation.
+
+```powershell
+ctest --test-dir build/editor-tests -V -R 'Editor\..*EditLatency'
+.\build\editor-tests\NGIN.Editor.exe --d3d12 --scene Examples/Engine.Scene/content/grove.scene.json --pack build/editor-tests/content.ngap --verify-edit
+```
+
+`--verify-edit` drives the X position field in the native inspector on the
+cooked Grove scene. Before timing, it compares offscreen images at −0.25
+and +0.25 with selection guides hidden. At least 64 viewport pixels must
+change. After the first native presentation and eight warm-up edits, the
+test commits 100 alternating positions. Every sampled frame must submit
+the expected world transform for the same object and resident assets.
+Undo must restore the original scene. The test saves neither the document
+nor the window layout.
+
+The timer starts when the session accepts a changed transform and ends
+when the swapchain's `Present` call succeeds for that frame. This includes
+the final snapshot refresh, UI work, rendering submission and any surface
+retries. No pixel readback runs inside the interval. This software timing
+excludes input delivery and does not measure compositor delay, scanout or
+when pixels become visible on the monitor. The nearest-rank p95 must stay
+below 100 ms.
+
+On Windows Release with an RTX 4080 at 1408 × 832, 128,788 viewport
+pixels changed between poses on both APIs. Each run presented 109 frames.
+All timings below are in milliseconds.
+
+| Backend | p50 | p95 | p99 | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| D3D12 | 5.864 | 5.949 | 5.983 | 7.967 |
+| Vulkan | 5.835 | 6.538 | 6.782 | 7.099 |
+| D3D12 with API validation | 5.851 | 5.941 | 5.969 | 6.004 |
+| Vulkan with API validation | 6.497 | 8.267 | 8.668 | 8.976 |
+
 ### Windows play verification
 
 With the test build above, run the focused set from the repository root.

@@ -84,6 +84,7 @@ namespace
             else if (arg == "--inspect-scene") inspect = true;
             else if (arg == "--verify") options.verify = true;
             else if (arg == "--verify-play") options.verifyPlay = true;
+            else if (arg == "--verify-edit") options.verifyEdit = true;
             else if (arg == "--verify-docking") options.verifyDocking = true;
             else if (arg == "--terrain-layout") terrain = true;
             else if (arg == "--capture") options.capture = next();
@@ -97,6 +98,13 @@ namespace
             else throw std::runtime_error("Unknown editor option " + std::string(arg));
         }
         options.device.presentation = !options.verify && options.capture.empty() && !inspect;
+        if (options.verifyEdit)
+        {
+            if (!options.device.presentation || options.verifyPlay || options.verifyDocking || options.frames || terrain ||
+                !options.previewLibrary.empty() || !options.shaderPath.empty())
+                throw std::runtime_error("--verify-edit is a standalone cooked viewport test");
+            options.frames = 1 + Options::WarmupCycles + Options::TestCycles;
+        }
         if (options.verifyPlay)
         {
             if (!options.device.presentation || options.verifyDocking || options.frames || terrain)

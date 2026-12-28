@@ -322,6 +322,7 @@ namespace NGIN::Editor
             if (auto result = m_scene->session.DiscardRecovery(); !result) message = result.error().CStr();
         m_pending = {};
         m_scene = std::move(next);
+        m_lastCommit = {};
         ++m_generation;
         active = index;
         land = {};
@@ -759,7 +760,11 @@ namespace NGIN::Editor
                 if (!Apply(doc.Preview(*next))) return false;
             }
         }
-        if (!Apply(doc.Commit())) return false;
+        const auto* object = doc.Find(doc.Selected());
+        const bool changed = m_field >= 0 && m_field < 12 && object && object->local != m_local;
+        auto committed = doc.Commit();
+        if (changed && committed) m_lastCommit = std::chrono::steady_clock::now();
+        if (!Apply(std::move(committed))) return false;
         m_tintDrag = {};
         m_axis = Axis::None;
         m_field = -1;

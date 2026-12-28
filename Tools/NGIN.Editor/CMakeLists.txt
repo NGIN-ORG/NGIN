@@ -60,6 +60,8 @@ foreach(mode Recovery PlayStress)
 endforeach()
 
 set(flags)
+add_test(NAME Editor.EditLatency.Options COMMAND NGIN.Editor --verify-edit --frames 1)
+set_tests_properties(Editor.EditLatency.Options PROPERTIES PASS_REGULAR_EXPRESSION "standalone cooked viewport test")
 add_test(NAME Editor.Shader.Relative COMMAND NGIN.Editor --shader-path example.ps.hlsl)
 set_tests_properties(Editor.Shader.Relative PROPERTIES PASS_REGULAR_EXPRESSION "requires an absolute path")
 add_test(NAME Editor.Preview.Relative COMMAND NGIN.Editor --preview-library relative)
@@ -97,6 +99,10 @@ foreach(api IN LISTS apis)
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     endforeach()
     if(NGIN_EDITOR_WINDOW)
+        add_test(NAME Editor.${api}.EditLatency COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
+            --pack "${pack}" --verify-edit ${flags})
+        set_tests_properties(Editor.${api}.EditLatency PROPERTIES RUN_SERIAL TRUE TIMEOUT 90
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
         add_test(NAME Editor.${api}.PlayStress COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
             --pack "${pack}" --verify-play ${flags})
         set_tests_properties(Editor.${api}.PlayStress PROPERTIES RUN_SERIAL TRUE TIMEOUT 90

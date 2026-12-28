@@ -255,9 +255,13 @@ namespace
         key(Key::Period);
         key(Key::Digit2);
         key(Key::Digit5);
+        const auto beforeCommit = std::chrono::steady_clock::now();
         key(Key::Enter);
         Check(app.Document().Find(2)->local(0, 3) == -1.25, "Typed position");
+        const auto committed = app.LastTransformCommit();
+        Check(committed >= beforeCommit && committed <= std::chrono::steady_clock::now(), "Missing transform commit time");
         click(Action::Undo);
+        Check(app.LastTransformCommit() == committed, "Undo impersonated a property commit");
         Check(app.Snapshot() == moved, "Undo after reopen");
         click(Action::Field, 12);
         key(Key::Digit2);
