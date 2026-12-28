@@ -1,4 +1,5 @@
 #include "Stream.hpp"
+#include "Butterfly.hpp"
 #include <stdexcept>
 
 namespace Forest
@@ -56,6 +57,14 @@ namespace Forest
                 throw std::runtime_error("Forest cell exceeds its geometry page");
             const auto normal = Unit(Cross(b - a, c - a));
             const auto tint = Pack(rgb);
+            if ((material & SurfaceMask) == Butterfly::Body)
+            {
+                // Flight can cross a cell edge. Expand only around the body,
+                // keeping the bounds tight for pages without a nearby insect.
+                const auto lo = a - Butterfly::Reach, hi = a + Butterfly::Reach;
+                out.low = {std::min(out.low.x, lo.x), std::min(out.low.y, lo.y), std::min(out.low.z, lo.z)};
+                out.high = {std::max(out.high.x, hi.x), std::max(out.high.y, hi.y), std::max(out.high.z, hi.z)};
+            }
             auto weights = Pack(growth);
             for (const Vec3 p : {a, b, c})
             {

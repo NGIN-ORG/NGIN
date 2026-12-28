@@ -112,6 +112,19 @@ float3 Direct(float3 n, float3 v, float3 l, float3 base, float roughness, float 
     return nl * ((1-fresnel) * (1-metal) * base + fresnel * distribution * vis);
 }
 
+float3 WingScales(float3 color, float2 uv, float footprint)
+{
+    // Barycentric distance to the joint and to each radial vein. Dissolve
+    // sub-pixel patterning before it starts to shimmer in flight.
+    float edge = uv.x, gap = min(uv.y, edge - uv.y);
+    float detail = 1 - smoothstep(.001, .008, footprint);
+    float vein = 1 - smoothstep(.016, .054, gap);
+    float band = smoothstep(.75, .88, edge);
+    float spot = 1 - smoothstep(.081, .134, length(float2(uv.y - .5 * edge, (edge - .875) * 2)));
+    float3 pigment = lerp(color, float3(.035,.015,.029), saturate(band + .74 * vein));
+    return lerp(color * .84, lerp(pigment, float3(1,.93,.79), spot), detail);
+}
+
 float4 main(Surface i) : SV_Target0
 {
     float3 eye = i.eyeDay.xyz;
@@ -122,6 +135,13 @@ float4 main(Surface i) : SV_Target0
     float3 sun = i.sunShadow.xyz;
     float3 n = dot(i.normal, v) < 0 ? -i.normal : i.normal;
     float footprint = length(fwidth(i.world));
+    bool wing = i.material == 19 || i.material == 20;
+    if (wing)
+    {
+        float3 folded = cross(ddx(i.world), ddy(i.world));
+        n = folded * rsqrt(max(dot(folded,folded), 1e-22));
+        if (dot(n,v) < 0) n = -n;
+    }
     float veins = LeafCoverage(i.canopy, i.material);
     bool leaf = i.material == 2 || i.material == 3 || i.material == 5 || i.material == 13 || i.material == 14 || i.material == 16 || i.material == 17;
     float diffuse = dot(n, sun);
@@ -146,6 +166,7 @@ float4 main(Surface i) : SV_Target0
     float glow = pow(saturate(dot(-v,sun)), 6);
     float3 sunlight = lerp(float3(2.04,.52,.15), float3(3.35,2.17,.92), day);
     float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy, n, i.material, distance, footprint) * veins;
+    if (wing) albedo = WingScales(albedo, i.canopy, footprint);
     float rough = i.material == 10 ? .33 : leaf ? .59 : i.material == 9 ? .57 : i.material == 6 ? .73 : .84;
     float metal = i.material == 10 ? .83 : 0;
     float3 direct = Direct(n, v, sun, albedo, rough, metal);
@@ -162,6 +183,7 @@ float4 main(Surface i) : SV_Target0
     ambient += rebound * (sky * .6 + sunlight * (.18 * i.tint.w));
     float3 bounced = albedo * lerp(ambient, localSky, metal*.72) + localSky * rim * (1-rough) * .16;
     float3 c = bounced + direct * sunlight * visible;
+    if (wing) c += albedo * (localSky + sunlight * visible * saturate(-diffuse) * .52);
     [unroll] for (int lamp = 0; lamp < 3; ++lamp)
     {
         float3 offset = i.lamps[lamp].xyz - i.world;

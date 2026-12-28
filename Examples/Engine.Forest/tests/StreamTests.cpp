@@ -1,5 +1,6 @@
 #include "../src/Stream.hpp"
 #include "../src/Foliage.hpp"
+#include "../src/Butterfly.hpp"
 #include <bit>
 #include <chrono>
 #include <cstdio>
@@ -115,6 +116,49 @@ namespace
             Check(coarse.hash == fine.hash && !coarse.detail && fine.detail > 5000,
                   "Refinement changed a permanent surface or tree silhouette");
         }
+    }
+
+    void Wildlife()
+    {
+        struct Survey
+        {
+            unsigned bodies{}, left{}, right{}, signature{};
+            static void Visit(void* data, Vec3 a, Vec3 b, Vec3 c, Vec3 tint, unsigned material, Vec3)
+            {
+                auto& out = *static_cast<Survey*>(data);
+                const auto kind = material & SurfaceMask;
+                if (kind < Butterfly::Body) return;
+                Check((material & Detail) && kind <= Butterfly::Hindwing, "Unexpected wildlife material");
+                const auto normal = Cross(b-a,c-a);
+                Check(std::abs(normal.x) + std::abs(normal.y) + std::abs(normal.z) > 1e-8f,
+                      "Degenerate butterfly geometry");
+                if (kind == Butterfly::Body) ++out.bodies;
+                else
+                {
+                    if (a.x < b.x) ++out.right;
+                    else ++out.left;
+                    const float joint = std::abs(a.x * 16 - std::round(a.x * 16)) / 16;
+                    Check(std::abs(joint - .003f) < .00004f && (DetailRoot(a) | kind) == material,
+                          "Wing joint detached from the body");
+                }
+                for (auto v : {a,b,c,tint})
+                    for (auto x : {v.x,v.y,v.z})
+                        out.signature = (out.signature ^ std::bit_cast<unsigned>(x)) * 16777619u;
+            }
+        };
+        Survey insect, trail, repeated, wild, distant, cleared;
+        Butterfly::Build(Survey::Visit, &insect, {511.32f, 4.12f, -511.88f}, 19);
+        Check(insect.bodies == 10 && insect.left == 18 && insect.right == insect.left, "Incomplete wing pair");
+        Grow({0,0}, true, Survey::Visit, &trail, {}, true);
+        Grow({0,0}, true, Survey::Visit, &repeated, {}, true);
+        Grow({12,-8}, true, Survey::Visit, &wild);
+        Grow({12,-8}, false, Survey::Visit, &distant);
+        Check(trail.bodies && wild.bodies && !distant.bodies && trail.signature == repeated.signature,
+              "Missing or unstable wildlife on detail pages");
+        NGIN::Scene::Landscape land;
+        land.strokes.PushBack({0, 0, 32, 0, 1, true});
+        Grow({0,0}, true, Survey::Visit, &cleared, land, true);
+        Check(!cleared.bodies && !cleared.left && !cleared.right, "Exclusion stroke left scattered butterflies");
     }
 
     void Streaming()
@@ -257,6 +301,7 @@ int main(int argc, char** argv)
         StableLayers();
         Strokes();
         Valley();
+        Wildlife();
         Streaming();
         if (argc == 2 && std::string_view(argv[1]) == "--survey") Survey();
     }

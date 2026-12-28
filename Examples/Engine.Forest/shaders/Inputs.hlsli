@@ -1,4 +1,5 @@
 #include "Camera.hlsli"
+#include "Butterfly.hlsli"
 struct Vertex
 {
     float2 xy;
@@ -21,6 +22,11 @@ float3 FaceNormal(Vertex v)
 
 float2 LeafUV(Vertex v, uint id)
 {
+    if ((v.material & 127) >= 19)
+    {
+        uint corner = id % 3;
+        return float2(corner != 0, corner == 2);
+    }
     if ((v.material & 127) == 17)
     {
         uint corner = id % 3;
@@ -47,6 +53,8 @@ float3 Wind(Vertex v, Camera cam)
         float distanceXZ = length(cam.eyeTime.xz - origin.xz);
         amount = 1 - smoothstep(13 + scatter * 4, 23 + scatter * 3, distanceXZ);
         v.material &= 127;
+        [branch] if (v.material >= 18)
+            return origin + Flight(p - origin, scatter, v.material, cam.eyeTime.w) * amount;
     }
     if (v.material == 16) v.material = 2;
     if (v.material == 17) v.material = 3;

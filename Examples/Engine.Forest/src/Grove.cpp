@@ -1,4 +1,5 @@
 #include "Grove.hpp"
+#include "Butterfly.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -896,6 +897,22 @@ namespace Forest
         }
         if (!detailed) return population;
 
+        // A few of the wayside daisies are within the authored clearing,
+        // outside the normal scatter region. Keep these flights on the same
+        // detail pages as wild ones, including their brush exclusions.
+        if (central)
+        {
+            constexpr float stops[]{8.1f, 7.4f, 5.2f, 3.9f, 1.3f, -.7f, -3.4f, -10.6f, -12.7f, -15.1f, -18.3f, -19.1f};
+            for (unsigned i = 0; i < std::size(stops); ++i)
+            {
+                const float z = stops[i], x = Trail(z) + (i % 2 ? -1.32f : 1.24f);
+                if (x < x0 || z < z0 || x >= x0 + Cell::Side || z >= z0 + Cell::Side) continue;
+                const auto brush = local.Sample(x, z);
+                if (brush.exclude || Random{Hash(i)}.Next() >= brush.cover) continue;
+                Butterfly::Build(sink, context, sample(x,z) + Up * (1.1f + .15f * (i % 3)), Hash(i + 319));
+            }
+        }
+
         // Group small flowers by habitat and hue. Use one pivot per plant so
         // petals, seed heads and stalks keep their attachments as they recede.
         for (unsigned patch = 0; patch < 24; ++patch)
@@ -936,6 +953,8 @@ namespace Forest
                 {
                     const float size = rng.Next(.046f,.084f);
                     const auto top = base + Up * rng.Next(.25f,.66f) + Radial(rng.Next(0,Tau))*.079f;
+                    if (!k && (patch == 11 || patch == 17 || patch == 22))
+                        Butterfly::Build(sink, context, top + Up * .66f, Hash(rng.seed));
                     plant.Tri(base - Vec3{.008f,0,0},top,base + Vec3{.008f,0,.005f},Color(0x9bad36),Grass,{0,1,0});
                     for (int j = 0; j < 6; ++j)
                     {

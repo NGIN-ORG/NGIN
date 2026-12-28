@@ -13,5 +13,8 @@ Caster Cast(uint id, bool local)
     o.position = ProjectLight(view[0], Wind(v, view[0]), local);
     o.foliage = LeafUV(v,id);
     o.material = v.material & 127;
+    // The still-air shadow cache has no clock. Flying insects must not
+    // leave a frozen shadow behind when vegetation animation is disabled.
+    if (o.material >= 18 && view[0].viewport.w == 0) o.position = 0;
     return o;
 }
