@@ -50,7 +50,7 @@ float Contact(float2 uv, float2 size, float tanHalf)
 {
     int2 at = int2(uv * size);
     float z = EyeDepth(at, int2(size));
-    if (z > 36) return 1;
+    if (z > 165) return 1;
     float scale = 2 * tanHalf * z / size.y;
     float radius = clamp(0.105 / max(0.0001,scale), 1.5, 14);
     float blocked = 0;
@@ -65,7 +65,23 @@ float Contact(float2 uv, float2 size, float tanHalf)
         blocked += saturate(pair / (len * scale + 0.003) - 0.1) *
                    saturate(1 - max(abs(a),abs(b)) / 0.38);
     }
-    return 1 - 0.11 * blocked;
+    float result=1-.11*blocked;
+    if(skyView.weather.w<.5) return result;
+    // At cliff scale keep the opposing slopes, but increase the reach
+    // with range. Reject isolated silhouettes and unrelated background.
+    float horizon=0;
+    float span=clamp(z*.047,.36,3.8);
+    [unroll] for(int j=0;j<6;++j)
+    {
+        float angle=2.39996*j+.43;
+        float distance=clamp(span*(.3+.14*j)/scale,1.8,46);
+        int2 delta=int2(round(float2(cos(angle),sin(angle))*distance));
+        float2 h=z-float2(EyeDepth(at+delta,int2(size)),EyeDepth(at-delta,int2(size)));
+        float2 slope=h*rsqrt(h*h+distance*distance*scale*scale);
+        slope*=1-smoothstep(span,span*2.35,abs(h));
+        horizon+=max(0,slope.x+slope.y-.12);
+    }
+    return result*(1-min(.5,horizon*.081)*(1-smoothstep(105,165,z)));
 }
 
 // Integrate a short sunlight path below the crowns. The same depth atlas
@@ -76,8 +92,8 @@ float3 Sunlight(float3 eye, float3 ray, float z, float dither)
     shadowMap.GetDimensions(width,height);
     float distance = min(28, z * length(ray));
     ray = normalize(ray);
-    float3 start = ProjectShadow(eye);
-    float3 span = ProjectShadow(eye + ray * distance) - start;
+    float3 start = SunProjection(eye,Sun,skyView.shadow,width);
+    float3 span = SunProjection(eye + ray * distance,Sun,skyView.shadow,width) - start;
     float visible = 0;
     [unroll] for (int i = 0; i < 10; ++i)
     {
@@ -89,13 +105,14 @@ float3 Sunlight(float3 eye, float3 ray, float z, float dither)
     }
     float cosine = saturate(dot(ray,Sun));
     float phase = 0.00055 + 0.0026 * pow(cosine,5);
-    return float3(1,0.88,0.66) * (distance * 0.1 * phase * visible);
+    return SunlightColor() * (distance * 0.048 * phase * visible) * (1-0.8*skyView.weather.x) * skyView.weather.y;
 }
 
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
             nointerpolation float4 sizeDebug : TEXCOORD1,
-            nointerpolation float4 eyeScale : TEXCOORD2, float3 ray : TEXCOORD3) : SV_Target0
+            nointerpolation float4 eyeScale : TEXCOORD2, float3 ray : TEXCOORD3, nointerpolation Climate climate) : SV_Target0
 {
+    skyView = FromClimate(climate);
     if (sizeDebug.w > 0) return float4(saturate(Read(uv)),1);
     // With --supersample the bilinear sample integrates four HDR samples
     // before applying exposure. Depth fetches still use the raster extent.
@@ -105,7 +122,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
     float grain = frac(52.982 * frac(dot(position.xy,float2(0.06711,0.00584))));
     c += Sunlight(eyeScale.xyz,ray,EyeDepth(int2(uv * size),int2(size)),grain);
     // Fixed exposure and a soft shoulder. Preserve hue in deep shadows.
-    c *= 0.94;
+    c *= 0.94 * skyView.params.z;
     float3 film = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);
     float3 display = pow(saturate(film), 1 / 2.2);
     return float4(display + (grain - 0.5) / 255,1);

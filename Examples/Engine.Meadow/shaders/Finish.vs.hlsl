@@ -8,6 +8,7 @@ struct Resolve
     nointerpolation float4 sizeDebug : TEXCOORD1;
     nointerpolation float4 eyeScale : TEXCOORD2;
     float3 ray : TEXCOORD3;
+    Climate climate;
 };
 
 Resolve main(uint id : SV_VertexID)
@@ -20,5 +21,6 @@ Resolve main(uint id : SV_VertexID)
     o.sizeDebug = float4(c.resolution.xy,c.forwardTan.w,c.upDebug.w);
     o.eyeScale = float4(c.eyeTime.xyz,c.resolution.z);
     o.ray = c.forwardTan.xyz + c.forwardTan.w * (c.upDebug.xyz * xy.y + c.rightAspect.xyz * xy.x * c.rightAspect.w);
+    o.climate = ToClimate(c);
     return o;
 }

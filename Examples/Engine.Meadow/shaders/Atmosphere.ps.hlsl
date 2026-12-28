@@ -1,48 +1,101 @@
+#define MEADOW_CLOUDS 1
 #include "Daylight.hlsli"
 
-float Cloud(float2 p)
+// Estimate extinction from the current view sample up toward the sun.
+// Distances grow along the light path so nearby lobes cast sharper shadows.
+float OpticalDepth(float3 p, bool fine)
 {
+    float rise = CloudFloor + CloudDepth - p.y;
+    float extent = min(475, rise / max(0.01, Sun.y));
+    float3 q = Sun * extent;
     float density = 0;
-    float weight = 0.531;
-    [unroll] for (int i = 0; i < 5; ++i)
+    if (fine)
     {
-        density += Noise(p) * weight;
-        p = mul(float2x2(1.81,-1.03,1.03,1.81),p) + 1.74;
-        weight *= 0.49;
+        density += 0.07 * CloudDensity(p + q * 0.035, 0);
+        density += 0.13 * CloudDensity(p + q * 0.135, 0);
+        density += 0.21 * CloudDensity(p + q * 0.305, 0);
+        density += 0.27 * CloudDensity(p + q * 0.545, 0);
+        density += 0.32 * CloudDensity(p + q * 0.840, 0);
     }
-    return density;
+    else
+    {
+        density += 0.14 * CloudDensity(p + q * 0.070, 0);
+        density += 0.32 * CloudDensity(p + q * 0.300, 0);
+        density += 0.54 * CloudDensity(p + q * 0.730, 0);
+    }
+    return extent * 0.031 * density;
+}
+
+float3 Stratocumulus(float3 eye, float3 ray, float2 pixel, float3 sky)
+{
+    float start = (CloudFloor - eye.y) / ray.y;
+    float end = min(15000, start + CloudDepth / ray.y);
+    float visibility = 1 - smoothstep(4500, 13000, start);
+    if (visibility <= 0) return sky;
+    float3 sun = SunlightColor();
+    float3 diffuse = AmbientSky();
+    float forward = saturate(dot(ray, Sun));
+    float halo = rcp(1 + 8.6 * (1 - forward));
+    if (skyView.weather.w < 0.5)
+    {
+        float3 p = eye + ray * (start + (0.21 * CloudDepth) / ray.y);
+        float coverage = ThinCloud(p);
+        float sunward = ThinCloud(p + Sun * 70);
+        float3 light = 0.65 * diffuse + sun * (0.7 - 0.55 * sunward + 0.5 * halo);
+        return lerp(sky, light, coverage * visibility);
+    }
+
+    bool fine = skyView.weather.w > 1.5;
+    int count = fine ? 60 : 36;
+    float stride = (end - start) / count;
+    // A fixed subinterval offset avoids horizontal bands and stays identical
+    // on repeated captures. There is deliberately no cross-frame state.
+    float noise = frac(52.982 * frac(dot(pixel, float2(0.06711, 0.00584))));
+    float first = start + stride * (0.44 + 0.12 * noise);
+    float transmittance = 1;
+    float3 light = 0;
+    [loop] for (int i = 0; i < count; ++i)
+    {
+        float3 p = eye + ray * (first + stride * i);
+        float d = CloudDensity(p, stride);
+        if (d < 0.001) continue;
+        float h = (p.y - CloudFloor) / CloudDepth;
+        float tau = OpticalDepth(p, fine);
+        float illumination = 0.45 + 0.55 * smoothstep(0.02, 0.48, h);
+        float direct = (0.36 + 0.92 * halo * halo) * exp(-1.27 * tau) * illumination;
+        // A wider, less occluded lobe approximates light returning from
+        // neighbouring droplets. Downward faces mostly see bounced skylight.
+        float bounce = (0.123 + 0.14 * halo) * exp(-0.34 * tau) * illumination;
+        float3 source = diffuse * (0.27 + 0.70 * h);
+        source += sun * (direct + bounce) * lerp(1, 0.58, Overcast());
+        float opacity = 1 - exp(-d * stride * 0.031);
+        light += transmittance * opacity * source;
+        transmittance *= 1 - opacity;
+        if (transmittance < 0.009) break;
+    }
+    // Scatter distant banks toward the same haze used for the ridge.
+    float veil = 1 - exp(-start * 0.000098);
+    light = lerp(light, AirLight(ray) * (1 - transmittance), veil);
+    return lerp(sky, light + transmittance * sky, visibility);
 }
 
 float4 main(float4 position : SV_Position, float3 direction : TEXCOORD0,
-            nointerpolation float seconds : TEXCOORD1) : SV_Target0
+            nointerpolation float seconds : TEXCOORD1, nointerpolation Climate climate) : SV_Target0
 {
+    skyView = FromClimate(climate);
+    skyView.eyeTime.w = seconds;
     float3 ray = normalize(direction);
-    float h = saturate(ray.y);
-    float3 air = Horizon(ray);
-    float3 blue = lerp(air, float3(0.085,0.27,0.64), 1 - exp(-4.75 * h));
-    float glow = saturate(dot(ray, Sun));
-    blue += float3(1,0.91,0.8) * (0.28 * pow(glow,13) + 1.55 * pow(glow,160) +
-                                38 * smoothstep(0.99994,0.999986,glow));
-
-    // Two drifting layers. The slope toward the sun controls the bright rims.
-    float2 at = ray.xz * (1.42 / (0.12 + h)) + float2(seconds * 0.008, 1.65);
-    float cloud = Cloud(at);
-    float sunward = Cloud(at + Sun.xz * 0.24);
-    float edgeLight = saturate(0.47 + 3.2 * (cloud - sunward));
-    float3 cloudColor = lerp(float3(0.63,0.72,0.87),float3(2.6,2.52,2.44),edgeLight);
-    float veil = Noise(at * float2(0.51, 4.65) - seconds * 0.013);
-    blue = lerp(blue, float3(1.05,1.15,1.22), 0.26 * veil * veil);
-    blue = lerp(blue,cloudColor, smoothstep(0.49,0.65,cloud) * smoothstep(0.01,0.22,h));
-
-    // Distant ridges sit beyond the last authored terrain. No collision or
-    // shadow casting is inferred from this optical backdrop.
-    float ridge = Noise(ray.xz * 6.7 + 4.12) * 0.045 + Noise(ray.xz * 17.6) * 0.016;
-    float texture = Noise(ray.xz * 154) * 0.0022;
-    float farEdge = 0.016 + ridge + texture;
-    float nearEdge = -0.035 + Noise(ray.xz * 5.2) * 0.069 + 2.45 * texture;
-    float3 farColor = lerp(float3(0.13,0.22,0.30), air, 0.45);
-    float3 nearColor = lerp(float3(0.035,0.09,0.052), air, 0.27 + texture * 12);
-    blue = lerp(farColor,blue,smoothstep(farEdge-0.001,farEdge+0.001,ray.y));
-    blue = lerp(nearColor,blue,smoothstep(nearEdge-0.001,nearEdge+0.001,ray.y));
-    return float4(blue,1);
+    float3 sky = SkyLight(ray);
+    if (ray.y > 0.03 && skyView.weather.x > 0)
+    {
+        // Thin high streaks remain behind the lower cumulus.
+        float2 at = ray.xz / (0.10 + ray.y) - float2(0.0011, 0.0008) * WindClock();
+        float shear = CloudVolume(float3(at.x * 2.7, 5, at.y * 1.9));
+        float3 p = float3(3.2 * at.x - 0.9 * at.y, 13, 10.1 * at.y + 3.2 * at.x + 0.98 * shear);
+        float veil = CloudVolume(p) * 0.45 + CloudVolume(p * 2.7) * 0.31 + CloudVolume(p * 5.7) * 0.24;
+        float wisps = 0.068 * smoothstep(0.40, 0.84, veil) * smoothstep(0.03,0.27,ray.y);
+        sky = lerp(sky, AmbientSky() + SunlightColor() * 0.23, wisps * saturate(3 * skyView.weather.x));
+        sky = Stratocumulus(skyView.eyeTime.xyz, ray, position.xy, sky);
+    }
+    return float4(sky, 1);
 }

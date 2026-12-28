@@ -5,21 +5,51 @@ Texture2D<float4> albedo : register(t3);
 SamplerState tiled : register(s4);
 Texture2D<float4> relief : register(t5);
 Texture2D<float> shadowMap : register(t6);
+Texture2D<float> ridgeMap : register(t7);
+Texture2D<float4> cloudMap : register(t8);
+Texture2D<float4> reflectionMap : register(t9);
+SamplerState clampLinear : register(s10);
+
+float CloudLight(float3 world)
+{
+    float2 ground = world.xz - world.y * Sun.xz / max(Sun.y,0.05);
+    float2 offset = ground / 640;
+    float direct = cloudMap.SampleLevel(clampLinear,0.5+offset,0).r;
+    return lerp(direct,1 - 0.65 * skyView.weather.x,smoothstep(0.39,0.5,max(abs(offset.x),abs(offset.y))));
+}
+
+float RidgeLight(float3 world, float3 normal, float side)
+{
+    if (skyView.params.x < 0.5) return 1;
+    float3 light=SunProjection(world+normal*180/side,Sun,float4(0,0,0,180),side);
+    float edge=max(abs(light.x),abs(light.y));
+    if(edge>=1 || light.z<0 || light.z>1) return 1;
+    float2 t=(light.xy*float2(.5,-.5)+.5)*side-.5;
+    float2 f=frac(t);
+    int2 at=clamp(int2(floor(t)),0,int(side)-2);
+    float z=light.z-.45/side;
+    float a=step(z,ridgeMap.Load(int3(at,0)));
+    float b=step(z,ridgeMap.Load(int3(at+int2(1,0),0)));
+    float c=step(z,ridgeMap.Load(int3(at+int2(0,1),0)));
+    float d=step(z,ridgeMap.Load(int3(at+1,0)));
+    return lerp(lerp(lerp(a,b,f.x),lerp(c,d,f.x),f.y),1,smoothstep(.86,1,edge));
+}
 
 float Visibility(float3 world, float3 normal)
 {
     uint width, height;
     shadowMap.GetDimensions(width,height);
-    float texel = 46.0 / width;
+    float texel = 2*skyView.shadow.w / width;
     float slope = 1 - abs(dot(normal,Sun));
     float3 samplePoint = world + normal * texel * (0.32 + 1.05 * slope);
-    float3 light = ProjectShadow(samplePoint);
+    float3 light = SunProjection(samplePoint,Sun,skyView.shadow,width);
     float edge = max(abs(light.x), abs(light.y));
-    if (edge >= 1 || light.z < 0 || light.z > 1) return 1;
+    float farLight = edge>.82 || light.z<0 || light.z>1 ? RidgeLight(world,normal,width) : 1;
+    if (edge >= 1 || light.z < 0 || light.z > 1) return farLight;
     float2 uv = (light.xy * float2(0.5,-0.5) + 0.5) * width - 0.5;
     float2 f = frac(uv);
     int2 base = int2(floor(uv));
-    float z = light.z - (0.65 + slope) * texel / 96.0;
+    float z = light.z - (0.65 + slope) * texel / (5*skyView.shadow.w);
     float visibility = 0;
     // 3x3 tent filter, centered between texels. Linear weights across the
     // kernel prevent the sharp nine-step bands of a nearest-depth box filter.
@@ -32,7 +62,7 @@ float Visibility(float3 world, float3 normal)
             visibility += weight.x * weight.y * step(z, shadowMap.Load(int3(at,0)));
         }
     }
-    return lerp(visibility / 16, 1, smoothstep(0.88, 1, edge));
+    return lerp(visibility / 16, farLight, smoothstep(0.82, 1, edge));
 }
 
 float3 Perturb(float3 n, float3 localNormal, float3 dx, float3 dy, float2 du, float2 dv)
@@ -47,13 +77,17 @@ float3 Perturb(float3 n, float3 localNormal, float3 dx, float3 dy, float2 du, fl
                      (tangent * localNormal.x + bitangent * localNormal.y));
 }
 
+#include "River.hlsli"
+
 float4 main(Pixel p) : SV_Target0
 {
+    skyView = FromClimate(p.climate);
     float4 textureColor = albedo.Sample(tiled, p.uv);
     float3 bump = relief.Sample(tiled, p.uv).xyz * 2 - 1;
     float3 dx = ddx(p.world), dy = ddy(p.world);
     float2 du = ddx(p.uv), dv = ddy(p.uv);
     clip(textureColor.a * p.color.a - p.surface.w);
+    if (skyView.params.y>0) clip(p.world.y);
 
     uint model = uint(p.surface.x);
     bool leaf = model == 102 || model == 104;
@@ -63,6 +97,8 @@ float4 main(Pixel p) : SV_Target0
     float3 delta = p.camera.xyz - p.world;
     float distance = max(length(delta), 0.001);
     float3 eye = delta / distance;
+    if (model==117)
+        return River(p,eye,distance);
     float3 normal = p.normal;
     if (dot(normal, normal) < 1e-6) normal = cross(dx,dy);
     normal = normalize(normal);
@@ -77,7 +113,7 @@ float4 main(Pixel p) : SV_Target0
     // wooden latch must follow its rotating object frame as the gate lifts.
     float3 local = p.localWind.xyz;
     float footprint = max(max(length(dx),length(dy)), 0.0001);
-    if (model == 105 || model == 108)
+    if (model == 105 || model == 108 || model==115)
     {
         float2 at = local.xz + local.y * float2(0.42,1.14);
         float mottling = Noise(at * 3.8) - 0.5;
@@ -85,11 +121,14 @@ float4 main(Pixel p) : SV_Target0
         float grain = (Noise(at * 28 + mottling) - 0.5) * (1 - smoothstep(0.015,0.065,footprint));
         float dust = (Noise(at * 107) - 0.5) * (1 - smoothstep(0.004,0.018,footprint));
         float path = saturate((base.r - base.g) * 8);
-        base *= lerp(float3(0.54,0.56,0.85),float3(0.73,0.76,0.81),path);
+        if(model!=115)
+            base *= lerp(float3(0.54,0.56,0.85),float3(0.73,0.76,0.81),path);
         base *= 0.84 + 0.28 * damp + 0.30 * mottling + 0.39 * grain + 0.56 * dust;
         float reliefHeight = grain * 0.003 + dust * 0.0007;
         normal = normalize(normal - (dx * ddx(reliefHeight) + dy * ddy(reliefHeight)) / (footprint * footprint));
     }
+    if (model==116 || (model==115 && abs(surfaceNormal.y)<.69))
+        Outcrop(base,normal,local,dx,dy,footprint);
     if (model >= 109 && model <= 113 && (p.uv.y > 4 || model == 111))
     {
         float2 uv = model == 111 ? float2(local.x, local.z - local.y) : p.uv;
@@ -139,13 +178,14 @@ float4 main(Pixel p) : SV_Target0
         base *= float3(0.88,0.83,1.13);
     }
 
-    float vis = Visibility(p.world, surfaceNormal);
+    float cloud = CloudLight(p.world);
+    float vis = Visibility(p.world, surfaceNormal) * cloud;
     float facing = dot(normal, Sun);
     float viewSun = dot(eye, Sun);
-    float3 hemi = lerp(float3(0.16,0.165,0.105), float3(0.41,0.52,0.68), saturate(0.5 + 0.5 * normal.y));
+    float3 hemi = lerp(AmbientSky()*float3(.39,.33,.16), AmbientSky(), saturate(0.5 + 0.5 * normal.y));
     hemi *= ao * lerp(0.70, 1, vis);
     if (model >= 109 && model <= 113)
-        hemi += float3(0.121,0.144,0.18) * lerp(1,0.42,vis);
+        hemi += AmbientSky() * .28 * lerp(1,0.42,vis);
     float diffuse = saturate(facing);
     float3 transmission = 0;
     if (foliage)
@@ -161,14 +201,17 @@ float4 main(Pixel p) : SV_Target0
     {
         // Distant cards already include a soft crown occlusion gradient.
         // A broad response keeps the crossing planes from revealing their axes.
-        hemi = float3(0.30,0.39,0.47);
-        diffuse = 0.38;
+        hemi = AmbientSky() * .54;
+        diffuse = 0.47*(0.5+0.5*dot(p.normal,Sun));
         transmission = 0;
     }
-    float3 direct = vis * float3(1.79,1.61,1.31);
+    float3 direct = vis * SunlightColor();
     float3 halfVector = normalize(Sun + eye + float3(0,0.0001,0));
     float noH = saturate(dot(normal,halfVector));
     float rough = clamp(p.surface.y,0.26,1);
+    float wet=skyView.weather.z * lerp(.35,1,saturate(normal.y)) * saturate(1.3-Noise(local.xz*.87));
+    base *= 1-.39*wet;
+    rough = lerp(rough,.24,wet);
     float a2 = rough * rough * rough * rough;
     float denom = 1 - noH * noH * (1 - a2);
     float distribution = a2 / max(0.001, denom * denom);
@@ -178,8 +221,8 @@ float4 main(Pixel p) : SV_Target0
     float3 specular = fresnel * distribution * saturate(facing) * (foliage ? 0.18 : 0.30);
     float3 radiance = base * (1 - metal) * (hemi + direct * (diffuse + transmission));
     radiance += direct * specular + p.emissionMetal.rgb;
-    float fog = 1 - exp(-0.0026 * distance * (0.26 + smoothstep(8, 150, distance)));
-    radiance = lerp(radiance, Horizon(-eye), fog);
+    radiance += wet*AmbientSky()*(.024+.33*pow(1-saturate(dot(normal,eye)),4))*ao;
+    radiance = ApplyAir(radiance,p.camera.xyz,p.world);
 
     uint debug = uint(p.camera.w);
     if (debug == 1) radiance = 0.5 + 0.5 * normal;

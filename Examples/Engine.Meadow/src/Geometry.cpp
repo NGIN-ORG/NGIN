@@ -1,4 +1,5 @@
 #include "Geometry.hpp"
+#include "Ravine.hpp"
 #include <NGIN/Math/Vector.hpp>
 #include <algorithm>
 #include <array>
@@ -216,6 +217,29 @@ namespace Meadow
             m.indices.insert(m.indices.end(), {k + 3, k + 2, k + 4});
         }
 
+        void Blossom(Model& flowers, Dice& rng, V at, float h)
+        {
+            const V tip = at + Up * h;
+            Blade(flowers, at, 0, h, .005f, .005f, V{.065f, .23f, .025f});
+            const bool daisy = rng.Float() < .28f;
+            const V petal = daisy ? V{.88f, .84f, .72f} : V{.98f, .54f, .012f};
+            const int petals = daisy ? 9 : 5;
+            const float size = rng.Float(.022f, .049f);
+            const float angle = rng.Float(-.8f, .8f);
+            for (int j = 0; j < petals; ++j)
+            {
+                float t = Tau * j / petals;
+                const V stem{std::cos(t), .27f + angle * std::sin(t), std::sin(t)};
+                const V span = V{-std::sin(t), angle * std::cos(t), std::cos(t)} * (size * (daisy ? .22f : .41f));
+                const V n = Unit(V{0, 1, -angle});
+                auto k = Add(flowers, tip, n, V{.94f, .31f, .012f}, .86f);
+                Add(flowers, tip + stem * (size * .77f) + span, n, petal, .86f);
+                Add(flowers, tip + stem * size, n, petal, .86f);
+                Add(flowers, tip + stem * (size * .77f) - span, n, petal, .86f);
+                Quad(flowers, k, k + 1, k + 2, k + 3);
+            }
+        }
+
         void Field(Model& grass, Model& flowers)
         {
             Dice rng{21};
@@ -244,25 +268,7 @@ namespace Meadow
                     continue;
                 const V at{x, Ground(x, z) - .02f, z};
                 const float h = height + .12f;
-                const V tip = at + Up * h;
-                Blade(flowers, at, 0, h, .005f, .005f, V{.065f, .23f, .025f});
-                const bool daisy = rng.Float() < .28f;
-                const V petal = daisy ? V{.88f, .84f, .72f} : V{.98f, .54f, .012f};
-                const int petals = daisy ? 9 : 5;
-                const float size = rng.Float(.022f, .049f);
-                const float angle = rng.Float(-.8f, .8f);
-                for (int j = 0; j < petals; ++j)
-                {
-                    float t = Tau * j / petals;
-                    const V stem{std::cos(t), .27f + angle * std::sin(t), std::sin(t)};
-                    const V span = V{-std::sin(t), angle * std::cos(t), std::cos(t)} * (size * (daisy ? .22f : .41f));
-                    const V n = Unit(V{0, 1, -angle});
-                    auto k = Add(flowers, tip, n, V{.94f, .31f, .012f}, .86f);
-                    Add(flowers, tip + stem * (size * .77f) + span, n, petal, .86f);
-                    Add(flowers, tip + stem * size, n, petal, .86f);
-                    Add(flowers, tip + stem * (size * .77f) - span, n, petal, .86f);
-                    Quad(flowers, k, k + 1, k + 2, k + 3);
-                }
+                Blossom(flowers, rng, at, h);
             }
         }
 
@@ -460,3 +466,6 @@ namespace Meadow
         return g;
     }
 } // namespace Meadow
+
+// Keep both landscapes on the same blade, stone, tree and silhouette builders.
+#include "Ravine.inl"

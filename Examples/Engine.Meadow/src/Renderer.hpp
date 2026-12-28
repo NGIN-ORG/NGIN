@@ -12,6 +12,22 @@ namespace Meadow
 {
     struct Geometry;
 
+    enum class ShadowMode
+    {
+        Live,
+        Cached,
+        Proxy
+    };
+
+    struct Weather
+    {
+        float azimuth{119.f}, elevation{46.f}, intensity{1.f};
+        float cloud{.48f}, fog{1.f}, wetness{}, exposure{1.f}, wind{1.f};
+        unsigned quality{1};
+        ShadowMode shadows{ShadowMode::Cached};
+        bool ravine{}, reflections{true};
+    };
+
     struct Frame
     {
         std::array<float, 3> eye, forward;
@@ -19,6 +35,7 @@ namespace Meadow
         unsigned debug;
         const NGIN::World::Snapshot& snapshot;
         const NGIN::Assets::PackView* pack{};
+        Weather weather{};
     };
 
     struct Image
@@ -37,6 +54,7 @@ namespace Meadow
         void Preview(const Frame&, const NGIN::Graphics::AcquiredImage&, NGIN::Graphics::Rect region);
         [[nodiscard]] auto Capture(const Frame&, unsigned width, unsigned height) -> Image;
         void Drain();
+        [[nodiscard]] auto ShadowUpdates() const -> std::array<unsigned, 2>;
 
       private:
         struct Impl;

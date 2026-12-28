@@ -1,9 +1,3 @@
-// Metre scale, Y up. Constant world-space shadow projection avoids camera
-// shimmer and includes the gate, the entire trail and the close treeline.
-static const float3 Sun = normalize(float3(0.66, 0.79, -0.36));
-static const float3 LightRight = normalize(cross(float3(0, 1, 0), Sun));
-static const float3 LightUp = cross(Sun, LightRight);
-
 struct Camera
 {
     float4 eyeTime;
@@ -12,11 +6,49 @@ struct Camera
     float4 upDebug;
     float4 region;
     float4 resolution;
+    float4 sun;
+    float4 weather; // cover, mist density, wetness, quality
+    float4 shadow; // projection centre and half width in metres
+    float4 params; // valley, reflection pass, exposure, wind multiplier
 };
 
-float3 ProjectShadow(float3 world)
+// NGIN structured buffers are vertex inputs. Carry the uniform climate
+// across the raster stage without a per-fragment buffer fetch.
+struct Climate
 {
-    return float3(dot(world, LightRight) / 23, dot(world, LightUp) / 23, 0.5 - dot(world, Sun) / 96);
+    nointerpolation float4 sun : TEXCOORD8;
+    nointerpolation float4 weather : TEXCOORD9;
+    nointerpolation float4 eyeTime : TEXCOORD10;
+    nointerpolation float4 shadow : TEXCOORD11;
+    nointerpolation float4 params : TEXCOORD12;
+};
+
+Climate ToClimate(Camera c)
+{
+    Climate v = { c.sun, c.weather, c.eyeTime, c.shadow, c.params };
+    return v;
+}
+
+Camera FromClimate(Climate v)
+{
+    Camera c = (Camera)0;
+    c.sun=v.sun; c.weather=v.weather; c.eyeTime=v.eyeTime; c.shadow=v.shadow; c.params=v.params;
+    return c;
+}
+
+static Camera skyView;
+#define Sun (skyView.sun.xyz)
+
+// Snap in the light's plane. Neither a yaw change nor fractional camera
+// motion should translate the sun texels over a stationary surface.
+float3 SunProjection(float3 world, float3 direction, float4 tile, float side)
+{
+    float3 right = normalize(cross(float3(0,1,0),direction));
+    float3 up = cross(direction,right);
+    float stepSize = 2 * tile.w / side;
+    float2 center = float2(dot(tile.xyz,right), dot(tile.xyz,up));
+    float2 xy = float2(dot(world,right),dot(world,up)) - round(center / stepSize) * stepSize;
+    return float3(xy / tile.w, 0.5 - dot(world-tile.xyz,direction) / (tile.w * 5));
 }
 
 float Hash(float2 p)
@@ -35,8 +67,4 @@ float Noise(float2 p)
                 lerp(Hash(g + float2(0,1)), Hash(g + 1), f.x), f.y);
 }
 
-float3 Horizon(float3 ray)
-{
-    float cosine = saturate(dot(ray, Sun));
-    return float3(0.68, 0.79, 0.91) + float3(0.44, 0.35, 0.27) * cosine * cosine;
-}
+#include "Weather.hlsli"

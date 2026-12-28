@@ -6,7 +6,7 @@ Pixel main(uint id : SV_VertexID, uint object : SV_InstanceID)
     Camera c = view[0];
     Vertex v = vertices[id];
     Instance m = instances[object];
-    float3 world = Place(v, m, c.eyeTime.w);
+    float3 world = Place(v, m, c.eyeTime.w*c.params.w);
     float3 delta = world - c.eyeTime.xyz;
     float z = dot(c.forwardTan.xyz, delta);
     float2 xy = float2(dot(c.rightAspect.xyz, delta) / c.rightAspect.w, dot(c.upDebug.xyz, delta));
@@ -27,5 +27,7 @@ Pixel main(uint id : SV_VertexID, uint object : SV_InstanceID)
     o.surface = m.surface;
     o.emissionMetal = m.emissionMetal;
     o.localWind = float4(v.x,v.y,v.z,v.wind);
+    o.climate = ToClimate(c);
+    o.viewport = c.resolution.xy*c.resolution.z;
     return o;
 }

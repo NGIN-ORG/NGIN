@@ -9,4 +9,6 @@ struct Pixel
     nointerpolation float4 surface : TEXCOORD5;
     nointerpolation float4 emissionMetal : TEXCOORD6;
     float4 localWind : TEXCOORD7;
+    Climate climate;
+    nointerpolation float2 viewport : TEXCOORD13;
 };
