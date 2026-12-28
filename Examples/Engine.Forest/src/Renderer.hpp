@@ -32,6 +32,8 @@ namespace Forest
         Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false, bool taa = false,
                  bool diagnostics = false);
         ~Renderer();
+        void SetStreamWorkers(unsigned count);
+        void FreezeStream();
         void Load(const Mesh &, bool probes = false);
         auto UpdateLandmarks(const Mesh &) -> bool;
         void Present(const Frame &, const G::AcquiredImage &);

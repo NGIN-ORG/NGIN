@@ -30,8 +30,9 @@ namespace Forest
         // vertex ordinals in the renderer's arena, including its static prefix.
         // A far geometry page and its optional lighting page publish together.
         using Upload = void (*)(void*, unsigned, std::span<const PackedVertex>, const ProbePage*);
-        explicit Stream(unsigned offset, const NGIN::Scene::Landscape& landscape = {}, bool probes = false)
-            : m_offset(offset), m_landscape(landscape), m_probes(probes)
+        explicit Stream(unsigned offset, const NGIN::Scene::Landscape& landscape = {}, bool probes = false,
+                        unsigned workers = 3)
+            : m_offset(offset), m_landscape(landscape), m_probes(probes), m_workers(workers, InFlight)
         {
             m_stats.arenaBytes = Vertices * (sizeof(PackedVertex) + sizeof(unsigned));
         }
@@ -70,6 +71,6 @@ namespace Forest
         std::array<Group, Pages> m_batches{};
         std::array<Job, InFlight> m_jobs;
         // Destroy first so workers have joined before releasing their output.
-        NGIN::Execution::ThreadPoolScheduler m_workers{3, InFlight};
+        NGIN::Execution::ThreadPoolScheduler m_workers;
     };
 }

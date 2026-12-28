@@ -37,6 +37,7 @@ namespace Forest
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
+            bool paced{}, stationary{}, freezeStream{}, serialStream{}, disableCull{};
             bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{}, taa{}, probes{}, noProbes{}, hdr{};
             auto Bake(bool blocks) const -> bool { return probes || !(blocks || noProbes); }
             const char *sequence = nullptr;
@@ -79,6 +80,16 @@ namespace Forest
                     o.frames = number(1, 1000000);
                 else if (flag == "--benchmark")
                     o.benchmark = number(1, 1000000);
+                else if (flag == "--paced")
+                    o.paced = true;
+                else if (flag == "--stationary")
+                    o.stationary = true;
+                else if (flag == "--freeze-stream")
+                    o.freezeStream = true;
+                else if (flag == "--serial-stream")
+                    o.serialStream = true;
+                else if (flag == "--no-cull")
+                    o.disableCull = true;
                 else if (flag == "--soak-seconds")
                     o.soakSeconds = number(1, 86400);
                 else if (flag == "--memory-mib")
@@ -154,6 +165,7 @@ namespace Forest
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--diagnostics DIR] export temporal forest review buffers offscreen.\n"
+                                 "  Benchmark comparisons [--paced] [--no-cull] [--serial-stream] [--stationary [--freeze-stream]]\n"
                                  "  [--soak-seconds N --memory-mib N --soak-log file.csv] stress rapid reversals.\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
                                  "  [--lookout 3..7] explore a wilderness location. R returns to the trail.\n"
@@ -174,6 +186,11 @@ namespace Forest
                 throw std::runtime_error("--diagnostics requires the default forest camera and SDR presentation");
             if (bool(o.diagnostics) + bool(o.soakSeconds) + o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
                 throw std::runtime_error("Choose one output mode");
+            if ((o.paced || o.disableCull || o.serialStream || o.freezeStream || o.stationary) && !o.benchmark)
+                throw std::runtime_error("Comparison options require --benchmark");
+            if ((o.freezeStream && !o.stationary) || (o.stationary && (o.cameraRoute || o.expedition)) ||
+                (o.voxel && (o.serialStream || o.stationary)) || (o.disableCull && (o.mesh || o.hiz)))
+                throw std::runtime_error("Invalid comparison route or rendering path");
             if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
             if (o.trace && !o.record) throw std::runtime_error("--trace requires --record");
             if (o.gpuTimings && !o.record) throw std::runtime_error("--gpu-timings requires --record");
@@ -441,7 +458,7 @@ namespace Forest
             return frame;
         }
 
-        void Show(Renderer &renderer, Game &game, G::Device &device, const Options &o)
+        void Show(Renderer &renderer, Game &game, G::Device &device, const Options &o, NGIN::UInt64 start)
         {
             using Clock = std::chrono::steady_clock;
             P::Window window(o.width, o.height, "Briar | NGIN Engine");
@@ -466,9 +483,13 @@ namespace Forest
             NGIN::Containers::Vector<HostInterval> trace;
             if (o.trace) trace.Reserve(o.benchmark);
             NGIN::Containers::Vector<PassCost> gpu;
+            FrameClock gpuFrames;
+            if (o.gpuTimings) gpuFrames.milliseconds.Reserve(o.benchmark);
+            std::uint64_t firstPresentNs{}, peakWorkingSet{}, peakLocalUsage{}, minimumBudget{};
             const auto collect = [&] {
                 for (auto& sample : Require(device.DrainGpuTimings()))
                 {
+                    gpuFrames.Observe(sample, device.Info().queues[0]);
                     auto match = std::find_if(gpu.begin(), gpu.end(), [&](const PassCost& pass) {
                         return pass.label == sample.label && pass.queue == sample.point.queue;
                     });
@@ -507,12 +528,12 @@ namespace Forest
                     chain.reset();
                     width = input.width;
                     height = input.height;
-                    auto result = device.CreateSwapchain({handle, width, height, !o.benchmark, scRgb});
+                    auto result = device.CreateSwapchain({handle, width, height, !o.benchmark || o.paced, scRgb});
                     if (!result && scRgb && result.error().code == G::ErrorCode::Unsupported)
                     {
                         std::cout << "HDR unavailable (" << result.error().message << "), using SDR\n";
                         scRgb = false;
-                        result = device.CreateSwapchain({handle, width, height, !o.benchmark});
+                        result = device.CreateSwapchain({handle, width, height, !o.benchmark || o.paced});
                     }
                     chain = Require(std::move(result));
                 }
@@ -540,20 +561,23 @@ namespace Forest
                 if (o.benchmark && (image.desc.width != o.width || image.desc.height != o.height))
                     throw std::runtime_error("Benchmark requires the requested drawable extent, got " +
                                              std::to_string(image.desc.width) + "x" + std::to_string(image.desc.height));
+                if (o.freezeStream && frames == warmup) renderer.FreezeStream();
                 if (o.gpuTimings && frames == warmup) Require(device.SetGpuTiming(true));
                 // Drain well before the device's 2,048-sample ring can wrap.
                 if (o.gpuTimings && frames > warmup && (frames - warmup) % 64 == 0) collect();
-                if (o.benchmark && !o.expedition && !o.cameraRoute) game.Update(game.TrailInput(), 1.f / 60);
+                if (o.benchmark && !o.expedition && !o.cameraRoute && !o.stationary) game.Update(game.TrailInput(), 1.f / 60);
                 if (o.cameraRoute && frames)
                 {
                     if (o.benchmark || o.frames) cameraTick = frames;
                     else if (input.Pressed(P::Key::R)) cameraTick = 0;
                     else cameraTick += std::min(dt, .1f) * 60;
                 }
-                const auto frame = soak ? Expedition(game, width, height, frames + 1 - settle, true)
+                auto frame = soak ? Expedition(game, width, height, frames + 1 - settle, true)
                                  : o.expedition ? Expedition(game, width, height, frames + 1)
                                  : o.cameraRoute ? game.Camera(width, height, cameraTick)
                                                  : game.Extract(image.desc.width, image.desc.height);
+                if (o.stationary) frame.seconds = float(frames) / 60;
+                if (o.disableCull) frame.culling = false;
                 if (ambience && listen) ambience->Listen(frame);
                 renderer.Present(frame, image);
                 const auto beforePresent = o.trace ? nanoseconds() : 0;
@@ -574,6 +598,17 @@ namespace Forest
                 if (o.benchmark)
                 {
                     const auto stamp = nanoseconds();
+                    if (frames == 1) firstPresentNs = stamp - start;
+                    if (o.record && (frames == 1 || frames % 120 == 0 || frames == limit))
+                    {
+                        peakWorkingSet = std::max(peakWorkingSet, WorkingSetBytes());
+                        const auto budget = device.Budget();
+                        if (budget.available)
+                        {
+                            peakLocalUsage = std::max(peakLocalUsage, budget.usage);
+                            minimumBudget = minimumBudget ? std::min(budget.budget, minimumBudget) : budget.budget;
+                        }
+                    }
                     if (frames > warmup)
                     {
                         intervals.PushBack(double(stamp - previous) / 1e6);
@@ -609,11 +644,14 @@ namespace Forest
                     const auto complete = std::find_if(gpu.begin(), gpu.end(), [&](const PassCost& pass) {
                         return pass.label == "Grove" && pass.samples == o.benchmark;
                     });
-                    if (complete == gpu.end()) throw std::runtime_error("Incomplete GPU timing capture");
+                    if (complete == gpu.end() || !gpuFrames.Complete(o.benchmark)) throw std::runtime_error("Incomplete GPU timing capture");
                 }
                 const auto stats = Summarize(intervals);
                 const auto &info = device.Info();
-                if (o.trace) WriteTrace(std::string(o.record) + ".csv", {trace.data(), trace.Size()});
+                if (o.trace)
+                    WriteTrace(std::string(o.record) + ".csv", {trace.data(), trace.Size()},
+                               {gpuFrames.milliseconds.data(), gpuFrames.milliseconds.Size()});
+                const auto graphicsP95 = o.gpuTimings ? Summarize(gpuFrames.milliseconds).p95 : 0;
                 if (o.record)
                     WriteRunRecord(o.record, {ApiName(info.api), info, device.Budget(),
                                               width, height, o.shadow, o.voxel, !o.stillAir && !o.voxel,
@@ -621,8 +659,10 @@ namespace Forest
                                               o.expedition, renderer.Resident(), renderer.MeshPath(),
                                               {gpu.data(), gpu.Size()}, renderer.PyramidBytes(), o.cameraRoute,
                                               renderer.TemporalBytes(), renderer.ProbeBytes(), renderer.ProbeBakeNs(),
-                                              scRgb});
-                std::cout << (o.expedition ? "Expedition" : o.cameraRoute ? "Camera" : "Trail") << " benchmark | " << ApiName(info.api)
+                                              scRgb, o.paced, o.stationary, o.freezeStream, o.serialStream,
+                                              o.disableCull, firstPresentNs, peakWorkingSet, peakLocalUsage,
+                                              minimumBudget, graphicsP95});
+                std::cout << (o.stationary ? "Stationary" : o.expedition ? "Expedition" : o.cameraRoute ? "Camera" : "Trail") << " benchmark | " << ApiName(info.api)
                           << " | " << (o.voxel ? "voxel" : "forest") << " | " << width << "x" << height
                           << " | wind " << (!o.stillAir && !o.voxel ? "on" : "off")
                           << " | light " << (o.dusk ? "dusk" : "day") << (o.clean ? " | no HUD" : " | HUD")
@@ -637,6 +677,7 @@ namespace Forest
 
     auto Run(int argc, char **argv) -> int
     {
+        const auto start = NGIN::Time::MonotonicClock::Now().ToNanoseconds();
         const auto o = Parse(argc, argv);
         G::DeviceDesc desc{
             .validation = o.validation, .allowSoftware = o.software, .presentation = !o.verify && !o.capture && !o.sequence && !o.diagnostics};
@@ -657,6 +698,7 @@ namespace Forest
         for (unsigned i = 0; !o.expedition && !o.cameraRoute && i < o.trailStep; ++i)
             game.Update(game.TrailInput(), 1.f / 60);
         Renderer renderer(*device, o.shadow, o.mesh, o.hiz, o.taa || o.diagnostics, bool(o.diagnostics));
+        if (o.serialStream) renderer.SetStreamWorkers(1);
         renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks(), Mesh::Part::World, bool(o.diagnostics)), o.Bake(game.Voxel()));
         if (o.diagnostics)
             renderer.WriteDiagnostics(game.Extract(o.width, o.height), o.width, o.height, o.diagnostics);
@@ -693,7 +735,7 @@ namespace Forest
             }
         }
         else
-            Show(renderer, game, *device, o);
+            Show(renderer, game, *device, o, start);
         if (o.hiz) std::cout << "Hi-Z ring | " << renderer.PyramidBytes() << " bytes\n";
         if (o.taa) std::cout << "Temporal history and motion | " << renderer.TemporalBytes() << " bytes\n";
         if (renderer.ProbeBytes())

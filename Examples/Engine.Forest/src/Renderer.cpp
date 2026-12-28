@@ -150,6 +150,8 @@ namespace Forest
         bool useProbes{};
         std::uint64_t probeBakeNs{};
         NGIN::Memory::Scoped<Stream> stream;
+        unsigned streamWorkers = 3;
+        bool frozen{};
         std::array<Slot, 3> slots;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
         unsigned maxVisible{}, landmarkVertices{};
@@ -308,7 +310,7 @@ namespace Forest
                 // Preserve the nine helper indices for the fullscreen triangle and
                 // sprites. Leave matching padding in the vertex arena.
                 const auto offset = unsigned(data.indices.Size());
-                stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape, useProbes);
+                stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape, useProbes, streamWorkers);
                 NGIN::Containers::Vector<unsigned> expanded;
                 expanded.Reserve(offset + Stream::Vertices);
                 for (auto index : data.indices) expanded.PushBack(index);
@@ -338,7 +340,8 @@ namespace Forest
         {
             // Restart or an explicit camera cut can skip the guard band.
             // Treat it like scene load, never draw a partially filled horizon.
-            if (stream->Cut(eye)) stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape(), useProbes);
+            if (stream->Cut(eye))
+                stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape(), useProbes, streamWorkers);
             struct Transfer
             {
                 Impl& renderer;
@@ -641,7 +644,7 @@ namespace Forest
             constexpr auto cellsAt = hudAt + HudBytes;
             if (stream)
             {
-                UpdateStream(frame.eye);
+                if (!frozen) UpdateStream(frame.eye);
                 Require(device.Write(slot.upload, cellsAt, std::as_bytes(stream->Batches())));
             }
             if (!frame.sprites.empty()) Require(device.Write(slot.upload, spritesAt, std::as_bytes(frame.sprites)));
@@ -1079,8 +1082,24 @@ namespace Forest
 
     auto Renderer::ProbeBakeNs() const -> std::uint64_t { return m_impl->probeBakeNs; }
 
+    void Renderer::SetStreamWorkers(unsigned count)
+    {
+        if (!count || count > Stream::InFlight || m_impl->stream)
+            throw std::runtime_error("Select a valid worker count before loading terrain");
+        m_impl->streamWorkers = count;
+    }
+
+    void Renderer::FreezeStream()
+    {
+        const auto cells = Resident();
+        if (!cells.active || cells.pending || cells.missed)
+            throw std::runtime_error("Cannot freeze incomplete residency");
+        m_impl->frozen = true;
+    }
+
     void Renderer::Load(const Mesh &mesh, bool probes)
     {
+        m_impl->frozen = false;
         Drain();
         m_impl->Load(mesh, probes);
     }

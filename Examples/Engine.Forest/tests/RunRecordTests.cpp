@@ -127,6 +127,15 @@ namespace
                   std::getline(input, line) && line == "2,50,0,10000000000" && !std::getline(input, line),
               "Trace lost sample order or duration precision");
         ExpectFailure([&] { Forest::WriteTrace("", trace); });
+        Forest::FrameClock clock;
+        clock.Observe({"Forest page upload", {1, 0, 1}, 0, 0xfffffff0, 0xfffffff4, .5, 32}, 0);
+        clock.Observe({"Upload camera", {1, 0, 2}, 0, 0xfffffff5, 0xfffffff9, .5, 32}, 0);
+        clock.Observe({"Elsewhere", {1, 1, 1}}, 0);
+        Check(!clock.Complete(0), "Partial frames cannot be published");
+        clock.Observe({"Present", {1, 0, 3}, 0, 4, 8, .5, 32}, 0);
+        Check(clock.Complete(1) && clock.milliseconds[0] == 12.0 / 1e6, "Incorrect graphics queue span");
+        ExpectFailure([&] { Forest::WriteTrace("unused.csv", trace, {clock.milliseconds.data(), 1}); });
+        ExpectFailure([&] { clock.Observe({"Present", {1, 0, 4}, 0, 10, 12, 1, 64}, 0); });
     }
 }
 

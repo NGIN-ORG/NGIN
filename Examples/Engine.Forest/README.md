@@ -15,6 +15,19 @@ the view above the canopy. **R** returns to the trail. Watch for
 
 ## Play
 
+For comparison runs add `--trace --gpu-timings --record run.json` to
+`--benchmark N`. The CSV includes a graphics queue span in nanoseconds,
+from the first submitted list (including page upload) through the Present
+transition. It includes gaps and queue waits. The JSON reports its p95,
+time from player entry to first successful present, and memory sampled on
+the first, last and every 120th frame. Use `--paced` for a separate vsync
+run. The uncapped benchmark remains the default.
+
+Compare an indexed `--expedition` run with `--no-cull`, `--mesh` or
+`--serial-stream` (one cell worker) individually. Use `--stationary` alone
+and then with `--freeze-stream` for the same view with animation and fixed
+resident pages. Freezing requires a fully loaded stationary scene.
+
 For the streaming stress test, run `Engine.Forest --d3d12 --taa --width 640
 --height 360 --soak-seconds 1800 --memory-mib 1536 --soak-log soak.csv`.
 Keep the window visible. This separate, paced workload turns every 48 frames,

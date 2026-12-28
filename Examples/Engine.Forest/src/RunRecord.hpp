@@ -3,7 +3,7 @@
 #include "Benchmark.hpp"
 #include "Grove.hpp"
 
-#include <NGIN/Graphics/Types.hpp>
+#include <NGIN/Graphics/Graphics.hpp>
 #include <NGIN/Serialization/JSON/JsonBuilder.hpp>
 #include <NGIN/Serialization/JSON/JsonWriter.hpp>
 #include <fstream>
@@ -19,6 +19,50 @@ namespace Forest
         NGIN::UInt64 pollAcquireNs, updateSubmitNs, presentNs;
     };
 
+    // Queue completion is ordered, even when two drains split one frame.
+    // Include page uploads before the camera and waits for dependent work.
+    class FrameClock
+    {
+        NGIN::Graphics::QueuePoint m_first{};
+        NGIN::UInt64 m_begin{};
+        double m_period{};
+        unsigned m_bits{};
+        bool m_camera{};
+
+      public:
+        NGIN::Containers::Vector<double> milliseconds;
+
+        void Observe(const NGIN::Graphics::GpuTiming& sample, unsigned graphicsQueue)
+        {
+            if (sample.point.queue != graphicsQueue) return;
+            if (!m_bits)
+            {
+                if (!sample.validBits || sample.validBits > 64 || !(sample.periodNs > 0))
+                    throw std::runtime_error("Invalid graphics timestamp");
+                m_first = sample.point;
+                m_begin = sample.beginTick;
+                m_period = sample.periodNs;
+                m_bits = sample.validBits;
+            }
+            if (sample.point.device != m_first.device || sample.point.value < m_first.value ||
+                m_period != sample.periodNs || m_bits != sample.validBits)
+                throw std::runtime_error("Inconsistent graphics timestamps");
+            if (sample.label == "Upload camera")
+            {
+                if (m_camera) throw std::runtime_error("Missing GPU frame boundary");
+                m_camera = true;
+            }
+            if (sample.label != "Present") return;
+            if (!m_camera) throw std::runtime_error("Incomplete GPU frame");
+            const auto ticks = (sample.endTick - m_begin) & (UINT64_MAX >> (64 - m_bits));
+            milliseconds.PushBack(double(ticks) * m_period / 1e6);
+            m_bits = 0;
+            m_camera = false;
+        }
+
+        auto Complete(unsigned frames) const -> bool { return !m_bits && milliseconds.Size() == frames; }
+    };
+
     struct PassCost
     {
         std::string label;
@@ -26,14 +70,21 @@ namespace Forest
         double totalNs{}, peakNs{};
     };
 
-    inline void WriteTrace(const std::string &path, std::span<const HostInterval> intervals)
+    inline void WriteTrace(const std::string &path, std::span<const HostInterval> intervals,
+                           std::span<const double> graphicsMs = {})
     {
+        if (!graphicsMs.empty() && intervals.size() != graphicsMs.size())
+            throw std::runtime_error("GPU and CPU trace lengths differ");
         std::ofstream out(path, std::ios::binary);
         if (!out) throw std::runtime_error("Cannot open benchmark trace");
-        out << "sample,pollAcquireNs,updateSubmitNs,presentNs\n";
+        out << "sample,pollAcquireNs,updateSubmitNs,presentNs" << (graphicsMs.empty() ? "\n" : ",graphicsSpanNs\n");
         unsigned sample = 0;
         for (const auto &row : intervals)
-            out << ++sample << ',' << row.pollAcquireNs << ',' << row.updateSubmitNs << ',' << row.presentNs << '\n';
+        {
+            out << ++sample << ',' << row.pollAcquireNs << ',' << row.updateSubmitNs << ',' << row.presentNs;
+            if (!graphicsMs.empty()) out << ',' << std::uint64_t(graphicsMs[sample - 1] * 1e6 + .5);
+            out << '\n';
+        }
         out.close();
         if (!out) throw std::runtime_error("Benchmark trace write failed");
     }
@@ -59,6 +110,9 @@ namespace Forest
         std::uint64_t probeBytes{};
         std::uint64_t probeBakeNs{};
         bool scRgb{};
+        bool paced{}, stationary{}, freezeStream{}, serialStream{}, disableCull{};
+        std::uint64_t firstPresentNs{}, peakWorkingSet{}, peakLocalUsage{}, minimumBudget{};
+        double gpuP95Ms{};
     };
 
     // Build after timing finishes. Preserve argument boundaries even for paths containing spaces.
@@ -149,7 +203,8 @@ namespace Forest
         };
         const JSON::ObjectMember fields[] = {
             {"version", checked(json.UInt(1))},
-            {"benchmark", checked(json.String(run.expedition ? "Engine.Forest.Expedition"
+            {"benchmark", checked(json.String(run.stationary ? "Engine.Forest.Stationary"
+                                          : run.expedition ? "Engine.Forest.Expedition"
                                           : run.cameraRoute ? "Engine.Forest.Camera" : "Engine.Forest.Trail"))},
             {"wilderness", checked(run.voxel ? json.Null() : json.Object(stream))},
             {"command", checked(json.Array(command))},
@@ -179,7 +234,15 @@ namespace Forest
             {"hud", checked(json.Bool(run.hud))},
             {"validation", checked(json.Bool(run.validation))},
             {"timing", checked(json.String("Host intervals between successful presents, nearest-rank percentiles"))},
-            {"vsyncRequested", checked(json.Bool(false))},
+            {"vsyncRequested", checked(json.Bool(run.paced))},
+            {"culling", checked(json.Bool(!run.disableCull))},
+            {"frozenStream", checked(json.Bool(run.freezeStream))},
+            {"streamWorkers", checked(json.UInt(run.serialStream ? 1u : 3u))},
+            {"firstPresentNs", optionalUInt(run.firstPresentNs)},
+            {"peakWorkingSetBytes", optionalUInt(run.peakWorkingSet)},
+            {"peakLocalUsageBytes", optionalUInt(run.peakLocalUsage)},
+            {"minimumBudgetBytes", optionalUInt(run.minimumBudget)},
+            {"graphicsSpanP95Ms", checked(run.gpuP95Ms ? json.Double(run.gpuP95Ms) : json.Null())},
             {"simulationHz", checked(json.UInt(60))},
             {"warmup", checked(json.UInt(run.warmup))},
             {"samples", checked(json.UInt(run.samples))},
