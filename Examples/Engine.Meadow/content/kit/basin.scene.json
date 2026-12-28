@@ -18,7 +18,7 @@
     ]
   },
   "objects": [
-    {"id":8001,"name":"Overlook survey post","mesh":112,"local":[1,0,0,-3,0,1,0,16.91,0,0,1,12]},
+    {"id":8001,"name":"Overlook survey post","mesh":112,"local":[1,0,0,-2,0,1,0,16.33,0,0,1,12]},
     {"id":8002,"name":"Riverside oak","mesh":101,"local":[1,0,0,17,0,1,0,5.27,0,0,1,3]},
     {"id":8003,"parent":8002,"name":"Oak crown","mesh":102,"local":[1,0,0,0,0,1,0,0,0,0,1,0]},
     {"id":8004,"name":"Hazel at the bend","mesh":103,"local":[0.72,0,0,-6,0,0.72,0,17.5,0,0,0.72,10]},

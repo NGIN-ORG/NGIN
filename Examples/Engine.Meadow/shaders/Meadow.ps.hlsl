@@ -137,7 +137,11 @@ float4 main(Pixel p) : SV_Target0
         // solid spokes. Shadow coverage remains independent of the viewer.
         float3 face=cross(dx,dy);
         float incidence=abs(dot(eye,face))*rsqrt(max(1e-20,dot(face,face)));
+#ifdef WORLD_TILE
         clip(textureColor.a*smoothstep(.07,.27,incidence)-p.surface.w);
+#else
+        clip(textureColor.a*smoothstep(.06,.24,incidence)-p.surface.w);
+#endif
     }
     if (model==117)
         return River(p,eye,distance);
@@ -158,6 +162,9 @@ float4 main(Pixel p) : SV_Target0
     if (model == 105 || model == 108 || model==115)
     {
         float2 at = local.xz + local.y * float2(0.42,1.14);
+#ifdef WORLD_TILE
+        at = local.xz + float2(.064,-.096)*local.y;
+#endif
         float mottling = Noise(at * 3.8) - 0.5;
         float damp = Noise(at * 0.58);
         float grain = (Noise(at * 28 + mottling) - 0.5) * (1 - smoothstep(0.015,0.065,footprint));
@@ -167,14 +174,30 @@ float4 main(Pixel p) : SV_Target0
             base *= lerp(float3(0.54,0.56,0.85),float3(0.73,0.76,0.81),path);
         base *= 0.84 + 0.28 * damp + 0.30 * mottling + 0.39 * grain + 0.56 * dust;
 #ifdef WORLD_TILE
-        base *= .83+.34*Noise(at*.87+.28*mottling);
+        float heath=Noise(at*.112+.72*damp);
+        float loam=Noise(at*.87+.28*mottling);
+        base *= (.81+.38*loam)*lerp(float3(.82,.91,.94),float3(1.16,1.05,.89),heath);
         base *= lerp(float3(1.11,1.04,.89),float3(.84,.98,1.19),damp);
 #endif
         float reliefHeight = grain * 0.003 + dust * 0.0007;
         normal = normalize(normal - (dx * ddx(reliefHeight) + dy * ddy(reliefHeight)) / (footprint * footprint));
     }
+#ifdef WORLD_TILE
+    // At the tree line the same strata run up the slope and over the
+    // shoulder. Blend the perturbed normal as well as the albedo.
+    if (model==115 || model==116)
+    {
+        float rock=max(1-smoothstep(.45,.86,abs(surfaceNormal.y)),smoothstep(134,200,local.y));
+        float3 stone=base, worn=normal;
+        Outcrop(stone,worn,local,dx,dy,footprint);
+        float weight=model==116?1:rock;
+        base=lerp(base,stone,weight);
+        normal=normalize(lerp(normal,worn,weight));
+    }
+#else
     if (model==116 || (model==115 && abs(surfaceNormal.y)<.69))
         Outcrop(base,normal,local,dx,dy,footprint);
+#endif
     if (model >= 109 && model <= 113 && (p.uv.y > 4 || model == 111))
     {
         float2 uv = model == 111 ? float2(local.x, local.z - local.y) : p.uv;

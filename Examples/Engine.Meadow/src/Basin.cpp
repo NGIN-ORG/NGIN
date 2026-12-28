@@ -546,7 +546,14 @@ namespace Meadow
                 {
                     const float u = (i + rng.Next()) * (32.f / cells), v = (j + rng.Next()) * (32.f / cells);
                     const float y = plot.GroundAt(u, v);
-                    if (y < -.03f || std::abs(y - plot.GroundAt(u, v + .56f)) > .48f)
+                    // High alpine shelves and sheer slopes have exposed rock.
+                    // Measure both axes so tufts never project out of a wall.
+                    const float slopeX = plot.GroundAt(u + .28f, v) - plot.GroundAt(u - .28f, v);
+                    const float slopeZ = plot.GroundAt(u, v + .28f) - plot.GroundAt(u, v - .28f);
+                    // Irregular margins avoid a visible contour on a hillside.
+                    const float limit =
+                        .88f - .54f * Smooth(98, 182, y) + .17f * Noise((tile.x + u) * .52f, (tile.z + v) * .46f);
+                    if (y < -.03f || y > 193.f || slopeX * slopeX + slopeZ * slopeZ > limit * limit)
                         continue;
                     const float x = u + tile.x, z = v + tile.z;
                     const float patch = Noise(x * .53f, z * .57f), soil = Noise(.142f * x, .136f * z);

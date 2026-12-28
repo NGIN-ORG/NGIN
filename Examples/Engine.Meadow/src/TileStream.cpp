@@ -165,7 +165,13 @@ namespace Meadow
             p.target = 0;
             if (!p.storage && !p.pending && tick >= p.deniedUntil)
                 requests.push_back({id, priority});
-            if (!p.tile.level || id > roots * PerRoot)
+            // An eye on a boundary can require four whole sibling families.
+            // Keep the pinned roots and those families before buying finer
+            // geometry. A reduced cache has a coarser but stable ceiling.
+            const float reserve = roots == 1 ? 4.f : 32.f;
+            const float usable = (settings.budgetMiB - reserve) / views.size();
+            const unsigned finest = usable < 40 ? 3 : usable < 54 ? 2 : usable < 190 ? 1 : 0;
+            if (p.tile.level <= finest || id > roots * PerRoot)
                 return;
             const auto t = p.tile;
             p.error = 0;
@@ -176,7 +182,7 @@ namespace Meadow
                 const float dy = std::max(0.f, view.eye[1] - t.size * .42f);
                 const float d = std::sqrt(dx * dx + dz * dz + dy * dy);
                 const auto focal = std::clamp(view.pixelsPerRadian, 820.f, 1440.f);
-                const float cap = 1120.f * std::sqrt(settings.budgetMiB / (768.f * views.size()));
+                const float cap = 1000.f * std::sqrt(usable / 736.f);
                 p.error = std::max(p.error, std::min(settings.detail * focal, cap) * (t.size / 32) / std::max(1.f, d));
             }
             // Prefetch a guard band. Keep split families resident farther

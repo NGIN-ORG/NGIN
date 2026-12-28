@@ -2,8 +2,15 @@
 // horizontal axis on the return faces of a cliff to avoid vertical streaks.
 void Outcrop(inout float3 base,inout float3 normal,float3 pos,float3 dx,float3 dy,float footprint)
 {
+#ifdef WORLD_TILE
+    // A continuous, oblique projection keeps strata coherent around bends.
+    float2 at=float2(.78*pos.x+.62*pos.z+.11*pos.y,
+                     pos.y+.044*pos.x+.082*pos.z);
+    at.x+=1.3*Noise(pos.xz*.53);
+#else
     float2 at=float2(abs(normal.z)>abs(normal.x) ? pos.x+.31*pos.z : pos.z-.23*pos.x,
                      pos.y+.044*pos.x+.082*pos.z);
+#endif
     float warp=Noise(at*.27)-.5;
     at.y+=warp*.43+.078*Noise(at*1.14);
     float layers=Noise(at*float2(.35,2.1));
@@ -12,6 +19,11 @@ void Outcrop(inout float3 base,inout float3 normal,float3 pos,float3 dx,float3 d
     float seam=1-smoothstep(.0,.105,abs(layers-.38));
     float crack=1-smoothstep(.0,.069,abs(joints-.51));
     float relief=Noise(at*10.2+stone)-.5;
+#ifdef WORLD_TILE
+    relief*=1-smoothstep(.025,.11,footprint);
+    crack*=1-smoothstep(.06,.29,footprint);
+    seam*=1-smoothstep(.1,.42,footprint);
+#endif
     float grit=(Noise(at*48.1)-.5)*(1-smoothstep(.012,.065,footprint));
     float height=(layers+stone-.28*crack-.29*seam)*.063+relief*.023+grit*.004;
     float3 grain=(dx*ddx(height)+dy*ddy(height))/max(.000001,footprint*footprint);
@@ -19,6 +31,9 @@ void Outcrop(inout float3 base,inout float3 normal,float3 pos,float3 dx,float3 d
     base*=lerp(float3(.64,.70,.81),float3(1.16,1.02,.92),stone);
     base*=max(.15,.83+.4*layers-.26*crack-.28*seam+.39*relief+.43*grit);
     float moss=saturate((normal.y+warp*1.6-.42)*2.8);
+#ifdef WORLD_TILE
+    moss*=1-smoothstep(121,208,pos.y);
+#endif
     base=lerp(base,base*float3(.37,.63,.23),moss);
     base*=.56+.44*smoothstep(.03,.44,pos.y);
 }
