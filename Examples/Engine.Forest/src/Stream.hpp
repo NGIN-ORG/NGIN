@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Mesh.hpp"
+#include "Probes.hpp"
 #include <NGIN/Execution/ThreadPoolScheduler.hpp>
 #include <array>
 #include <atomic>
@@ -26,9 +26,10 @@ namespace Forest
 
         // The callback copies the page into staging. All offsets are absolute
         // vertex ordinals in the renderer's arena, including its static prefix.
-        using Upload = void (*)(void*, unsigned, std::span<const PackedVertex>);
-        explicit Stream(unsigned offset, const NGIN::Scene::Landscape& landscape = {})
-            : m_offset(offset), m_landscape(landscape)
+        // A far geometry page and its optional lighting page publish together.
+        using Upload = void (*)(void*, unsigned, std::span<const PackedVertex>, const ProbePage*);
+        explicit Stream(unsigned offset, const NGIN::Scene::Landscape& landscape = {}, bool probes = false)
+            : m_offset(offset), m_landscape(landscape), m_probes(probes)
         {
             m_stats.arenaBytes = Vertices * (sizeof(PackedVertex) + sizeof(unsigned));
         }
@@ -49,15 +50,17 @@ namespace Forest
         {
             Resident result{};
             NGIN::Containers::Vector<PackedVertex> vertices;
+            ProbePage probes;
             unsigned page{};
             bool busy{};
             std::exception_ptr failure;
             std::atomic<bool> ready{};
-            void Build(const NGIN::Scene::Landscape& landscape);
+            void Build(const NGIN::Scene::Landscape& landscape, bool bake);
         };
 
         unsigned m_offset;
         NGIN::Scene::Landscape m_landscape;
+        bool m_probes{};
         bool m_startup{true};
         Cell m_focus{}, m_detail{};
         Residency m_stats{};

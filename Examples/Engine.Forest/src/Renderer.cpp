@@ -244,9 +244,15 @@ namespace Forest
             if (useProbes)
             {
                 const auto started = NGIN::Time::MonotonicClock::Now().ToNanoseconds();
-                const auto field = BakeProbes(std::span(data.vertices).first(solidCount - landmarkVertices));
+                auto field = BakeProbes(std::span(data.vertices).first(solidCount - landmarkVertices));
+                if (data.wilderness)
+                {
+                    // Unpublished slots must reject lookups, including after a camera cut.
+                    field.Reserve(ProbePage::Offset(Stream::FarPages));
+                    while (field.Size() < ProbePage::Offset(Stream::FarPages)) field.PushBack(Probe{});
+                }
                 probeBakeNs = NGIN::Time::MonotonicClock::Now().ToNanoseconds() - started;
-                probes = Upload(cmd, std::as_bytes(std::span(field)), Access::VertexRead, "Route irradiance");
+                probes = Upload(cmd, std::as_bytes(std::span(field)), Access::VertexRead, "Forest irradiance");
             }
             else
             {
@@ -287,7 +293,7 @@ namespace Forest
                 // Preserve the nine helper indices for the fullscreen triangle and
                 // sprites. Leave matching padding in the vertex arena.
                 const auto offset = unsigned(data.indices.Size());
-                stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape);
+                stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape, useProbes);
                 NGIN::Containers::Vector<unsigned> expanded;
                 expanded.Reserve(offset + Stream::Vertices);
                 for (auto index : data.indices) expanded.PushBack(index);
@@ -317,13 +323,13 @@ namespace Forest
         {
             // Restart or an explicit camera cut can skip the guard band.
             // Treat it like scene load, never draw a partially filled horizon.
-            if (stream->Cut(eye)) stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape());
+            if (stream->Cut(eye)) stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape(), useProbes);
             struct Transfer
             {
                 Impl& renderer;
                 std::optional<CommandRecorder> recording;
             } transfer{*this};
-            const auto copy = [](void* data, unsigned first, std::span<const PackedVertex> vertices) {
+            const auto copy = [](void* data, unsigned first, std::span<const PackedVertex> vertices, const ProbePage* page) {
                 auto& transfer = *static_cast<Transfer*>(data);
                 auto& renderer = transfer.renderer;
                 auto& device = renderer.device;
@@ -332,15 +338,25 @@ namespace Forest
                     transfer.recording.emplace(Require(device.Record(Queue::Graphics, "Forest page upload")));
                     for (auto buffer : {renderer.mesh, renderer.woods, renderer.understory})
                         Require(transfer.recording->Barrier(buffer, Access::VertexRead, Access::CopyDest));
+                    if (renderer.useProbes)
+                        Require(transfer.recording->Barrier(renderer.probes, Access::VertexRead, Access::CopyDest));
                 }
                 const auto bytes = std::as_bytes(vertices);
-                auto upload = Require(device.CreateBuffer({bytes.size(), Memory::Upload, "Forest page"}));
+                auto upload = Require(device.CreateBuffer({bytes.size() + (page ? sizeof(*page) : 0),
+                                                           Memory::Upload, "Forest page"}));
                 Require(device.Write(upload, 0, bytes));
+                if (page) Require(device.Write(upload, bytes.size(), std::as_bytes(std::span(page->samples))));
                 const unsigned treesAt = renderer.solidCount + 9 + Stream::HorizonVertices;
                 const unsigned detailAt = treesAt + Stream::FarVertices;
                 const Buffer target = first >= detailAt ? renderer.understory : first >= treesAt ? renderer.woods : renderer.mesh;
                 const unsigned base = first >= detailAt ? detailAt : first >= treesAt ? treesAt : 0;
                 Require(transfer.recording->CopyBuffer(upload, 0, target, (first - base) * sizeof(PackedVertex), bytes.size()));
+                if (page)
+                {
+                    const auto slot = (first - treesAt) / Stream::FarCapacity;
+                    const auto offset = sizeof(Probe) * ProbePage::Offset(slot);
+                    Require(transfer.recording->CopyBuffer(upload, bytes.size(), renderer.probes, offset, sizeof(*page)));
+                }
                 Require(device.Destroy(upload));
             };
             if (stream->Update(eye, copy, &transfer)) previousShadow.reset();
@@ -348,6 +364,7 @@ namespace Forest
             {
                 for (auto buffer : {mesh, woods, understory})
                     Require(transfer.recording->Barrier(buffer, Access::CopyDest, Access::VertexRead));
+                if (useProbes) Require(transfer.recording->Barrier(probes, Access::CopyDest, Access::VertexRead));
                 Require(device.Submit(Require(transfer.recording->Close())));
             }
         }
@@ -578,7 +595,7 @@ namespace Forest
                 jitter = (jitter + 1) % JitterX.size();
             }
             else jitter = 0;
-            packet.temporal[3] = useProbes && frame.indirect ? 1.f : 0.f;
+            packet.temporal[3] = useProbes && frame.indirect ? (stream ? 2.f : 1.f) : 0.f;
             const auto base = solidCount + 9;
             packet.pages = {base, base + Stream::HorizonVertices, base + Stream::HorizonVertices + Stream::FarVertices, frame.debug};
             const std::array cameras{packet, previousView.value_or(packet)};
@@ -933,7 +950,8 @@ namespace Forest
 
     auto Renderer::ProbeBytes() const -> std::uint64_t
     {
-        return m_impl->useProbes ? sizeof(Probe) * Probe::Count : 0;
+        if (!m_impl->useProbes) return 0;
+        return sizeof(Probe) * (m_impl->stream ? ProbePage::Offset(Stream::FarPages) : Probe::Count);
     }
 
     auto Renderer::ProbeBakeNs() const -> std::uint64_t { return m_impl->probeBakeNs; }

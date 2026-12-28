@@ -48,7 +48,7 @@ namespace Forest
         }
     }
 
-    void Stream::Job::Build(const NGIN::Scene::Landscape& landscape)
+    void Stream::Job::Build(const NGIN::Scene::Landscape& landscape, bool bake)
     {
         const bool horizon = page >= FarPages + NearPages;
         const bool detailed = !horizon && page >= FarPages;
@@ -92,6 +92,7 @@ namespace Forest
             result.group = {};
             return;
         }
+        if (bake && page < FarPages) probes.Bake(result.cell, std::span(vertices));
         result.group = {(writer.low + writer.high) * .5f, Offset(page),
                         (writer.high - writer.low) * .5f + MotionMargin, unsigned(vertices.Size())};
     }
@@ -111,12 +112,17 @@ namespace Forest
         m_detail = detail;
         m_stats.uploaded = 0;
         if (!dirty && !moved && !m_stats.pending) return false;
+        const auto hasProbes = [&](const Job& job) { return m_probes && job.page < FarPages && job.result.group.count; };
+        const auto bytes = [&](const Job& job) {
+            return unsigned(job.vertices.Size() * sizeof(PackedVertex) + (hasProbes(job) ? sizeof(ProbePage) : 0));
+        };
         const auto publish = [&](Job& job) {
             auto& result = job.result;
             result.group.first += m_offset;
-            if (result.group.count) upload(context, result.group.first, {job.vertices.data(), job.vertices.Size()});
+            if (result.group.count) upload(context, result.group.first, std::span(job.vertices),
+                                           hasProbes(job) ? &job.probes : nullptr);
             m_resident[job.page] = result;
-            m_stats.uploaded += unsigned(job.vertices.Size() * sizeof(PackedVertex));
+            m_stats.uploaded += bytes(job);
             dirty = true;
         };
 
@@ -130,7 +136,7 @@ namespace Forest
             if (job.page < FarPages ? Range(job.result.cell, focus) <= outer :
                 job.page < FarPages + NearPages ? Range(job.result.cell, detail) <= inner : Range(job.result.cell, focus) <= distant)
             {
-                if (m_stats.uploaded + job.vertices.Size() * sizeof(PackedVertex) > ByteLimit) continue;
+                if (m_stats.uploaded + bytes(job) > ByteLimit) continue;
                 publish(job);
                 --budget;
             }
@@ -152,14 +158,14 @@ namespace Forest
             job.result.cell = cell;
             if (m_startup)
             {
-                job.Build(m_landscape);
+                job.Build(m_landscape, m_probes);
                 publish(job);
                 return;
             }
             job.busy = true;
             ++m_stats.pending;
             if (!m_workers.Execute(NGIN::Execution::WorkItem([this, &job]() noexcept {
-                try { job.Build(m_landscape); }
+                try { job.Build(m_landscape, m_probes); }
                 catch (...) { job.failure = std::current_exception(); }
                 job.ready.store(true, std::memory_order_release);
             }))) throw std::runtime_error("Unable to schedule a forest cell");

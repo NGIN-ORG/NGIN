@@ -168,9 +168,19 @@ namespace
 
     void Streaming()
     {
-        Stream stream(123);
-        const auto upload = [](void*, unsigned first, std::span<const PackedVertex> vertices) {
+        Stream stream(123, {}, true);
+        const auto upload = [](void*, unsigned first, std::span<const PackedVertex> vertices, const ProbePage* page) {
             Check(first >= 123 && first + vertices.size() <= 123 + Stream::Vertices, "Page crossed arena boundary");
+            if (page)
+            {
+                const auto& tag = page->samples.front();
+                const Cell cell{int(tag.bounce.x), int(tag.bounce.z)};
+                const auto mod = [](int v) { return unsigned(v + 4 * Stream::FarSide) % Stream::FarSide; };
+                const auto slot = mod(cell.x) + Stream::FarSide * mod(cell.z);
+                Check(tag.openness == 1 && cell.Wild() &&
+                      first == 123 + Stream::HorizonVertices + slot * Stream::FarCapacity,
+                      "Probe page diverged from geometry");
+            }
         };
         Vec3 eye{141, 2, -110};
         Check(stream.Update(eye, upload, nullptr), "Cold stream did not initialize");

@@ -1,25 +1,54 @@
-// Match Probe::Index. Coordinates sample the rest pose so tiny gusts and
-// head motion cannot move the indirect lighting around a stable branch.
+// Match Probe and ProbePage. The entire world shares an odd-metre XZ
+// lattice. Neighboring columns can come from different terrain heights.
 StructuredBuffer<float4> irradiance : register(t5);
+static const float4 OpenSky = float4(0,0,0,1);
 
-float4 Horizontal(uint offset, float2 uv)
+float4 ProbeColumn(int2 grid, float y, bool streamed)
 {
-    float4 a = lerp(irradiance[offset], irradiance[offset + 1], uv.x);
-    float4 b = lerp(irradiance[offset + 25], irradiance[offset + 26], uv.x);
-    return lerp(a, b, uv.y);
+    uint offset, stride, levels;
+    float base;
+    if (all(grid >= -16) && all(grid < 16))
+    {
+        uint2 local = uint2(grid + 16);
+        offset = local.x + 32 * local.y;
+        stride = 1024;
+        levels = 9;
+        base = -3;
+    }
+    else
+    {
+        if (!streamed) return OpenSky;
+        int2 cell = int2(floor(float2(grid) * .125));
+        uint2 local = uint2(grid - cell * 8);
+        // Add a multiple of 13 to keep negative world cell indices positive.
+        uint2 slot = uint2(cell + 65) % 13u;
+        uint page = 9216 + 513 * (slot.x + 13 * slot.y);
+        float4 tag = irradiance[page];
+        if (tag.w == 0 || any(tag.xz != float2(cell))) return OpenSky;
+        offset = page + 1 + local.x + 8 * local.y;
+        stride = 64;
+        levels = 8;
+        base = tag.y;
+    }
+    float q = (y - base) * .5;
+    float weight = saturate(min(q + 1, levels - q));
+    q = clamp(q, 0, float(levels - 1));
+    uint layer = min(uint(q), levels - 2);
+    offset += stride * layer;
+    float4 value = lerp(irradiance[offset], irradiance[offset + stride], q - layer);
+    return lerp(OpenSky, value, weight);
 }
 
 float4 Indirect(float3 world, float active)
 {
-    const float4 openAir = float4(0,0,0,1);
-    // A small vertical bias keeps terrain samples clear of the ground.
-    float3 q = (world + float3(24,3.55,24)) * .5;
-    float3 margin = min(q,float3(24,8,24)-q);
-    float weight = active * saturate(min(min(margin.x,margin.z)*.4,margin.y));
-    if (weight <= 0) return openAir;
-    uint3 cell = min(uint3(q),uint3(23,7,23));
-    float3 f = q - cell;
-    uint offset = cell.x + 25 * (cell.z + 25 * cell.y);
-    float4 light = lerp(Horizontal(offset,f.xz), Horizontal(offset + 625,f.xz), f.y);
-    return lerp(openAir, light, weight);
+    if (active == 0) return OpenSky;
+    // Use the rest pose so gusts cannot shift the lighting on a stable branch.
+    float2 q = world.xz * .5 - .5;
+    int2 cell = int2(floor(q));
+    float2 f = frac(q);
+    float y = world.y + .55;
+    bool streamed = active > 1;
+    float4 a = lerp(ProbeColumn(cell,y,streamed), ProbeColumn(cell + int2(1,0),y,streamed), f.x);
+    float4 b = lerp(ProbeColumn(cell + int2(0,1),y,streamed), ProbeColumn(cell + 1,y,streamed), f.x);
+    return lerp(a,b,f.y);
 }

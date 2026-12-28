@@ -40,7 +40,8 @@ reuse sun depth inside each stabilized region. Press G to restore wind. Try `--v
 
 ### Light probes
 
-The forest bakes sky visibility and diffuse bounce on scene load. Try
+The forest bakes sky visibility and diffuse bounce on scene load
+and streams additional lighting with the terrain. Try
 `--camera-route` and compare against `--camera-route --no-probes` at the
 same light setting. At the gate the path under the canopy picks up green
 from the foliage and warm reflections from nearby bark. Voxel editing
@@ -48,17 +49,27 @@ defaults to the faster sky approximation. Use `--probes` to include the
 bake on every voxel rebuild.
 
 The [baker](src/Probes.cpp) accumulates linearized tints and fractional
-area coverage in one-metre cells. Leaves block less than bark. Each of
-5,625 probes integrates 48 rays, recording upward sky visibility and a
-distance-weighted diffuse reflection estimate. The [vertex lookup](shaders/Probes.hlsli)
-interpolates eight neighbors at rest-pose coordinates. The grid spans
-48 × 16 × 48 m at two-metre spacing. Its edges fade into hemispherical sky
-lighting for the wilderness. Direct sun, lamp lighting and shadows remain
-separate. Thin walls can leak light. Wind and moving objects do not
-rebuild this field. For the broader technique, see NVIDIA's
+area coverage in one-metre cells. Leaves block less than bark. The central
+64 × 64 m route has 9,216 probes. Each integrates 48 rays, recording upward
+sky visibility and a distance-weighted diffuse reflection estimate.
+Wilderness workers bake 16 rays per probe into an 8 × 8 × 8 volume for
+each 16 m cell of the canopy ring. A page tag identifies the world cell
+and the vertical origin of its probes. Geometry and lighting publish in
+the same upload and count against the same per-frame transfer limit.
+
+The [vertex lookup](shaders/Probes.hlsli) interpolates eight neighbors on
+a two-metre lattice at rest-pose coordinates, including across page edges.
+Unpublished cells and mismatched tags fall back to sky lighting. The
+route and 169 lighting pages occupy 1,534,608 bytes in total. The run
+record's `probeBakeNs` covers the static initialization. Individual worker
+bakes run during cell generation. Direct sun, lamp lighting and shadows
+remain separate. Thin walls can leak light, and a cell's bake only sees
+its own geometry. Wind and moving objects do not rebuild this field.
+For the broader technique, see NVIDIA's
 [research on irradiance fields](https://research.nvidia.com/publication/2019-05_dynamic-diffuse-global-illumination-ray-traced-irradiance-fields).
 
-The [matched measurements](docs/probe-benchmarks.json) used one 600-frame
+The [earlier measurements](docs/probe-benchmarks.json) predate streamed
+lighting and the larger central volume. They used one 600-frame
 1440p indexed trail run per configuration and one separate timestamp run
 on the Windows RTX 4080 setup below. The switch was opt-in when recorded.
 Use `--no-probes` to reproduce runs with `probeBytes` equal to zero.
