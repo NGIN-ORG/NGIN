@@ -699,7 +699,8 @@ namespace Forest
             game.Update(game.TrailInput(), 1.f / 60);
         Renderer renderer(*device, o.shadow, o.mesh, o.hiz, o.taa || o.diagnostics, bool(o.diagnostics));
         if (o.serialStream) renderer.SetStreamWorkers(1);
-        renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks(), Mesh::Part::World, bool(o.diagnostics)), o.Bake(game.Voxel()));
+        renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks(), Mesh::Part::World, bool(o.diagnostics)),
+                      o.Bake(game.Voxel()), o.cameraRoute && !o.capture ? game.FirstCameraCut() : std::nullopt);
         if (o.diagnostics)
             renderer.WriteDiagnostics(game.Extract(o.width, o.height), o.width, o.height, o.diagnostics);
         else if (o.verify)
@@ -742,6 +743,9 @@ namespace Forest
             std::cout << "Route light probes | " << renderer.ProbeBytes() << " bytes | last bake "
                       << renderer.ProbeBakeNs() / 1e6 << " ms\n";
         const auto cells = renderer.Resident();
+        if (o.cameraRoute)
+            std::cout << "Camera cuts | " << cells.preparedCuts << " prepared, " << cells.coldCuts << " cold, "
+                      << cells.preparedBytes << " reserved bytes\n";
         if (cells.active)
         {
             std::cout << "Wilderness | " << cells.active << " cells, " << cells.refined << " detailed, "

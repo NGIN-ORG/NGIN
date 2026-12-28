@@ -190,6 +190,9 @@ namespace Forest
         }
         const JSON::ObjectMember stream[] = {
             {"arenaBytes", checked(json.UInt(r.arenaBytes))},
+            {"preparedBytes", checked(json.UInt(r.preparedBytes))},
+            {"preparedCuts", checked(json.UInt(r.preparedCuts))},
+            {"coldCuts", checked(json.UInt(r.coldCuts))},
             {"peakCells", checked(json.UInt(r.peakActive))},
             {"peakUpdateBytes", checked(json.UInt(r.peakUpload))},
             {"totalUploadedBytes", checked(json.UInt(r.totalBytes))},

@@ -5,6 +5,7 @@
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Memory/SmartPointers.hpp>
 #include <stdexcept>
+#include <optional>
 
 namespace Forest
 {
@@ -34,7 +35,7 @@ namespace Forest
         ~Renderer();
         void SetStreamWorkers(unsigned count);
         void FreezeStream();
-        void Load(const Mesh &, bool probes = false);
+        void Load(const Mesh &, bool probes = false, std::optional<Vec3> firstCut = {});
         auto UpdateLandmarks(const Mesh &) -> bool;
         void Present(const Frame &, const G::AcquiredImage &);
         void Preview(const Frame &, const G::AcquiredImage &, G::Rect region);

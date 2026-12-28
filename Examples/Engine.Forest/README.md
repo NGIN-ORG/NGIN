@@ -66,6 +66,14 @@ Use `ngin publish` with the same project, configuration and output arguments
 to create `dist/Engine.Forest-0.1.0-demo.zip`. See [PLAY.md](PLAY.md) for
 the packaged controls and [90-second route](content/review.scene.json).
 
+On a forest route, adjacent ticks separated by at least 32 metres on X
+or Z mark a hard cut. Playback holds the outgoing shot between those ticks.
+If the memory budget permits, the first destination is populated at load
+time. On the review route this adds 321,323,976 bytes on the device until
+the next scene load. The player reports the allocation and counts prepared
+and cold transitions separately. Ordinary play allocates no second view.
+
+
 To test software Vulkan such as llvmpipe when no hardware Vulkan adapter
 is available, use `-- --vulkan --allow-software --width 800 --height 450 --shadow-size 1024`.
 Add `--still-air` to stop vegetation movement. This allows the renderer to

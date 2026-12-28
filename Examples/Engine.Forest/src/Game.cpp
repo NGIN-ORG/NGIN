@@ -10,6 +10,12 @@ namespace Forest
     namespace
     {
         constexpr float Markers[] = {6, 1, -5, -11, -18};
+
+        auto IsCut(const NGIN::Scene::CameraKey& a, const NGIN::Scene::CameraKey& b) -> bool
+        {
+            return b.tick == a.tick + 1 &&
+                   std::max(std::abs(a.x - b.x), std::abs(a.z - b.z)) >= 2 * Cell::Side;
+        }
         struct Lookout
         {
             std::string_view name;
@@ -303,11 +309,24 @@ namespace Forest
                 m_route && !m_voxel ? m_route->Lights() : Lanterns{}};
     }
 
+    auto Game::FirstCameraCut() const -> std::optional<Vec3>
+    {
+        const auto& keys = m_world.Landscape().camera;
+        for (std::size_t i = 1; i < keys.Size(); ++i)
+            if (IsCut(keys[i-1], keys[i])) return Vec3{keys[i].x, keys[i].y, keys[i].z};
+        return {};
+    }
+
     auto Game::Camera(unsigned width, unsigned height, double tick) -> Frame
     {
         const auto& landscape = m_world.Landscape();
         if (m_voxel || !landscape.camera.Size()) throw std::runtime_error("No forest camera route");
-        const auto key = landscape.CameraAt(tick);
+        // A display refreshing between two adjacent cut keys must never
+        // fly through the intervening terrain for one frame.
+        const auto& keys = landscape.camera;
+        const auto next = std::ranges::lower_bound(keys, tick, {}, &NGIN::Scene::CameraKey::tick);
+        const bool hold = next != keys.begin() && next != keys.end() && tick < next->tick && IsCut(*(next - 1), *next);
+        const auto key = hold ? *(next - 1) : landscape.CameraAt(tick);
         auto frame = Extract(width, height);
         frame.eye = {key.x, key.y, key.z};
         frame.forward = {std::sin(key.yaw) * std::cos(key.pitch), std::sin(key.pitch),

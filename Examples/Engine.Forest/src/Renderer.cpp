@@ -150,6 +150,35 @@ namespace Forest
         bool useProbes{};
         std::uint64_t probeBakeNs{};
         NGIN::Memory::Scoped<Stream> stream;
+        // One declared destination, populated during scene load. The draw
+        // commands, static index data and frame slots are shared by both views.
+        struct CutView
+        {
+            Buffer mesh, woods, understory, probes;
+            NGIN::Memory::Scoped<Stream> stream;
+        };
+        std::optional<CutView> destination;
+        Residency traversal{};
+
+        void SwapDestination()
+        {
+            std::swap(mesh, destination->mesh);
+            std::swap(woods, destination->woods);
+            std::swap(understory, destination->understory);
+            std::swap(probes, destination->probes);
+            std::swap(stream, destination->stream);
+        }
+
+        static void Accumulate(Residency& total, const Residency& part)
+        {
+            total.missed += part.missed;
+            total.stale += part.stale;
+            total.totalBytes += part.totalBytes;
+            total.peakUpload = std::max(total.peakUpload, part.peakUpload);
+            total.peakPending = std::max(total.peakPending, part.peakPending);
+            total.peakActive = std::max(total.peakActive, part.peakActive);
+            total.maxRequestFrames = std::max(total.maxRequestFrames, part.maxRequestFrames);
+        }
         unsigned streamWorkers = Stream::Workers;
         bool frozen{};
         std::array<Slot, 3> slots;
@@ -213,13 +242,15 @@ namespace Forest
             return gpu;
         }
 
-        void Load(const Mesh &data, bool bake)
+        void Load(const Mesh &data, bool bake, std::optional<Vec3> firstCut)
         {
             const auto total = data.groups.Size() + (data.wilderness ? Stream::Pages : 0u);
             if (!data.groups.Size() || total > device.Info().maxDrawCount)
                 throw std::runtime_error("Mesh exceeds the device's indirect draw capacity");
             previousShadow.reset();
             previousView.reset();
+            traversal = {};
+            destination.reset();
             scene.Clear();
             groupCount = unsigned(total);
             solidCount = unsigned(data.vertices.Size());
@@ -256,6 +287,20 @@ namespace Forest
             std::cout << solidCount / 3 << " core triangles, " << data.groups.Size() << " core clusters\n";
             auto cmd = Require(device.Record(Queue::Graphics, "World upload"));
             useProbes = bake;
+            if (firstCut && data.wilderness)
+            {
+                const auto bytes = (std::uint64_t(Stream::Vertices) + solidCount + 9) * sizeof(PackedVertex) +
+                                   (bake ? sizeof(Probe) * ProbePage::Offset(Stream::FarPages) : 0);
+                const auto budget = device.Budget();
+                const auto cap = budget.available ? std::min<std::uint64_t>(6ull << 30, budget.budget / 5 * 4) : 6ull << 30;
+                // Allow space for both views, the expanded index buffer and frame targets.
+                if (budget.usage + 2 * bytes + (1ull << 30) <= cap)
+                {
+                    destination.emplace();
+                    traversal.preparedBytes = bytes;
+                }
+                else std::cout << "Insufficient budget to prepare camera cut\n";
+            }
             probeBakeNs = 0;
             if (useProbes)
             {
@@ -269,11 +314,14 @@ namespace Forest
                 }
                 probeBakeNs = NGIN::Time::MonotonicClock::Now().ToNanoseconds() - started;
                 probes = Upload(cmd, std::as_bytes(std::span(field)), Access::VertexRead, "Forest irradiance");
+                if (destination)
+                    destination->probes = Upload(cmd, std::as_bytes(std::span(field)), Access::VertexRead, "Cut irradiance");
             }
             else
             {
                 const Probe empty{{}, 1};
                 probes = Upload(cmd, std::as_bytes(std::span(&empty,1)), Access::VertexRead, "Open sky");
+                if (destination) destination->probes = probes;
             }
             if (hiz)
             {
@@ -311,6 +359,14 @@ namespace Forest
                 // sprites. Leave matching padding in the vertex arena.
                 const auto offset = unsigned(data.indices.Size());
                 stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape, useProbes, streamWorkers);
+                if (destination)
+                {
+                    destination->mesh = Upload(cmd, std::as_bytes(std::span(compact)), Access::VertexRead, "Cut geometry",
+                                               (Stream::HorizonVertices + 9) * sizeof(PackedVertex));
+                    destination->woods = arena(Stream::FarVertices, "Cut canopy");
+                    destination->understory = arena(Stream::NearVertices, "Cut understory");
+                    destination->stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape, useProbes, streamWorkers);
+                }
                 NGIN::Containers::Vector<unsigned> expanded;
                 expanded.Reserve(offset + Stream::Vertices);
                 for (auto index : data.indices) expanded.PushBack(index);
@@ -334,6 +390,12 @@ namespace Forest
             }
             const auto uploaded = Require(device.Submit(Require(cmd.Close())));
             for (auto& frame : slots) frame.boundsReady = uploaded;
+            if (destination)
+            {
+                SwapDestination();
+                UpdateStream(*firstCut, slots.front());
+                SwapDestination();
+            }
         }
 
         void UpdateStream(Vec3 eye, Slot& slot)
@@ -341,7 +403,20 @@ namespace Forest
             // Restart or an explicit camera cut can skip the guard band.
             // Treat it like scene load, never draw a partially filled horizon.
             if (stream->Cut(eye))
-                stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape(), useProbes, streamWorkers);
+            {
+                Accumulate(traversal, stream->Stats());
+                if (destination && !traversal.preparedCuts && !destination->stream->Cut(eye))
+                {
+                    SwapDestination();
+                    ++traversal.preparedCuts;
+                    previousShadow.reset();
+                }
+                else
+                {
+                    ++traversal.coldCuts;
+                    stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape(), useProbes, streamWorkers);
+                }
+            }
             // Ready pages share a fenced upload buffer. Record the copies only
             // after the last write, because a recorded source is pinned.
             struct Region
@@ -1098,6 +1173,10 @@ namespace Forest
     auto Renderer::Resident() const -> Residency
     {
         auto stats = m_impl->stream ? m_impl->stream->Stats() : Residency{};
+        Impl::Accumulate(stats, m_impl->traversal);
+        stats.coldCuts = m_impl->traversal.coldCuts;
+        stats.preparedCuts = m_impl->traversal.preparedCuts;
+        stats.preparedBytes = m_impl->traversal.preparedBytes;
         stats.stagingBytes = unsigned(m_impl->slots.size()) * Stream::ByteLimit;
         return stats;
     }
@@ -1125,17 +1204,17 @@ namespace Forest
         m_impl->frozen = true;
     }
 
-    void Renderer::Load(const Mesh &mesh, bool probes)
+    void Renderer::Load(const Mesh &mesh, bool probes, std::optional<Vec3> firstCut)
     {
         m_impl->frozen = false;
         Drain();
-        m_impl->Load(mesh, probes);
+        m_impl->Load(mesh, probes, firstCut);
     }
 
     auto Renderer::UpdateLandmarks(const Mesh &sites) -> bool
     {
         auto& r = *m_impl;
-        if (!r.stream || r.hiz || sites.vertices.Size() != r.landmarkVertices) return false;
+        if (!r.stream || r.hiz || r.destination || sites.vertices.Size() != r.landmarkVertices) return false;
         if (!r.landmarkVertices) return true;
         const auto first = r.solidCount - r.landmarkVertices;
         NGIN::Containers::Vector<PackedVertex> compact;

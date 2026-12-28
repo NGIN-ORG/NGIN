@@ -92,6 +92,16 @@ namespace
         Check(std::abs(route.Floor(-2.16f, -7, -1) - .48f) < .001f, "Bridge origin did not support the player");
         Check(route.Floor(0.f, -7, -1) == -1, "Deck extends beyond the handrail");
         Game game(false, &route);
+        Check(!game.FirstCameraCut(), "Continuous route allocated a cut view");
+        {
+            const Route review("review.scene.json");
+            Game tour(false, &review);
+            const auto cut = tour.FirstCameraCut();
+            Check(cut && cut->x == -344 && tour.Camera(640, 360, 3239.8).eye.x == 298 &&
+                  tour.Camera(640, 360, 3240).eye.x == -344, "Camera interpolated across a cut");
+            Check(tour.Camera(640, 360, 5400).eye.x == tour.Camera(640, 360, 0).eye.x,
+                  "Review tour did not return");
+        }
         const auto picked = Select(game.World(),route,lamp.position+Vec3{0,0,1},{0,0,-1});
         Check(picked.object == 11 && !picked.tree, "Preview lost authored ID on a nested lantern");
         NGIN::Scene::Landscape land;

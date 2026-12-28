@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Briar | Cut after warm-up",
+  "landscape": {
+    "wind": 1,
+    "strokes": [],
+    "camera": [
+      { "tick": 0,  "x": 298,  "y": 23, "z": -119, "yaw": 1.36, "pitch": -0.31, "fov": 1.03 },
+      { "tick": 30, "x": 298,  "y": 23, "z": -119, "yaw": 1.36, "pitch": -0.31, "fov": 1.03 },
+      { "tick": 31, "x": -344, "y": 27, "z": -126, "yaw": 1.49, "pitch": -0.29, "fov": 1.06 }
+    ]
+  },
+  "objects": [
+    { "id": 90, "name": "Woodland terrain reference", "mesh": 3900 }
+  ]
+}

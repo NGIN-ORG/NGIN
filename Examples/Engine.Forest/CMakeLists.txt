@@ -11,6 +11,7 @@ endforeach()
 add_library(ForestRoute STATIC src/Grove.cpp src/Route.cpp src/Stream.cpp src/Probes.cpp)
 target_link_libraries(ForestRoute PUBLIC NGIN::World NGIN::Base::IO NGIN::Base::Execution)
 configure_file(content/briar.scene.json briar.scene.json COPYONLY)
+configure_file(content/review.scene.json review.scene.json COPYONLY)
 add_executable(ForestRouteAssets EXCLUDE_FROM_ALL tools/RouteAssets.cpp)
 target_link_libraries(ForestRouteAssets PRIVATE ForestRoute)
 set(preview "${CMAKE_CURRENT_BINARY_DIR}/preview")
@@ -113,6 +114,14 @@ foreach(api IN LISTS apis)
             PASS_REGULAR_EXPRESSION "HDR active|HDR unavailable"
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error")
         add_test(NAME Forest.${api}.Expedition COMMAND Engine.Forest --${api} ${flags} --expedition --benchmark 4)
+        if(WIN32 AND NOT NGIN_FOREST_SOFTWARE)
+            add_test(NAME Forest.${api}.PreparedCut COMMAND Engine.Forest --${api} ${flags}
+                --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/cut.scene.json" --camera-route --taa --benchmark 4
+                --record "${CMAKE_CURRENT_BINARY_DIR}/cut-${api}.json" --trace --gpu-timings)
+            set_tests_properties(Forest.${api}.PreparedCut PROPERTIES TIMEOUT 120
+                PASS_REGULAR_EXPRESSION "Camera cuts . 1 prepared, 0 cold"
+                FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|Forest stream fell behind")
+        endif()
         set_tests_properties(Forest.${api}.Expedition PROPERTIES TIMEOUT 90
             PASS_REGULAR_EXPRESSION "0 inner cell misses"
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error|Forest stream fell behind")

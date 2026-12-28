@@ -72,6 +72,8 @@ namespace Forest
         unsigned peakActive{}, peakUpload{}, missed{};
         unsigned long long totalBytes{}, arenaBytes{};
         unsigned workers{}, stagingBytes{}, peakPending{}, maxRequestFrames{};
+        unsigned coldCuts{}, preparedCuts{};
+        unsigned long long preparedBytes{};
     };
 
     // Independent of the mutable voxel field. Safe to evaluate off thread.
