@@ -14,14 +14,12 @@ Surface ShadeVertex(uint id)
     float4 probe = Indirect(rest, cam.temporal.w);
     o.light = float4(ProjectLight(cam, o.world, false).xyz, probe.x);
     o.localLight = float4(LightUV(cam, o.world, true), probe.yz);
-    int3 signedNormal = int3(v.normal << 22, v.normal << 12, v.normal << 2) >> 22;
-    float3 normal = float3(signedNormal);
-    o.normal = normal * rsqrt(max(dot(normal, normal), 1));
+    o.normal = FaceNormal(v);
     float3 color = float3(v.tint & 255, (v.tint >> 8) & 255, (v.tint >> 16) & 255) / 255.0;
     o.tint = float4(color * color, probe.w);
-    if (v.material == 3)
+    if (v.material == 3 || v.material == 17)
         o.tint.rgb *= lerp(float3(.08,.14,.16), float3(1.38,1.19,.94), (v.tint >> 24) / 255.0);
-    if (v.material == 2)
+    if (v.material == 2 || v.material == 16)
         o.tint.rgb *= lerp(float3(.12,.22,.29), float3(1.35,1.25,1.02), (v.tint >> 24) / 255.0);
     o.sunShadow = cam.sunShadow;
     o.eyeDay = float4(cam.eyeTime.xyz, cam.viewport.z);
@@ -33,7 +31,6 @@ Surface ShadeVertex(uint id)
     o.seconds = cam.eyeTime.w;
     // Project on the widest plane of each leaf in its rest pose so the
     // markings follow the branch without stretching along steep needles.
-    float3 n = abs(o.normal);
-    o.canopy = n.y >= max(n.x,n.z) ? rest.xz : n.x > n.z ? rest.zy : rest.xy;
+    o.canopy = LeafUV(v,id);
     return o;
 }

@@ -12,6 +12,25 @@ StructuredBuffer<Vertex> mesh : register(t1);
 
 float3 Position(Vertex v) { return float3(v.xy, v.z); }
 
+float3 FaceNormal(Vertex v)
+{
+    int3 signedNormal = int3(v.normal << 22, v.normal << 12, v.normal << 2) >> 22;
+    float3 n = float3(signedNormal);
+    return n * rsqrt(max(dot(n, n), 1));
+}
+
+float2 LeafUV(Vertex v, uint id)
+{
+    if ((v.material & 127) == 17)
+    {
+        uint corner = id % 3;
+        return float2(.5 * corner, corner == 1 ? 1 : 0);
+    }
+    float3 n = abs(FaceNormal(v));
+    float3 p = Position(v);
+    return (n.y >= max(n.x,n.z) ? p.xz : n.x > n.z ? p.zy : p.xy) * .46;
+}
+
 float3 Wind(Vertex v, Camera cam)
 {
     float3 p = Position(v);
@@ -29,6 +48,8 @@ float3 Wind(Vertex v, Camera cam)
         amount = 1 - smoothstep(13 + scatter * 4, 23 + scatter * 3, distanceXZ);
         v.material &= 127;
     }
+    if (v.material == 16) v.material = 2;
+    if (v.material == 17) v.material = 3;
     if (v.material == 2 || v.material == 3 || v.material == 5 || v.material == 13)
     {
         float t = cam.eyeTime.w;

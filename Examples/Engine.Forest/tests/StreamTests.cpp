@@ -1,4 +1,5 @@
 #include "../src/Stream.hpp"
+#include "../src/Foliage.hpp"
 #include <bit>
 #include <chrono>
 #include <cstdio>
@@ -12,6 +13,27 @@ namespace
     void Check(bool success, const char* message)
     {
         if (!success) throw std::runtime_error(message);
+    }
+
+    void Foliage()
+    {
+        const FoliageTile tile;
+        for (auto mask : {1, 3})
+        {
+            double base = 0;
+            for (unsigned level = 0; level < FoliageTile::Levels; ++level)
+            {
+                const auto& image = tile[level];
+                auto side = FoliageTile::Side >> level;
+                Check(image.Size() == side * side, "Missing foliage mip");
+                unsigned hits = 0;
+                for (const auto& pixel : image) hits += pixel[mask] >= 128;
+                auto fraction = double(hits) / double(image.Size());
+                if (!level) base = fraction;
+                if (level <= 4) Check(std::abs(fraction - base) < .08, "Leaf mask density changed with distance");
+            }
+            Check(base > .25 && base < .9, "Leaf masks should have visible negative space");
+        }
     }
 
     struct Terrain
@@ -181,7 +203,7 @@ namespace
                     Check(Cross(b-a,c-a).y > 0 && !(material & Detail), "Invalid stream ribbon");
                     ++out.water;
                     break;
-                case 3: ++out.spears; break;
+                case 17: ++out.spears; break;
                 case 4: ++out.granite; break;
                 case 5: ++out.blooms; break;
             }
@@ -230,6 +252,7 @@ int main(int argc, char** argv)
 {
     try
     {
+        Foliage();
         Borders();
         StableLayers();
         Strokes();

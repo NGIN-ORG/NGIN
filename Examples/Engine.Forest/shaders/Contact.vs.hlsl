@@ -1,9 +1,9 @@
-#include "Inputs.hlsli"
+#include "Shadow.hlsli"
 #ifdef NGIN_OPENGL
-float4 main([[vk::location(1)]] uint id : NGIN_VERTEX_ID) : SV_Position
+Caster main([[vk::location(1)]] uint id : NGIN_VERTEX_ID)
 #else
-float4 main(uint id : SV_VertexID) : SV_Position
+Caster main(uint id : SV_VertexID)
 #endif
 {
-    return ProjectLight(view[0], Wind(mesh[id], view[0]), true);
+    return Cast(id, true);
 }

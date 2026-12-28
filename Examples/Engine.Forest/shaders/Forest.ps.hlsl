@@ -1,4 +1,5 @@
 #include "Surface.hlsli"
+#include "Coverage.hlsli"
 Texture2D<float> shadowMap : register(t2);
 Texture2D<float> contactMap : register(t3);
 
@@ -38,7 +39,7 @@ float Grain(float2 uv)
 
 float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, float distance, float footprint)
 {
-    if (distance > 25 || material == 3 || material == 5 || material == 7 || material == 11 || material == 12)
+    if (distance > 25 || material == 3 || material == 5 || material == 7 || material == 11 || material == 12 || material >= 16)
         return base;
     float2 uv = material == 2 ? canopy * 8 : (p.xz + p.y * float2(.61,-.87)) * 5;
     if (material == 1)
@@ -121,7 +122,8 @@ float4 main(Surface i) : SV_Target0
     float3 sun = i.sunShadow.xyz;
     float3 n = dot(i.normal, v) < 0 ? -i.normal : i.normal;
     float footprint = length(fwidth(i.world));
-    bool leaf = i.material == 2 || i.material == 3 || i.material == 5 || i.material == 13 || i.material == 14;
+    float veins = LeafCoverage(i.canopy, i.material);
+    bool leaf = i.material == 2 || i.material == 3 || i.material == 5 || i.material == 13 || i.material == 14 || i.material == 16 || i.material == 17;
     float diffuse = dot(n, sun);
     uint w, h;
     shadowMap.GetDimensions(w,h);
@@ -143,7 +145,7 @@ float4 main(Surface i) : SV_Target0
     if (leaf) ambient = lerp(ambient, sky, .46);
     float glow = pow(saturate(dot(-v,sun)), 6);
     float3 sunlight = lerp(float3(2.04,.52,.15), float3(3.35,2.17,.92), day);
-    float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy, n, i.material, distance, footprint);
+    float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy, n, i.material, distance, footprint) * veins;
     float rough = i.material == 10 ? .33 : leaf ? .59 : i.material == 9 ? .57 : i.material == 6 ? .73 : .84;
     float metal = i.material == 10 ? .83 : 0;
     float3 direct = Direct(n, v, sun, albedo, rough, metal);

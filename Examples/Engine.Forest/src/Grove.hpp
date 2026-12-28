@@ -31,6 +31,9 @@ namespace Forest
 
     auto Trail(float z) -> float;
     auto River(float x) -> float;
+    auto ChannelZ(float x, float z) -> float;
+    auto Waterline(float x) -> float;
+    auto Height(float x, float z, const NGIN::Scene::Landscape& landscape) noexcept -> float;
 
     struct Cell
     {

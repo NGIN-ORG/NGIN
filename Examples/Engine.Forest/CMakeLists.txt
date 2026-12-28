@@ -49,7 +49,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 ngin_compile_shaders(Engine.Forest ${shader_options}
     shaders/Cull.cs.hlsl shaders/Shadow.vs.hlsl shaders/Contact.vs.hlsl shaders/Forest.vs.hlsl shaders/Forest.ps.hlsl
-    shaders/MeshCull.cs.hlsl shaders/Forest.ms.hlsl
+    shaders/MeshCull.cs.hlsl shaders/Forest.ms.hlsl shaders/Shadow.ps.hlsl
     shaders/Occluders.vs.hlsl shaders/DepthCull.cs.hlsl shaders/DepthMeshCull.cs.hlsl
     shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Display.ps.hlsl
     shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl

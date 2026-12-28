@@ -21,7 +21,8 @@ namespace Forest
         constexpr float Tau = 6.28318530718f;
         constexpr float BlockSize = 2.f / 3.f;
         constexpr int SeaLevel = 12;
-        enum Material : unsigned { Soil, Bark, Leaf, Grass, Stone, Flower, Path, Voxel, Heartwood, StreamWater = 12 };
+        enum Material : unsigned { Soil, Bark, Leaf, Grass, Stone, Flower, Path, Voxel, Heartwood, StreamWater = 12,
+                                   Pine = 16, Blade = 17 };
 
         auto Hash(unsigned x) -> unsigned
         {
@@ -50,16 +51,6 @@ namespace Forest
         auto Mix(Vec3 a, Vec3 b, float t) -> Vec3 { return a + (b - a) * t; }
         auto Distance(float x, float z) -> float { return std::abs(x - Trail(z)); }
         auto HalfWidth(float z) -> float { return .98f + .19f * std::cos(z * .65f) + .09f * std::sin(z * 1.53f); }
-
-        // The channel is independent of page boundaries. A shallow gravel
-        // bed meets a continuous ribbon at a common water level on both banks.
-        auto ChannelZ(float x, float z) -> float
-        {
-            const auto reach = std::floor(z / 246.f);
-            return (reach + .5f) * 246.f + 19.f * std::sin(x * .037f + reach) +
-                   4.7f * std::cos(x * .121f - reach * 3.f) + 1.16f * std::sin(x * .25f);
-        }
-        auto Waterline(float x) -> float { return 2.3f + .72f * std::sin(x * .019f); }
 
         auto InitialHeight(float x, float z) -> float
         {
@@ -412,10 +403,10 @@ namespace Forest
                         const auto peak = i >= 31 ? crown : base + Up * (.44f * r + .042f * h);
                         const auto edge = side * (r * .33f);
                         const auto color = leaf * ((.7f + .49f * t) * rng.Next(.8f, 1.18f));
-                        Tri(peak, mid + edge, tip, color, Leaf, {.4f, .72f, 1});
-                        Tri(peak, tip, mid - edge, color * .95f, Leaf, {.4f, 1, .72f});
-                        Tri(base, tip, mid + edge, color * .85f, Leaf, {.19f, 1, .82f});
-                        Tri(base, mid - edge, tip, color * .74f, Leaf, {.19f, .82f, 1});
+                        Tri(peak, mid + edge, tip, color, Pine, {.4f, .72f, 1});
+                        Tri(peak, tip, mid - edge, color * .95f, Pine, {.4f, 1, .72f});
+                        Tri(base, tip, mid + edge, color * .85f, Pine, {.19f, 1, .82f});
+                        Tri(base, mid - edge, tip, color * .74f, Pine, {.19f, .82f, 1});
                         if (!fine) continue;
                         const auto bough = DetailAt(base);
                         bough.Stem(base, mid, .033f, .014f, trunk, 3);
@@ -425,8 +416,8 @@ namespace Forest
                             const auto b = a + edge * ((k % 2 ? -1 : 1) * tips.Next(.84f, 1.61f)) +
                                            (d * .36f - Up * tips.Next(.12f, .44f)) * r;
                             const auto sprig = DetailAt(a);
-                            sprig.Tri(a, b, Mix(a, tip, .59f), color * tips.Next(.95f, 1.28f), Leaf, {.25f, 1, .81f});
-                            sprig.Tri(a, b + Up * (.16f * r), b, color * .8f, Leaf, {.25f, .9f, 1});
+                            sprig.Tri(a, b, Mix(a, tip, .59f), color * tips.Next(.95f, 1.28f), Pine, {.25f, 1, .81f});
+                            sprig.Tri(a, b + Up * (.16f * r), b, color * .8f, Pine, {.25f, .9f, 1});
                         }
                     }
                     return;
@@ -725,6 +716,22 @@ namespace Forest
         };
     }
 
+    // The channel is independent of page boundaries. A shallow gravel
+    // bed meets a continuous ribbon at a common water level on both banks.
+    auto ChannelZ(float x, float z) -> float
+    {
+        const auto reach = std::floor(z / 246.f);
+        return (reach + .5f) * 246.f + 19.f * std::sin(x * .037f + reach) +
+               4.7f * std::cos(x * .121f - reach * 3.f) + 1.16f * std::sin(x * .25f);
+    }
+
+    auto Waterline(float x) -> float { return 2.3f + .72f * std::sin(x * .019f); }
+
+    auto Height(float x, float z, const NGIN::Scene::Landscape& landscape) noexcept -> float
+    {
+        return SurfaceAt(x, z, landscape);
+    }
+
     auto Grow(Cell cell, bool detailed, TriangleSink sink, void* context,
               const NGIN::Scene::Landscape& landscape, bool includeFringe) -> Population
     {
@@ -990,7 +997,7 @@ namespace Forest
                 const auto foot = base + dir * .113f;
                 const auto width = Cross(dir, Up) * rng.Next(.033f, .071f);
                 const auto tip = foot + (Up * rng.Next(.65f, 1.2f) + dir * rng.Next(.18f, .93f)) * size;
-                model.DetailAt(base).Tri(foot - width, tip, foot + width, tint, Grass, {0, 1, 0});
+                model.DetailAt(base).Tri(foot - width, tip, foot + width, tint, Blade, {0, 1, 0});
             }
         }
         return population;
