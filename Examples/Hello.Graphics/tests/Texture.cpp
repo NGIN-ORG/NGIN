@@ -206,6 +206,26 @@ namespace
                 {
                     auto* dest = bytes.data() + mip * 2048 + y / block * 256 + x / block * BytesPerBlock(format);
                     if (block == 1) std::memcpy(dest, &rgba[mip], 4);
+                    else if (format == Format::BC3 || format == Format::BC3Srgb)
+                    {
+                        dest[0] = std::byte{128};
+                        std::memcpy(dest + 8, &bc1[mip], 2);
+                    }
+                    else if (format == Format::BC5)
+                    {
+                        // Two independent UNORM endpoints, selected by zero indices.
+                        if (mip == 0 || mip == 3) dest[0] = std::byte{255};
+                        if (mip == 1 || mip == 3) dest[8] = std::byte{255};
+                    }
+                    else if (format == Format::BC7 || format == Format::BC7Srgb)
+                    {
+                        // Mode 6, all indices zero. Give endpoint 0 a set P-bit and opaque alpha.
+                        std::uint64_t first = 0x40u | (std::uint64_t{1} << 63);
+                        for (unsigned c = 0; c < 4; ++c)
+                            if (mip == c || mip == 3 || c == 3)
+                                first |= std::uint64_t{127} << (7 + c * 14);
+                        std::memcpy(dest, &first, 8);
+                    }
                     else std::memcpy(dest, &bc1[mip], 2);
                 }
 
@@ -257,8 +277,10 @@ namespace
                     throw std::runtime_error("Material row mismatch in mip " + std::to_string(mip));
             }
         Require(device.Read(result, 0, std::as_writable_bytes(std::span(samples))));
-        const decltype(samples) expected{{{block == 1 ? .21586f : 1.f, 0, 0, 1}, {0, .5f, .5f, 1}, {1, 1, 1, 1},
-                                         {0, 0, 1, 1}, {0, 0, 1, 1}, {0, 0, 1, 1}}};
+        const auto alpha = format == Format::BC3 || format == Format::BC3Srgb ? 128.f / 255 : 1.f;
+        const auto blue = format == Format::BC5 ? 0.f : 1.f;
+        const decltype(samples) expected{{{block == 1 ? .21586f : 1.f, 0, 0, alpha}, {0, .5f, blue * .5f, alpha},
+                                         {1, 1, blue, alpha}, {0, 0, blue, alpha}, {0, 0, blue, alpha}, {0, 0, blue, alpha}}};
         for (unsigned i = 0; i < samples.size(); ++i)
             for (unsigned j = 0; j < 4; ++j)
                 if (!(std::abs(samples[i][j] - expected[i][j]) < .005f))
@@ -287,7 +309,10 @@ try
     if (device->Info().maxStorageTextures >= 3) TestStorage(*device);
     else std::cout << "Insufficient typed storage texture slots for shadow test\n";
     TestMips(*device, Format::RGBA8Srgb);
-    if (device->Info().bcTextures) TestMips(*device, Format::BC1Srgb);
+    if (device->Info().bcTextures)
+        for (auto format : {Format::BC1, Format::BC1Srgb, Format::BC3, Format::BC3Srgb,
+                            Format::BC5, Format::BC7, Format::BC7Srgb})
+            TestMips(*device, format);
     std::cout << argv[1] << " matched four levels, trilinear interpolation and clamped tail, BC "
               << device->Info().bcTextures << ", max anisotropy " << device->Info().maxAnisotropy << '\n';
     return 0;

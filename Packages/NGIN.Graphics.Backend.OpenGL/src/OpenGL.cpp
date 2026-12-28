@@ -196,6 +196,8 @@ namespace NGIN::Graphics::OpenGL
                     glSamplerParameteri(id, GL_TEXTURE_MAG_FILTER, filter);
                     glSamplerParameteri(id, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
                     glSamplerParameteri(id, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                    glSamplerParameterf(id, GL_TEXTURE_MIN_LOD, Sampling{}.minLod);
+                    glSamplerParameterf(id, GL_TEXTURE_MAX_LOD, Sampling{}.maxLod);
                 };
                 sampler(m_state.linear, GL_LINEAR);
                 sampler(m_state.nearest, GL_NEAREST);

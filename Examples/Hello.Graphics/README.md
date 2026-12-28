@@ -83,7 +83,7 @@ and bandwidth for the intended workload before changing a product default.
 ## Run the native test suite
 
 The `Graphics.<api>.Texture` check uploads four sRGB mip levels, verifies
-raw bytes including BC1 on supporting hardware, and samples a filtered
+raw bytes including BC1, BC3, BC5 and BC7 on supporting hardware, and samples a filtered
 chain and an anisotropic tail. On devices exposing three or more storage
 slots it also draws a [masked depth pass](tests/Mask.ps.hlsl) and uses
 [typed storage images](tests/Storage.cs.hlsl) to verify all 64 coverage
@@ -91,6 +91,9 @@ samples. This exercises an independent mip view as a compute destination.
 On devices with independent attachment blending, the [two-output pass](tests/Pair.ps.hlsl)
 also verifies color preservation, sRGB blending and read-only depth.
 See the [sampling contract](../../docs/guides/ngin-graphics.md#filter-a-resident-mip-chain).
+The fixture uses simple constant-color blocks so the expected values can
+be checked independently of a compressor. [Direct3D block formats](https://learn.microsoft.com/en-us/windows/win32/direct3d11/texture-block-compression-in-direct3d-11)
+and [BC7 mode 6](https://learn.microsoft.com/en-us/windows/win32/direct3d11/bc7-format-mode-reference).
 
 The CMake harness builds the same sources and adds opt-in tests. For example,
 on a Linux desktop with XCB headers, the NGIN.UI text dependencies, the SDKs

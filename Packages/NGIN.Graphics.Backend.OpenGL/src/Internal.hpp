@@ -57,6 +57,7 @@ namespace NGIN::Graphics::OpenGL
         GLuint framebuffer{}, vao{}, nearest{}, linear{}, ordinals{};
         GLuint capacity{};
         mutable GLuint activeColors{};
+        mutable std::array<Sampling, 2> sampling{};
     };
 
     auto ResolveDrawCount() -> PFNGLMULTIDRAWELEMENTSINDIRECTCOUNTPROC;

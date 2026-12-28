@@ -145,6 +145,8 @@ namespace NGIN::Graphics::OpenGL
                 // This provider supports one sampler per program. Configure the shared object
                 // on the GL thread in recorded order, before any of the corresponding draws.
                 ops.EmplaceBack([linear, sampling](const State& state) {
+                    if (state.sampling[linear] == sampling) return;
+                    state.sampling[linear] = sampling;
                     const auto id = linear ? state.linear : state.nearest;
                     glSamplerParameteri(id, GL_TEXTURE_WRAP_S, sampling.repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
                     glSamplerParameteri(id, GL_TEXTURE_WRAP_T, sampling.repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
