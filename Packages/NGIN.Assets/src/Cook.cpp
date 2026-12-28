@@ -1,19 +1,10 @@
+#include "CookInput.hpp"
 #include "Format.hpp"
-#include <NGIN/Assets/Meshlets.hpp>
-
-#include <NGIN/IO/FileView.hpp>
-#include <NGIN/IO/FileSystemUtilities.hpp>
-#include <NGIN/IO/LocalFileSystem.hpp>
+#include <NGIN/Assets/Cook.hpp>
 #include <NGIN/Serialization/JSON/JsonParser.hpp>
-#include <NGIN/Serialization/XML/XmlParser.hpp>
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <cmath>
-#include <iostream>
-#include <stdexcept>
-#include <string>
 
 namespace
 {
@@ -22,87 +13,6 @@ namespace
     using namespace NGIN::Assets::Format;
     using Containers::Vector;
     namespace JSON = Serialization::JSON;
-
-    // An optional offline pass over a finished pack. The CookAssets action
-    // still owns exactly one .ngap, independently of any meshlet consumer.
-    void Sidecar(IO::IFileSystem& fs, int argc, char** argv)
-    {
-        if (argc != 5 || IO::Path(argv[2]).Extension() != "ngap" || IO::Path(argv[4]).Extension() != "ngml")
-            throw std::runtime_error("Usage: ngin-asset-cooker --meshlets pack.ngap mesh-id output.ngml");
-        const std::string_view value = argv[3];
-        const auto end = value.data() + value.size();
-        AssetId id{};
-        const auto [p, ec] = std::from_chars(value.data(), end, id.value);
-        if (ec != std::errc{} || p != end || !id.value) throw std::runtime_error("Invalid mesh ID");
-        IO::FileView storage;
-        if (!storage.Open(IO::Path(argv[2]))) throw std::runtime_error("Cannot open meshlet source pack");
-        const auto pack = PackView::Open(storage.Data());
-        if (!pack) throw std::runtime_error(std::string(pack.error()));
-        auto output = CookMeshlets(*pack, id);
-        if (!output) throw std::runtime_error(std::string(output.error()));
-        const std::span<const Byte> bytes{output->data(), output->Size()};
-        const auto check = ReadMeshlets(*pack, id, bytes);
-        if (!check) throw std::runtime_error(std::string(check.error()));
-        if (auto result = IO::WriteAllBytesAtomic(fs, IO::Path(argv[4]), bytes, {.createParentDirectories = true}); !result)
-            throw std::runtime_error(result.error().message.CStr());
-        std::cout << check->meshlets.Size() << " meshlets, " << check->levels.Size() << " levels, "
-                  << bytes.size() << " sidecar bytes\n";
-    }
-
-    struct Request
-    {
-        IO::Path output;
-        Vector<IO::Path> inputs;
-    };
-
-    auto ReadText(IO::IFileSystem& fs, const IO::Path& path) -> Text::String
-    {
-        const auto info = fs.GetInfo(path);
-        if (!info || !info->exists) throw std::runtime_error("Cannot access " + std::string(path.View()));
-        if (info->size > Serialization::ParseLimits{}.maxInputBytes)
-            throw std::runtime_error("Source exceeds parser limit: " + std::string(path.View()));
-        auto text = IO::ReadAllText(fs, path);
-        if (!text) throw std::runtime_error(std::string(path.View()) + ": " + text.error().message.CStr());
-        return std::move(*text);
-    }
-
-    auto Parse(IO::IFileSystem& fs, int argc, char** argv) -> Request
-    {
-        Request request;
-        if (argc == 3 && std::string_view(argv[1]) == "--context")
-        {
-            const auto context = ReadText(fs, IO::Path(argv[2]));
-            const auto xml = Serialization::XML::Parse({context.Data(), context.Size()});
-            if (!xml) throw std::runtime_error("Invalid asset generator XML");
-            const auto root = xml->Root();
-            const auto sources = root.FirstChild("Sources");
-            const auto outputs = root.FirstChild("Outputs");
-            if (root.Name() != "GeneratorContext" || !root.Attribute("Version") ||
-                root.Attribute("Version")->Value() != "1" || !sources || !outputs ||
-                outputs->Children().Size() != 1)
-                throw std::runtime_error("Expected a version 1 generator context and one output");
-            const auto output = outputs->FirstChild("Generated");
-            if (const auto options = root.FirstChild("Options"); options && options->Children().Size())
-                throw std::runtime_error("CookAssets version 1 does not accept options");
-            if (!output || !output->Attribute("Path") || !output->Attribute("Role") ||
-                output->Attribute("Role")->Value() != "File")
-                throw std::runtime_error("CookAssets requires a File output");
-            request.output = IO::Path(output->Attribute("Path")->Value());
-            for (const auto file : sources->Children("File"))
-            {
-                if (!file.Attribute("Path")) throw std::runtime_error("Missing asset source path");
-                request.inputs.EmplaceBack(file.Attribute("Path")->Value());
-            }
-        }
-        else if (argc >= 4 && std::string_view(argv[1]) == "--output")
-        {
-            request.output = IO::Path(argv[2]);
-            for (int i = 3; i < argc; ++i) request.inputs.EmplaceBack(argv[i]);
-        }
-        if (!request.inputs.Size() || request.output.Extension() != "ngap")
-            throw std::runtime_error("Usage: ngin-asset-cooker --output pack.ngap source.asset.json ...");
-        return request;
-    }
 
     struct Source
     {
@@ -136,7 +46,7 @@ namespace
     auto Load(IO::IFileSystem& fs, const IO::Path& path) -> Source
     {
         Source source{path};
-        const auto text = ReadText(fs, path);
+        const auto text = ReadCookInput(fs, path);
         const std::string_view bytes{text.Data(), text.Size()};
         auto document = JSON::Parse(bytes);
         if (!document)
@@ -285,31 +195,39 @@ namespace
             }
         }
     }
+}
 
-    void Cook(IO::IFileSystem& fs, const Request& request)
+namespace NGIN::Assets
+{
+    auto Cook(IO::IFileSystem& fs, std::span<const IO::Path> inputs, std::span<const Byte> cache)
+        -> Utilities::Expected<CookedPack, Text::String>
+    try
     {
-        Vector<Source> sources(request.inputs.Size());
-        for (const auto& path : request.inputs)
+        using namespace Format;
+        using Containers::Vector;
+        if (inputs.empty()) throw std::runtime_error("No asset sources");
+        CookedPack pack;
+        Vector<Source> sources(inputs.size());
+        for (const auto& path : inputs)
         {
             if (!path.View().ends_with(".asset.json"))
                 throw std::runtime_error("Expected .asset.json input: " + std::string(path.View()));
-            sources.PushBack(Load(fs, path));
+            auto source = Load(fs, path);
+            pack.sourceIds.PushBack({source.entry.id});
+            sources.PushBack(std::move(source));
         }
         Resolve(sources);
 
-        // Only reuse chunks from a fully validated pack. Release its mapping
-        // before atomic replacement, including when rebuilding a damaged cache.
-        auto prior = fs.OpenFileView(request.output);
-        std::span<const Byte> cache;
-        if (prior && PackView::Open(prior->Data())) cache = prior->Data();
+        // Only reuse chunks from a fully validated pack.
+        if (!cache.empty() && !PackView::Open(cache)) cache = {};
         if (sources.Size() > (UINT32_MAX - sizeof(Header)) / sizeof(Entry))
             throw std::runtime_error("Too many assets for pack version 1");
         const auto tableSize = sources.Size() * sizeof(Entry);
         UIntSize total = sizeof(Header) + tableSize;
         for (auto& source : sources) total = Layout(source, total);
-        Vector<Byte> bytes(total);
+        auto& bytes = pack.bytes;
+        bytes.Reserve(total);
         for (UIntSize i = 0; i < sizeof(Header) + tableSize; ++i) bytes.PushBack(Byte{});
-        UIntSize reused = 0;
         for (UIntSize i = 0; i < sources.Size(); ++i)
         {
             auto& source = sources[i];
@@ -319,7 +237,7 @@ namespace
                 old->first == entry.first && old->second == entry.second)
             {
                 for (auto byte : cache.subspan(old->offset, old->size)) bytes.PushBack(byte);
-                ++reused;
+                ++pack.reused;
             }
             else Encode(source, bytes);
             if (bytes.Size() != UIntSize(entry.offset) + entry.size) Fail(source, "Incorrect encoded size");
@@ -329,29 +247,15 @@ namespace
         const Header header{Magic, Version, static_cast<UInt32>(sources.Size()),
                             Checksum({bytes.data() + sizeof(Header), tableSize})};
         std::memcpy(bytes.data(), &header, sizeof(header));
-        if (prior) prior->Close();
 
         const std::span<const Byte> result{bytes.data(), bytes.Size()};
         if (const auto check = PackView::Open(result); !check)
             throw std::runtime_error("Generated invalid pack: " + std::string(check.error()));
-        const auto write = IO::WriteAllBytesAtomic(fs, request.output, result, {.createParentDirectories = true});
-        if (!write) throw std::runtime_error(std::string(request.output.View()) + ": " + write.error().message.CStr());
-        std::cout << sources.Size() << " assets, " << reused << " reused, " << result.size() << " bytes\n";
-    }
-}
 
-int main(int argc, char** argv)
-{
-    try
-    {
-        NGIN::IO::LocalFileSystem fs;
-        if (argc > 1 && std::string_view(argv[1]) == "--meshlets") Sidecar(fs, argc, argv);
-        else Cook(fs, Parse(fs, argc, argv));
-        return 0;
+        return pack;
     }
-    catch (const std::exception& error)
+    catch (const std::runtime_error& error)
     {
-        std::cerr << "Asset cook failed: " << error.what() << '\n';
-        return 1;
+        return Utilities::Unexpected(Text::String(error.what()));
     }
 }

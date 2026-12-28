@@ -40,6 +40,18 @@ local cache. The cooker validates it before reuse, checks its replacement
 with the runtime reader and publishes via Base's atomic write helper.
 A failed cook preserves the previous output.
 
+## Cook in memory
+
+Host tools can select the optional `Cooking` library from `NGIN.Assets`
+and include [Cook.hpp](../../Packages/NGIN.Assets/include/NGIN/Assets/Cook.hpp).
+Pass a filesystem, an ordered span of source paths and optionally a prior
+pack's bytes to `NGIN::Assets::Cook`. The result owns the validated pack,
+the IDs in input order and a count of reused entries. Keep its bytes alive
+while using a borrowed `PackView`. A malformed prior pack triggers a clean
+cook. A bad source returns a diagnostic. This API never publishes files.
+The CLI uses the same implementation before replacing the output.
+The default runtime library remains independent of IO and serialization.
+
 ## Select the package
 
 Use the existing [generator action](generators.md) for a project that owns

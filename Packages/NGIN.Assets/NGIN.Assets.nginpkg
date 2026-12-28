@@ -11,11 +11,21 @@
       </Package>
     </Uses>
   </Library>
+  <Library Name="Cooking">
+    <Uses>
+      <Library Name="Assets" Public="true" />
+      <Package Name="NGIN.Base" Version="0.1" Public="true">
+        <Library Name="IO" />
+      </Package>
+      <Package Name="NGIN.Base" Version="0.1">
+        <Library Name="Serialization" />
+      </Package>
+    </Uses>
+  </Library>
   <Tool Name="AssetCooker">
     <Uses>
-      <Library Name="Assets" />
+      <Library Name="Cooking" />
       <Package Name="NGIN.Base" Version="0.1">
-        <Library Name="IO" />
         <Library Name="Serialization" />
       </Package>
     </Uses>
@@ -31,6 +41,7 @@
   <Adapters>
     <cmake:AddSubdirectory Source=".">
       <cmake:Target Export="Assets" Name="NGIN::Assets" />
+      <cmake:Target Export="Cooking" Name="NGIN::Assets::Cooking" />
       <cmake:Target Export="AssetCooker" Name="ngin_asset_cooker" />
     </cmake:AddSubdirectory>
   </Adapters>
