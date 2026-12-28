@@ -683,7 +683,7 @@ namespace Meadow
         G::Device& device;
         unsigned side, scale, next{};
         Storage arena;
-        G::Pipeline lit, sky, shade, cloudShadow, background;
+        G::Pipeline lit, sky, shade, cloudShadow, background, stoneMotion{};
         unsigned frames{}, farUpdates{};
         std::uint64_t triangles{};
         std::array<G::Pipeline, 2> resolve{};
@@ -806,7 +806,10 @@ namespace Meadow
                     Binding{.filter = G::Filter::Linear},
                     Binding{targets->clouds}};
                 const auto count = casting ? CastBindings.size() : LitBindings.size();
-                const auto colorPass = cache && pass == Pass::Direct ? cache->stone : lit;
+                const auto colorPass = pass != Pass::Direct      ? lit
+                                       : cache                   ? cache->stone
+                                       : tiles && tiles->history ? stoneMotion
+                                                                 : lit;
                 Check(cmd.Bind(casting ? shade : colorPass, std::span(resources).first(count)));
                 Check(cmd.SetIndexBuffer(approximate ? mesh.proxyIndices : mesh.indices));
                 const auto draw = [&](G::DrawIndexedArguments args) {
@@ -864,6 +867,17 @@ namespace Meadow
                 cache.reset();
             if (tiles)
                 tiles->receivers = bool(cache);
+            if (!cache && tiles && tiles->history && tiles->settings.chapel && !stoneMotion.device)
+            {
+                constexpr std::array extra{G::ColorTarget{Format::RGBA16Float}};
+                stoneMotion = Create({.vertex = Shader("Meadow.vs"),
+                                      .fragment = Shader("StoneMotion.ps"),
+                                      .bindings = LitBindings,
+                                      .colorFormat = Format::RGBA16Float,
+                                      .label = "Chapel daylight with motion rejection",
+                                      .depth = G::DepthMode::GreaterEqual,
+                                      .additionalColors = extra});
+            }
             auto cmd = Check(device.Record(G::Queue::Graphics, "Meadow sun, foliage and atmosphere"));
             if (tiles)
                 tiles->Update(cmd, slot);

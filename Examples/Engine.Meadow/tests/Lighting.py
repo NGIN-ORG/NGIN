@@ -67,6 +67,14 @@ def main():
         pose = "--demo chapel --shot door --azimuth 10 --elevation 24 --cloud 0.1 --door "
         require(floor_light(capture(pose + "1")) > floor_light(capture(pose + "0")) * 1.5,
                 "Opening the doors should illuminate the aisle")
+        # Stills bypass the landscape's extra motion attachment. Exercise
+        # both live chapel pipelines with temporal reconstruction enabled.
+        for mode in ("ambient", "surface"):
+            result = subprocess.run([GAME, "--" + args.api, "--validation", "--width", "640", "--height", "360",
+                                     "--demo", "chapel", "--gi", mode, "--frames", "4"],
+                                    capture_output=True, timeout=90, text=True)
+            log = result.stdout + result.stderr
+            require(result.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-", log, re.I), log)
         for options in ("--demo chapel --door 2", "--demo sponza --door 1", "--gi surface",
                         "--demo sponza --patches 25000", "--world sector --bounces 0"):
             result = subprocess.run([GAME, *options.split(), "--frames", "1"], capture_output=True, timeout=30)
