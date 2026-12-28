@@ -148,7 +148,8 @@ namespace
 
     // Optional manual integration with an actual trusted checkout. Use the
     // same product snapshot resolution and command path as the Projects tab.
-    void Smoke(const fs::path& cli, const fs::path& root, const fs::path& workspace, const fs::path& product)
+    void Smoke(const fs::path& cli, const fs::path& root, const fs::path& workspace, const fs::path& product,
+               bool publish)
     {
         const auto read = [](const fs::path& path) {
             std::ifstream input(path);
@@ -181,8 +182,9 @@ namespace
             throw std::runtime_error("Missing control for " + std::string(JobTitle(choice)));
         };
         click(JobAction::Open);
-        for (auto action : {JobAction::Validate, JobAction::Cook})
+        for (auto action : {JobAction::Validate, JobAction::Cook, JobAction::Build, JobAction::Package})
         {
+            if (!publish && action == JobAction::Build) break;
             click(action);
             Check(jobs.Running() && jobs.page == JobPage::Log, "Project control did not start background work");
             Wait(jobs, app.message, false, 600s);
@@ -200,7 +202,8 @@ namespace
 int main(int argc, char** argv)
 try
 {
-    if (argc == 6 && std::string_view(argv[1]) == "--smoke") Smoke(argv[2], argv[3], argv[4], argv[5]);
+    if (argc == 6 && (std::string_view(argv[1]) == "--smoke" || std::string_view(argv[1]) == "--publish-smoke"))
+        Smoke(argv[2], argv[3], argv[4], argv[5], std::string_view(argv[1]) == "--publish-smoke");
     else if (argc > 1) return Child(argc, argv);
     else Test(fs::canonical(argv[0]));
     return 0;

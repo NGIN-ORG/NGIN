@@ -52,6 +52,16 @@ Save before launching or packaging. Use **Output** to review a task,
 or **Stop** to cancel it and its child processes. Logs are saved under
 `build/editor/logs`. See the [command mapping and troubleshooting guide](../../docs/guides/ngin-editor-workspace.md#run-project-tools).
 
+For an end-to-end check in a disposable checkout, first launch the staged
+editor once to create the workspace and player snapshots. From the repository
+root, run the following in a developer shell. Use the actual path to the
+editor test executable in your build. This clicks Validate, Cook, Build and
+Package for Engine.3D and writes the configured demo ZIP in `dist`.
+
+```powershell
+& ./build/editor-win/EditorJobTests.exe --publish-smoke (Resolve-Path ./build/dev/Tools/NGIN.CLI/ngin.exe).Path $PWD.Path (Resolve-Path build/editor/workspace.json).Path (Resolve-Path build/editor/Engine.3D.json).Path
+```
+
 ## Recover unsaved work
 
 Interactive windows checkpoint each committed edit to a hidden sibling
