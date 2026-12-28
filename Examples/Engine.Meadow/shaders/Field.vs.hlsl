@@ -121,7 +121,7 @@ GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
         float3 old=stem+Breeze(root,draws[1].w*c.params.w,wind)-draws[1].xyz;
         float z=dot(old,prior.xyz);
         float2 projected=float2(dot(old,draws[3].xyz)/draws[3].w,dot(old,draws[4].xyz));
-        o.previous=float3(projected/prior.w+pattern.zw*z,z);
+        o.previous=float3(projected/prior.w+pattern.xy*z,z);
     }
 #endif
     return o;

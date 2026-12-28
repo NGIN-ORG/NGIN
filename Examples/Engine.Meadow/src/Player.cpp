@@ -48,6 +48,8 @@ namespace Meadow
             std::filesystem::path scene, capture, trace, save{"alder.save"};
             std::string_view shot;
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
+            unsigned sequence{};
+            float slide{};
             float time{};
             Weather weather;
             Lighting lighting;
@@ -217,6 +219,10 @@ namespace Meadow
                     o.capture = next();
                 else if (flag == "--film")
                     o.filmRate = Number(next(), 1u, 120u);
+                else if (flag == "--sequence")
+                    o.sequence = Number(next(), 2u, 600u);
+                else if (flag == "--slide")
+                    o.slide = Number(next(), -10.f, 10.f);
                 else if (flag == "--shot")
                     o.shot = next();
                 else if (flag == "--trace")
@@ -443,6 +449,10 @@ namespace Meadow
             if (o.filmRate && (o.capture.empty() || o.shot != "flight" || o.verify || o.progress != 0))
                 throw std::runtime_error(
                     "Use --film FPS with --shot flight and --capture, without verification or progress");
+            if ((o.slide && !o.sequence) ||
+                (o.sequence && (o.capture.empty() || o.filmRate || o.verify || o.replay || o.stream.cold ||
+                                !(o.world || o.sponza) || o.lighting.view == LightingView::Reference)))
+                throw std::runtime_error("Use --sequence N [--slide metres] with a world or demo and --capture");
             o.device.presentation = o.capture.empty() && !o.verify;
             if (o.lighting.view == LightingView::Reference &&
                 (o.device.presentation || o.lighting.trace == TraceMode::Compute || o.filmRate || o.overlay ||
@@ -569,23 +579,42 @@ namespace Meadow
         void Offscreen(Renderer& renderer, const Options& o, const Snapshot& objects, const Pack& pack,
                        const Landscape& scene, const std::filesystem::path& directory)
         {
-            if (o.filmRate)
+            if (o.filmRate || o.sequence)
             {
-                const auto frames = o.filmRate * o.Duration();
+                const auto frames = o.sequence ? o.sequence : o.filmRate * o.Duration();
                 const auto dir =
                     o.capture.has_parent_path() ? o.capture.parent_path() : std::filesystem::current_path();
                 if (std::filesystem::space(dir).available < frames * (3ull * o.width * o.height + 32))
-                    throw std::runtime_error("Insufficient space for uncompressed flight capture");
+                    throw std::runtime_error("Insufficient space for uncompressed frame capture");
+                // Populate the world once, then use live sampling and temporal
+                // histories at a fixed clock to separate GI noise from animation.
+                if (o.sequence && o.world)
+                {
+                    auto warm = Shot(o, objects, pack, scene, o.progress, o.time);
+                    warm.settle = true;
+                    (void)renderer.Capture(warm, o.width, o.height);
+                }
                 std::ofstream film(o.capture, std::ios::binary);
                 film.exceptions(std::ios::badbit | std::ios::failbit);
                 for (unsigned i = 0; i < frames; ++i)
                 {
-                    const auto frame =
-                        Shot(o, objects, pack, scene, double(i) / frames, o.time + float(i) / o.filmRate);
+                    auto frame =
+                        o.sequence ? Shot(o, objects, pack, scene, o.progress, o.time)
+                                   : Shot(o, objects, pack, scene, double(i) / frames, o.time + float(i) / o.filmRate);
+                    if (o.sequence)
+                    {
+                        const auto yaw = o.Camera(o.progress).yaw;
+                        const auto shift = o.slide * float(i) / (frames - 1);
+                        frame.eye[0] += shift * std::cos(yaw);
+                        frame.eye[2] += shift * std::sin(yaw);
+                    }
                     Write(renderer.Capture(frame, o.width, o.height), film);
                 }
                 film.close();
-                std::cout << frames << " PPM frames at " << o.filmRate << " fps\n";
+                if (o.sequence)
+                    std::cout << frames << " live PPM frames at fixed scene time\n";
+                else
+                    std::cout << frames << " PPM frames at " << o.filmRate << " fps\n";
                 return;
             }
             std::unique_ptr<Game> game;
@@ -1035,7 +1064,7 @@ namespace Meadow
             else
                 std::cout << "Surface cache | " << (hardware ? "hardware" : "compute") << " | patches "
                           << config.capacity << ", rays "
-                          << (options.device.presentation || options.filmRate || options.stream.cold
+                          << (options.device.presentation || options.filmRate || options.sequence || options.stream.cold
                                   ? config.rays
                                   : config.StillPaths(hardware))
                           << ", bounces " << config.bounces << '\n';

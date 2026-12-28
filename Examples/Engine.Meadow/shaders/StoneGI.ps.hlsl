@@ -1,4 +1,5 @@
 #define GI_RECEIVER
+#define GI_STONE
 #include "Receiver.hlsli"
 #define main StoneColor
 #include "Meadow.ps.hlsl"

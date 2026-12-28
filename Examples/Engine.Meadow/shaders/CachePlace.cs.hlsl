@@ -12,5 +12,14 @@ void main(uint2 id : SV_DispatchThreadID)
     // lowest random rank. Tie-break by pixel for repeatable still frames.
     uint code=id.x+(id.y<<12);
     uint rank=MixBits(code^MixBits(settings[0].counts.y))&0xfe000000u;
-    InterlockedMin(owners[SlotFor(s.key)],rank|code);
+    uint start=Bucket(s.key);
+    [unroll] for(uint i=0;i<Ways;i++)
+    {
+        uint slot=2*(start+i);
+        if(owners[slot]==s.key)
+        {
+            InterlockedMin(owners[slot+1],rank|code);
+            break;
+        }
+    }
 }

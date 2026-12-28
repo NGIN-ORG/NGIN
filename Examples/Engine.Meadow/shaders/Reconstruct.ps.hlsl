@@ -32,6 +32,6 @@ float4 main(float4 at : SV_Position) : SV_Target0
     float3 extent=max(.004,.48*(hi-lo));
     float3 safe=clamp(last.rgb,max(lo,mean-extent),min(hi,mean+extent));
     float speed=length(motion.xy*float2(w,h));
-    float weight=lerp(.83,.37,smoothstep(1,28,speed))*confidence*motion.w;
+    float weight=lerp(.9,.37,smoothstep(.35,28,speed))*confidence*motion.w;
     return float4(lerp(center,safe,weight),z);
 }

@@ -84,9 +84,13 @@ namespace
             normal = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI normals"}));
             diffuse = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI reflectance"}));
             motion = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "GI motion"}));
-            irradiance = arena.Keep(gpu.CreateTexture({reference ? w : (w + 1) / 2, reference ? h : (h + 1) / 2,
+            // Three stacked float4 planes hold directional RGB until the
+            // full-resolution resolve. Reference pixels already contain RGB.
+            const auto planes = 3 * ((h + 1) / 2);
+            irradiance = arena.Keep(gpu.CreateTexture({reference ? w : (w + 1) / 2, reference ? h : planes,
                                                        Format::RGBA32Float, "GI irradiance", true}));
-            scratch = arena.Keep(gpu.CreateTexture({(w + 1) / 2, (h + 1) / 2, Format::RGBA32Float, "GI filter", true}));
+            if (!reference)
+                scratch = arena.Keep(gpu.CreateTexture({(w + 1) / 2, planes, Format::RGBA32Float, "GI filter", true}));
             lit = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "GI combined light"}));
         }
     };
@@ -95,7 +99,7 @@ namespace
     {
         G::Device& gpu;
         Storage arena;
-        G::Pipeline stone{}, clear{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
+        G::Pipeline stone{}, clear{}, keys{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
         bool scratchUsed{}, reference{};
         G::Buffer owners{};
         std::array<G::Buffer, 2> history{};
@@ -124,7 +128,7 @@ namespace
             constexpr BindingLayout params{0, BindingType::ReadBuffer, sizeof(CacheConstants)};
             constexpr BindingLayout depth{1, BindingType::SampledTexture}, surface{2, BindingType::SampledTexture};
             constexpr BindingLayout writable{0, BindingType::WriteBuffer, 4};
-            constexpr unsigned stride = 80;
+            constexpr unsigned stride = 96;
             const std::array placement{params, depth, surface, BindingLayout{3, BindingType::WriteBuffer, 4}};
             const std::array tracing{params,
                                      depth,
@@ -152,6 +156,7 @@ namespace
                               .additionalColors = ReceiverTargets});
             clear = pipeline(
                 {.compute = code("CacheClear.cs"), .bindings = std::span(&writable, 1), .label = "Clear patch table"});
+            keys = pipeline({.compute = code("CacheKeys.cs"), .bindings = placement, .label = "Index surface patches"});
             place = pipeline(
                 {.compute = code("CachePlace.cs"), .bindings = placement, .label = "Allocate surface patches"});
             if (reference)
@@ -175,7 +180,7 @@ namespace
                                 .bindings = combine,
                                 .colorFormat = Format::RGBA16Float,
                                 .label = "Resolve surface light"});
-            owners = arena.Keep(gpu.CreateBuffer({capacity * 4, Memory::Device, "Patch winners"}));
+            owners = arena.Keep(gpu.CreateBuffer({capacity * 8, Memory::Device, "Patch keys and winners"}));
             for (auto& h : history)
                 h = arena.Keep(gpu.CreateBuffer({capacity * stride, Memory::Device, "SH history"}));
         }
@@ -249,7 +254,13 @@ namespace
                 s.motionUsed = true;
                 Check(cmd.Barrier(s.motion, Access::ColorAttachment, Access::FragmentRead));
             }
-            bool valid = !still && !s.first && camera.sun == previous.sun && camera.weather == previous.weather &&
+            // A gradual sun rotation shortens the history. A jump or an
+            // explicit change of light state invalidates it immediately.
+            float turn = 0;
+            for (unsigned i = 0; i < 3; ++i)
+                turn = std::max(turn, std::abs(camera.sun[i] - previous.sun[i]));
+            bool valid = !still && !s.first && turn < .035f && camera.sun[3] == previous.sun[3] &&
+                         camera.weather == previous.weather &&
                          config.lamps == prior.lamps && config.emission == prior.emission &&
                          config.bounces == prior.bounces && config.lights == prior.lights && config.view == prior.view;
             for (unsigned i = 0; i < 3; i++)
@@ -257,6 +268,7 @@ namespace
                          std::abs(camera.forward[i] - previous.forward[i]) < .4f;
             if (!valid)
                 generation = 0;
+            jitter[2] = turn > 0 ? std::clamp(.035f / turn, 3.f, 24.f) : 96.f;
             previous = camera;
             prior = config;
             const auto paths = still ? config.StillPaths(hardware) : config.rays;
@@ -289,8 +301,11 @@ namespace
                 Check(cmd.Bind(clear, std::array{Binding{owners}}));
                 Check(cmd.Dispatch(capacity / 64));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeWrite));
-                Check(cmd.Bind(place, std::array{args, depth, normal, Binding{owners}}));
                 const auto x = (s.width + 15) / 16, y = (s.height + 15) / 16;
+                Check(cmd.Bind(keys, std::array{args, depth, normal, Binding{owners}}));
+                Check(cmd.Dispatch(x, y));
+                Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeWrite));
+                Check(cmd.Bind(place, std::array{args, depth, normal, Binding{owners}}));
                 Check(cmd.Dispatch(x, y));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeRead));
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{owners}, Binding{old}, Binding{next},

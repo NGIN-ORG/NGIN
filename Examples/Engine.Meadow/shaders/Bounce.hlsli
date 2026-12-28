@@ -82,7 +82,7 @@ float3 Incident(float3 p,float3 d,inout uint seed)
 [numthreads(64,1,1)]
 void main(uint id : SV_DispatchThreadID)
 {
-    uint owner=owners[id];
+    uint owner=owners[2*id+1];
     Patch value=(Patch)0;
     if(owner==0xffffffffu)
     {
@@ -95,8 +95,11 @@ void main(uint id : SV_DispatchThreadID)
     uint seed=MixBits(s.key+frame*71933u);
     float3 p=s.pos+s.n*.014;
     uint count=settings[0].strengths.z==4 ? 0 : settings[0].counts.z;
-    float phase=Random01(seed)*6.283185;
-    float offset=Random01(seed);
+    // A shifted low-discrepancy sequence spans successive frames. Keep
+    // the secondary scattering RNG independent from the primary rotation.
+    uint scramble=MixBits(s.key);
+    float phase=frac(Random01(scramble)+.75487766*(frame%4096))*6.283185;
+    float offset=frac(Random01(scramble)+.56984029*(frame%4096));
     [loop] for(uint i=0;i<count;++i)
     {
         float3 d=Direction(s.n,(i+offset)/count,phase+i*2.399963);
@@ -114,17 +117,44 @@ void main(uint id : SV_DispatchThreadID)
     value.key=s.key;
     value.normal=s.n;
     value.originAge=float4(s.pos,1);
+    float luminance=dot(float3(value.r.x,value.g.x,value.b.x),float3(.2126,.7152,.0722));
+    value.moments=float4(luminance,0,0,0);
     if(frame>0)
     {
-        Patch old=prior[id];
-        if(old.key==s.key && dot(old.normal,s.n)>.83 &&
-           abs(dot(s.n,old.originAge.xyz-s.pos))<.22*s.size)
+        // A newly visible key can displace an existing one within its
+        // bucket. Match by identity, not by the previous physical slot.
+        uint slot=Bucket(s.key);
+        [unroll] for(uint j=0;j<Ways;++j)
         {
-            value.originAge.w=min(old.originAge.w+1,16);
+            if(prior[slot+j].key!=s.key) continue;
+            Patch old=prior[slot+j];
+            float3 delta=old.originAge.xyz-s.pos;
+            if(dot(old.normal,s.n)<.83 || dot(delta,delta)>3*s.size*s.size ||
+               abs(dot(old.normal,delta))>.30*s.size) break;
+            float diff=luminance-old.moments.x;
+            float rate=rcp(min(24,old.originAge.w+1));
+            float variance=(1-rate)*(old.moments.y+rate*diff*diff);
+            value.moments.xy=float2(old.moments.x+rate*diff,variance);
+            // Noisy patches benefit from longer integration. Bound isolated
+            // bright paths after enough samples establish a local variance.
+            float sigma=sqrt(max(0,variance));
+            float limit=old.moments.x+3*sigma+.02;
+            if(old.originAge.w>=8 && luminance>limit)
+            {
+                float energy=limit/max(.0001,luminance);
+                value.r*=energy; value.g*=energy; value.b*=energy;
+            }
+            float history=min(settings[0].jitter.z,lerp(32,96,saturate(sigma/(.02+old.moments.x))));
+            value.originAge.w=min(old.originAge.w+1,history);
             float a=rcp(value.originAge.w);
             value.r=lerp(old.r,value.r,a);
             value.g=lerp(old.g,value.g,a);
             value.b=lerp(old.b,value.b,a);
+            // Trace from a real sample, but reconstruct around its running
+            // centroid so that a new winner cannot move the whole kernel.
+            value.originAge.xyz=lerp(old.originAge.xyz,s.pos,a);
+            value.normal=normalize(lerp(old.normal,s.n,a));
+            break;
         }
     }
     cache[id]=value;

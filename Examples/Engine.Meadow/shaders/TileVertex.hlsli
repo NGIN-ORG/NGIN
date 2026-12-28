@@ -65,7 +65,9 @@ Pixel ProjectTile(uint index)
             float3 old=TilePosition(tv,prior,prior.eyeTime.xyz)-prior.eyeTime.xyz;
             float z=dot(old,prior.forwardTan.xyz);
             float2 projected=float2(dot(old,prior.rightAspect.xyz)/prior.rightAspect.w,dot(old,prior.upDebug.xyz));
-            o.previous=float3(projected/prior.forwardTan.w+pattern.zw*z,z);
+            // Reproject to the resolved pixel grid. Subtracting the current
+            // screen position in TileMotion must cancel sampling jitter.
+            o.previous=float3(projected/prior.forwardTan.w+pattern.xy*z,z);
         }
     }
     return o;

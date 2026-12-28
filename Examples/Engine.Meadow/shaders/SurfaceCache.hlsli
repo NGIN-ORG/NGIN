@@ -6,7 +6,7 @@ struct Settings
     Camera camera;
     uint4 counts;       // capacity, frame, paths per receiver, bounces
     float4 strengths;   // lamps, emission, display mode, node count
-    float4 jitter;
+    float4 jitter;      // projection offset XY, temporal limit, reserved
     Lamp lights[4];
 };
 struct Patch
@@ -15,6 +15,7 @@ struct Patch
     float3 normal;
     uint key;
     float4 r,g,b; // Irradiance coefficients, constant + linear XYZ
+    float4 moments; // Running luminance and variance, padded to a float4
 };
 
 StructuredBuffer<Settings> settings : register(t0);
@@ -50,22 +51,27 @@ SamplePoint ReadSurface(uint2 pixel)
     float depth=depthMap.Load(int3(pixel,0));
     s.z=.045/max(depth,1e-8);
     float2 ndc=(float2(pixel)+.5)/float2(Extent())*float2(2,-2)+float2(-1,1);
-    ndc-=settings[0].jitter.xy;
+    bool stone=surface.w>.75 && surface.w<.9;
+    if(!stone) ndc-=settings[0].jitter.xy;
     float3 dir=skyView.forwardTan.xyz+skyView.forwardTan.w*
        (skyView.rightAspect.xyz*skyView.rightAspect.w*ndc.x+skyView.upDebug.xyz*ndc.y);
     s.pos=skyView.eyeTime.xyz+dir*s.z;
     s.n=normalize(surface.xyz*2-1);
     // Keep fine patches close to the camera. Broader bins on two-sided
     // plants limit churn as the wind moves individual leaves.
-    s.size=(surface.w<.75 ? .38 : .16)*exp2(floor(log2(max(1,s.z/5))));
+    // Anchor architectural patches in world space even as the viewer turns.
+    s.size=stone ? .16 : (surface.w<.75 ? .38 : .16)*exp2(floor(log2(max(1,s.z/5))));
     int3 cell=(int3)floor(s.pos/s.size);
-    uint3 axis=(uint3)clamp(floor(s.n*1.65+2),0,3);
-    uint bin=axis.x+4*axis.y+16*axis.z;
+    // Center a bin on zero. Small normal map changes around a principal
+    // axis should not alternate between four unrelated surface histories.
+    uint3 axis=(uint3)clamp(round(s.n*1.8)+2,0,4);
+    uint bin=axis.x+5*axis.y+25*axis.z;
     uint hash=MixBits(asuint(cell.x)*73856093u ^ asuint(cell.y)*19349663u ^
                       asuint(cell.z)*83492791u ^ (bin<<24) ^ asuint(s.size));
-    s.key=(surface.w>0 && s.z<40) ? (hash|0x80000000u) : 0;
+    s.key=(surface.w>0 && s.z<(stone?55:40)) ? (hash|0x80000000u) : 0;
     return s;
 }
 
-uint SlotFor(uint key) { return key & (settings[0].counts.x-1); }
+static const uint Ways=4;
+uint Bucket(uint key) { return key & (settings[0].counts.x-Ways); }
 uint2 PixelOf(uint2 halfPixel) { return min(halfPixel*2+1,Extent()-1); }

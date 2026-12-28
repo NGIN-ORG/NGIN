@@ -96,7 +96,7 @@ namespace
             masks[2] = valid ? previous.forward : Row{};
             masks[3] = previous.right;
             masks[4] = previous.up;
-            jitter = {2 * offset[0] / width, 2 * offset[1] / height, jitter[0], jitter[1]};
+            jitter = {2 * offset[0] / width, 2 * offset[1] / height, 0, 0};
             masks[5] = jitter;
             previous = c;
         }

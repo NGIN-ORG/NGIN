@@ -13,8 +13,15 @@ struct ReceiverResult
 
 float Receiver(float3 n, float3 albedo, float distance, bool leaf)
 {
+#ifdef GI_STONE
+    // Architectural meshes have no raster jitter. Their ray scene covers
+    // the whole building, including both ends of the Sponza galleries.
+    float weight=1-smoothstep(44,55,distance);
+    receiverNormal=float4(.5+.5*n,.8);
+#else
     float weight=1-smoothstep(24,40,distance);
     receiverNormal=float4(.5+.5*n,leaf ? .5 : 1);
+#endif
     receiverColor=float4(albedo,weight);
     return weight;
 }
