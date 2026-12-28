@@ -33,6 +33,9 @@ namespace NGIN::Graphics::D3D12::Detail
                 return {D3D12_BARRIER_SYNC_INDEX_INPUT, D3D12_BARRIER_ACCESS_INDEX_BUFFER};
             case Access::IndirectRead:
                 return {D3D12_BARRIER_SYNC_EXECUTE_INDIRECT, D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT};
+            case Access::DepthRead:
+                return {D3D12_BARRIER_SYNC_DEPTH_STENCIL, D3D12_BARRIER_ACCESS_DEPTH_STENCIL_READ,
+                        D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_READ};
             case Access::DepthWrite:
                 return {D3D12_BARRIER_SYNC_DEPTH_STENCIL, D3D12_BARRIER_ACCESS_DEPTH_STENCIL_WRITE,
                         D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_WRITE};
@@ -334,54 +337,58 @@ namespace NGIN::Graphics::D3D12::Detail
         return {};
     }
 
-    auto CommandEncoder::BeginRendering(NativeResource* native, const Rendering& rendering,
-                                        NativeResource* depth) -> Result<void>
+    auto CommandEncoder::BeginRendering(std::span<const NativeColor> colors, NativeDepth depth) -> Result<void>
     {
-        auto& target = static_cast<Resource&>(native ? *native : *depth);
-        // RTV contents are copied during recording. One CPU descriptor per
-        // recorder suffices even for passes with different render targets.
-        if (native && !m_storage->rtv)
+        auto& target = static_cast<Resource&>(*(colors.empty() ? depth.target : colors.front().target));
+        // CPU descriptor contents are copied during recording and reused on the next pass.
+        if (!colors.empty() && !m_storage->rtv)
         {
-            const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 1, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
+            const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_RTV, MaxColorAttachments,
+                                                  D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
             const HRESULT hr = m_device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&m_storage->rtv));
-            if (FAILED(hr))
-                return Failure(hr, "CreateDescriptorHeap RTV");
+            if (FAILED(hr)) return Failure(hr, "CreateDescriptorHeap RTV");
         }
         D3D12_CPU_DESCRIPTOR_HANDLE rtv{};
-        if (native)
+        if (!colors.empty())
         {
             rtv = m_storage->rtv->GetCPUDescriptorHandleForHeapStart();
-            D3D12_RENDER_TARGET_VIEW_DESC view{};
-            view.Format = target.desc.Format;
-            view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
-            view.Texture2D.MipSlice = target.mip;
-            m_device->CreateRenderTargetView(target.object.Get(), &view, rtv);
+            auto slot = rtv;
+            const auto stride = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+            for (const auto& color : colors)
+            {
+                auto& image = static_cast<Resource&>(*color.target);
+                D3D12_RENDER_TARGET_VIEW_DESC view{};
+                view.Format = image.desc.Format;
+                view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+                view.Texture2D.MipSlice = image.mip;
+                m_device->CreateRenderTargetView(image.object.Get(), &view, slot);
+                if (!color.preserve) m_commands->ClearRenderTargetView(slot, color.clearColor.data(), 0, nullptr);
+                if (color.discard) m_discard[m_discardCount++] = &image;
+                slot.ptr += stride;
+            }
         }
         D3D12_CPU_DESCRIPTOR_HANDLE dsv{};
-        if (depth)
+        if (depth.target)
         {
             if (!m_storage->dsv)
             {
                 const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1,
                                                        D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
                 const HRESULT hr = m_device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&m_storage->dsv));
-                if (FAILED(hr))
-                    return Failure(hr, "CreateDescriptorHeap DSV");
+                if (FAILED(hr)) return Failure(hr, "CreateDescriptorHeap DSV");
             }
+            auto& image = static_cast<Resource&>(*depth.target);
             dsv = m_storage->dsv->GetCPUDescriptorHandleForHeapStart();
             D3D12_DEPTH_STENCIL_VIEW_DESC view{};
             view.Format = DXGI_FORMAT_D32_FLOAT;
             view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-            view.Texture2D.MipSlice = static_cast<Resource&>(*depth).mip;
-            m_device->CreateDepthStencilView(static_cast<Resource&>(*depth).object.Get(), &view, dsv);
+            view.Texture2D.MipSlice = image.mip;
+            if (depth.readOnly) view.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH;
+            m_device->CreateDepthStencilView(image.object.Get(), &view, dsv);
+            if (!depth.preserve) m_commands->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, depth.clearDepth, 0, 0, nullptr);
+            if (depth.discard) m_discard[m_discardCount++] = &image;
         }
-        m_commands->OMSetRenderTargets(native ? 1u : 0u, native ? &rtv : nullptr, FALSE, depth ? &dsv : nullptr);
-        if (!rendering.preserve)
-        {
-            if (native) m_commands->ClearRenderTargetView(rtv, rendering.clearColor.data(), 0, nullptr);
-            if (depth)
-                m_commands->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, rendering.clearDepth, 0, 0, nullptr);
-        }
+        m_commands->OMSetRenderTargets(UINT(colors.size()), colors.empty() ? nullptr : &rtv, TRUE, depth.target ? &dsv : nullptr);
         const D3D12_VIEWPORT viewport{0, 0, static_cast<float>(target.desc.Width),
                                       static_cast<float>(target.desc.Height), 0, 1};
         m_commands->RSSetViewports(1, &viewport);
@@ -438,6 +445,13 @@ namespace NGIN::Graphics::D3D12::Detail
     auto CommandEncoder::EndRendering() -> Result<void>
     {
         m_commands->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+        for (UINT i = 0; i < m_discardCount; ++i)
+        {
+            const auto* image = m_discard[i];
+            const D3D12_DISCARD_REGION region{0, nullptr, image->mip, 1};
+            m_commands->DiscardResource(image->object.Get(), &region);
+        }
+        m_discardCount = 0;
         return {};
     }
 

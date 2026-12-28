@@ -23,6 +23,8 @@ namespace NGIN::Graphics
     struct Buffer : ResourceHandle {};
     struct Texture : ResourceHandle {};
     struct Pipeline : ResourceHandle {};
+    using ColorAttachment = ColorView<Texture>;
+    using DepthAttachment = DepthView<Texture>;
 
     struct ResourceAccess
     {
@@ -140,6 +142,8 @@ namespace NGIN::Graphics
         [[nodiscard]] auto Dispatch(std::uint32_t x, std::uint32_t y = 1, std::uint32_t z = 1) -> Result<void>;
         /// Pass an empty color handle and a D32Float depth texture for a depth-only pass.
         [[nodiscard]] auto BeginRendering(Texture target, const Rendering& = {}, Texture depth = {}) -> Result<void>;
+        /// Explicit load/store per target, ordered by shader output location.
+        [[nodiscard]] auto BeginAttachments(std::span<const ColorAttachment>, DepthAttachment = {}) -> Result<void>;
         [[nodiscard]] auto Scissor(Rect) -> Result<void>;
         [[nodiscard]] auto SetIndexBuffer(Buffer) -> Result<void>;
         [[nodiscard]] auto DrawIndexed(const DrawIndexedArguments&) -> Result<void>;

@@ -221,6 +221,58 @@ reads. The [harbor passes](../../Examples/Graphics.Harbor/src/Renderer.cpp)
 declare these accesses to the graph and share one map across the reflected
 and main views.
 
+For masked casters set `PipelineDesc::maskedDepth` and supply a pixel
+shader that performs a coverage test without producing any color outputs.
+See [the coverage shader](../../Examples/Hello.Graphics/tests/Mask.ps.hlsl).
+The shader compiler validates the output mask against the declared targets.
+
+## Write typed images on compute
+
+When `DeviceInfo::maxStorageTextures` permits, create a texture with
+`TextureDesc::storage` enabled. Use a single 2D view per binding.
+`RWTexture2D<float>` maps to `R32Float`, and `RWTexture2D<float4>` maps
+to `RGBA32Float`. The binding layout must carry the matching
+`storageFormat`. For example, an image declared at `u2` uses
+`BindingLayout{2, BindingType::StorageTexture, 0, 1, Format::R32Float}`.
+These typed formats support reads and writes. Other formats require
+an explicit conversion. [D3D12 typed UAV support](https://learn.microsoft.com/en-us/windows/win32/direct3d12/typed-unordered-access-view-loads).
+
+Use `Access::ComputeWrite` for the whole storage dispatch. Insert a
+write-to-write dependency before a second dispatch that uses the same
+view as storage. Use a separate pass and transition to `ComputeRead` or
+`FragmentRead` for sampling. When declaring the graph write, preserve
+the previous version if any invocation reads old contents. Image loads
+and stores in one dispatch still require a race-free shader.
+
+## Render to several attachments
+
+`BeginRendering` handles a single color or depth target or both. Use
+`BeginAttachments` to choose load and store behavior independently and
+to supply more color outputs. Each target requires the same width and
+height. Bind each 2D view at most once. `DeviceInfo::maxColorAttachments`
+is capped at eight. Check `independentBlend` before mixing opaque and
+premultiplied outputs. Each extra `ColorTarget` corresponds to one more
+consecutive shader output starting with `SV_Target1`.
+
+```cpp
+const std::array extra{ColorTarget{Format::RGBA16Float, true}};
+PipelineDesc draw{.vertex = vertex, .fragment = fragment,
+                  .colorFormat = Format::RGBA8, .depth = DepthMode::GreaterEqual,
+                  .additionalColors = extra, .depthReadOnly = true};
+const std::array outputs{ColorAttachment{.target = albedo, .preserve = true},
+                         ColorAttachment{lighting, {0, 0, 0, 1}}};
+auto started = cmd.BeginAttachments(outputs, {.target = depth, .preserve = true, .readOnly = true});
+```
+
+By default the pass clears and stores. `preserve` loads existing pixels.
+`discard` allows the provider to drop contents at the end of the scope.
+Never read discarded contents until they have been replaced. On the graph,
+declare each color write and its preserve flag. For read-only depth
+testing use `Access::DepthRead`, load and keep the depth image, and set
+`depthReadOnly` on every pipeline. Sampling the same depth view requires
+a separate scope. [Vulkan attachment operations](https://docs.vulkan.org/refpages/latest/refpages/source/VkRenderingAttachmentInfo.html)
+and [D3D12 independent blend state](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_blend_desc).
+
 ## Plan a frame
 
 Import each external buffer or texture with its current access and, when
@@ -350,8 +402,9 @@ still requires an active HDR monitor and a calibrated comparison.
 
 ## Qualification boundary
 
-The current surface has single-sample 2D views over individual mips and layers, up to one
-color attachment and optional D32 depth. HDR color is supported offscreen,
+The current surface has single-sample 2D views over individual mips and layers,
+sampled mip tails, up to eight color targets and optional D32 depth.
+HDR color is supported offscreen,
 with experimental Windows presentation. Vulkan uses a single queue family and requires
 swapchain maintenance extensions for presentation. D3D12 uses three direct
 queues. Identical-texture reuse does not cover aliasing distinct native

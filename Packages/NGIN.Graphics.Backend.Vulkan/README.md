@@ -31,7 +31,7 @@ with `--vulkan`. Offscreen workloads need no window or display server.
 Supply cooked SPIR-V with a `main` entry point. Set 0 uses each explicit
 binding slot. Graphics pipelines read structured buffers in pre-raster
 stages and textures and samplers in the fragment shader. Compute pipelines
-use structured buffers, sampled images and samplers. Declare sampled depth
+use structured buffers, sampled images, typed storage images and samplers. Declare sampled depth
 as `ComputeRead` for compute and `FragmentRead` for fragment use.
 Check `DeviceInfo::maxSampledTextures` before using
 non-uniform texture arrays. Every binding operation writes a fresh descriptor
@@ -45,6 +45,10 @@ Use `RGBA16Float` for HDR rendering and `D32Float` for depth. Transition
 depth from `DepthWrite` to `FragmentRead` before reading it in a later pass.
 Use texture loads or nearest filtering for depth on portable shaders.
 The framebuffer origin is top left. Clip-space Y points up.
+
+The [attachment contract](../../docs/guides/ngin-graphics.md#render-to-several-attachments)
+uses dynamic rendering. A read-only depth attachment uses the read-only
+layout and `VK_ATTACHMENT_STORE_OP_NONE`. Use a separate pass to sample it.
 
 When `VK_EXT_memory_budget` is available, `Budget()` sums the usage and
 budget of all device-local heaps. Check `available` before using these values.

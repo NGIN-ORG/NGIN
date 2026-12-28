@@ -258,28 +258,37 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return {};
             }
 
-            auto BeginRendering(NativeResource* target, const Rendering& rendering, NativeResource* depth) -> Result<void> override
+            auto BeginRendering(std::span<const NativeColor> colors, NativeDepth depth) -> Result<void> override
             {
-                const auto& texture = static_cast<Texture&>(target ? *target : *depth);
-                auto color = Structure<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
-                color.imageView = texture.view;
-                color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-                color.loadOp = rendering.preserve ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
-                color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-                std::ranges::copy(rendering.clearColor, color.clearValue.color.float32);
+                const auto& texture = static_cast<Texture&>(*(colors.empty() ? depth.target : colors.front().target));
+                std::array<VkRenderingAttachmentInfo, MaxColorAttachments> attachments{};
+                for (std::size_t i = 0; i < colors.size(); ++i)
+                {
+                    const auto& view = colors[i];
+                    auto& color = attachments[i];
+                    color = Structure<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
+                    color.imageView = static_cast<Texture*>(view.target)->view;
+                    color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                    color.loadOp = view.preserve ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
+                    color.storeOp = view.discard ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+                    std::ranges::copy(view.clearColor, color.clearValue.color.float32);
+                }
                 auto info = Structure<VkRenderingInfo>(VK_STRUCTURE_TYPE_RENDERING_INFO);
                 info.renderArea.extent = texture.extent;
                 info.layerCount = 1;
-                info.colorAttachmentCount = target ? 1u : 0u;
-                info.pColorAttachments = target ? &color : nullptr;
+                info.colorAttachmentCount = uint32_t(colors.size());
+                info.pColorAttachments = attachments.data();
                 auto depthAttachment = Structure<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
-                if (depth)
+                if (depth.target)
                 {
-                    depthAttachment.imageView = static_cast<Texture*>(depth)->view;
-                    depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-                    depthAttachment.loadOp = color.loadOp;
-                    depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-                    depthAttachment.clearValue.depthStencil.depth = rendering.clearDepth;
+                    depthAttachment.imageView = static_cast<Texture*>(depth.target)->view;
+                    depthAttachment.imageLayout = depth.readOnly ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL :
+                                                                  VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+                    depthAttachment.loadOp = depth.preserve ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
+                    // StoreOpNone avoids a depth write on a read-only attachment.
+                    depthAttachment.storeOp = depth.readOnly ? VK_ATTACHMENT_STORE_OP_NONE :
+                        depth.discard ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+                    depthAttachment.clearValue.depthStencil.depth = depth.clearDepth;
                     info.pDepthAttachment = &depthAttachment;
                 }
                 vkCmdBeginRendering(Handle(), &info);

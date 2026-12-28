@@ -31,6 +31,13 @@ namespace NGIN::Graphics::D3D12::Detail
             append(desc.colorFormat);
             append(desc.premultipliedAlpha);
             append(desc.depth);
+            append(desc.depthReadOnly);
+            append(desc.additionalColors.size());
+            for (const auto& target : desc.additionalColors)
+            {
+                append(target.format);
+                append(target.premultipliedAlpha);
+            }
             for (const auto& binding : desc.bindings)
             {
                 append(binding.slot);
@@ -283,21 +290,26 @@ namespace NGIN::Graphics::D3D12::Detail
             {
                 state.DSVFormat = DXGI_FORMAT_D32_FLOAT;
                 state.DepthStencilState.DepthEnable = TRUE;
-                state.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+                state.DepthStencilState.DepthWriteMask = desc.depthReadOnly ? D3D12_DEPTH_WRITE_MASK_ZERO :
+                                                                               D3D12_DEPTH_WRITE_MASK_ALL;
                 state.DepthStencilState.DepthFunc = desc.depth == DepthMode::GreaterEqual
                     ? D3D12_COMPARISON_FUNC_GREATER_EQUAL : D3D12_COMPARISON_FUNC_LESS_EQUAL;
             }
             state.SampleDesc.Count = 1;
             state.SampleMask = UINT_MAX;
-            state.NumRenderTargets = desc.colorFormat == Format::NoColor ? 0u : 1u;
-            state.RTVFormats[0] = NativeFormat(desc.colorFormat);
-            auto& target = state.BlendState.RenderTarget[0];
-            target.BlendEnable = desc.premultipliedAlpha;
-            target.SrcBlend = target.SrcBlendAlpha = D3D12_BLEND_ONE;
-            target.DestBlend = target.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
-            target.BlendOp = target.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-            target.LogicOp = D3D12_LOGIC_OP_NOOP;
-            target.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+            state.NumRenderTargets = desc.colorFormat == Format::NoColor ? 0u : 1u + UINT(desc.additionalColors.size());
+            state.BlendState.IndependentBlendEnable = state.NumRenderTargets > 1;
+            for (UINT i = 0; i < state.NumRenderTargets; ++i)
+            {
+                state.RTVFormats[i] = NativeFormat(i ? desc.additionalColors[i - 1].format : desc.colorFormat);
+                auto& target = state.BlendState.RenderTarget[i];
+                target.BlendEnable = i ? desc.additionalColors[i - 1].premultipliedAlpha : desc.premultipliedAlpha;
+                target.SrcBlend = target.SrcBlendAlpha = D3D12_BLEND_ONE;
+                target.DestBlend = target.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+                target.BlendOp = target.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+                target.LogicOp = D3D12_LOGIC_OP_NOOP;
+                target.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+            }
 
             if (desc.mesh.empty())
             {
@@ -316,7 +328,8 @@ namespace NGIN::Graphics::D3D12::Detail
                 stream.depth.value = state.DepthStencilState;
                 stream.depthFormat.value = state.DSVFormat;
                 stream.targets.value.NumRenderTargets = state.NumRenderTargets;
-                stream.targets.value.RTFormats[0] = state.RTVFormats[0];
+                for (UINT i = 0; i < state.NumRenderTargets; ++i)
+                    stream.targets.value.RTFormats[i] = state.RTVFormats[i];
                 stream.topology.value = state.PrimitiveTopologyType;
                 const D3D12_PIPELINE_STATE_STREAM_DESC native{sizeof(stream), &stream};
                 if (const auto hr = loadOrCreate(native); FAILED(hr))

@@ -43,7 +43,7 @@ namespace
             -> Result<void> override { return {}; }
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override { return {}; }
         auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override { return {}; }
-        auto BeginRendering(NativeResource*, const Rendering&, NativeResource*) -> Result<void> override { return {}; }
+        auto BeginRendering(std::span<const NativeColor>, NativeDepth) -> Result<void> override { return {}; }
         auto Scissor(Rect) -> Result<void> override { return {}; }
         auto SetIndexBuffer(NativeResource&) -> Result<void> override { return {}; }
         auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override { return {}; }
@@ -109,6 +109,54 @@ namespace
         auto Completed(std::uint32_t q) -> Result<std::uint64_t> override { return completed[q]; }
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
+
+    void Attachments()
+    {
+        auto provider = std::make_unique<Provider>();
+        auto& info = provider->info;
+        Device device(std::move(provider));
+        const auto color = Take(device.CreateTexture({8, 8, Format::RGBA8}));
+        const auto light = Take(device.CreateTexture({8, 8, Format::RGBA16Float}));
+        const auto small = Take(device.CreateTexture({4, 8, Format::RGBA8}));
+        const auto depth = Take(device.CreateTexture({8, 8, Format::D32Float}));
+        const std::array<std::byte, 4> code{};
+        std::array targets{ColorTarget{Format::RGBA16Float, true}};
+        PipelineDesc draw{.vertex = code, .fragment = code, .depth = DepthMode::GreaterEqual,
+                          .additionalColors = targets, .depthReadOnly = true};
+        CHECK(!device.CreatePipeline(draw));
+        info.maxColorAttachments = 2;
+        CHECK(!device.CreatePipeline(draw));
+        info.independentBlend = true;
+        targets[0].format = Format::D32Float;
+        CHECK(!device.CreatePipeline(draw));
+        targets[0].format = Format::RGBA16Float;
+        const auto read = Take(device.CreatePipeline(draw));
+        draw.depthReadOnly = false;
+        const auto write = Take(device.CreatePipeline(draw));
+        draw.additionalColors = {};
+        const auto single = Take(device.CreatePipeline(draw));
+        auto cmd = Take(device.Record());
+        for (auto texture : {color, light, small}) Take(cmd.Barrier(texture, Access::Undefined, Access::ColorAttachment));
+        Take(cmd.Barrier(depth, Access::Undefined, Access::DepthWrite));
+        const std::array views{ColorAttachment{color}, ColorAttachment{light}};
+        CHECK(!cmd.BeginAttachments(std::array{views[0], views[0]}));
+        CHECK(!cmd.BeginAttachments(std::array{views[0], ColorAttachment{small}}));
+        Take(cmd.BeginAttachments(views, {depth}));
+        CHECK(!cmd.Bind(single, {}));
+        CHECK(!cmd.Bind(read, {}));
+        Take(cmd.Bind(write, {}));
+        Take(cmd.EndRendering());
+        Take(cmd.Barrier(depth, Access::DepthWrite, Access::DepthRead));
+        CHECK(!cmd.BeginAttachments(views, {.target = depth, .readOnly = true}));
+        CHECK(!cmd.BeginAttachments(views, {.target = depth, .preserve = true, .discard = true, .readOnly = true}));
+        Take(cmd.BeginAttachments(views, {.target = depth, .preserve = true, .readOnly = true}));
+        CHECK(!cmd.Bind(write, {}));
+        Take(cmd.Bind(read, {}));
+        Take(cmd.EndRendering());
+        Take(device.Wait(Take(device.Submit(Take(cmd.Close())))));
+        for (auto handle : {color, light, small, depth}) Take(device.Destroy(handle));
+        for (auto handle : {read, write, single}) Take(device.Destroy(handle));
+    }
 
     void StorageBindings()
     {
@@ -588,6 +636,7 @@ namespace
 int main()
 {
     BufferRegions();
+    Attachments();
     StorageBindings();
     FilteredMips();
     MipCopies();

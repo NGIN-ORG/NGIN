@@ -30,6 +30,9 @@ for WSL settings.
 - Bind structured buffers at their declared slots. Texture arrays consume
   consecutive units starting at the declared slot. A pipeline can use one
   sampler shared across its images. Use nearest for unfiltered loads.
+- Storage textures bind to image units by slot. Keep each slot below
+  `maxStorageTextures`. The GL thread replays typed image barriers,
+  per-index blend enables and framebuffer invalidations in command order.
 - Software detection checks common Mesa, SwiftShader and Windows software
   renderer names. Unknown driver strings may require manual verification.
 

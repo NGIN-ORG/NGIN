@@ -160,15 +160,18 @@ namespace NGIN::Graphics::Vulkan::Detail
                     return result;
                 stages[count++] = fragment.stage;
             }
-            const auto format = NativeFormat(desc.colorFormat);
+            std::array<VkFormat, MaxColorAttachments> formats{NativeFormat(desc.colorFormat)};
+            for (std::size_t i = 0; i < desc.additionalColors.size(); ++i)
+                formats[i + 1] = NativeFormat(desc.additionalColors[i].format);
             auto rendering = Structure<VkPipelineRenderingCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO);
-            rendering.colorAttachmentCount = colorOutput ? 1u : 0u;
-            rendering.pColorAttachmentFormats = &format;
+            rendering.colorAttachmentCount = colorOutput ? 1u + uint32_t(desc.additionalColors.size()) : 0u;
+            rendering.pColorAttachmentFormats = formats.data();
             auto depth = Structure<VkPipelineDepthStencilStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO);
             if (desc.depth != DepthMode::Disabled)
             {
                 rendering.depthAttachmentFormat = VK_FORMAT_D32_SFLOAT;
-                depth.depthTestEnable = depth.depthWriteEnable = VK_TRUE;
+                depth.depthTestEnable = VK_TRUE;
+                depth.depthWriteEnable = !desc.depthReadOnly;
                 depth.depthCompareOp = desc.depth == DepthMode::LessEqual ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
             }
 
@@ -183,14 +186,19 @@ namespace NGIN::Graphics::Vulkan::Detail
             auto samples = Structure<VkPipelineMultisampleStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO);
             samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
-            VkPipelineColorBlendAttachmentState color{};
-            color.blendEnable = desc.premultipliedAlpha;
-            color.srcColorBlendFactor = color.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-            color.dstColorBlendFactor = color.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            color.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            std::array<VkPipelineColorBlendAttachmentState, MaxColorAttachments> colors{};
+            for (uint32_t i = 0; i < rendering.colorAttachmentCount; ++i)
+            {
+                auto& color = colors[i];
+                color.blendEnable = i ? desc.additionalColors[i - 1].premultipliedAlpha : desc.premultipliedAlpha;
+                color.srcColorBlendFactor = color.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+                color.dstColorBlendFactor = color.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                color.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                       VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            }
             auto blend = Structure<VkPipelineColorBlendStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO);
             blend.attachmentCount = rendering.colorAttachmentCount;
-            blend.pAttachments = &color;
+            blend.pAttachments = colors.data();
             const VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
             auto dynamic = Structure<VkPipelineDynamicStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO);
             dynamic.dynamicStateCount = 2;

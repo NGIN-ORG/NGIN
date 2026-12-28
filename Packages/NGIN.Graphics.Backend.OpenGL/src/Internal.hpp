@@ -15,7 +15,9 @@ namespace NGIN::Graphics::OpenGL
     {
         GLuint id = glCreateProgram();
         DepthMode depth{};
-        bool blend{};
+        bool depthReadOnly{};
+        std::array<bool, MaxColorAttachments> blend{};
+        GLuint colorCount{};
         std::array<GLint, 2> ordinalSlots{-1, -1}; // vertex, instance
         bool indirect = true;
         ~Program() override { glDeleteProgram(id); }
@@ -54,6 +56,7 @@ namespace NGIN::Graphics::OpenGL
         PFNGLMULTIDRAWELEMENTSINDIRECTCOUNTPROC drawCount{};
         GLuint framebuffer{}, vao{}, nearest{}, linear{}, ordinals{};
         GLuint capacity{};
+        mutable GLuint activeColors{};
     };
 
     auto ResolveDrawCount() -> PFNGLMULTIDRAWELEMENTSINDIRECTCOUNTPROC;

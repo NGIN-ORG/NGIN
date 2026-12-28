@@ -38,7 +38,10 @@ namespace NGIN::ShaderCompiler
         const bool mesh = !desc.mesh.empty();
         const bool task = !desc.task.empty();
         const bool depthOnly = desc.colorFormat == Graphics::Format::NoColor;
-        if ((task && !mesh) || (mesh && !desc.vertex.empty()) || compute == (mesh || !desc.vertex.empty()) ||
+        if (desc.additionalColors.size() >= Graphics::MaxColorAttachments ||
+            (!desc.additionalColors.empty() && (compute || depthOnly)) ||
+            (desc.depthReadOnly && desc.depth == Graphics::DepthMode::Disabled) ||
+            (task && !mesh) || (mesh && !desc.vertex.empty()) || compute == (mesh || !desc.vertex.empty()) ||
             (desc.maskedDepth && !depthOnly) || (compute && (!desc.fragment.empty() || depthOnly)) ||
             (!compute && (desc.fragment.empty() != (depthOnly && !desc.maskedDepth) ||
                           (depthOnly && desc.depth == Graphics::DepthMode::Disabled))))
@@ -60,7 +63,8 @@ namespace NGIN::ShaderCompiler
             });
             if (shader == bundle.end())
                 return fail("missing or mismatched " + std::string(stage) + " shader bytecode");
-            if (stage == ".ps" && shader->colorOutputs != (depthOnly ? 0u : 1u))
+            const auto colorMask = depthOnly ? 0u : (1u << (1 + desc.additionalColors.size())) - 1;
+            if (stage == ".ps" && shader->colorOutputs != colorMask)
                 return fail("fragment outputs do not match color attachments");
             for (const auto& resource : shader->bindings)
             {

@@ -37,6 +37,8 @@ namespace NGIN::Graphics::OpenGL
         class Commands final : public Encoder
         {
             bool m_indirect{};
+            std::array<GLenum, MaxColorAttachments + 1> m_discard{};
+            GLsizei m_discardCount{};
         public:
             GLuint ordinals{};
             Containers::Vector<Utilities::Callable<void(const State&)>> ops;
@@ -118,8 +120,12 @@ namespace NGIN::Graphics::OpenGL
                         glVertexArrayAttribBinding(state.vao, slot, rate);
                         glEnableVertexArrayAttrib(state.vao, slot);
                     }
-                    if (program.blend) glEnable(GL_BLEND);
-                    else glDisable(GL_BLEND);
+                    for (GLuint i = 0; i < program.colorCount; ++i)
+                    {
+                        if (program.blend[i]) glEnablei(GL_BLEND, i);
+                        else glDisablei(GL_BLEND, i);
+                    }
+                    glDepthMask(program.depthReadOnly ? GL_FALSE : GL_TRUE);
                     if (program.depth == DepthMode::Disabled) glDisable(GL_DEPTH_TEST);
                     else
                     {
@@ -191,27 +197,41 @@ namespace NGIN::Graphics::OpenGL
                 return {};
             }
 
-            auto BeginRendering(NativeResource* target, const Rendering& pass, NativeResource* depth) -> Result<void> override
+            auto BeginRendering(std::span<const NativeColor> colors, NativeDepth depth) -> Result<void> override
             {
-                auto* color = static_cast<TextureResource*>(target);
-                auto* z = static_cast<TextureResource*>(depth);
-                ops.EmplaceBack([color, z](const State& state) {
-                    const auto& desc = (color ? color : z)->desc;
+                const auto& desc = static_cast<TextureResource*>(colors.empty() ? depth.target : colors[0].target)->desc;
+                auto* z = static_cast<TextureResource*>(depth.target);
+                ops.EmplaceBack([count = GLuint(colors.size()), z, width = desc.width, height = desc.height](const State& state) {
                     const auto fbo = state.framebuffer;
-                    glNamedFramebufferTexture(fbo, GL_COLOR_ATTACHMENT0, color ? color->id : 0, 0);
+                    for (GLuint i = count; i < state.activeColors; ++i)
+                        glNamedFramebufferTexture(fbo, GL_COLOR_ATTACHMENT0 + i, 0, 0);
+                    state.activeColors = count;
                     glNamedFramebufferTexture(fbo, GL_DEPTH_ATTACHMENT, z ? z->id : 0, 0);
-                    glNamedFramebufferDrawBuffer(fbo, color ? GL_COLOR_ATTACHMENT0 : GL_NONE);
-                    glNamedFramebufferReadBuffer(fbo, color ? GL_COLOR_ATTACHMENT0 : GL_NONE);
+                    std::array<GLenum, MaxColorAttachments> locations{};
+                    for (GLuint i = 0; i < count; ++i) locations[i] = GL_COLOR_ATTACHMENT0 + i;
+                    glNamedFramebufferDrawBuffers(fbo, GLsizei(count), locations.data());
+                    glNamedFramebufferReadBuffer(fbo, count ? GL_COLOR_ATTACHMENT0 : GL_NONE);
                     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-                    if (color && color->desc.format == Format::RGBA8Srgb) glEnable(GL_FRAMEBUFFER_SRGB);
-                    else glDisable(GL_FRAMEBUFFER_SRGB);
-                    glViewport(0, 0, GLsizei(desc.width), GLsizei(desc.height));
+                    glEnable(GL_FRAMEBUFFER_SRGB); // Only affects attachments with an sRGB encoding.
+                    glViewport(0, 0, GLsizei(width), GLsizei(height));
                     glDisable(GL_SCISSOR_TEST);
+                    glDepthMask(GL_TRUE);
                 });
-                if (!pass.preserve && color)
-                    ops.EmplaceBack([value = pass.clearColor](const State&) { glClearBufferfv(GL_COLOR, 0, value.data()); });
-                if (!pass.preserve && depth)
-                    ops.EmplaceBack([value = pass.clearDepth](const State&) { glClearBufferfv(GL_DEPTH, 0, &value); });
+                for (GLuint i = 0; i < colors.size(); ++i)
+                {
+                    const auto& color = colors[i];
+                    const auto id = static_cast<TextureResource*>(color.target)->id;
+                    ops.EmplaceBack([i, id](const State& state) {
+                        glNamedFramebufferTexture(state.framebuffer, GL_COLOR_ATTACHMENT0 + i, id, 0);
+                    });
+                    if (color.discard) m_discard[m_discardCount++] = GL_COLOR_ATTACHMENT0 + i;
+                }
+                for (GLint i = 0; i < GLint(colors.size()); ++i)
+                    if (!colors[i].preserve)
+                        ops.EmplaceBack([i, value = colors[i].clearColor](const State&) { glClearBufferfv(GL_COLOR, i, value.data()); });
+                if (!depth.preserve && z)
+                    ops.EmplaceBack([value = depth.clearDepth](const State&) { glClearBufferfv(GL_DEPTH, 0, &value); });
+                if (depth.discard && z) m_discard[m_discardCount++] = GL_DEPTH_ATTACHMENT;
                 return {};
             }
 
@@ -259,6 +279,13 @@ namespace NGIN::Graphics::OpenGL
 
             auto EndRendering() -> Result<void> override
             {
+                if (m_discardCount)
+                {
+                    ops.EmplaceBack([count = m_discardCount, discard = m_discard](const State&) {
+                        glInvalidateFramebuffer(GL_FRAMEBUFFER, count, discard.data());
+                    });
+                    m_discardCount = 0;
+                }
                 ops.EmplaceBack([](const State&) {
                     glDisable(GL_SCISSOR_TEST);
                     glDisable(GL_FRAMEBUFFER_SRGB);

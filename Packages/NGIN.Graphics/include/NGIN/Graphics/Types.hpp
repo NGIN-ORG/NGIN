@@ -67,7 +67,7 @@ namespace NGIN::Graphics
     enum class Access
     {
         Undefined, CopySource, CopyDest, ComputeRead, ComputeWrite, VertexRead,
-        IndexRead, IndirectRead, ColorAttachment, FragmentRead, Present, HostRead, DepthWrite
+        IndexRead, IndirectRead, ColorAttachment, FragmentRead, Present, HostRead, DepthRead, DepthWrite
     };
 
     struct DeviceDesc
@@ -132,6 +132,8 @@ namespace NGIN::Graphics
         std::uint32_t maxAnisotropy = 1;
         bool bcTextures = false;
         std::uint32_t maxStorageTextures = 0;
+        std::uint32_t maxColorAttachments = 1;
+        bool independentBlend = false;
     };
 
     struct MemoryBudget
@@ -166,6 +168,14 @@ namespace NGIN::Graphics
         Format storageFormat = Format::NoColor; // Required for StorageTexture.
     };
 
+    inline constexpr std::uint32_t MaxColorAttachments = 8;
+
+    struct ColorTarget
+    {
+        Format format = Format::RGBA8;
+        bool premultipliedAlpha = false;
+    };
+
     struct PipelineDesc
     {
         std::span<const std::byte> compute, vertex, fragment;
@@ -177,6 +187,27 @@ namespace NGIN::Graphics
         // A mesh shader replaces the vertex stage. A task shader may feed the mesh stage.
         std::span<const std::byte> mesh{}, task{};
         bool maskedDepth = false; // NoColor with a fragment shader for coverage tests.
+        std::span<const ColorTarget> additionalColors{}; // SV_Target1 and above.
+        bool depthReadOnly = false;
+    };
+
+    template<class Image>
+    struct ColorView
+    {
+        Image target{};
+        std::array<float, 4> clearColor{};
+        bool preserve = false; // Load instead of clear.
+        bool discard = false;  // Discard instead of store.
+    };
+
+    template<class Image>
+    struct DepthView
+    {
+        Image target{};
+        float clearDepth = 1.f;
+        bool preserve = false;
+        bool discard = false;
+        bool readOnly = false; // Requires preserve and store.
     };
 
     struct Rendering

@@ -42,6 +42,82 @@ namespace
         throw std::runtime_error("Unknown texture provider");
     }
 
+    void TestAttachments(Device& device)
+    {
+        const auto format = SC::FormatFor(device.Info().api);
+        const std::array targets{ColorTarget{Format::RGBA8Srgb, true}};
+        PipelineDesc draw{.vertex = SC::FindShader("Fullscreen.vs", format),
+            .fragment = SC::FindShader("Pair.ps", format), .colorFormat = Format::RGBA8,
+            .label = "Unblended color and blended light", .depth = DepthMode::GreaterEqual, .depthReadOnly = true};
+        if (SC::ValidatePipeline(draw, device.Info().api))
+            throw std::runtime_error("Shader validation accepted a missing target");
+        draw.additionalColors = targets;
+        Require(SC::ValidatePipeline(draw, device.Info().api));
+        const auto pass = Require(device.CreatePipeline(draw));
+        draw.depth = DepthMode::LessEqual;
+        const auto fail = Require(device.CreatePipeline(draw));
+        const auto color = Require(device.CreateTexture({8, 8, Format::RGBA8, "Color"}));
+        const auto light = Require(device.CreateTexture({8, 8, Format::RGBA8Srgb, "Light"}));
+        const auto depth = Require(device.CreateTexture({8, 8, Format::D32Float, "Depth"}));
+        const auto output = Require(device.CreateBuffer({4096, Memory::Readback, "MRT values"}));
+        constexpr std::array<std::uint32_t, 3> triangle{0, 1, 2};
+        const auto upload = Require(device.CreateBuffer({sizeof(triangle), Memory::Upload, "Triangle"}));
+        const auto index = Require(device.CreateBuffer({sizeof(triangle), Memory::Device, "Indices"}));
+        Require(device.Write(upload, 0, std::as_bytes(std::span(triangle))));
+
+        auto cmd = Require(device.Record());
+        Require(cmd.Barrier(index, Access::Undefined, Access::CopyDest));
+        Require(cmd.CopyBuffer(upload, 0, index, 0, sizeof(triangle)));
+        Require(cmd.Barrier(index, Access::CopyDest, Access::IndexRead));
+        Require(cmd.Barrier(depth, Access::Undefined, Access::DepthWrite));
+        Require(cmd.Barrier(color, Access::Undefined, Access::ColorAttachment));
+        Require(cmd.Barrier(light, Access::Undefined, Access::ColorAttachment));
+        Require(cmd.BeginAttachments(std::array{ColorAttachment{color, {0, 0, 1, 1}},
+                                               ColorAttachment{.target = light, .discard = true}},
+                                     {depth, .25f}));
+        Require(cmd.EndRendering());
+        Require(cmd.Barrier(depth, Access::DepthWrite, Access::DepthRead));
+        for (auto texture : {color, light})
+            Require(cmd.Barrier(texture, Access::ColorAttachment, Access::ColorAttachment));
+        Require(cmd.BeginAttachments(std::array{ColorAttachment{.target = color, .preserve = true},
+                                               ColorAttachment{light, {0, 1, 0, 1}}},
+                                     {.target = depth, .preserve = true, .readOnly = true}));
+        Require(cmd.Scissor({0, 0, 4, 8}));
+        Require(cmd.SetIndexBuffer(index));
+        // At Z=0.5 only the first test passes against 0.25. An unintended write doubles the blend.
+        for (auto pipeline : {pass, fail})
+        {
+            Require(cmd.Bind(pipeline, {}));
+            Require(cmd.DrawIndexed({3, 1, 0, 0, 0}));
+        }
+        Require(cmd.EndRendering());
+        Require(cmd.Barrier(color, Access::ColorAttachment, Access::CopySource));
+        Require(cmd.Barrier(light, Access::ColorAttachment, Access::CopySource));
+        Require(cmd.CopyTexture(color, output, 256, false));
+        Require(cmd.CopyTexture(light, output, 256, false, {}, 2048));
+        Require(cmd.Barrier(output, Access::CopyDest, Access::HostRead));
+        Require(device.Wait(Require(device.Submit(Require(cmd.Close())))));
+        std::array<std::uint8_t, 4096> values{};
+        Require(device.Read(output, 0, std::as_writable_bytes(std::span(values))));
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+            {
+                const auto p = y * 256 + x * 4;
+                const auto q = p + 2048;
+                if (values[p] != (x < 4 ? 255 : 0) || values[p + 1] || values[p + 2] != (x < 4 ? 0 : 255) ||
+                    std::abs(values[p + 3] - (x < 4 ? 128 : 255)) > 1 ||
+                    std::abs(values[q] - (x < 4 ? 137 : 0)) > 1 || std::abs(values[q + 1] - (x < 4 ? 207 : 255)) > 1 ||
+                    values[q + 2] || values[q + 3] != 255)
+                    throw std::runtime_error("Attachment mismatch at pixel " + std::to_string(y * 8 + x) +
+                        " light " + std::to_string(values[q]) + " " + std::to_string(values[q + 1]));
+            }
+        Require(device.Destroy(pass));
+        Require(device.Destroy(fail));
+        for (auto texture : {depth, color, light}) Require(device.Destroy(texture));
+        for (auto handle : {upload, index, output}) Require(device.Destroy(handle));
+        std::cout << "Matched two color outputs, independent blending, preserve, clear and read-only depth\n";
+    }
+
     void TestStorage(Device& device)
     {
         const auto format = SC::FormatFor(device.Info().api);
@@ -206,6 +282,8 @@ try
         else throw std::runtime_error("Unknown texture flag");
     }
     auto device = Open(argv[1], desc);
+    if (device->Info().maxColorAttachments >= 2 && device->Info().independentBlend) TestAttachments(*device);
+    else std::cout << "Insufficient independent color targets for blend test\n";
     if (device->Info().maxStorageTextures >= 3) TestStorage(*device);
     else std::cout << "Insufficient typed storage texture slots for shadow test\n";
     TestMips(*device, Format::RGBA8Srgb);

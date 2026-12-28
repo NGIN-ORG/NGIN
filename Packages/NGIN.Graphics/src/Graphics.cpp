@@ -81,6 +81,14 @@ namespace NGIN::Graphics
             }
         };
 
+        struct Attachments
+        {
+            std::array<Format, MaxColorAttachments> formats{};
+            std::uint32_t count = 0;
+            Access depth = Access::Undefined;
+            auto operator==(const Attachments&) const -> bool = default;
+        };
+
         struct Resource
         {
             std::shared_ptr<NativeSwapchain> owner;
@@ -93,7 +101,7 @@ namespace NGIN::Graphics
             bool compute = false;
             bool mesh = false;
             bool task = false;
-            bool depth = false;
+            Attachments attachments;
             std::vector<BindingLayout> layout;
             Access state = Access::Undefined;
             QueuePoint lastUse{};
@@ -105,7 +113,8 @@ namespace NGIN::Graphics
                 if (kind == Kind::Pipeline) return false;
                 if (owner) return access == Access::Present || access == Access::ColorAttachment;
                 if (kind == Kind::Texture && texture.format == Format::D32Float)
-                    return access == Access::DepthWrite || access == Access::FragmentRead || access == Access::ComputeRead;
+                    return access == Access::DepthWrite || access == Access::DepthRead ||
+                           access == Access::FragmentRead || access == Access::ComputeRead;
                 if (kind == Kind::Texture)
                     return access == Access::CopySource || access == Access::CopyDest ||
                            (access == Access::ComputeWrite && texture.storage) ||
@@ -293,7 +302,7 @@ namespace NGIN::Graphics
             bool restricted = false;
             bool accessed = false;
             Resource* target = nullptr;
-            bool depth = false;
+            Attachments attachments;
             Resource* pipeline = nullptr;
             Resource* indices = nullptr;
             std::vector<NativeBinding> bindings;
@@ -488,6 +497,19 @@ namespace NGIN::Graphics
         if (desc.depth < DepthMode::Disabled || desc.depth > DepthMode::GreaterEqual ||
             (!depthOnly && !IsColorFormat(desc.colorFormat)) || (desc.maskedDepth && !depthOnly))
             return Invalid("Invalid attachment format or depth mode");
+        if (desc.depthReadOnly && desc.depth == DepthMode::Disabled)
+            return Invalid("Read-only depth requires a depth test");
+        if (!desc.additionalColors.empty() && (compute || depthOnly))
+            return Invalid("Additional colors require a color pipeline");
+        if (desc.additionalColors.size() >= MaxColorAttachments ||
+            desc.additionalColors.size() >= Info().maxColorAttachments)
+            return Invalid("Color attachment limit exceeded", ErrorCode::Unsupported);
+        for (const auto& target : desc.additionalColors)
+        {
+            if (!IsColorFormat(target.format)) return Invalid("Invalid color target format");
+            if (!Info().independentBlend && target.premultipliedAlpha != desc.premultipliedAlpha)
+                return Invalid("Independent target blending unavailable", ErrorCode::Unsupported);
+        }
         if ((task && !mesh) || (mesh && (!desc.vertex.empty() || compute)))
             return Invalid("Mesh replaces vertex, and task requires mesh");
         if (compute && (!desc.vertex.empty() || !desc.fragment.empty() || desc.depth != DepthMode::Disabled || depthOnly))
@@ -537,8 +559,14 @@ namespace NGIN::Graphics
         r->compute = compute;
         r->mesh = mesh;
         r->task = task;
-        r->depth = desc.depth != DepthMode::Disabled;
-        r->texture.format = desc.colorFormat;
+        if (desc.depth != DepthMode::Disabled)
+            r->attachments.depth = desc.depthReadOnly ? Access::DepthRead : Access::DepthWrite;
+        if (!depthOnly && !compute)
+        {
+            r->attachments.formats[r->attachments.count++] = desc.colorFormat;
+            for (const auto& target : desc.additionalColors)
+                r->attachments.formats[r->attachments.count++] = target.format;
+        }
         r->layout.assign(desc.bindings.begin(), desc.bindings.end());
         r->native = std::move(*native);
         return Pipeline{m_context->Insert(std::move(r))};
@@ -876,13 +904,8 @@ namespace NGIN::Graphics
         const auto& desc = **p;
         if (desc.compute == (record.target != nullptr))
             return State("Pipeline incompatible with current rendering scope");
-        if (record.target)
-        {
-            const auto target = record.target->texture.format;
-            const auto color = target == Format::D32Float ? Format::NoColor : target;
-            if (desc.texture.format != color || record.depth != desc.depth)
-                return State("Pipeline attachments do not match the rendering scope");
-        }
+        if (record.target && record.attachments != desc.attachments)
+            return State("Pipeline attachments do not match the rendering scope");
         if (bindings.size() != desc.layout.size()) return Invalid("Binding count mismatch");
         record.bindings.clear();
         record.textureDescriptors.clear();
@@ -981,33 +1004,55 @@ namespace NGIN::Graphics
 
     auto CommandRecorder::BeginRendering(Texture target, const Rendering& rendering, Texture depth) -> Result<void>
     {
+        const ColorAttachment color{target, rendering.clearColor, rendering.preserve};
+        return BeginAttachments({&color, target == Texture{} ? 0u : 1u},
+                                {depth, rendering.clearDepth, rendering.preserve});
+    }
+
+    auto CommandRecorder::BeginAttachments(std::span<const ColorAttachment> colors, DepthAttachment depth) -> Result<void>
+    {
         if (!m_recording || m_recording->target) return State("Invalid rendering scope");
-        Resource* color = nullptr;
-        Resource* attachment = nullptr;
-        if (target != Texture{})
+        if (colors.size() > MaxColorAttachments ||
+            colors.size() > m_recording->context->backend->Info().maxColorAttachments)
+            return Invalid("Color attachment limit exceeded", ErrorCode::Unsupported);
+        Resource* extent = nullptr;
+        const auto compatible = [&](Resource* resource) {
+            if (!extent) extent = resource;
+            return resource->texture.width == extent->texture.width && resource->texture.height == extent->texture.height;
+        };
+        Attachments signature{};
+        std::array<NativeColor, MaxColorAttachments> views{};
+        for (const auto& color : colors)
         {
-            auto t = m_recording->Get(target, Kind::Texture, Access::ColorAttachment);
+            auto t = m_recording->Get(color.target, Kind::Texture, Access::ColorAttachment);
             if (!t) return std::unexpected(t.error());
-            color = *t;
+            if (!compatible(*t)) return Invalid("Color target dimensions differ");
+            if (std::ranges::count(colors, color.target, &ColorAttachment::target) != 1)
+                return Invalid("A color attachment cannot be bound twice");
+            if ((*t)->owner && color.discard) return Invalid("Cannot discard an acquired presentation image");
+            views[signature.count] = {(*t)->native.get(), color.clearColor, color.preserve, color.discard};
+            signature.formats[signature.count++] = (*t)->texture.format;
         }
-        if (depth != Texture{})
+        NativeDepth z{};
+        if (depth.readOnly && (!depth.preserve || depth.discard || depth.target == Texture{}))
+            return Invalid("Read-only depth must be loaded and stored");
+        if (depth.target != Texture{})
         {
-            auto d = m_recording->Get(depth, Kind::Texture, Access::DepthWrite);
+            signature.depth = depth.readOnly ? Access::DepthRead : Access::DepthWrite;
+            auto d = m_recording->Get(depth.target, Kind::Texture, signature.depth);
             if (!d) return std::unexpected(d.error());
-            if ((color && ((*d)->texture.width != color->texture.width || (*d)->texture.height != color->texture.height)) ||
-                !(rendering.clearDepth >= 0.f && rendering.clearDepth <= 1.f))
+            if (!compatible(*d) || !(depth.clearDepth >= 0.f && depth.clearDepth <= 1.f))
                 return Invalid("Invalid depth extent or clear value");
-            attachment = *d;
+            z = {(*d)->native.get(), depth.clearDepth, depth.preserve, depth.discard, depth.readOnly};
         }
-        if (!color && !attachment) return Invalid("Rendering requires at least one attachment");
+        if (!extent) return Invalid("Rendering requires at least one attachment");
         auto result = m_recording->context->Invoke([&] {
-            return m_recording->payload.encoder->BeginRendering(color ? color->native.get() : nullptr, rendering,
-                                                                attachment ? attachment->native.get() : nullptr);
+            return m_recording->payload.encoder->BeginRendering(std::span(views).first(colors.size()), z);
         });
         if (result)
         {
-            m_recording->target = color ? color : attachment;
-            m_recording->depth = attachment != nullptr;
+            m_recording->target = extent;
+            m_recording->attachments = signature;
             m_recording->pipeline = nullptr;
             m_recording->indices = nullptr;
         }

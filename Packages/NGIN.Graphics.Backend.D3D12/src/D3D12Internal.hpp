@@ -152,7 +152,7 @@ namespace NGIN::Graphics::D3D12::Detail
         auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool, Rect, std::uint64_t) -> Result<void> override;
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override;
         auto Dispatch(std::uint32_t, std::uint32_t, std::uint32_t) -> Result<void> override;
-        auto BeginRendering(NativeResource*, const Rendering&, NativeResource*) -> Result<void> override;
+        auto BeginRendering(std::span<const NativeColor>, NativeDepth) -> Result<void> override;
         auto Scissor(Rect) -> Result<void> override;
         auto SetIndexBuffer(NativeResource&) -> Result<void> override;
         auto DrawIndexed(const DrawIndexedArguments&) -> Result<void> override;
@@ -195,5 +195,7 @@ namespace NGIN::Graphics::D3D12::Detail
         bool m_closed = false;
         Page m_textures;
         Page m_samplers;
+        std::array<Resource*, MaxColorAttachments + 1> m_discard{};
+        UINT m_discardCount{};
     };
 }

@@ -166,6 +166,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                 context.info.maxAnisotropy = core.features.samplerAnisotropy ?
                     std::min(16u, static_cast<uint32_t>(limits.maxSamplerAnisotropy)) : 1u;
                 context.info.bcTextures = core.features.textureCompressionBC;
+                context.info.maxColorAttachments = std::min(MaxColorAttachments, limits.maxColorAttachments);
+                context.info.independentBlend = core.features.independentBlend;
                 context.info.maxStorageTextures = std::min(limits.maxPerStageDescriptorStorageImages,
                                                            limits.maxDescriptorSetStorageImages);
                 context.info.maxTextureHeight = std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight);
@@ -229,6 +231,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         features.drawIndirectFirstInstance = true;
         features.samplerAnisotropy = context.info.maxAnisotropy > 1;
         features.textureCompressionBC = context.info.bcTextures;
+        features.independentBlend = context.info.independentBlend;
         auto v12 = Structure<VkPhysicalDeviceVulkan12Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
         auto v13 = Structure<VkPhysicalDeviceVulkan13Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
         features.shaderSampledImageArrayDynamicIndexing = context.info.maxSampledTextures > 1;

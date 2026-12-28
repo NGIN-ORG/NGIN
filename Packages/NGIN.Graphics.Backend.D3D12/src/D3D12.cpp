@@ -147,6 +147,8 @@ namespace NGIN::Graphics::D3D12::Detail
             m_info.maxTextureWidth = m_info.maxTextureHeight = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
             m_info.maxTextureLayers = D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION;
             m_info.maxAnisotropy = D3D12_MAX_MAXANISOTROPY;
+            m_info.maxColorAttachments = D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT;
+            m_info.independentBlend = true;
             m_info.bcTextures = true;
             for (const auto f : {Format::BC1, Format::BC1Srgb, Format::BC3, Format::BC3Srgb,
                                  Format::BC5, Format::BC7, Format::BC7Srgb})

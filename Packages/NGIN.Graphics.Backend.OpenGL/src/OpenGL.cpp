@@ -154,6 +154,11 @@ namespace NGIN::Graphics::OpenGL
                 GLint maxLayers{};
                 glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &maxLayers);
                 m_info.maxTextureLayers = unsigned(maxLayers);
+                GLint maxDrawBuffers{}, maxAttachments{};
+                glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
+                glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxAttachments);
+                m_info.maxColorAttachments = std::min({MaxColorAttachments, unsigned(maxDrawBuffers), unsigned(maxAttachments)});
+                m_info.independentBlend = true;
                 GLint images{}, imageUnits{};
                 glGetIntegerv(GL_MAX_COMPUTE_IMAGE_UNIFORMS, &images);
                 glGetIntegerv(GL_MAX_IMAGE_UNITS, &imageUnits);
@@ -286,7 +291,13 @@ namespace NGIN::Graphics::OpenGL
                 if (auto ready = Current(); !ready) return std::unexpected(ready.error());
                 auto program = std::make_unique<Program>();
                 program->depth = desc.depth;
-                program->blend = desc.premultipliedAlpha;
+                program->depthReadOnly = desc.depthReadOnly;
+                if (!desc.fragment.empty() && desc.colorFormat != Format::NoColor)
+                {
+                    program->blend[program->colorCount++] = desc.premultipliedAlpha;
+                    for (const auto& target : desc.additionalColors)
+                        program->blend[program->colorCount++] = target.premultipliedAlpha;
+                }
                 const auto id = program->id;
                 if (!desc.compute.empty())
                 {

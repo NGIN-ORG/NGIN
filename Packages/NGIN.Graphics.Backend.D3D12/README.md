@@ -33,13 +33,17 @@ graphics and render graph APIs with the `--d3d12` switch.
   The [Windows HDR experiment](../../docs/guides/ngin-graphics.md#windows-hdr-experiment)
   opts in to linear scRGB using an FP16 swapchain.
 - Supply DXIL shaders with explicit HLSL register numbers in space 0.
-  Structured buffers are root SRVs and UAVs. Pixel shader textures and
-  samplers use descriptor tables. The backend caps the total sampled
+  Structured buffers are root SRVs and UAVs. Sampled images, typed UAV
+  textures and samplers use descriptor tables. The backend caps the total sampled
   texture count per layout at 4096 on binding tiers 2 and 3 and 128 on tier 1.
 - Render HDR color to `RGBA16Float`. A `D32Float` depth texture supports
   conventional or reversed depth tests and later sampling as a single-channel
   float. Transition from `DepthWrite` to `FragmentRead` for pixel shaders
   or `ComputeRead` for compute shaders before sampling.
+- For read-only depth testing select `DepthRead` and a read-only DSV.
+  Up to eight render targets can blend independently. The provider
+  initializes placed render targets before their first compute UAV write
+  by discarding the corresponding subresource in render-target layout.
 - `Budget()` queries the local DXGI memory segment. Use the availability flag
   before interpreting the reported bytes. `PipelineCache()` exports an opaque
   device-specific pipeline library if supported. Supply only trusted local
