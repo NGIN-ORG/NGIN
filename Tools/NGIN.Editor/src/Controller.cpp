@@ -361,6 +361,8 @@ namespace NGIN::Editor
         overlay = {};
         frozen = false;
         previewLit = previewAvailable = flying = false;
+        supportsWeather = false;
+        previewWeather = {};
         previewPick = nullptr;
         previewPlay = nullptr;
         previewContext = nullptr;

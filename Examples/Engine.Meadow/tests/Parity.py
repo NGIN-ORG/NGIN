@@ -47,6 +47,15 @@ with tempfile.TemporaryDirectory(prefix="NGIN Alder ") as folder:
                 check(time.monotonic() < deadline, "Project simulation unavailable")
                 time.sleep(0.05)
             before = client.call("scene.inspect", {"id": "1"})["result"]
+            day = client.call("view.weather")["result"]
+            client.write("view.weather.sunset")
+            wet = client.write("view.setWeather", {"wetness": 0.75, "quality": 2})["result"]
+            check(wet["elevation"] == 8 and wet["wetness"] == 0.75 and wet["quality"] == 2, "Weather merge")
+            client.write("view.setWeather", {"elevation": 32, "cloud": 2}, fail=True)
+            client.write("view.setWeather", {"quality": 3}, fail=True)
+            check(wet == client.call("view.weather")["result"], "Failed weather update mutated preview")
+            check(day == client.write("view.weather.day")["result"], "Daylight reset")
+            check(not client.state()["result"]["dirty"], "Preview weather dirtied the document")
             client.write("play.simulate", {"ticks": 121, "keys": "W"}, fail=True)
             client.write("play.simulate", {"ticks": 1, "keys": "!"}, fail=True)
             check(not client.state()["result"]["playing"], "Invalid input started play")

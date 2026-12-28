@@ -49,6 +49,9 @@ namespace
                                 unsigned(source.view),
                                 source.snapshot,
                                 source.pack};
+            const auto& w = source.weather;
+            frame.weather = {w.azimuth, w.elevation, w.intensity, w.cloud, w.fog, w.wetness,
+                             w.exposure, w.wind * source.landscape.wind, w.quality};
             renderer.Preview(frame, {source.target, {source.width, source.height, format}, G::Access::ColorAttachment},
                              {source.left, source.top, source.viewWidth, source.viewHeight});
             if (source.diagnostics)
@@ -165,6 +168,7 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         Destroy,
         [](float x, float z, const NGIN::Scene::Landscape&) noexcept { return Meadow::Ground(x, z); },
         nullptr,
-        Play};
+        Play,
+        true};
     return &provider;
 }

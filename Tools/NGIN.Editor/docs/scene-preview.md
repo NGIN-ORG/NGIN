@@ -66,7 +66,12 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context.
+creating the context. Rebuild all providers with the host for version 4.
+The host sends `PreviewFrame::weather` by value on each draw. A provider
+that implements those controls sets `PreviewProvider::supportsWeather`.
+The [weather commands](../../../docs/guides/ngin-editor-automation.md)
+are available only during a live draw from a supporting provider.
+Meadow opts in. Briar and the generic cooked preview use their own lighting.
 
 The host supplies a borrowed device, a color target and a rectangle in
 physical pixels with a top-left origin. Submit work on the graphics queue.
@@ -106,7 +111,8 @@ without this callback use the generic editor movement simulation.
 
 The [Windows integration test](../../../Examples/Engine.Meadow/tests/Parity.py)
 drives a live provider through the command host. It checks the replay,
-pose transfer, and collision edit and undo without writing the source scene.
+pose transfer, collision edit and undo, and atomic weather overrides without
+writing the source scene.
 
 `--verify` checks that changing the camera and pressing F8 each update
 the rendered viewport. It then runs the existing edit, play, reload and

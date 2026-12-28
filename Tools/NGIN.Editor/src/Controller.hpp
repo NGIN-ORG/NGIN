@@ -134,6 +134,8 @@ namespace NGIN::Editor
         bool frozen{};
         bool previewAvailable{}, previewLit{}, flying{};
         PreviewView previewView{};
+        PreviewWeather previewWeather{};
+        bool supportsWeather{};
         PreviewDiagnostics previewStats{};
         PreviewPick previewPick{};
         PreviewPlay previewPlay{};

@@ -309,6 +309,52 @@ namespace NGIN::Editor
                  app.Reflow();
                  return Windows(app);
              }, .disabled=[](const Controller& app){return Unavailable(app,A::DividerDrag);}, .action=A::DividerDrag});
+        const auto weatherDisabled = [](const Controller& app) -> std::string {
+            return app.previewLit && app.supportsWeather ? "" : "Requires a live weather preview";
+        };
+        const auto describeWeather = [](PreviewWeather w) {
+            return std::format(R"({{"azimuth":{},"elevation":{},"intensity":{},"cloud":{},"fog":{},"wetness":{},"exposure":{},"wind":{},"quality":{}}})",
+                               w.azimuth, w.elevation, w.intensity, w.cloud, w.fog, w.wetness, w.exposure, w.wind, w.quality);
+        };
+        add({.id="view.weather", .label="Inspect lighting and weather",
+             .run=[=](Controller& app,const Arguments&) {return describeWeather(app.previewWeather);},
+             .disabled=weatherDisabled});
+        add({.id="view.setWeather", .label="Adjust lighting and weather", .access=Access::Edit,
+             .parameters={{"azimuth",Kind::Number,"Degrees from +Z toward +X, -360 to 360"},
+                          {"elevation",Kind::Number,"Sun elevation in degrees, 2 to 88"},
+                          {"intensity",Kind::Number,"Sun and sky strength, 0.1 to 4"},
+                          {"cloud",Kind::Number,"Cloud cover, 0 to 1"},
+                          {"fog",Kind::Number,"Mist density multiplier, 0 to 3"},
+                          {"wetness",Kind::Number,"Surface wetness, 0 to 1"},
+                          {"exposure",Kind::Number,"Exposure multiplier, 0.1 to 6"},
+                          {"wind",Kind::Number,"Wind speed multiplier, 0 to 5"},
+                          {"quality",Kind::Integer,"0 economical, 1 balanced, 2 fine"}},
+             .run=[=](Controller& app,const Arguments& args) {
+                 auto w = app.previewWeather;
+                 w.azimuth = float(Scalar(args,"azimuth",w.azimuth,-360,360));
+                 w.elevation = float(Scalar(args,"elevation",w.elevation,2,88));
+                 w.intensity = float(Scalar(args,"intensity",w.intensity,.1,4));
+                 w.cloud = float(Scalar(args,"cloud",w.cloud,0,1));
+                 w.fog = float(Scalar(args,"fog",w.fog,0,3));
+                 w.wetness = float(Scalar(args,"wetness",w.wetness,0,1));
+                 w.exposure = float(Scalar(args,"exposure",w.exposure,.1,6));
+                 w.wind = float(Scalar(args,"wind",w.wind,0,5));
+                 if (args.Find("quality")) w.quality = unsigned(Index(args,"quality",3));
+                 app.previewWeather = w;
+                 return describeWeather(w);
+             }, .disabled=weatherDisabled});
+        const auto preset = [&](std::string id, std::string label, PreviewWeather value) {
+            add({.id=std::move(id), .label=std::move(label), .access=Access::Edit,
+                 .run=[=](Controller& app,const Arguments&) {
+                     app.previewWeather = value;
+                     return describeWeather(value);
+                 }, .disabled=weatherDisabled});
+        };
+        preset("view.weather.day", "Weather / Midday", {});
+        preset("view.weather.sunset", "Weather / Last light",
+               {.azimuth=163.f,.elevation=8.f,.cloud=.38f,.fog=1.35f,.exposure=1.55f});
+        preset("view.weather.rain", "Weather / After rain",
+               {.cloud=.94f,.fog=1.8f,.wetness=1.f,.exposure=1.35f,.wind=1.3f});
         add({.id="view.camera", .label="Inspect camera", .description="View focus, distance and angles in radians",
              .run=[](Controller& app,const Arguments&) {return CameraState(app.camera);}});
         add({.id="view.setCamera", .label="Position camera", .access=Access::Edit,

@@ -1,4 +1,7 @@
-# Alder Reach
+# Alder Reach and River Tarn
+
+Start with [River Tarn](#river-tarn) for the M7 lighting flight. Launch
+without a shot for the playable M6 course.
 
 Walk through a small, enclosed meadow to survey post 06. Lift the wooden
 gate and jump over the fallen alder. Watch the window title for the next
@@ -42,11 +45,54 @@ Player saves default to `alder.save` in the working directory. Supply
 motion, the lift in progress, clock and objective. Loading a v1 latch
 flag starts the character at the entry with that gate state.
 
+## River Tarn
+
+After staging the game above, try the [M7 views](../../docs/journal/m7.md).
+
+```powershell
+& $game --d3d12 --shot flight --width 2560 --height 1440 --quality 2
+& $game --vulkan --shot river
+& $game --d3d12 --shot ravine --elevation 9 --azimuth 167 --wetness 0.6 --exposure 1.65 --quality 2
+& $game --vulkan --shot ridge --cloud 0.94 --fog 1.8 --wetness 0.8
+& $game --d3d12 --shot flight --benchmark 360 --width 2560 --height 1440
+```
+
+The 18-second flight climbs out of shade, circles the river and lands,
+then reverses. Take over with WASD, arrows or right drag. **Q / E** move
+down and up, **Shift** moves faster, **G** follows the ground or resumes
+flight and **R** resets the camera. Start manually from `shade`, `ravine`,
+`river` or `ridge`. Ground mode follows height and the waterline without
+obstacle collision. The 256 m square and fixed outer hills are a rendering
+study, separate from the playable document and save file.
+
+| Player option | Range and default | What to look for |
+| --- | --- | --- |
+| `--azimuth`, `--elevation` | −360…360° from +Z towards +X, 2…88° up. Defaults 119°, 46° | Direction of light on foliage and the river |
+| `--intensity`, `--exposure` | 0.1…4 and 0.1…6, both 1 | Light strength and fixed camera response |
+| `--cloud`, `--fog`, `--wetness` | 0…1, 0…3, 0…1. Defaults 0.48, 1, 0 | Cloud cover, valley mist and glancing highlights |
+| `--wind` | 0…5, default 1 | Freeze foliage and cloud motion at 0. Water continues to flow. |
+| `--quality` | 0, 1 (default), 2 | Thin cloud slice with no bank mirror, balanced volumes, finer volumes and reflections |
+| `--shadows` | `cached` (default), `live`, `proxy` | Update the wide map after 0.125 s of wind, redraw every frame, or redraw with simplified casters. Close shadows always update. |
+| `--no-reflections` | Flag | Skip the extra mirrored bank pass and keep the reflected sky |
+| `--progress`, `--time` | 0…1 and 0…86400 seconds, both 0 | Set the flight pose and animation clock independently for captures |
+
+Use `--capture build/flight.ppm --shot flight --progress 0.53 --time 9.54`
+to sample a single point. The benchmark traverses the entire path in a
+fixed number of frames. Run the [weather checks](tests/Weather.py) with
+`python -I Examples/Engine.Meadow/tests/Weather.py d3d12`, then repeat
+with `vulkan`. They require a staged player and hardware validation layers.
+
 ## Play the same document in the editor
 
 ```powershell
 .\Tools\NGIN.Editor\Open-Editor.ps1 -Scene Meadow -Api d3d12
 ```
+
+With the live Alder Reach provider, press F1 and search for **Weather**.
+Choose Midday, Last light or After rain. The [command host](../../docs/guides/ngin-editor-automation.md)
+also exposes the nine lighting controls from azimuth through quality,
+using the same names without the dashes. These preview settings do not
+modify the document. River Tarn's cameras are in the standalone player.
 
 Use **F5** for play. The game reads the current scene and live collision
 recipes on play entry. Stop to discard simulated changes. To record just
@@ -113,5 +159,5 @@ cutoff from the effective pack and scene. It uses its own dense geometry
 and maps. Check pivot, UV, map and template changes against the **F8**
 proxy. Editing these does not regenerate the private models. The mesh
 page's LOD and triangle counts describe the cooked proxy. The backdrop
-uses fixed crossed cards. There is no streamed world or weather simulation
-in this example.
+uses fixed vegetation. The two scenes share a moving sky and wind clock.
+Neither streams a large world or simulates a meteorological system.

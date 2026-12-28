@@ -12,6 +12,15 @@ namespace NGIN::Editor
 {
     enum class PreviewView : unsigned { Lit, Normals, Materials, Distance, Levels };
 
+    // Transient view settings, in degrees and linear multipliers. Providers
+    // opt in explicitly. The scene and its undo history remain unchanged.
+    struct PreviewWeather
+    {
+        float azimuth{119.f}, elevation{46.f}, intensity{1.f};
+        float cloud{.48f}, fog{1.f}, wetness{}, exposure{1.f}, wind{1.f};
+        unsigned quality{1};
+    };
+
     struct PreviewDiagnostics
     {
         std::uint64_t cells{}, detailCells{}, trees{}, triangles{}, arenaBytes{}, uploadBytes{}, missed{};
