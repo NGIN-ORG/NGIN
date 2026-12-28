@@ -1,4 +1,5 @@
 #include "Basin.hpp"
+#include "Chapel.hpp"
 #include "Geometry.hpp"
 #include "Tile.hpp"
 
@@ -207,6 +208,7 @@ namespace Meadow
         struct Plot
         {
             GrassGrid& grid;
+            bool chapel;
 
             auto GroundAt(float x, float z) const -> float
             {
@@ -305,7 +307,9 @@ namespace Meadow
                     const float y = channel.Height(z);
                     const V normal = Normal(
                         V{west.Height(z) - east.Height(z), 1.3f, channel.Height(z - .65f) - channel.Height(z + .65f)});
-                    const auto mix = Surface(channel, z, y, normal.Y());
+                    auto mix = Surface(channel, z, y, normal.Y());
+                    if (plot.chapel && ChapelFootprint(x, z))
+                        mix.density = 0;
                     const V tint = Turf(channel, z, y, normal, mix);
                     // Non-positive wind keeps ground static in the shared vertex shader.
                     column[count++] = {z, Put(soil, V{x, y, z}, normal, tint, mix.path, mix.soil, -mix.density), ~0u};
@@ -608,7 +612,7 @@ namespace Meadow
         // One seeded patch per eight-metre cell, shared across tile levels.
         // Place stone clusters along a common fracture, with the loose
         // fragments retained only at walking distance.
-        void Patches(const Tile& tile, Model& rock, Model& wood, Model& section)
+        void Patches(const Tile& tile, Model& rock, Model& wood, Model& section, bool chapel)
         {
             for (int i = 0; i < int(tile.size); i += 8)
                 for (int j = 0; j < int(tile.size); j += 8)
@@ -616,7 +620,7 @@ namespace Meadow
                     Dice rng{Seed(int(tile.x) + i, int(tile.z) + j) ^ 0xb134f98eu};
                     const float x = tile.x + i + rng.Next(.4f, 7.6f), z = tile.z + j + rng.Next(.4f, 7.6f);
                     const float y = BasinHeight(x, z);
-                    if (y < 1.6f || Footfall(x, z) > .01f)
+                    if (y < 1.6f || Footfall(x, z) > .01f || (chapel && ChapelFootprint(x, z, 3.f)))
                         continue;
                     const float woodiness = Woods(Valley(x), z, y);
                     const float ridge = Smooth(94, 177, y);
@@ -685,7 +689,8 @@ namespace Meadow
                     const float x = tile.x + u, z = tile.z + v, y = plot.GroundAt(u, v);
                     const float path = Footfall(x, z);
                     const float shade = Woods(Valley(x), z, y);
-                    if (y < 1.6f || rng.Next() > .035f + shade * .12f + path * .84f)
+                    if (y < 1.6f || rng.Next() > .035f + shade * .12f + path * .84f ||
+                        (plot.chapel && ChapelFootprint(x, z)))
                         continue;
                     const float r = rng.Next(.042f, .195f) * (1 - .68f * path);
                     if (rng.Next() < .52f)
@@ -821,6 +826,8 @@ namespace Meadow
                     if (y < .14f || y > 172)
                         continue;
                     const float x = u + tile.x, z = v + tile.z;
+                    if (plot.chapel && ChapelFootprint(x, z))
+                        continue;
                     const float patch = Noise(.29f * x, .37f * z);
                     const float path = Footfall(x, z);
                     const float slope = std::hypot(plot.GroundAt(u + .5f, v) - y, plot.GroundAt(u, v + .5f) - y);
@@ -918,7 +925,7 @@ namespace Meadow
             }
     }
 
-    void BuildBasin(const Tile& tile, Geometry& geometry, GrassGrid* grid)
+    void BuildBasin(const Tile& tile, Geometry& geometry, GrassGrid* grid, bool chapel)
     {
         // Do not share PRNG state between jobs. A tile rebuilt after eviction
         // must agree with the original regardless of its neighbours' order.
@@ -932,7 +939,7 @@ namespace Meadow
         auto& soil = layer(115);
         auto& water = layer(117);
         GrassGrid local;
-        Plot plot{grid ? *grid : local};
+        Plot plot{grid ? *grid : local, chapel};
         Ground(tile, soil, water, plot);
         if (water.indices.empty())
             geometry.models.pop_back();
@@ -943,7 +950,7 @@ namespace Meadow
         {
             auto& wood = layer(101);
             auto& section = layer(121);
-            Patches(tile, rock, wood, section);
+            Patches(tile, rock, wood, section, chapel);
             if (!tile.level)
             {
                 auto& flowers = layer(107);

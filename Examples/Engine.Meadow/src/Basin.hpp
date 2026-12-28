@@ -28,6 +28,6 @@ namespace Meadow
     [[nodiscard]] auto BasinWoods(float x, float z, float& height) -> float;
     [[nodiscard]] auto BasinCamera(std::string_view shot, float progress, bool large) -> NGIN::Scene::CameraKey;
     [[nodiscard]] auto GrassDensity(float x, float z) -> float;
-    void BuildBasin(const Tile& tile, Geometry& geometry, GrassGrid* grid = nullptr);
+    void BuildBasin(const Tile& tile, Geometry& geometry, GrassGrid* grid = nullptr, bool chapel = false);
     void GrassMap(Model& model);
 } // namespace Meadow

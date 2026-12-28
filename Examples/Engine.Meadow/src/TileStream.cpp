@@ -33,10 +33,11 @@ namespace Meadow
             data.area = tile;
             if (settings.grass > 0 && tile.level <= 3)
                 data.grass = std::make_unique<GrassGrid>();
-            BuildBasin(tile, geometry, data.grass.get());
+            BuildBasin(tile, geometry, data.grass.get(), settings.chapel);
             if (id <= PerRoot * (settings.size == LandscapeSize::Sector ? 1u : 15u))
                 data.stems =
-                    BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy);
+                    BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy,
+                                settings.chapel);
             std::size_t nv = 0, ni = 0;
             for (const auto& model : geometry.models)
             {

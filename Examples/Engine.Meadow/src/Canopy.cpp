@@ -1,5 +1,6 @@
 #include "Canopy.hpp"
 #include "Basin.hpp"
+#include "Chapel.hpp"
 #include "Tile.hpp"
 
 #include <NGIN/Math/Vector.hpp>
@@ -57,11 +58,13 @@ namespace Meadow
             unsigned key, count;
         };
 
-        auto Sample(int i, int j, bool stress) -> Site
+        auto Sample(int i, int j, bool stress, bool chapel) -> Site
         {
             const auto key = Mix(unsigned(i) * 0x5bc80b93u ^ unsigned(j) * 0x79a653d1u ^ 0x75fb677eu);
             Dice random{key};
             const float x = 4 * i + random.Roll(.32f, 3.68f), z = 4 * j + random.Roll(.32f, 3.68f);
+            if (chapel && ChapelFootprint(x, z, 4.5f))
+                return {};
             if (stress)
                 return {x, BasinHeight(x, z), z, key, LoadCount(i, j)};
             float y{};
@@ -569,17 +572,49 @@ namespace Meadow
         }
     } // namespace
 
-    auto CountStems(const Tile& tile, bool stress) -> unsigned
+    auto CountStems(const Tile& tile, bool stress, bool chapel) -> unsigned
     {
         const int x0 = int(tile.x) / 4, z0 = int(tile.z) / 4, width = int(tile.size) / 4;
         unsigned total = 0;
         for (int z = 0; z < width; ++z)
             for (int x = 0; x < width; ++x)
-                total += stress ? LoadCount(x0 + x, z0 + z) : Sample(x0 + x, z0 + z, false).count;
+                total += stress && !chapel ? LoadCount(x0 + x, z0 + z) : Sample(x0 + x, z0 + z, stress, chapel).count;
         return total;
     }
 
-    auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress, CanopyStats* stats) -> unsigned
+    // One static proxy per occupied planting cell. Preserve the gaps that let
+    // indirect light through the fringe, even in the synthetic stress world.
+    void BuildCanopyProxy(const Tile& tile, Model& trunks, Model& crowns, bool stress, bool chapel)
+    {
+        constexpr V leaves{.07f, .18f, .04f};
+        const int x0 = int(tile.x) / 4, z0 = int(tile.z) / 4, width = int(tile.size) / 4;
+        for (int z = 0; z < width; ++z)
+            for (int x = 0; x < width; ++x)
+            {
+                const auto site = Sample(x0 + x, z0 + z, stress, chapel);
+                if (!site.count)
+                    continue;
+                const auto tree = Sapling(site, stress);
+                const float h = tree.height;
+                const auto centre = tree.root + Up * (h * .66f) + tree.lean * .43f;
+                Stem(trunks, tree.root, centre, V{1, 0, 0}, V{.115f, .09f, .067f}, .022f * h, .007f * h, 4);
+                const auto top = VertexAt(crowns, centre + Up * (.34f * h), Up, leaves, 0, 0);
+                const auto bottom = VertexAt(crowns, centre - Up * (.31f * h), Up * -1.f, leaves, 0, 0);
+                for (unsigned j = 0; j < 4; ++j)
+                {
+                    const auto axis = Axis(tree.turn + .25f * Tau * j);
+                    VertexAt(crowns, centre + axis * (tree.radius * .7f), axis, leaves, 0, 0);
+                }
+                for (unsigned j = 0; j < 4; ++j)
+                {
+                    const unsigned a = top + 2 + j, b = top + 2 + (j + 1) % 4;
+                    crowns.indices.insert(crowns.indices.end(), {top, b, a, bottom, a, b});
+                }
+            }
+    }
+
+    auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress, CanopyStats* stats, bool chapel)
+        -> unsigned
     {
         Stand meshes;
         CanopyStats counters;
@@ -602,7 +637,7 @@ namespace Meadow
                 for (int j = 0; j < group; ++j)
                     for (int i = 0; i < group; ++i)
                     {
-                        const auto site = Sample(x0 + x + i, z0 + z + j, stress);
+                        const auto site = Sample(x0 + x + i, z0 + z + j, stress, chapel);
                         if (!site.count)
                             continue;
                         total += site.count;

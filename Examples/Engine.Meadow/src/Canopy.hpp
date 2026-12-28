@@ -4,6 +4,7 @@ namespace Meadow
 {
     struct Tile;
     struct Geometry;
+    struct Model;
 
     enum class CrownMode
     {
@@ -20,7 +21,8 @@ namespace Meadow
 
     // Both counts include every logical stem assigned to this half-open tile.
     // BuildCanopy returns the same total at every resolution of a region.
-    [[nodiscard]] auto CountStems(const Tile& tile, bool stress) -> unsigned;
+    [[nodiscard]] auto CountStems(const Tile& tile, bool stress, bool chapel = false) -> unsigned;
     [[nodiscard]] auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress,
-                                   CanopyStats* stats = nullptr) -> unsigned;
+                                   CanopyStats* stats = nullptr, bool chapel = false) -> unsigned;
+    void BuildCanopyProxy(const Tile& tile, Model& trunks, Model& crowns, bool stress, bool chapel);
 } // namespace Meadow

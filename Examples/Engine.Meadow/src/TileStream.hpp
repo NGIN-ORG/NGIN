@@ -28,6 +28,7 @@ namespace Meadow
         bool authored{}, temporal{true};
         unsigned textureMiB{164};
         float grass{1.f};
+        bool chapel{};
     };
 
     struct StreamEye
