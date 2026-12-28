@@ -382,6 +382,29 @@ TEST_CASE("CMake adapter maps every generated product artifact explicitly")
     }
 }
 
+TEST_CASE("Shared and plugin products enable PIC before creating static dependencies")
+{
+    const ActionPlan actions{};
+    const CMakePackagePlan package{.packageInstance = "Package", .source = "/package"};
+    const BuildPlan archive{.targetName = "Archive", .targetKind = "StaticLibrary", .packages = {package}};
+    const BuildPlan app{.targetName = "App", .targetKind = "Executable"};
+    const CMakeProductPlan plain[] = {{archive, actions}, {app, actions}};
+    const std::string setting = "set(CMAKE_POSITION_INDEPENDENT_CODE ON)";
+    CHECK(GenerateCMakeWorkspace(plain).find(setting) == std::string::npos);
+    for (const auto kind : {"SharedLibrary", "ModuleLibrary"})
+    {
+        CAPTURE(kind);
+        const BuildPlan library{.targetName = "Extension", .targetKind = kind};
+        const CMakeProductPlan products[] = {{archive, actions}, {library, actions}, {app, actions}};
+        const auto generated = GenerateCMakeWorkspace(products);
+        REQUIRE_THAT(generated, ContainsSubstring("add_subdirectory("));
+        REQUIRE_THAT(generated, ContainsSubstring("add_library(Archive STATIC)"));
+        CHECK(generated.find(setting) < generated.find("add_subdirectory("));
+        CHECK(generated.find(setting) < generated.find("add_library(Archive STATIC)"));
+        CHECK_THAT(GenerateCMakeProject(library, actions), ContainsSubstring(setting));
+    }
+}
+
 TEST_CASE("shared package integrations honor dependencies introduced by a second product")
 {
     const ActionPlan actions{};

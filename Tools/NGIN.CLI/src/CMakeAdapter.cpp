@@ -675,6 +675,13 @@ namespace NGIN::CLI
         if (products.empty()) throw std::invalid_argument("CMake workspace requires a root product");
         std::ostringstream out{};
         out << "cmake_minimum_required(VERSION 3.28)\nproject(" << products.back().build.targetName << " LANGUAGES CXX)\n";
+        // A shared library or plugin may consume static archives created by
+        // any package or product in this build. CMake initializes PIC when
+        // each target is created, before the final link graph is available.
+        if (std::ranges::any_of(products, [](const auto &product) {
+                return product.build.targetKind == "SharedLibrary" || product.build.targetKind == "ModuleLibrary";
+            }))
+            out << "set(CMAKE_POSITION_INDEPENDENT_CODE ON)\n";
         WritePackages(out, WorkspacePackages(products, false));
         for (const auto &product : products) WriteProduct(out, product.build, product.actions);
         return out.str();

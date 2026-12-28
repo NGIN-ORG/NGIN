@@ -226,6 +226,14 @@ generation. Initial capability checks cover:
 
 No unsupported fact is silently dropped.
 
+When a generated build includes a shared library or plugin product, the
+adapter sets [`CMAKE_POSITION_INDEPENDENT_CODE`](https://cmake.org/cmake/help/latest/variable/CMAKE_POSITION_INDEPENDENT_CODE.html)
+to `ON` before adding packages and product targets. Static libraries built
+in the same tree inherit this default so they can link into the shared
+object. Package authors supplying prebuilt archives or building them in
+isolation must ensure those archives meet the target platform's relocation
+requirements. Other builds keep the toolchain's default.
+
 ## PackageProvider integration
 
 PackageProviders acquire/locate packages and return normalized
