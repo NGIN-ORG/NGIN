@@ -60,6 +60,29 @@ def compare(reference, actual, label):
     raise RuntimeError(f"{label} changed {len(changed)} pixels, first at ({x}, {y}), peak channel delta {peak}")
 
 
+def check_silhouettes(capture):
+    # Sample inside each silhouette and a little farther onto the same face.
+    # A view-facing normal flip used to turn both rims nearly black.
+    def mean_rgb(image, x, y, width, height):
+        rows = (3 * (row * 800 + x) for row in range(y, y + height))
+        total = sum(sum(image[i:i + 3 * width]) for i in rows)
+        return total / (3 * width * height)
+
+    trail, _ = capture("reach", "cluster", "--at", "-88", "92.4", "1.65", "80", "-24")
+    ridge, _ = capture("reach", "cluster", "--at", "-1220", "947", "12", "0", "-36")
+    stone_edge = mean_rgb(trail, 390, 280, 8, 12)
+    stone_face = mean_rgb(trail, 410, 280, 8, 12)
+    crest = mean_rgb(ridge, 307, 206, 10, 5)
+    slope = mean_rgb(ridge, 307, 217, 10, 5)
+    # Keep the actual tree shadow across the sunlit boulder.
+    shade = mean_rgb(trail, 464, 295, 8, 12)
+    sun = mean_rgb(trail, 433, 295, 8, 12)
+    print(f"Stone edge/face {stone_edge:.1f}/{stone_face:.1f}, ridge crest/slope {crest:.1f}/{slope:.1f}, "
+          f"tree shadow/sun {shade:.1f}/{sun:.1f}")
+    check(stone_edge > 0.5 * stone_face and crest > 0.5 * slope, "Dark rim on stone or terrain")
+    check(shade < 0.5 * sun, "Lost the tree shadow across the boulder")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("api", choices=("d3d12", "vulkan"))
@@ -81,6 +104,8 @@ def main():
             image = out.read_bytes()
             check(image.startswith(HEADER) and len(image) == len(HEADER) + 800 * 450 * 3, "Incomplete RGB capture")
             return image[len(HEADER):], statistics(result.stdout, world, budget, "--mesh" in flags)
+
+        check_silhouettes(capture)
 
         # Compare final RGB, including the live near and distant sun shadows.
         # The reach pose is off the flight path and outside the inner sector.

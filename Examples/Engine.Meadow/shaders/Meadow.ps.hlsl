@@ -105,9 +105,13 @@ float4 main(Pixel p) : SV_Target0
     if (model==117)
         return River(p,eye,distance);
     float3 normal = p.normal;
-    if (dot(normal, normal) < 1e-6) normal = cross(dx,dy);
+    bool ground = model == 115 || model == 116;
+    bool fallback = dot(normal, normal) < 1e-6;
+    if (fallback) normal = cross(dx,dy);
     normal = normalize(normal);
-    if (dot(eye, normal) < 0) normal = -normal;
+    // At a crest the smooth normal can face away within a visible triangle.
+    // Keep terrain and stone normals outward for both lighting and shadow bias.
+    if ((!ground || fallback) && dot(eye, normal) < 0) normal = -normal;
     float3 surfaceNormal = normal;
 #ifndef WORLD_TILE
     bump.xy *= p.surface.z;
@@ -149,7 +153,7 @@ float4 main(Pixel p) : SV_Target0
         normal = normalize(normal - (dx * ddx(reliefHeight) + dy * ddy(reliefHeight)) / (footprint * footprint));
     }
 #ifdef WORLD_TILE
-    if (model==115 || model==116)
+    if (ground)
         BasinGround(p,dx,dy,base,normal,ao,rough);
     if(model==121)
     {
