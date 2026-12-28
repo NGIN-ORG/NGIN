@@ -53,7 +53,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
 
     // Reconstruct linear distances from the reversed depth projection. Limit
     // contact darkening to nearby geometry, excluding the sky and silhouettes.
-    int2 at = int2(position.xy);
+    int2 at = clamp(int2(uv * float2(w, h)), 0, int2(w, h) - 1);
     float z = LinearDepth(depth.Load(int3(at, 0)));
     float occ = 0;
     [unroll] for (int i = 0; i < 8; ++i)

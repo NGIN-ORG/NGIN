@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="Briar.Preview" Version="0.1.0" Kind="Plugin">
+  <Uses>
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+      <Library Name="IO" />
+      <Library Name="Execution" />
+    </Package>
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.RenderGraph" Version="0.1" />
+    <Package Name="NGIN.Renderer.Visibility" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="preview/Preview.cpp" />
+    <Source Include="src/Grove.cpp" />
+    <Source Include="src/Probes.cpp" />
+    <Source Include="src/Renderer.cpp" />
+    <Source Include="src/Route.cpp" />
+    <Source Include="src/Stream.cpp" />
+  </Build>
+  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
+    <Option Name="OpenGL" Value="true" />
+    <File Include="shaders/**/*.hlsl" />
+    <File Include="shaders/**/*.hlsli" />
+  </Generate>
+</Library>

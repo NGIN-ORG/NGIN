@@ -62,7 +62,26 @@ namespace Forest
         bool wilderness;
         NGIN::Scene::Landscape landscape;
 
-        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr)
+        // The editor keeps the landmark clusters contiguous. Updating these
+        // leaves the terrain, probes and streamed page offsets undisturbed.
+        enum class Part { World, Landmarks };
+        unsigned landmarkVertices{};
+        void AppendLandmarks(const Mesh& sites)
+        {
+            const auto offset = unsigned(vertices.Size());
+            for (int i = 0; i < 9; ++i) indices.PopBack();
+            for (auto vertex : sites.vertices) vertices.PushBack(vertex);
+            for (auto group : sites.groups)
+            {
+                group.first += offset;
+                groups.PushBack(group);
+            }
+            for (unsigned i = 0; i < sites.indices.Size(); ++i)
+                indices.PushBack(sites.indices[i] + (i < sites.vertices.Size() ? offset : 0));
+            landmarkVertices = unsigned(sites.vertices.Size());
+        }
+
+        explicit Mesh(const Grove &grove, bool voxel, const Route* route = nullptr, Part part = Part::World)
             : wilderness(!voxel), landscape(grove.Landscape())
         {
             struct Triangle
@@ -71,7 +90,7 @@ namespace Forest
                 unsigned material, tint, growth, key;
             };
             NGIN::Containers::Vector<Triangle> triangles;
-            triangles.Reserve(voxel ? 150000 : 300000);
+            triangles.Reserve(part == Part::Landmarks ? 8192 : voxel ? 150000 : 300000);
             const auto collect =
                 [](void *data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned material, Vec3 growth) {
                     const auto center = (a + b + c) * (1.f / 3.f);
@@ -82,7 +101,7 @@ namespace Forest
                     const auto key = cell(center.x) | (cell(center.y) << 1) | (cell(center.z) << 2);
                     static_cast<NGIN::Containers::Vector<Triangle> *>(data)->PushBack({a, b, c, material, tint, weights, key});
                 };
-            if (route && !voxel) route->Build(grove, collect, &triangles);
+            if (route && !voxel) route->Build(grove, collect, &triangles, part == Part::World);
             else grove.BuildGrove(voxel, collect, &triangles);
             std::sort(triangles.begin(), triangles.end(), [](const auto &a, const auto &b) { return a.key < b.key; });
             vertices.Reserve(triangles.Size() * 3);

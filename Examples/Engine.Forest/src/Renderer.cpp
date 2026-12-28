@@ -33,8 +33,9 @@ namespace Forest
             std::array<float, 4> shadowCenters;
             Row brush;
             std::array<float, 4> temporal{};
+            std::array<float, 4> region{1, 1, 0, 0};
         };
-        static_assert(sizeof(View) == 240 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
+        static_assert(sizeof(View) == 256 && sizeof(Sprite) == 32 && sizeof(Glyph) == 32);
         constexpr unsigned CameraBytes = 2 * sizeof(View);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
@@ -150,7 +151,7 @@ namespace Forest
         NGIN::Memory::Scoped<Stream> stream;
         std::array<Slot, 3> slots;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
-        unsigned maxVisible{};
+        unsigned maxVisible{}, landmarkVertices{};
         bool requestMesh{}, meshPath{}, hiz{}, taa{};
         std::optional<View> previousView;
         unsigned jitter{};
@@ -212,6 +213,7 @@ namespace Forest
             scene.Clear();
             groupCount = unsigned(total);
             solidCount = unsigned(data.vertices.Size());
+            landmarkVertices = data.landmarkVertices;
             const auto& info = device.Info();
             auto blocks = [](unsigned vertices) { return (vertices + 95) / 96; };
             unsigned capacity = 0;
@@ -237,7 +239,7 @@ namespace Forest
             if (useProbes)
             {
                 const auto started = NGIN::Time::MonotonicClock::Now().ToNanoseconds();
-                const auto field = BakeProbes(std::span(data.vertices));
+                const auto field = BakeProbes(std::span(data.vertices).first(solidCount - landmarkVertices));
                 probeBakeNs = NGIN::Time::MonotonicClock::Now().ToNanoseconds() - started;
                 probes = Upload(cmd, std::as_bytes(std::span(field)), Access::VertexRead, "Route irradiance");
             }
@@ -497,10 +499,11 @@ namespace Forest
                 const std::array layout{BindingLayout{0, BindingType::SampledTexture},
                                         BindingLayout{1, BindingType::SampledTexture},
                                         BindingLayout{2, BindingType::Sampler},
-                                        BindingLayout{3, BindingType::SampledTexture}};
+                                        BindingLayout{3, BindingType::SampledTexture},
+                                        BindingLayout{4, BindingType::ReadBuffer, sizeof(View)}};
                 const auto transform = scRgb ? (taa ? "DisplayTemporalHdr.ps" : "DisplayHdr.ps")
                                               : (taa ? "DisplayTemporal.ps" : "Display.ps");
-                display = Create({.vertex = Shader("Display.vs"),
+                display = Create({.vertex = Shader("Region.vs"),
                                   .fragment = Shader(transform),
                                   .bindings = layout,
                                   .colorFormat = output,
@@ -546,7 +549,8 @@ namespace Forest
             }
         }
 
-        void Render(const Frame &frame, Texture output, Access initial)
+        void Render(const Frame &frame, Texture output, Access initial, Rect region = {},
+                    unsigned fullWidth = 0, unsigned fullHeight = 0)
         {
             auto &slot = slots[frameNumber % slots.size()];
             if (slot.done) Require(device.Wait(*slot.done));
@@ -554,6 +558,12 @@ namespace Forest
             if (frame.sprites.size() > SpriteCapacity || frame.hud.size() > HudCapacity)
                 throw std::runtime_error("Frame instance capacity exceeded");
             auto packet = MakeView(frame, float(width), float(height), groupCount, shadowSize);
+            const bool embedded = region.width != 0;
+            if (embedded)
+            {
+                const float sx = float(width) / fullWidth, sy = float(height) / fullHeight;
+                packet.region = {sx, sy, 2.f * region.x / fullWidth + sx - 1, 1 - 2.f * region.y / fullHeight - sy};
+            }
             if (taa && previousView && Continuous(*previousView,packet))
             {
                 packet.temporal = {JitterX[jitter] / width, JitterY[jitter] / height, 1, 0};
@@ -830,12 +840,13 @@ namespace Forest
                         {resolved, Access::FragmentRead},
                         {bloom, Access::FragmentRead},
                         {depth, Access::FragmentRead},
-                        {output, Access::ColorAttachment},
+                        {output, Access::ColorAttachment, embedded},
                         {slot.hud, Access::VertexRead},
                         {slot.view, Access::VertexRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
-                           const std::array bindings{Binding{resolved}, Binding{depth}, Linear, Binding{bloom}};
-                           Require(cmd.BeginRendering(output));
+                           const std::array bindings{Binding{resolved}, Binding{depth}, Linear, Binding{bloom}, Binding{slot.view}};
+                           Require(cmd.BeginRendering(output, {.preserve = embedded}));
+                           if (embedded) Require(cmd.Scissor(region));
                            Require(cmd.SetIndexBuffer(indices));
                            Require(cmd.Bind(display, bindings));
                            Require(cmd.DrawIndexed(full));
@@ -846,7 +857,7 @@ namespace Forest
                                Require(cmd.DrawIndexed({6, unsigned(frame.hud.size()), solidCount + 3, 0, 0}));
                            }
                            return cmd.EndRendering();
-                       }});
+                       }, embedded});
 
             const auto finish = [](CommandRecorder &, const RG::Resources &) -> Result<void> { return {}; };
             if (capture.device)
@@ -861,7 +872,7 @@ namespace Forest
                            }});
                 graph.Add({"Make capture visible", Queue::Graphics, {{pixels, Access::HostRead}}, finish, true});
             }
-            else
+            else if (!embedded)
                 graph.Add({"Present", Queue::Graphics, {{output, Access::Present}}, finish, true});
 
             const auto plan = Require(graph.Compile());
@@ -921,6 +932,42 @@ namespace Forest
         m_impl->Load(mesh, probes);
     }
 
+    auto Renderer::UpdateLandmarks(const Mesh &sites) -> bool
+    {
+        auto& r = *m_impl;
+        if (!r.stream || r.hiz || sites.vertices.Size() != r.landmarkVertices) return false;
+        if (!r.landmarkVertices) return true;
+        const auto first = r.solidCount - r.landmarkVertices;
+        NGIN::Containers::Vector<PackedVertex> compact;
+        compact.Reserve(r.landmarkVertices);
+        for (const auto& v : sites.vertices) compact.PushBack(PackedVertex(v));
+        auto groups = sites.groups;
+        for (auto& group : groups) group.first += first;
+        auto cmd = Require(r.device.Record(Queue::Graphics, "Move Briar landmarks"));
+        const auto replace = [&](Buffer dst, Access access, std::size_t offset, std::span<const std::byte> bytes) {
+            const auto src = Require(r.device.CreateBuffer({bytes.size(), Memory::Upload, "Landmark update"}));
+            Require(r.device.Write(src, 0, bytes));
+            Require(cmd.Barrier(dst, access, Access::CopyDest));
+            Require(cmd.CopyBuffer(src, 0, dst, offset, bytes.size()));
+            Require(cmd.Barrier(dst, Access::CopyDest, access));
+            Require(r.device.Destroy(src));
+        };
+        replace(r.mesh, Access::VertexRead, first * sizeof(PackedVertex), std::as_bytes(std::span(compact)));
+        const auto start = r.groupCount - Stream::Pages - groups.Size();
+        for (auto& slot : r.slots)
+            replace(slot.bounds, Access::ComputeRead, start * sizeof(Group), std::as_bytes(std::span(groups)));
+        // Geometry is read on graphics, but each bounds buffer may still
+        // belong to its last compute submission. Join all three timelines.
+        std::array<WaitPoint, 3> waits;
+        for (unsigned i = 0; i < waits.size(); ++i)
+            waits[i] = {r.slots[i].boundsReady, Access::CopyDest};
+        const auto uploaded = Require(r.device.Submit(Require(cmd.Close()), waits));
+        for (auto& slot : r.slots) slot.boundsReady = uploaded;
+        r.previousShadow.reset();
+        r.previousView.reset();
+        return true;
+    }
+
     void Renderer::Drain()
     {
         for (auto &slot : m_impl->slots)
@@ -932,6 +979,16 @@ namespace Forest
     {
         m_impl->Resize(image.desc.width, image.desc.height, image.desc.format, false);
         m_impl->Render(frame, image.texture, image.initial);
+    }
+
+    void Renderer::Preview(const Frame &frame, const AcquiredImage &image, Rect region)
+    {
+        const auto w = image.desc.width, h = image.desc.height;
+        if (!region.width || !region.height || region.width > w || region.height > h ||
+            region.x > w - region.width || region.y > h - region.height || !frame.hud.empty())
+            throw std::runtime_error("Invalid forest preview region or overlay");
+        m_impl->Resize(region.width, region.height, image.desc.format, false);
+        m_impl->Render(frame, image.texture, image.initial, region, w, h);
     }
 
     void Renderer::VerifyHdr(const Frame& frame, unsigned width, unsigned height)

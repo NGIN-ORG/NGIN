@@ -326,6 +326,14 @@ namespace NGIN::Editor
             }
             if (!app.previewAvailable || !app.previewLit || !app.groundHeight)
                 throw std::runtime_error("Preview provider did not bind to its scene");
+            // Exercise live drag, repeated mesh updates and cancellation before switching
+            // back to the cooked view. A provider may animate without an input change.
+            if (std::ranges::any_of(app.controls, [](const auto& c) { return c.action == Action::Field && !c.id; }))
+            {
+                std::cout << "Lit view | ";
+                CheckPreview(app, device, display);
+                before = Capture(device, display, app);
+            }
             const auto view = app.viewport;
             const auto compare = [&](const Image& sample) {
                 UIntSize changed{};

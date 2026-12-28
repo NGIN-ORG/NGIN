@@ -14,6 +14,7 @@ struct Camera
     float4 shadowCenters;
     float4 brush;
     float4 temporal;
+    float4 region;
 };
 
 float4 Project(Camera cam, float3 world)

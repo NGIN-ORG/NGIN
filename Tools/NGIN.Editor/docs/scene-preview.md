@@ -7,6 +7,20 @@ and saving. No preview module is needed to edit a cooked project.
 
 ## Try a provider
 
+Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Briar` in a developer
+shell to build the player-independent `Briar.Preview` plugin, stage it
+through NGIN and launch the editor. Add `-NoBuild` on later launches.
+Use `-Lightweight` to skip loading the plugin entirely. For a bounded
+GPU test use `-Scene Briar -Verify -Validation`. It repeatedly moves the
+selected gate, cancels the edit and tests the camera and shading switch.
+
+The plugin uses the same procedural terrain, streams, sun shadows,
+materials and display transform as the player. It draws directly into
+the editor target. Moving or tinting landmarks updates the changed mesh
+and cluster bounds. Terrain strokes and edits that change mesh size rebuild
+the preview. Its indirect light cache includes the static woodland only.
+Gameplay, HUD and sound stay in the standalone player.
+
 Pass `--preview-library` with the absolute path of a trusted native library
 built with the same C++ ABI, package versions and configuration as the
 editor. This loads executable code in the editor process. Scene files and

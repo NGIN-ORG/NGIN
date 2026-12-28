@@ -32,7 +32,9 @@ namespace Forest
         Renderer(G::Device &, unsigned shadowSize, bool requestMesh = false, bool hiz = false, bool taa = false);
         ~Renderer();
         void Load(const Mesh &, bool probes = false);
+        auto UpdateLandmarks(const Mesh &) -> bool;
         void Present(const Frame &, const G::AcquiredImage &);
+        void Preview(const Frame &, const G::AcquiredImage &, G::Rect region);
         auto Capture(const Frame &, unsigned width, unsigned height) -> Image;
         auto Resident() const -> Residency;
         auto MeshPath() const -> bool;

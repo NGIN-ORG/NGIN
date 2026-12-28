@@ -4,6 +4,7 @@ param(
     [ValidateSet('3D', '2D', 'Briar')] [string] $Scene = '3D',
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
+    [switch] $Lightweight,
     [switch] $Verify,
     [switch] $Validation,
     [switch] $AllowSoftware,
@@ -37,10 +38,24 @@ try {
         if ($LASTEXITCODE) { throw 'Cannot configure the Briar preview cooker' }
         cmake --build $grove --target ForestRoutePack
         if ($LASTEXITCODE) { throw 'Cannot cook the Briar route' }
+        if (!$Lightweight) {
+            & $cli stage --project Examples/Engine.Forest/Briar.Preview.nginproj --configuration Release --output build/editor/provider
+            if ($LASTEXITCODE) { throw 'Cannot build the lit Briar preview. Use -Lightweight for the cooked editing mesh.' }
+        }
     }
     if (Test-Path -LiteralPath "$grove/briar.ngap") {
         $flags += @('--extra-3d', $route, "$grove/briar.ngap")
-        if ($Scene -eq 'Briar') { $flags += '--open-extra' }
+        if ($Scene -eq 'Briar') {
+            $flags += '--open-extra'
+            if (!$Lightweight) {
+                $plugins = Join-Path $output 'provider/stage/plugins'
+                $names = if ($IsWindows) { 'Briar.Preview.dll' } else { 'Briar.Preview.so', 'libBriar.Preview.so' }
+                $module = $names | ForEach-Object { Join-Path $plugins $_ } |
+                    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+                if (!$module) { throw 'Run Open-Editor.ps1 -Scene Briar to stage the lit view or pass -Lightweight.' }
+                $flags += @('--preview-library', $module)
+            }
+        }
     } elseif ($Scene -eq 'Briar') {
         throw 'Run Open-Editor.ps1 -Scene Briar to cook the route first.'
     }

@@ -51,7 +51,7 @@ ngin_compile_shaders(Engine.Forest ${shader_options}
     shaders/Cull.cs.hlsl shaders/Shadow.vs.hlsl shaders/Contact.vs.hlsl shaders/Forest.vs.hlsl shaders/Forest.ps.hlsl
     shaders/MeshCull.cs.hlsl shaders/Forest.ms.hlsl shaders/Shadow.ps.hlsl
     shaders/Occluders.vs.hlsl shaders/DepthCull.cs.hlsl shaders/DepthMeshCull.cs.hlsl
-    shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Display.ps.hlsl
+    shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Region.vs.hlsl shaders/Display.ps.hlsl
     shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl
     shaders/Motion.vs.hlsl shaders/Motion.ms.hlsl shaders/Motion.ps.hlsl shaders/Temporal.ps.hlsl shaders/DisplayTemporal.ps.hlsl
     shaders/DisplayHdr.ps.hlsl shaders/DisplayTemporalHdr.ps.hlsl shaders/HudHdr.vs.hlsl
