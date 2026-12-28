@@ -12,6 +12,14 @@ Start with [the first six changes](#first-six-changes). The
 what evidence closes each stage. Names, scene sizes, hardware budgets and
 quality thresholds below are proposals. No performance result is implied.
 
+## M5 Windows review candidate
+
+The [release review](measurements/m5-review.md) covers the standalone
+games, editable projects, native editor recovery, repeatable camera tour,
+image comparison and qualification scripts. The Windows NVIDIA results
+apply to this machine. Cross-vendor tests, physical display measurements
+and visual sign-off are still required for the release gate.
+
 ## M4.6 Windows review
 
 The [forest, renderer and editor review](measurements/m46-review.md)

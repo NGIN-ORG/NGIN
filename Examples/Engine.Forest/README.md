@@ -7,6 +7,10 @@ plugins, camera, shaders and GPU visibility pass.
 
 ![The Bell Crossing in the lit forest, rendered on Vulkan.](docs/bell-gate.jpg)
 
+The [M5 Windows review](../../docs/plans/measurements/m5-review.md)
+includes packaging, the 90-second tour, frame comparison and the
+steady flight benchmark.
+
 For the [M4.6 measurements and review route](../../docs/plans/measurements/m46-review.md),
 start at **3** for the river, **4** for copper-coloured woods or **7** for
 the view above the canopy. **R** returns to the trail. Watch for
