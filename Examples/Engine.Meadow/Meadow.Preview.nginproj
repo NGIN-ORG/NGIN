@@ -33,6 +33,9 @@
   </Generate>
   <Stage>
     <File From="content/trees.bin" To="trees.bin" />
+    <File From="content/sward.bin" To="sward.bin" />
+    <File From="content/outcrop.bin" To="outcrop.bin" />
+    <File From="content/wood.bin" To="wood.bin" />
     <File From="content/NOTICE.txt" To="NOTICE.txt" />
     <File From="content/ProcThreeTree-LICENSE.txt" To="ProcThreeTree-LICENSE.txt" />
     <File From="../../LICENSE" To="LICENSE" />
