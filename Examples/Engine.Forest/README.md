@@ -15,6 +15,17 @@ the view above the canopy. **R** returns to the trail. Watch for
 
 ## Play
 
+For the streaming stress test, run `Engine.Forest --d3d12 --taa --width 640
+--height 360 --soak-seconds 1800 --memory-mib 1536 --soak-log soak.csv`.
+Keep the window visible. This separate, paced workload turns every 48 frames,
+holds the last position to settle workers, and drains submitted GPU work.
+The CSV samples the device budget and Windows working set once per second
+and after draining. The run fails on missing budget data, a sampled usage
+above the smaller of the requested cap and 80% of budget, a Windows working
+set over 6 GiB, missed inner cells or unfinished streaming. This is a sampled
+limit, not a driver allocation quota. Working set is unavailable (0) on
+other hosts.
+
 Run from the repository root with the [NGIN CLI](../../docs/getting-started/installation.md)
 on PATH. Use a C++23 toolchain, the Vulkan SDK and a DXC with SPIR-V support.
 The Linux project also uses the `spirv-cross` host tool, OpenGL/GLX, Xlib

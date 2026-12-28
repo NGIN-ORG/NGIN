@@ -24,6 +24,8 @@
 #include <optional>
 #include <thread>
 
+#include "Soak.hpp"
+
 namespace Forest
 {
     namespace
@@ -38,7 +40,8 @@ namespace Forest
             bool mesh{}, indexed{}, gpuTimings{}, hiz{}, cameraRoute{}, taa{}, probes{}, noProbes{}, hdr{};
             auto Bake(bool blocks) const -> bool { return probes || !(blocks || noProbes); }
             const char *sequence = nullptr;
-            unsigned lookout{};
+            unsigned lookout{}, soakSeconds{}, memoryMiB{};
+            const char *soakLog = nullptr;
 #ifdef _WIN32
             G::Api api = G::Api::D3D12;
 #else
@@ -76,6 +79,12 @@ namespace Forest
                     o.frames = number(1, 1000000);
                 else if (flag == "--benchmark")
                     o.benchmark = number(1, 1000000);
+                else if (flag == "--soak-seconds")
+                    o.soakSeconds = number(1, 86400);
+                else if (flag == "--memory-mib")
+                    o.memoryMiB = number(1, 6144);
+                else if (flag == "--soak-log")
+                    o.soakLog = next();
                 else if (flag == "--record")
                     o.record = next();
                 else if (flag == "--trace")
@@ -142,6 +151,7 @@ namespace Forest
                                  "  [--mute] start without forest sound. M toggles ambience in interactive play.\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
+                                 "  [--soak-seconds N --memory-mib N --soak-log file.csv] stress rapid reversals.\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
                                  "  [--lookout 3..7] explore a wilderness location. R returns to the trail.\n"
                                  "  [--camera-route] follow the scene camera track. [--sequence DIR --frames N] export at 20 fps.\n"
@@ -151,7 +161,13 @@ namespace Forest
                 else
                     throw std::runtime_error("Unknown flag " + std::string(flag));
             }
-            if (o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
+            if (o.soakSeconds || o.memoryMiB || o.soakLog)
+            {
+                if (!o.soakSeconds || !o.memoryMiB || !o.soakLog || o.cameraRoute || o.voxel || o.expedition || o.lookout)
+                    throw std::runtime_error("Forest soak requires duration, memory cap and log, and its own route");
+                o.clean = true;
+            }
+            if (bool(o.soakSeconds) + o.verify + bool(o.capture) + bool(o.frames) + bool(o.benchmark) > 1)
                 throw std::runtime_error("Choose one output mode");
             if (o.record && !o.benchmark) throw std::runtime_error("--record requires --benchmark");
             if (o.trace && !o.record) throw std::runtime_error("--trace requires --record");
@@ -398,13 +414,14 @@ namespace Forest
                 throw std::runtime_error("Forest rendering verification failed");
         }
 
-        auto Expedition(Game &game, unsigned width, unsigned height, unsigned step) -> Frame
+        auto Expedition(Game &game, unsigned width, unsigned height, unsigned step, bool reverse = false) -> Frame
         {
             // A 900 m out-and-back transect. At 60 Hz the camera covers 90 m/s
             // and changes direction abruptly at each end. Keep simulation time
             // deterministic and omit trail-only sprites and objective lights.
             auto frame = game.Extract(width, height);
-            const auto leg = step % 1200;
+            const auto phase = step % 96;
+            const auto leg = reverse ? (phase < 48 ? 260 + phase : 940 - (96 - phase)) : step % 1200;
             const auto x = -450.f + 1.5f * float(leg <= 600 ? leg : 1200 - leg);
             const auto direction = leg < 600 ? 1.f : -1.f;
             const auto z = -112.f + 21.f * std::sin(x * .011f);
@@ -435,7 +452,10 @@ namespace Forest
             const auto limit = o.benchmark ? warmup + o.benchmark : o.frames;
             bool muted = o.mute;
             std::optional<Ambience> ambience;
-            if (!limit && game.Landmarks()) ambience.emplace(*game.Landmarks());
+            std::optional<Soak> soak;
+            if (o.soakSeconds) soak.emplace(o.soakSeconds, o.memoryMiB, o.soakLog);
+            unsigned settle = 0;
+            if (!limit && !soak && game.Landmarks()) ambience.emplace(*game.Landmarks());
             NGIN::Containers::Vector<double> intervals;
             intervals.Reserve(o.benchmark);
             NGIN::Containers::Vector<HostInterval> trace;
@@ -491,7 +511,7 @@ namespace Forest
                     }
                     chain = Require(std::move(result));
                 }
-                const bool reload = !o.benchmark && !o.cameraRoute && game.Update(input, dt);
+                const bool reload = !soak && !o.benchmark && !o.cameraRoute && game.Update(input, dt);
                 const bool listen = !muted && input.focused && !game.Paused() && !game.Voxel();
                 if (ambience && !listen) ambience->Silence();
                 if (reload)
@@ -525,7 +545,8 @@ namespace Forest
                     else if (input.Pressed(P::Key::R)) cameraTick = 0;
                     else cameraTick += std::min(dt, .1f) * 60;
                 }
-                const auto frame = o.expedition ? Expedition(game, width, height, frames + 1)
+                const auto frame = soak ? Expedition(game, width, height, frames + 1 - settle, true)
+                                 : o.expedition ? Expedition(game, width, height, frames + 1)
                                  : o.cameraRoute ? game.Camera(width, height, cameraTick)
                                                  : game.Extract(image.desc.width, image.desc.height);
                 if (ambience && listen) ambience->Listen(frame);
@@ -536,6 +557,15 @@ namespace Forest
                 Require(presented);
                 retries = 0;
                 ++frames;
+                if (soak)
+                {
+                    if (soak->Sample(frames, device.Budget(), renderer.Resident()))
+                    {
+                        if (!renderer.Resident().pending) break;
+                        if (++settle > 240) throw std::runtime_error("Streaming failed to settle");
+                    }
+                    std::this_thread::sleep_until(now + std::chrono::milliseconds(50));
+                }
                 if (o.benchmark)
                 {
                     const auto stamp = nanoseconds();
@@ -563,6 +593,7 @@ namespace Forest
                 }
             }
             renderer.Drain();
+            if (soak) soak->Sample(frames, device.Budget(), renderer.Resident(), true);
             if (o.benchmark)
             {
                 if (intervals.Size() != o.benchmark) throw std::runtime_error("Benchmark interrupted");
