@@ -1,5 +1,6 @@
 #include <NGIN/Graphics/Backend.hpp>
 #include <NGIN/Graphics/Graphics.hpp>
+#include <NGIN/Graphics/TextureTable.hpp>
 #include <cstdlib>
 #include <iostream>
 
@@ -232,6 +233,92 @@ namespace
         Take(device.Destroy(pipeline));
         Take(device.Destroy(upload));
         for (auto texture : levels) Take(device.Destroy(texture));
+    }
+
+    void ResidentTextures()
+    {
+        auto backend = std::make_unique<Provider>();
+        auto& delayed = *backend;
+        delayed.info.maxSampledTextures = 4;
+        delayed.info.maxTextureLayers = 1;
+        Device device(std::move(backend));
+        TextureTable table(device, {2, 28, 1024});
+        TextureTable other(device, {1, 4, 256});
+        const auto a = Take(table.Reserve()), b = Take(table.Reserve());
+        CHECK(!table.Reserve());
+        CHECK(!other.Release(a));
+        const TextureDesc desc{2, 2, Format::RGBA8};
+        const std::array<std::byte, 16> texels{};
+        const auto bytes = std::span<const std::byte>(texels);
+        const std::array levels{bytes, bytes.first(4)};
+        const auto tail = std::span(levels).last(1);
+        CHECK(!table.Snapshot(std::array{a}, 1));
+        CHECK(!table.Publish(a, desc, 2, tail));
+        CHECK(!table.Publish(a, desc, 0, tail));
+        CHECK(!table.Publish(a, desc, 1, levels));
+        const auto initial = Take(table.Publish(a, desc, 1, tail));
+        CHECK(table.Usage().publishedBytes == 4 && table.Usage().stagingBytes == 256);
+        auto first = Take(table.Snapshot(std::array{a, b, a}, 4, a));
+        CHECK(first.Views().size() == 1 && first.Entries()[1].descriptor == 0);
+        CHECK(first.Entries()[0].firstMip == 1 && first.Entries()[2].revision == 1);
+        CHECK(first.Textures().mipChains.size() == 4 && first.Ready(0) == initial);
+        CHECK(!table.Snapshot(std::array{a}, 5));
+        const auto second = Take(table.Publish(a, desc, 0, levels));
+        CHECK(first.Views()[0].size() == 1);
+        CHECK(table.Usage().imageBytes == 24 && table.Usage().stagingBytes == 1024);
+        CHECK(!table.Publish(b, desc, 1, tail)); // Staging is still pinned.
+        Take(device.Wait(initial));
+        Take(table.Publish(b, desc, 1, tail));
+        CHECK(!table.Snapshot(std::array{a, b}, 1));
+        auto current = Take(table.Snapshot(std::array{a}, 1));
+        CHECK(current.Entries()[0].revision == 2 && current.Textures().mipChain.size() == 2);
+        CHECK(!table.Publish(b, desc, 1, tail)); // Replaced image held by the first snapshot.
+        first = {};
+        Take(device.Wait(second));
+        CHECK(table.Usage().imageBytes == 24);
+        delayed.fail = true;
+        CHECK(!table.Publish(b, desc, 1, tail));
+        delayed.fail = false;
+        CHECK(table.Usage().imageBytes == 24 && table.Usage().uploads == 3);
+        CHECK(Take(table.Snapshot(std::array{b}, 1)).Entries()[0].revision == 1);
+        CHECK(table.Trim(4) == 1); // The sampled B survives.
+        CHECK(!table.Snapshot(std::array{a}, 1));
+        CHECK(table.Usage().publishedBytes == 4 && table.Usage().imageBytes == 24);
+        const auto fallback = Take(table.Snapshot(std::array{a, b}, 1, b));
+        CHECK(fallback.Views().size() == 1 && fallback.Entries().size() == 2);
+        Take(table.Release(a));
+        const auto recycled = Take(table.Reserve());
+        CHECK(recycled.slot == a.slot && recycled.generation != a.generation);
+        CHECK(!table.Snapshot(std::array{a}, 1, b));
+        CHECK(!table.Release(a) && !table.Publish(a, desc, 1, tail));
+        CHECK(table.Usage().evictions == 1 && table.Usage().budgetMisses == 2);
+
+        const std::array<std::byte, 4> code{};
+        const std::array layout{BindingLayout{0, BindingType::SampledTexture, 0, 2}};
+        const auto draw = Take(device.CreatePipeline({.vertex = code, .fragment = code, .bindings = layout}));
+        const auto output = Take(device.CreateTexture(desc));
+        auto cmd = Take(device.Record());
+        Take(cmd.Barrier(output, Access::Undefined, Access::ColorAttachment));
+        Take(cmd.BeginRendering(output));
+        const auto single = fallback.Views()[0], full = current.Views()[0];
+        const auto bind = [&](auto one, auto two) {
+            const std::array<std::span<const Texture>, 2> views{one, two};
+            return cmd.Bind(draw, std::array{Binding{.mipChains = views}});
+        };
+        CHECK(!bind(full, single.first(0)));
+        CHECK(!bind(single, full.first(1)));
+        CHECK(!bind(single, std::array{full[0], single[0]}));
+        Take(bind(single, full));
+        Take(cmd.EndRendering());
+        auto commands = Take(cmd.Close());
+        current = {};
+        CHECK(table.Usage().imageBytes == 24); // Recording pins survive snapshot release.
+        const auto drawn = Take(device.Submit(std::move(commands)));
+        CHECK(table.Usage().imageBytes == 24);
+        Take(device.Wait(drawn));
+        CHECK(table.Usage().imageBytes == 4 && !table.Usage().stagingBytes);
+        Take(device.Destroy(draw));
+        Take(device.Destroy(output));
     }
 
     void BufferRegions()
@@ -683,6 +770,7 @@ int main()
     Attachments();
     StorageBindings();
     FilteredMips();
+    ResidentTextures();
     MipCopies();
     ComputeSampling();
     IndirectCompute();

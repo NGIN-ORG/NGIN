@@ -91,6 +91,8 @@ namespace NGIN::Graphics
 
         struct Resource
         {
+            // A streamed allocation stays charged through all outstanding command pins.
+            std::shared_ptr<TextureCharge> charge;
             std::shared_ptr<NativeSwapchain> owner;
             NativePtr native;
             Kind kind{};
@@ -307,6 +309,7 @@ namespace NGIN::Graphics
             Resource* indices = nullptr;
             std::vector<NativeBinding> bindings;
             std::vector<NativeResource*> textureDescriptors;
+            std::vector<std::uint32_t> mipCounts;
 
             auto Pin(ResourceHandle handle, Access required) -> Result<Resource*>
             {
@@ -352,6 +355,11 @@ namespace NGIN::Graphics
     Device::~Device() = default;
     auto Device::Info() const -> const DeviceInfo& { return m_context->backend->Info(); }
     auto Device::Budget() const -> MemoryBudget { return m_context->backend->Budget(); }
+    void Device::Account(ResourceHandle handle, const std::shared_ptr<Detail::TextureCharge>& charge)
+    {
+        std::lock_guard lock(m_context->mutex);
+        m_context->Lookup(handle)->charge = charge;
+    }
     auto Device::PipelineCache() -> Result<std::vector<std::byte>>
     {
         return m_context->Invoke([&] { return m_context->backend->PipelineCache(); });
@@ -909,39 +917,66 @@ namespace NGIN::Graphics
         if (bindings.size() != desc.layout.size()) return Invalid("Binding count mismatch");
         record.bindings.clear();
         record.textureDescriptors.clear();
+        record.mipCounts.clear();
         std::size_t total = 0;
         for (const auto& layout : desc.layout)
             if (layout.count > 1) total += layout.count;
         record.textureDescriptors.reserve(total);
         const auto textureRead = desc.compute ? Access::ComputeRead : Access::FragmentRead;
+        const auto chain = [&](std::span<const Texture> levels) -> Result<NativeResource*> {
+            if (levels.empty()) return Invalid("Missing texture mip chain");
+            NativeResource* view = nullptr;
+            ResourceHandle previous{};
+            for (auto texture : levels)
+            {
+                auto level = record.Get(texture, Kind::Texture, textureRead);
+                if (!level) return std::unexpected(level.error());
+                if (!view)
+                {
+                    if ((*level)->mipsRemaining != levels.size())
+                        return Invalid("Mip chain must include every level after the selected base");
+                    view = (*level)->native.get();
+                }
+                else if ((*level)->previousMip != previous)
+                    return Invalid("Mip chain must be contiguous and belong to one layer");
+                previous = texture;
+            }
+            return view;
+        };
         for (std::size_t i = 0; i < bindings.size(); ++i)
         {
             const auto& binding = bindings[i];
             const auto& layout = desc.layout[i];
             if (layout.type != BindingType::Sampler && binding.sampling != Sampling{})
                 return Invalid("Sampling options require a sampler");
+            if (!binding.mipChains.empty())
+            {
+                if (layout.type != BindingType::SampledTexture || layout.count < 2 ||
+                    binding.mipChains.size() != layout.count || binding.resource.device ||
+                    !binding.textures.empty() || !binding.mipChain.empty())
+                    return Invalid("Expected an array of complete texture mip chains");
+                record.mipCounts.reserve(total);
+                const auto views = record.textureDescriptors.size(), counts = record.mipCounts.size();
+                for (auto levels : binding.mipChains)
+                {
+                    auto view = chain(levels);
+                    if (!view) return std::unexpected(view.error());
+                    record.textureDescriptors.push_back(*view);
+                    record.mipCounts.push_back(static_cast<std::uint32_t>(levels.size()));
+                }
+                record.bindings.push_back({layout, nullptr, Filter::Nearest,
+                    std::span(record.textureDescriptors).subspan(views, layout.count), 1, {},
+                    std::span(record.mipCounts).subspan(counts, layout.count)});
+                continue;
+            }
             if (!binding.mipChain.empty())
             {
                 if (layout.type != BindingType::SampledTexture || layout.count != 1 ||
                     binding.resource.device || !binding.textures.empty())
                     return Invalid("A mip chain requires one sampled texture slot");
-                NativeResource* view = nullptr;
-                ResourceHandle previous{};
-                for (auto texture : binding.mipChain)
-                {
-                    auto level = record.Get(texture, Kind::Texture, textureRead);
-                    if (!level) return std::unexpected(level.error());
-                    if (!view)
-                    {
-                        if ((*level)->mipsRemaining != binding.mipChain.size())
-                            return Invalid("Mip chain must include every level after the selected base");
-                        view = (*level)->native.get();
-                    }
-                    else if ((*level)->previousMip != previous)
-                        return Invalid("Mip chain must be contiguous and belong to one layer");
-                    previous = texture;
-                }
-                record.bindings.push_back({layout, view, Filter::Nearest, {},
+                auto view = chain(binding.mipChain);
+                if (!view) return std::unexpected(view.error());
+                record.bindings.push_back({layout, *view, Filter::Nearest, {},
                                            static_cast<std::uint32_t>(binding.mipChain.size())});
                 continue;
             }

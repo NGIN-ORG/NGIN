@@ -10,6 +10,7 @@ namespace NGIN::Graphics
     {
         struct Context;
         struct Recording;
+        struct TextureCharge;
     }
 
     struct ResourceHandle
@@ -54,6 +55,8 @@ namespace NGIN::Graphics
         /// A single sampled texture. Pass every mip from the desired base through the end of one layer.
         std::span<const Texture> mipChain{};
         Sampling sampling{}; // Sampler bindings only.
+        /// A descriptor array of independently sized resident mip chains.
+        std::span<const std::span<const Texture>> mipChains{};
     };
 
     struct QueuePoint
@@ -198,6 +201,8 @@ namespace NGIN::Graphics
         [[nodiscard]] auto DrainGpuTimings() -> Result<std::vector<GpuTiming>>;
 
     private:
+        friend class TextureTable;
+        void Account(ResourceHandle, const std::shared_ptr<Detail::TextureCharge>&);
         std::shared_ptr<Detail::Context> m_context;
     };
 }

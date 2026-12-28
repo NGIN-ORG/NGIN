@@ -300,7 +300,7 @@ namespace NGIN::Graphics::D3D12::Detail
                     view.Format = image.desc.Format == DXGI_FORMAT_R32_TYPELESS ? DXGI_FORMAT_R32_FLOAT : image.desc.Format;
                     view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
                     view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-                    view.Texture2D.MipLevels = binding.mips;
+                    view.Texture2D.MipLevels = binding.Levels(i);
                     view.Texture2D.MostDetailedMip = image.mip;
                     m_device->CreateShaderResourceView(image.object.Get(), &view, m_textures.cpu);
                     m_textures.Advance();

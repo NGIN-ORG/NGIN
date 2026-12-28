@@ -37,6 +37,11 @@ namespace NGIN::Graphics
         std::span<NativeResource* const> textures{};
         std::uint32_t mips = 1;
         Sampling sampling{};
+        std::span<const std::uint32_t> mipCounts{};
+        auto Levels(std::uint32_t index) const -> std::uint32_t
+        {
+            return mipCounts.empty() ? mips : mipCounts[index];
+        }
     };
 
     struct NativeWait

@@ -154,6 +154,45 @@ preserving previous contents where needed. Depth views support attachments
 and sampling. [Hello.Graphics](../../Examples/Hello.Graphics/src/Depth.cpp)
 checks sibling views, padded rows and unchanged pixels around a patch.
 
+### Stream a window of material textures
+
+Use [TextureTable](../../Packages/NGIN.Graphics/include/NGIN/Graphics/TextureTable.hpp)
+when the number of logical textures exceeds a shader's descriptor count.
+A table belongs to one device. Use a single publishing thread and keep the
+device alive through the last snapshot.
+
+1. Set limits for logical slots, live image payload bytes and live staging
+   bytes. `Reserve` returns a stable `TextureId` for a material. `Release`
+   invalidates the ID across all future requests, including fallback lookups.
+2. Call `Publish` with the full description, the first available mip index
+   and consecutive tightly packed byte spans. Each call uploads a complete
+   replacement, including any lower-resolution levels you want to retain.
+   The physical top level must meet the format's allocation requirements.
+   For BC textures start on a multiple of four and include smaller mips in
+   that chain. A failed publish keeps the old version.
+3. Call `Snapshot` with the visible IDs in material order, the pipeline's
+   array size and an optional resident fallback ID. It deduplicates versions
+   and pads unused descriptors. Copy `Entries()` into the frame's structured
+   buffer. Each `uint4` contains the descriptor index, first source mip,
+   resident level count and revision. LOD zero addresses the first resident
+   mip. Split draws into smaller windows if too many distinct IDs are visible.
+4. Import each level of `Views()[i]` with `Access::FragmentRead` and
+   `Ready(i)` and declare the same reads on the sampling pass. Bind
+   `Textures()` while the snapshot is alive. After recording, command
+   lists retain their versions independently until discarded or completed.
+
+`Trim` evicts the least recently used publications while keeping material
+IDs valid. `Usage().publishedBytes` falls immediately. `imageBytes` counts
+encoded payloads including retired versions pinned by old frames. It excludes
+driver allocation overhead. `stagingBytes` includes row and offset padding.
+On budget exhaustion the table collects completed work once and returns
+`OutOfMemory` if space is still unavailable. Defer the upgrade or trim more
+publications. Allow overlap between the old and new chains when budgeting.
+
+The [streaming check](../../Examples/Hello.Graphics/src/Streaming.cpp)
+submits three graph frames before waiting and verifies both detail and
+coarse samples after every version has been evicted.
+
 ### Filter a resident mip chain
 
 For one sampled `Texture2D`, pass `Binding{.mipChain = levels}` where
@@ -429,11 +468,11 @@ HDR color is supported offscreen,
 with experimental Windows presentation. Vulkan uses a single queue family and requires
 swapchain maintenance extensions for presentation. D3D12 uses three direct
 queues. Identical-texture reuse does not cover aliasing distinct native
-objects in overlapping heap ranges. The graph has no overlapping view scheduler,
-residency manager or automatic recovery policy.
+objects in overlapping heap ranges. Texture residency is managed explicitly by
+the caller. The graph has no overlapping view scheduler or automatic recovery policy.
 
 The harbor streams complete images at different resolutions under a budget
-for published texels. Native subresource streaming, profiling under
+for published texels. Sparse hardware residency, profiling under
 sustained memory pressure and wider hardware coverage remain part of the
 [adoption gates](../plans/ngin-graphics-proposal.md#what-must-pass-before-adoption).
 Software Vulkan runs cannot establish throughput or queue overlap on hardware.

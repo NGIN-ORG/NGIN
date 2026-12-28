@@ -183,7 +183,7 @@ namespace NGIN::Graphics::OpenGL
                     {
                         auto* object = b.textures.empty() ? b.resource : b.textures[i];
                         const auto* texture = static_cast<TextureResource*>(object);
-                        const auto id = b.mips > 1 ? texture->mipChain : texture->id;
+                        const auto id = b.Levels(i) > 1 ? texture->mipChain : texture->id;
                         ops.EmplaceBack([slot = b.layout.slot + i, id, linear](const State& state) {
                             glBindTextureUnit(slot, id);
                             glBindSampler(slot, linear ? state.linear : state.nearest);

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(NGIN.Graphics VERSION 0.1.0 LANGUAGES CXX)
 
 option(NGIN_GRAPHICS_BUILD_TESTS "Build portable graphics contract tests" OFF)
-add_library(NGIN.Graphics STATIC src/Graphics.cpp)
+add_library(NGIN.Graphics STATIC src/Graphics.cpp src/TextureTable.cpp)
 add_library(NGIN::Graphics ALIAS NGIN.Graphics)
 target_include_directories(NGIN.Graphics PUBLIC include)
 target_compile_features(NGIN.Graphics PUBLIC cxx_std_23)

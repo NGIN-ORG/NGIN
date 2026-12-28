@@ -233,7 +233,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                         {
                             const auto* texture = static_cast<const Texture*>(binding.layout.count == 1 ?
                                 binding.resource : binding.textures[element]);
-                            m_images[image++] = {VK_NULL_HANDLE, binding.mips > 1 ? texture->mipChain : texture->view,
+                            m_images[image++] = {VK_NULL_HANDLE, binding.Levels(element) > 1 ? texture->mipChain : texture->view,
                                                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
                         }
                         break;
