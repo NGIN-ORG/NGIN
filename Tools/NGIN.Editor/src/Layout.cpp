@@ -130,8 +130,8 @@ namespace NGIN::Editor
             {
                 const auto active = (i == 1 || i == 2) ? !camera.orthographic && obj && obj->mesh.value :
                                     (i != 5 || InspectMesh());
-                add(i == 5 ? Action::Freeze : Action::Overlay, p.x + 10 + col * (i%3),
-                    p.y + 9 + 31 * (i / 3), col - 2, 29, active, i);
+                add(i == 5 ? (previewLit ? Action::Preview : Action::Freeze) : Action::Overlay,
+                    p.x + 10 + col * (i%3), p.y + 9 + 31 * (i / 3), col - 2, 29, previewLit || active, i);
             }
         }
         if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
@@ -149,8 +149,12 @@ namespace NGIN::Editor
             };
             field(Action::Rename, x, y + 10, p.w - 28, 32, edit);
             field(Action::Parent, x, y + 46, p.w - 28, 24, edit && doc.Find(doc.Selected())->parent);
-            field(Action::Matrix, x + p.w - 120, y + 83, 58, 25, edit);
-            field(Action::Reset, x + p.w - 58, y + 83, 30, 25, edit);
+            if (Playing()) field(Action::KeepPose, x + p.w - 120, y + 83, 92, 25, paused);
+            else
+            {
+                field(Action::Matrix, x + p.w - 120, y + 83, 58, 25, true);
+                field(Action::Reset, x + p.w - 58, y + 83, 30, 25, true);
+            }
             const auto stride = (p.w - 24) / 3;
             for (unsigned i = 0; i < rows * 3; ++i)
                 field(Action::Field, x + (i % 3) * stride, y + 140 + (i / 3) * 65,
@@ -218,14 +222,14 @@ namespace NGIN::Editor
             controls.PushBack({Action::Reload, 0, {r.x + r.w - 39., r.y + 6., 30, 28}, edit});
         }
         list(Panel::Tree, Action::Select, scroll, m_scene->visibleRows.Size(), 41, 28,
-             [&](UIntSize i) { return m_scene->rows[m_scene->visibleRows[i]].id; }, edit);
+             [&](UIntSize i) { return m_scene->rows[m_scene->visibleRows[i]].id; }, true);
         if (tree.w && m_scene->treeFilter.empty())
             for (auto i = scroll; i < std::min(scroll + HierarchyCapacity(), m_scene->visibleRows.Size()); ++i)
             {
                 const auto& row = m_scene->rows[m_scene->visibleRows[i]];
                 if (!row.branch) continue;
                 const double x = tree.x + 7 + 15. * std::min<UIntSize>(row.depth, 6);
-                controls.PushBack({Action::Fold, row.id, {x, tree.y + 41. + (i - scroll)*28, 17, 27}, edit});
+                controls.PushBack({Action::Fold, row.id, {x, tree.y + 41. + (i - scroll)*28, 17, 27}, true});
             }
         list(Panel::Projects, Action::Project, projectScroll, sources.Size(), 5, 33,
              [](UIntSize i) { return i; }, edit);

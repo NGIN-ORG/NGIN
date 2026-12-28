@@ -39,9 +39,11 @@ variables, run these commands separately.
 ```
 
 The lit view starts at the first authored camera key when one exists.
-**F8** switches to the cooked editing mesh at the same camera. The GPU
-inspection overlays use that mesh. Object picking also uses the editing
-mesh. The terrain brush follows the provider's ground surface. Its live
+**F8** switches to the cooked editing mesh at the same camera. Open Details
+to inspect normals, materials, distance or levels of detail on a lit scene.
+The host displays provider counters alongside the most recent picked position.
+Switch to the editing mesh for the isolated patch and overdraw tools.
+The terrain brush follows the provider's ground surface. Its live
 outline and map preview accompany the drag, then the provider receives
 the committed terrain on release. The timeline samples the camera at
 60 ticks per second. During play the simulation clock drives animation.
@@ -68,6 +70,14 @@ within the module and report failures through the return value. Reject an
 unsupported scene before changing the target. Drain outstanding work in
 `destroy`. The host releases the provider context before its graphics
 device and keeps the library loaded until device teardown completes.
+
+Version 2 supplies a requested inspection view and an optional diagnostics
+output. Fill the counters for this draw and leave `gpuUs` negative when
+timestamps are unavailable. An optional `pick` callback receives a world-space
+ray with unit direction. Return true for a definitive answer, using object
+ID zero on a miss. Return false to defer to the cooked mesh. Keep IDs and
+positions needed to answer picks in provider-owned storage. Picking can
+occur between draws, when the borrowed frame is no longer valid.
 
 `--verify` checks that changing the camera and pressing F8 each update
 the rendered viewport. It then runs the existing edit, play, reload and

@@ -1,5 +1,6 @@
 #include "Panels.hpp"
 #include "Guides.hpp"
+#include "MaterialPanel.hpp"
 
 #include <NGIN/Editor/Inspector.hpp>
 #include <algorithm>
@@ -233,7 +234,7 @@ namespace NGIN::Editor
                 if (inside(85))
                 {
                     Box(p.x, y + 78, p.w, 1, Line);
-                    Label(x, y + 86, p.w - 126, app.Playing() ? "Edit pose" : "Transform", White, 14, true);
+                    Label(x, y + 86, p.w - 126, app.Playing() ? "Live pose" : "Transform", White, 14, true);
                 }
                 const auto fields = TransformProperties(app.Properties().matrix);
                 for (UIntSize i = 0; i < fields.size(); i += 3)
@@ -259,13 +260,13 @@ namespace NGIN::Editor
             void Landscape(Editor::Rect p)
             {
                 const auto x = p.x + 12, w = p.w - 24;
-                if (app.camera.orthographic || p.h < 330 || p.w < 216)
+                if (app.camera.orthographic || p.h < 360 || p.w < 216)
                 {
                     if (p.h > 40) Label(x, p.y + 14, w, app.camera.orthographic ?
                         "Open a 3D scene" : "Expand to edit landscape", Muted, 13);
                     return;
                 }
-                const auto size = std::min(w, p.h - 325), y = p.y + size + 104;
+                const auto size = std::min(w, p.h - 355), y = p.y + size + 134;
                 const auto& surface = app.SurfacePreview();
                 Label(x, y - 25, w, std::format("{:.0f} m", app.land.extent), Dim, 12);
                 const auto center = app.land.center;
@@ -276,8 +277,14 @@ namespace NGIN::Editor
                     Label(x, y+offset+3, column, name, Paper);
                     Label(x+column, y+offset+3, column, value, Muted, 13, false, TextAlignment::End);
                 };
-                parameter(0, "Radius", std::format("{:.3g} m", app.land.radius));
-                parameter(30, "Height", app.land.brush < 2 ? std::format("{:.3g} m", app.land.strength) : "—");
+                constexpr std::string_view zones[]{"Natural","Meadow","Spruce","Birch","Autumn"};
+                constexpr std::string_view species[]{"Spruce","Birch","Maple"};
+                if (app.land.brush == 5) parameter(0, "Scale", std::format("{:.2f}×", app.land.treeScale));
+                else parameter(0, "Radius", std::format("{:.3g} m", app.land.radius));
+                if (app.land.brush == 4) parameter(30, "Biome", zones[UIntSize(app.land.biome)]);
+                else if (app.land.brush == 5) parameter(30, "Tree", species[UIntSize(app.land.species)]);
+                else if (app.land.brush >= 6) parameter(30, "Planted", std::to_string(surface.trees.Size()));
+                else parameter(30, "Height", app.land.brush < 2 ? std::format("{:.3g} m", app.land.strength) : "—");
                 parameter(60, "Wind", std::format("{:.2f}×", surface.wind));
                 Box(p.x, y + 91, p.w, 1, Line);
                 Label(x, y + 97, w - 78, "Camera", White, 14, true);
@@ -311,6 +318,14 @@ namespace NGIN::Editor
                     }
                 if (cx > x && cx < x+side) Box(cx, y, 1, side, Ink(0xb8ccb4, .25f));
                 if (cy > y && cy < y+side) Box(x, cy, side, 1, Ink(0xb8ccb4, .25f));
+                for (const auto& tree : surface.trees)
+                {
+                    const auto u = cx + tree.x * unit, v = cy + tree.z * unit;
+                    if (!inside(u,v)) continue;
+                    constexpr unsigned colors[]{0x6ad9ba, 0xd3f487, 0xff9568};
+                    Box(u-3,v-3,6,6,Base,3);
+                    Box(u-2,v-2,4,4,tree.id == app.land.grabbed ? White : Ink(colors[UIntSize(tree.species)]),2);
+                }
                 for (const auto& item : app.Snapshot().objects)
                 {
                     const auto p = item.current.Translation();
@@ -344,7 +359,7 @@ namespace NGIN::Editor
                 }
                 if (over)
                 {
-                    const float u = float(app.mouse.X()), v = float(app.mouse.Y()), r = app.land.radius * unit;
+                    const float u = float(app.mouse.X()), v = float(app.mouse.Y()), r = app.land.BrushRadius() * unit;
                     for (int i = 0; i < 80; ++i)
                     {
                         const auto dx = u + r * std::cos(i * .07854f), dy = v + r * std::sin(i * .07854f);
@@ -363,6 +378,20 @@ namespace NGIN::Editor
                     y += 49;
                 };
                 const auto id = app.InspectMesh();
+                if (app.previewLit)
+                {
+                    const auto& stats = app.previewStats;
+                    item("Visible cells", std::format("{} total   {} detailed", stats.cells, stats.detailCells));
+                    item("Submitted", std::format("{} trees   {:.2f} M triangles", stats.trees, stats.triangles / 1e6));
+                    item("Residency", std::format("{:.1f} MiB   {} missing", stats.arenaBytes / 1048576., stats.missed));
+                    item("Upload", std::format("{:.1f} KiB", stats.uploadBytes / 1024.));
+                    if (stats.gpuUs >= 0) item("GPU time", std::format("{:.2f} ms", stats.gpuUs / 1000.));
+                    const auto& hit = app.previewHit;
+                    if (hit.object || hit.tree)
+                        item(hit.tree ? std::format("Picked tree {}", hit.tree) : std::format("Picked object {}", hit.object),
+                             std::format("{:.2f}   {:.2f}   {:.2f}", hit.position[0], hit.position[1], hit.position[2]));
+                    return;
+                }
                 if (id)
                 {
                     item(std::format("Isolated mesh {}", id), app.overlay == Controller::Overlay::Levels ?
@@ -397,6 +426,7 @@ namespace NGIN::Editor
                 item(ObjectProperties()[0].label.View(), std::to_string(object->id));
                 if (!object->mesh.value) return;
                 const auto mesh = *app.Scene().pack.Mesh(object->mesh);
+                MaterialDetails(mesh, item);
                 const auto texture = *app.Scene().pack.Texture(mesh.texture);
                 if (const auto* path = app.Scene().imported.GetPtr(object->mesh.value)) item("Mesh source", *path);
                 if (const auto* path = app.Scene().imported.GetPtr(mesh.texture.value)) item("Texture source", *path);
@@ -484,6 +514,14 @@ namespace NGIN::Editor
                 {
                 case Action::Overlay: case Action::Freeze:
                 {
+                    if (app.previewLit)
+                    {
+                        constexpr std::string_view views[]{"Lit", "Normals", "Materials", "Distance", "LOD"};
+                        const auto chosen = c.id == UInt64(app.previewView);
+                        if (chosen) Box(x,y,a,b,Selected,2);
+                        caption(views[c.id], chosen ? accent : ink, 12);
+                        break;
+                    }
                     constexpr std::string_view names[]{"Scene", "LOD", "Overdraw", "Motion", "Bounds", "Freeze"};
                     const auto chosen = c.id == 5 ? app.frozen && app.InspectMesh() : c.id == UInt64(app.overlay);
                     if (chosen) Box(x,y,a,b,Selected,2);
@@ -492,7 +530,7 @@ namespace NGIN::Editor
                 }
                 case Action::Brush:
                 {
-                    constexpr std::string_view brushes[]{"Raise", "Lower", "Grow", "Clear"};
+                    constexpr std::string_view brushes[]{"Raise", "Lower", "Grow", "Clear", "Biome", "Plant", "Move", "Erase"};
                     if (app.land.brush == c.id) Box(x,y,a,b,Selected,2);
                     caption(brushes[c.id], app.land.brush == c.id ? accent : ink, 12);
                     break;
@@ -660,6 +698,10 @@ namespace NGIN::Editor
                     Label(x + 38, cy - 10, 48, app.Playing() ? "Stop" : "Play", Base, 14, true);
                     break;
                 }
+                case Action::KeepPose:
+                    Box(x, y, a, b, over ? Hover : Rail, 3);
+                    caption("Keep pose", c.enabled ? Gold : Dim, 12);
+                    break;
                 case Action::Step:
                     Triangle(cx - 7, cy, ink);
                     Box(cx + 6, cy - 6, 2, 12, ink);
@@ -669,6 +711,7 @@ namespace NGIN::Editor
                     else for (int i : {-5, 2}) Box(cx + i, cy - 6, 3, 12, ink, 1);
                     break;
                 case Action::Preview:
+                    if (c.id == 5) { caption("Edit mesh", ink, 12); break; }
                     Box(x, y, a, b, app.previewLit ? Selected : (over ? Hover : Rail), 3);
                     caption(app.previewLit ? "Lit" : "Preview", app.previewLit ? accent : ink, 12);
                     break;
@@ -873,6 +916,9 @@ namespace NGIN::Editor
                 if (app.Searching() != Panel::Count) tip = "Enter   Select first match      Esc   Clear filter";
                 if (app.flying) tip = "Fly   WASD      Rise / fall   E Q      Speed   Wheel      Release Shift or right mouse to orbit";
                 if (app.Playing()) tip = "Arrows   Move      W S   Depth      Space   Pause      F6   Step      Esc   Stop";
+                if (app.Playing() && hover.action == Action::KeepPose)
+                    tip = app.paused ? "Stop and apply only this local transform. Ctrl Z undoes it." :
+                        "Pause to keep this object's pose";
                 Label(15, h - 21, w - 260, app.message.empty() ? tip : std::string_view(app.message),
                       app.message.empty() ? Muted : Gold, 12);
                 const auto count = app.selection.Size();

@@ -389,6 +389,11 @@ namespace NGIN::Editor
             Reflow();
         }
         if (!click || !hit.enabled) return false;
+        if (Playing() && hit.action == Action::Select)
+        {
+            Invoke(Action::Select, hit.id);
+            return true;
+        }
         if (hit.action == Action::Hue || hit.action == Action::Saturation || hit.action == Action::Opacity)
         {
             StartDrag(Axis::None, -1);

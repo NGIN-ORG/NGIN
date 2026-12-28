@@ -145,8 +145,11 @@ namespace NGIN::Editor
                     const auto& sample = surface[at];
                     const float warm = std::clamp(sample.raise, -1.f, 1.f);
                     const auto channel = [&](float c) { return UInt8(std::clamp(c + relief, 0.f, 255.f)); };
+                    constexpr float zones[][3]{{}, {116,121,63}, {24,82,84}, {102,145,95}, {157,89,44}};
+                    const auto& zone = zones[UIntSize(sample.biome)];
+                    const auto mix = [&](float c, int i) { return channel(std::lerp(c, zone[i], sample.biomeWeight)); };
                     pixels[at] = sample.exclude ? std::array<UInt8, 4>{channel(109),channel(65),channel(49),255} :
-                        std::array<UInt8, 4>{channel(45+warm*38), channel(69+27*(sample.cover-1)), channel(60-warm*36), 255};
+                        std::array<UInt8, 4>{mix(45+warm*38,0), mix(69+27*(sample.cover-1),1), mix(60-warm*36,2), 255};
                 }
             return true;
         }

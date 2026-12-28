@@ -76,22 +76,24 @@ namespace NGIN::Editor
     void Controller::LandscapeControls()
     {
         const auto p = Area(Panel::Landscape);
-        if (!p.w || camera.orthographic || p.h < 330 || p.w < 216) return;
+        if (!p.w || camera.orthographic || p.h < 360 || p.w < 216) return;
         const auto x = p.x + 12, w = p.w - 24;
         const auto add = [&](Action a, float u, float v, float width, float height, UInt64 id = 0, bool enable = true) {
             controls.PushBack({a, id, {x + u, p.y + v, width, height}, !Playing() && enable});
         };
-        for (UInt64 i = 0; i < 4; ++i) add(Action::Brush, w * .25f * i, 11, w * .25f, 27, i);
-        add(Action::TerrainMode, 0, 43, w - 105, 26);
-        add(Action::MapOrigin, w - 101, 43, 52, 26);
-        add(Action::MapCamera, w - 48, 43, 48, 26);
-        const auto size = std::min(w, p.h - 325);
-        add(Action::Surface, (w - size) / 2, 78, size, size);
-        const auto row = size + 104;
+        for (UInt64 i = 0; i < 8; ++i)
+            add(Action::Brush, w * .25f * (i % 4), 11 + 30 * (i / 4), w * .25f, 27, i);
+        add(Action::TerrainMode, 0, 73, w - 105, 26);
+        add(Action::MapOrigin, w - 101, 73, 52, 26);
+        add(Action::MapCamera, w - 48, 73, 48, 26);
+        const auto size = std::min(w, p.h - 355);
+        add(Action::Surface, (w - size) / 2, 108, size, size);
+        const auto row = size + 134;
         for (int i = 0; i < 2; ++i)
         {
             add(Action::Radius, w - 61 + i * 31, row, 30, 25, i);
-            add(Action::Strength, w - 61 + i * 31, row + 30, 30, 25, i, land.brush < 2);
+            add(Action::Strength, w - 61 + i * 31, row + 30, 30, 25, i,
+                land.brush < 2 || land.brush == 4 || land.brush == 5);
             add(Action::Wind, w - 61 + i * 31, row + 60, 30, 25, i);
             add(Action::Angle, w - 61 + i * 31, row + 121, 30, 25, i);
         }
@@ -147,13 +149,16 @@ namespace NGIN::Editor
         }
         if (action == Action::Strength)
         {
-            land.strength = std::clamp(land.strength * (id ? 2 : .5f), .03125f, 2.f);
+            if (land.brush == 4) land.biome = Scene::Biome(1 + (int(land.biome) + (id ? 0 : 2)) % 4);
+            else if (land.brush == 5) land.species = Scene::Tree((int(land.species) + (id ? 1 : 2)) % 3);
+            else land.strength = std::clamp(land.strength * (id ? 2 : .5f), .03125f, 2.f);
             return;
         }
-        if (action == Action::Brush) { land.brush = id; return; }
+        if (action == Action::Brush) { if (id < 8) land.brush = id; return; }
         if (action == Action::Radius)
         {
-            land.radius = std::clamp(land.radius * (id ? 2 : .5f), .375f, 192.f);
+            if (land.brush == 5) land.treeScale = std::clamp(land.treeScale + (id ? .25f : -.25f), .25f, 2.5f);
+            else land.radius = std::clamp(land.radius * (id ? 2 : .5f), .375f, 192.f);
             return;
         }
         auto next = Document().Document().landscape;
@@ -184,13 +189,64 @@ namespace NGIN::Editor
         if (Apply(m_scene->session.SetLandscape(std::move(next)))) land.tick = std::min(land.tick, TrackLength());
     }
 
+    void Controller::StampTree(Math::Vector2D point)
+    {
+        auto& trees = land.preview.trees;
+        if (!land.grabbed)
+        {
+            if (land.brush == 5)
+            {
+                if (trees.Size() >= 4096) { message = "Tree placement limit reached"; return; }
+                while (!land.nextTree || std::ranges::find(trees, land.nextTree, &Scene::TreePlacement::id) != trees.end())
+                    ++land.nextTree;
+                land.grabbed = land.nextTree++;
+                land.grabOffset = {};
+                trees.PushBack({land.grabbed, F32(point.X()), F32(point.Y()), land.species, land.treeScale});
+            }
+            else
+            {
+                UInt64 pick{};
+                if (m_drag.id && previewLit)
+                {
+                    (void)Pick(mouse);
+                    pick = previewHit.tree;
+                }
+                F64 best = land.radius;
+                for (UIntSize i = 0; i < trees.Size(); ++i)
+                {
+                    const auto& tree = trees[i];
+                    const auto offset = Math::Vector2D{tree.x, tree.z} - point;
+                    const auto distance = Math::Length(offset);
+                    if (pick ? tree.id != pick : distance > best) continue;
+                    best = distance;
+                    land.grabOffset = offset;
+                    land.grabbed = tree.id;
+                    if (pick) break;
+                }
+                if (!land.grabbed) { message = "No planted tree in range"; return; }
+            }
+        }
+        const auto it = std::ranges::find(trees, land.grabbed, &Scene::TreePlacement::id);
+        if (it == trees.end()) return;
+        if (land.brush == 7) trees.Erase(UIntSize(it - trees.begin()));
+        else
+        {
+            const auto p = point + land.grabOffset;
+            it->x = F32(p.X());
+            it->z = F32(p.Y());
+        }
+        m_moved = true;
+    }
+
     void Controller::Stamp(Math::Vector2D point)
     {
+        if (land.brush >= 5) { StampTree(point); return; }
         auto& disks = land.preview.strokes;
         const auto stamp = [&](Math::Vector2D at) {
             if (disks.Size() >= 4096) { message = "Landscape stroke limit reached"; return false; }
             const auto height = land.brush == 0 ? land.strength : land.brush == 1 ? -land.strength : 0.f;
-            disks.PushBack({F32(at.X()), F32(at.Y()), land.radius, height, land.brush == 2 ? 2.f : 1.f, land.brush == 3});
+            disks.PushBack({F32(at.X()), F32(at.Y()), land.radius, height, land.brush == 2 ? 2.f : 1.f,
+                            land.brush == 3, land.brush == 4 ? land.biome : Scene::Biome::Natural});
             m_grab = at;
             m_moved = true;
             return true;
@@ -227,7 +283,12 @@ namespace NGIN::Editor
         if (finish || cancel)
         {
             if (!cancel && m_drag.action == Action::Surface && m_moved)
-                Apply(m_scene->session.SetLandscape(std::move(land.preview)));
+            {
+                if (land.brush >= 5 && !land.preview.Valid())
+                    message = "Plant within ±512 m, up to 8 trees per 16 m cell";
+                else Apply(m_scene->session.SetLandscape(std::move(land.preview)));
+            }
+            land.grabbed = 0;
             land.preview = {};
             m_drag = {};
             m_moved = m_continuousStroke = false;

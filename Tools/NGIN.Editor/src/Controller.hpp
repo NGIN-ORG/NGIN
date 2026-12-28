@@ -7,6 +7,7 @@
 #include "Workspace.hpp"
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Editor/Session.hpp>
+#include <NGIN/Editor/PreviewQuery.hpp>
 #include <NGIN/Platform/Input.hpp>
 #include <memory>
 #include <string>
@@ -61,7 +62,7 @@ namespace NGIN::Editor
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
-        Fold, Find, ClearFind
+        Fold, Find, ClearFind, KeepPose
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -110,6 +111,12 @@ namespace NGIN::Editor
         Overlay overlay{};
         bool frozen{};
         bool previewAvailable{}, previewLit{}, flying{};
+        PreviewView previewView{};
+        PreviewDiagnostics previewStats{};
+        PreviewPick previewPick{};
+        void* previewContext{};
+        PreviewHit previewHit{};
+        [[nodiscard]] auto Pick(Math::Vector2D point) -> UInt64;
         float (*groundHeight)(float, float, const NGIN::Scene::Landscape&){};
         F64 flightSpeed{8};
         Camera frozenCamera;
@@ -140,6 +147,12 @@ namespace NGIN::Editor
         {
             UInt64 brush{};
             float radius{3}, strength{.25f}, extent{64};
+            Scene::Biome biome{Scene::Biome::Meadow};
+            Scene::Tree species{Scene::Tree::Spruce};
+            float treeScale{1};
+            UInt64 nextTree{1}, grabbed{};
+            Math::Vector2D grabOffset{};
+            [[nodiscard]] auto BrushRadius() const -> float { return brush == 5 ? treeScale : radius; }
             Math::Vector2D center{};
             F64 tick{};
             bool running{}, paintScene{};
@@ -160,7 +173,7 @@ namespace NGIN::Editor
         Viewport viewport{};
         Math::Vector2D mouse{};
         float width{}, height{}, scale{1};
-        bool quit{}, paused{}, grid{true}, matrix{};
+        bool quit{}, paused{}, grid{true}, matrix{}, reloadShaders{};
         std::string message;
         struct Metrics
         {
@@ -177,6 +190,7 @@ namespace NGIN::Editor
         void LandscapeControls();
         void LandscapeCommand(Action action, UInt64 id);
         void Stamp(Math::Vector2D point);
+        void StampTree(Math::Vector2D point);
         void PaintLandscape(bool finish, bool cancel);
         void Select(UInt64 id, bool extend);
         auto Interact(const Platform::InputFrame& input) -> bool;
@@ -203,6 +217,7 @@ namespace NGIN::Editor
         Camera m_editCamera;
         bool m_editGrid{};
         UInt64 m_playTarget{};
+        Containers::Vector<UInt64> m_editSelection;
         UInt64 m_generation{};
         Action m_pending{};
         UIntSize m_target{};

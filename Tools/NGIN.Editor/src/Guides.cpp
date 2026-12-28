@@ -311,8 +311,8 @@ namespace NGIN::Editor
             for (int i = 0; i <= 80; ++i)
             {
                 const auto angle = i * (2 * std::numbers::pi / 80);
-                const auto x = center->X() + app.land.radius * std::cos(angle);
-                const auto z = center->Y() + app.land.radius * std::sin(angle);
+                const auto x = center->X() + app.land.BrushRadius() * std::cos(angle);
+                const auto z = center->Y() + app.land.BrushRadius() * std::sin(angle);
                 const auto here = app.camera.Project(app.viewport, Vector3D{x, app.Ground(F32(x), F32(z)), z});
                 if (prior && here && app.viewport.Contains(*here) && app.viewport.Contains(*prior))
                 {

@@ -60,6 +60,13 @@ adds its ground elevation. The player generates the final foliage.
   Height controls the displacement per stamp for Raise and Lower. The wind
   multiplier applies to the whole landscape. Clear excludes procedural
   vegetation in the painted area.
+- **Biome** paints meadow, spruce, birch or autumn regions. Use the second
+  pair of ± controls to choose a region. The shaded map shows the blend.
+- Choose **Plant**, a species and its scale. Click once or drag to position
+  a single tree. **Move** and **Erase** use the picked tree in the lit
+  viewport or the nearest planted tree within the radius on the map.
+  Clear affects only procedural growth. Plant within [−512, 512) m on both
+  axes, with up to eight trees per 16 m cell.
 - Press **B** or choose **Scene brush** to paint in the viewport. The ring
   follows the ground. Without a terrain provider the base is the XZ plane.
   Picking samples the original surface throughout a stroke. Escape cancels.
@@ -120,7 +127,10 @@ to start with the terrain layout and ignore saved preferences.
    A reload starts new history at the saved pose.
 3. Edit another value and undo it. Make an unsaved change and press **F5**.
    Move with the arrows, pause with **Space**, then hold an arrow and
-   tap **F6** to advance one tick.
+   tap **F6** to advance one tick. Select another object to inspect and
+   move its live pose. With play paused, **Keep pose** in the inspector
+   stops and copies just that object's local transform into one undo step.
+   This also works for a parent without a mesh.
 4. Stop with **F5** or **Esc**. The unsaved pose, history, selection,
    grid and camera return. Switch projects to try the orthographic view.
    Closing, switching or reloading a dirty document offers Save, Discard

@@ -54,8 +54,22 @@ namespace
         app.Reflow();
         click(Action::Preview);
         Check(app.previewLit, "Lit scene toggle");
+        UInt64 pickId = 2;
+        app.previewContext = &pickId;
+        app.previewPick = [](void* context, const PreviewRay& ray, PreviewHit& hit) noexcept {
+            const auto [x,y,z] = ray.direction;
+            hit.object = *static_cast<UInt64*>(context);
+            hit.tree = 22;
+            return std::abs(x*x+y*y+z*z - 1) < 1e-8;
+        };
+        const auto corner = Math::Vector2D{app.viewport.x + 2, app.viewport.y + 2};
+        Check(app.Pick(corner) == 2 && app.previewHit.tree == 22, "Provider pick or normalized ray");
+        pickId = 998;
+        Check(!app.Pick(corner) && !app.previewHit.tree, "Stale provider object accepted");
+        app.Invoke(Action::Overlay, UInt64(PreviewView::Materials));
+        Check(app.previewLit && app.previewView == PreviewView::Materials, "Provider inspection switched pipelines");
         key(Key::F8);
-        Check(!app.previewLit, "Preview shortcut");
+        Check(!app.previewLit && !app.previewContext && !app.previewPick, "Preview shortcut");
         move(Math::Vector2D{600,430});
         input.Set(Key::Shift, true);
         input.Set(Key::MouseRight, true);
@@ -86,6 +100,36 @@ namespace
               "Cross-cell drag did not fill intermediate scatter samples");
         click(Action::Undo);
         Check(!doc.Dirty() && !doc.Document().landscape.strokes.Size(), "Drag must undo in one step");
+        click(Action::Brush, 4);
+        click(Action::Strength, 1);
+        click(Action::Surface);
+        Check(doc.Document().landscape.Sample(0, 0).biome == Scene::Biome::Spruce, "Biome stamp");
+        click(Action::Brush, 5);
+        click(Action::Strength, 1);
+        click(Action::Radius, 1);
+        click(Action::Surface);
+        const auto planted = doc.Document().landscape.trees[0];
+        Check(planted.species == Scene::Tree::Birch && planted.scale == 1.25f, "Tree species or scale");
+        click(Action::Brush, 6);
+        move(center);
+        input.Set(Key::MouseLeft, true);
+        send();
+        move(center + Math::Vector2D{50, 0});
+        send();
+        input.Set(Key::MouseLeft, false);
+        send();
+        const auto& trees = doc.Document().landscape.trees;
+        Check(trees.Size() == 1 && trees[0].x > 5 && trees[0].id == planted.id, "Tree drag changed identity");
+        click(Action::Brush, 7);
+        move(center + Math::Vector2D{50, 0});
+        key(Key::MouseLeft);
+        Check(!doc.Document().landscape.trees.Size(), "Tree eraser");
+        click(Action::Undo);
+        click(Action::Undo);
+        Check(doc.Document().landscape.trees[0] == planted, "Tree move undo");
+        click(Action::Undo);
+        click(Action::Undo);
+        Check(!doc.Dirty(), "Tree and biome history");
         move(center + Math::Vector2D{60,0});
         input.wheel = 1;
         send();
@@ -337,6 +381,23 @@ namespace
         Check(!app.Playing() && !app.Document().Selected() && app.grid && app.camera.distance == camera.distance &&
               app.Snapshot() == beforePlay, "Stop leaked viewport state");
         click(Action::Select, 2);
+        click(Action::Play);
+        input.Set(Key::Right, true);
+        send();
+        input.Set(Key::Right, false);
+        click(Action::Pause);
+        const auto pose = app.Properties().values[0];
+        Check(pose != app.Document().Find(2)->local(0,3), "Live pose not inspected");
+        click(Action::Select, 1);
+        input.Set(Key::Up, true);
+        key(Key::F6);
+        input.Set(Key::Up, false);
+        click(Action::Select, 2);
+        click(Action::KeepPose);
+        Check(!app.Playing() && app.Document().Find(2)->local(0,3) == pose && app.Document().Selected() == 2,
+              "Keep pose lost selected local pose");
+        click(Action::Undo);
+        Check(app.Snapshot() == beforePlay, "Keep pose retained another object or broke undo");
         for (int i = 0; i < 12; ++i)
         {
             click(Action::Play);

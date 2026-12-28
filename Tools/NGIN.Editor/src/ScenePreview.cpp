@@ -43,6 +43,10 @@ namespace NGIN::Editor
 
     void ScenePreview::Release()
     {
+        m_app.previewPick = nullptr;
+        m_app.previewContext = nullptr;
+        m_app.previewHit = {};
+        m_app.previewStats = {};
         if (m_context) m_provider->destroy(m_context);
         m_context = nullptr;
     }
@@ -117,10 +121,14 @@ namespace NGIN::Editor
         const auto forward = camera.Direction(v, Math::Vector2D{v.x + .5 * v.width, v.y + .5 * v.height});
         // In-progress brush samples are drawn by the editor. Rebuild the
         // authored terrain only at the stroke's transaction boundary.
+        m_app.previewStats = {};
         const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
             m_app.Document().Document().landscape, {eye.X(), eye.Y(), eye.Z()},
-            {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds};
+            {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,
+            m_app.previewView, &m_app.previewStats};
         if (auto error = m_provider->draw(m_context, frame)) return Failed(error);
+        m_app.previewContext = m_context;
+        m_app.previewPick = m_provider->pick;
         return true;
     }
 }

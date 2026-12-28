@@ -207,8 +207,28 @@ namespace NGIN::Editor
         return m_play ? m_frame : m_scene->edit;
     }
 
+    auto Controller::Pick(Math::Vector2D point) -> UInt64
+    {
+        previewHit = {};
+        if (!viewport.Contains(point)) return 0;
+        if (previewLit && previewPick && previewContext)
+        {
+            const auto eye = camera.Origin();
+            const auto ray = Math::TryNormalize(camera.Direction(viewport, point));
+            PreviewHit hit;
+            if (ray && previewPick(previewContext, {{eye.X(), eye.Y(), eye.Z()}, {ray->X(), ray->Y(), ray->Z()}}, hit))
+            {
+                if (!hit.object || Document().Find(hit.object)) previewHit = hit;
+                return previewHit.object;
+            }
+        }
+        return camera.Pick(viewport, point, Snapshot(), m_scene->pack);
+    }
+
     auto Controller::Properties() const -> Fields
     {
+        if (m_play)
+            if (const auto local = m_play->LocalTransform(Document().Selected())) return Inspect(*local, matrix);
         const auto* object = Document().Find(Document().Selected());
         return object ? Inspect(object->local, matrix) : Fields{};
     }
@@ -230,6 +250,11 @@ namespace NGIN::Editor
         overlay = {};
         frozen = false;
         previewLit = previewAvailable = flying = false;
+        previewPick = nullptr;
+        previewContext = nullptr;
+        previewView = {};
+        previewHit = {};
+        previewStats = {};
         groundHeight = nullptr;
         matrix = false;
         scroll = assetScroll = 0;
@@ -316,14 +341,18 @@ namespace NGIN::Editor
         {
             if (!previewAvailable || camera.orthographic) return;
             previewLit = !previewLit;
+            previewView = {};
+            previewHit = {};
+            previewPick = nullptr;
+            previewContext = nullptr;
             overlay = {};
             frozen = false;
             metrics = {};
         }
         else if (action == Action::Overlay)
         {
-            previewLit = false;
-            overlay = Overlay(id);
+            if (previewLit && id <= UInt64(PreviewView::Levels)) previewView = PreviewView(id);
+            else if (!previewLit && id <= UInt64(Overlay::Bounds)) overlay = Overlay(id);
             frozen = false;
             metrics = {};
         }
@@ -355,12 +384,15 @@ namespace NGIN::Editor
                 m_frame = {};
                 camera = m_editCamera;
                 grid = m_editGrid;
+                selection = std::move(m_editSelection);
+                Apply(doc.Select(selection.Size() ? selection[selection.Size() - 1] : 0));
             }
             else
             {
                 if (doc.Editing()) return;
                 m_editCamera = camera;
                 m_editGrid = grid;
+                m_editSelection = selection;
                 m_playTarget = doc.Selected();
                 if (!m_playTarget && m_scene->edit.objects.Size()) m_playTarget = m_scene->edit.objects[0].id;
                 m_play = std::make_unique<World::World>(doc.Document());
@@ -375,6 +407,20 @@ namespace NGIN::Editor
         {
             if (action == Action::Pause) paused = !paused;
             if (action == Action::Step) paused = m_step = true;
+            if (action == Action::Select && doc.Find(id))
+            {
+                if (m_playTarget) (void)m_play->SetVelocity(m_playTarget, {});
+                m_playTarget = id;
+                Select(id, false);
+            }
+            if (action == Action::Fold) EditCommand(action, id);
+            if (action == Action::KeepPose && paused && doc.Selected())
+            {
+                const auto local = m_play->LocalTransform(doc.Selected());
+                if (!local || !Apply(doc.SetLocal(*local))) return;
+                m_editSelection = selection;
+                Invoke(Action::Play);
+            }
         }
         else
         {
@@ -648,6 +694,7 @@ namespace NGIN::Editor
             if (!Finish()) return;
         }
         if (pressed(Key::F8)) { Invoke(Action::Preview); return; }
+        if (down(Key::Control) && down(Key::Shift) && pressed(Key::F5)) { reloadShaders = true; return; }
         if (!Playing() && !camera.orthographic && input.focused && !Dragging() && menu == Action::None &&
             viewport.Contains(mouse) && down(Key::Shift) && down(Key::MouseRight))
         {
@@ -696,6 +743,11 @@ namespace NGIN::Editor
                 if (m_held && !down(Key::MouseLeft)) m_held = false;
                 return;
             }
+            if (viewport.Contains(mouse) && Playing())
+            {
+                if (const auto hit = Pick(mouse)) Invoke(Action::Select, hit);
+                return;
+            }
             if (viewport.Contains(mouse) && !Playing() && InspectMesh())
             {
                 World::Snapshot subset;
@@ -710,7 +762,7 @@ namespace NGIN::Editor
                 const auto axis = !Document().Selected() ? Axis::None : tool == Tool::Rotate ?
                     camera.HitRing(viewport, Pivot(), mouse) : camera.HitAxis(viewport, Pivot(), mouse);
                 if (axis != Axis::None && down(Key::MouseLeft)) StartDrag(axis, -1);
-                else Select(camera.Pick(viewport, mouse, Snapshot(), m_scene->pack), down(Key::Control));
+                else Select(Pick(mouse), down(Key::Control));
             }
         }
         if (viewport.Contains(mouse))

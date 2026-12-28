@@ -12,6 +12,7 @@ namespace
     {
         G::Device& device;
         G::QueuePoint last{};
+        UInt64 object{};
     };
 
     auto Create(G::Device& device, G::Format, void*& output) noexcept -> const char*
@@ -40,6 +41,10 @@ namespace
         auto point = context.device.Submit(std::move(*list));
         if (!point) return "Unable to submit provider fixture";
         context.last = *point;
+        context.object = frame.snapshot.objects[0].id;
+        if (!frame.diagnostics) return "Missing host diagnostics";
+        frame.diagnostics->cells = 1;
+        frame.diagnostics->trees = frame.landscape.trees.Size();
         return nullptr;
     }
     catch (...) { return "Provider fixture raised an exception"; }
@@ -55,6 +60,15 @@ namespace
     {
         return landscape.Sample(x, z).raise;
     }
+
+    auto Pick(void* handle, const Editor::PreviewRay& ray, Editor::PreviewHit& hit) noexcept -> bool
+    {
+        const auto [x,y,z] = ray.direction;
+        if (std::abs(x*x + y*y + z*z - 1) > 1e-8) return false;
+        hit.object = static_cast<Context*>(handle)->object;
+        hit.position = ray.origin;
+        return true;
+    }
 }
 
 extern "C"
@@ -66,6 +80,6 @@ __attribute__((visibility("default")))
 auto NGIN_GetPreviewProvider() noexcept -> const NGIN::Editor::PreviewProvider*
 {
     using NGIN::Editor::PreviewProvider;
-    static constexpr PreviewProvider provider{PreviewProvider::Version, Create, Draw, Destroy, Height};
+    static constexpr PreviewProvider provider{PreviewProvider::Version, Create, Draw, Destroy, Height, Pick};
     return &provider;
 }
