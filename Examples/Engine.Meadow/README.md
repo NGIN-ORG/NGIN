@@ -1,7 +1,8 @@
-# Alder Reach and River Tarn
+# Alder Basin, River Tarn and Alder Reach
 
-Start with [River Tarn](#river-tarn) for the M7 lighting flight. Launch
-without a shot for the playable M6 course.
+Start with [Alder Basin](#alder-basin) for the M8 large-world flight or
+[River Tarn](#river-tarn) for the M7 lighting flight. Launch without a
+shot for the playable M6 course.
 
 Walk through a small, enclosed meadow to survey post 06. Lift the wooden
 gate and jump over the fallen alder. Watch the window title for the next
@@ -44,6 +45,102 @@ Player saves default to `alder.save` in the working directory. Supply
 `--save path` for a different file. Save version 2 records the character's
 motion, the lift in progress, clock and objective. Loading a v1 latch
 flag starts the character at the entry with that gate state.
+
+## Alder Basin
+
+After [staging on Windows](#run-on-windows), start here. See the
+[illustrated journal](../../docs/journal/m8.md) for a recorded tour.
+
+```powershell
+& $game --d3d12 --world reach --shot flight --width 2560 --height 1440
+& $game --vulkan --world reach --shot alpine --mesh
+& $game --d3d12 --world reach --shot bank --quality 2
+& $game --d3d12 --world reach --shot flight --progress .155 --time 14 --elevation 13 --azimuth 104 --wetness .26 --exposure 1.33 --quality 2
+```
+
+The flight takes 90 seconds from the overlook to a shaded woodland
+path. It reverses at the ends. Take over with **WASD**, **right drag**
+or the **arrow keys**. **Q/E** descend and climb. Hold **Shift** to
+travel fast, press **G** to follow the ground and **R** to return to the
+start. Use **Esc** to exit. The Basin is a free camera landscape. For the
+gameplay course and headless simulation use Alder Reach.
+
+| World | Playable rectangle | Population |
+| --- | --- | --- |
+| `sector` | 1,024 × 1,024 m | 36,545 logical trees, shorter flight within the same central terrain |
+| `reach` | 3,072 × 5,120 m | 474,244 logical trees with habitat masks, clearings, a river and trail |
+| `stress` | 3,072 × 5,120 m | 10,000,000 synthetic stems, including wet and steep ground |
+
+The coarse horizon ring contributes no playable area. The population
+is derived from fixed world coordinates. Near cells generate tree meshes.
+Farther cells group crowns. The number of logical stems differs from
+the number of individual trees submitted to the GPU.
+
+### Views and diagnostics
+
+- Choose `--shot lookout` (default), `bank`, `trail`, `alpine` or `flight`.
+  Use `--at X Z HEIGHT YAW PITCH` instead of a shot for any other location.
+  Height is metres above the ground or water. Angles are degrees, zero
+  looks down −Z. Try `--at -986 1774 64 149 -16` in the large world.
+- Add `--tiles 1` for level colours, `2` for active blends, `3` for
+  projected error or `4` for normals. Compare `--crowns cluster`
+  (default), `impostor` and `voxel` at a fixed camera.
+- Indexed draws are the default. `--mesh` requests native mesh shading
+  for the main view on capable devices. A zero mesh group count means
+  indexed draws. `--no-cull` disables the CPU page visibility check.
+- `--budget` sets the resident geometry cap in MiB (64–3072, default
+  768). The cap excludes pending CPU jobs, GPU retirement, material
+  textures and render targets. `--detail` scales projected error (0.5–1.7)
+  within that budget. Small budgets drop the finest levels. `--cold`
+  allows the first covered frame to display before detail finishes loading.
+- The near and wide shadow maps both follow the camera. Leave the M7
+  shadow mode switch unset. `--quality 0` disables reflection and temporal
+  reconstruction. `--no-temporal` isolates the latter. A normal still
+  capture waits for pages and uses a single unjittered sample. Use
+  `--film 24 --capture basin.ppm` with `--shot flight` to see live
+  streaming and history. At 1280 × 720 the raw P6 sequence needs 6 GB.
+
+### Edit the basin
+
+```powershell
+.\Tools\NGIN.Editor\Open-Editor.ps1 -Scene Basin -Api d3d12
+& $game --d3d12 --world reach --scene Examples/Engine.Meadow/content/kit/basin.scene.json
+```
+
+Rebuild the editor and preview modules together after the private ABI
+change. The [editor guide](../../docs/guides/ngin-editor-workspace.md#explore-alder-basin)
+covers jumping to saved cameras, pinning and swapping a second view.
+The [command guide](../../docs/guides/ngin-editor-automation.md) covers
+automation. The player command loads authored props alongside procedural
+tiles and uses the player's own camera route. Both this view and the
+editor preview omit temporal filtering. The procedural world uses the
+[tree kit](content/README.md) for bark, leaf textures and crown masks.
+It generates the terrain, vegetation meshes and ground cover locally.
+
+### Repeat the checks
+
+```powershell
+python -I Examples/Engine.Meadow/tests/Streaming.py d3d12
+python -I Examples/Engine.Meadow/tests/Streaming.py vulkan
+python -I Tools/NGIN.Editor/tests/Basin.py d3d12
+python -I Examples/Engine.Meadow/tests/Traversal.py build/my-basin-run --case reverse --case cuts
+```
+
+The image comparisons require mesh-shader support and validation layers.
+The editor test uses a scratch copy. Choose a new directory for the timing
+script. Omit `--case` for the whole matrix. Use `--audit` to read existing
+CSVs. A single flight can also write a trace directly.
+
+```powershell
+& $game --world reach --shot flight --benchmark 10000 --width 2560 --height 1440 --trace basin.csv
+```
+
+`--reverse` changes the starting end, `--laps 2` adds a return traversal
+within the specified frame count and `--drops` jumps between distant poses.
+They require a flight benchmark. `--benchmark` fixes the sample count
+and runs unpaced. The trace stores timing, camera, resident bytes,
+cumulative uploads and page counters, fallback, blends, direct submissions
+and selected tiles per level. Timed runs and image captures are separate.
 
 ## River Tarn
 
