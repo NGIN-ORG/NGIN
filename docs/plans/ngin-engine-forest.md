@@ -1,19 +1,21 @@
 # NGIN engine roadmap
 
-**M7 is ready for Windows review.** Fly [River Tarn](../../Examples/Engine.Meadow/README.md#river-tarn),
-walk [Pier 07](../../Examples/Engine.Quay/README.md), or watch the
-[18-second flight](../journal/m7/river-tarn.mp4). Open the native editor
-with `-Scene Meadow` and use F1 to change the weather in Alder Reach.
-Review the canopy, shadows and workshop in motion before accepting the art.
+**M8 is ready for Windows review.** Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
+or watch the [90-second flight](../journal/m8/basin.mp4).
+Open the native editor with `-Scene Basin` to pin a viewpoint, visit
+another ridge and inspect the active level transitions. Review silhouettes,
+shadows and density on the approach and landing before accepting the art.
+The [River Tarn](../../Examples/Engine.Meadow/README.md#river-tarn)
+and [Pier 07](../../Examples/Engine.Quay/README.md) lighting tests remain available.
 The [material and mesh editors](../guides/ngin-editor-assets.md) work through
 the [command host and MCP adapter](../guides/ngin-editor-automation.md).
 Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What should we implement next? | [Delivery milestones](#delivery-milestones) and [M8 large worlds](#m8-large-worlds) |
+| What should we implement next? | [M8 review items](#m8-large-worlds) and [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds) |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -47,7 +49,7 @@ to an exact player, editor, content revision and machine.
 
 ## Delivery milestones
 
-This is the single sequence for new work. M8 onward is proposed. Each row
+This is the single sequence for new work. M9 onward is proposed. Each row
 ends with a reviewable build and a decision about what can safely become a
 shared contract. A failed gate stays open even when later experiments start.
 
@@ -162,6 +164,18 @@ once acceleration structure costs are measurable. Keep the existing Porto
 Lume regression intact.
 
 ### M8 Large worlds
+
+The [Windows review](measurements/m8-review.md) and
+[illustrated journal](../journal/m8.md) record the playable area, route,
+memory limits, image comparisons and frame traces. The detailed landscape
+contains 474,244 logical trees on 15.73 km². A separate synthetic load
+uses ten million stems. Indexed rendering with clustered crowns remains
+the default. Check the [whole-map survey](../journal/m8/atlas.png)
+and the held-out ridges before designing the first M9 authoring zones.
+
+Retain the original targets below. Visual acceptance, scene diversity
+beyond woodland, independent budgets for additional resource types,
+and release qualification remain open.
 
 Replace the fixed horizon for this project with hierarchical streaming and
 projected-error selection. Preserve silhouette, light, shadow and wind phase
