@@ -74,6 +74,7 @@ study, separate from the playable document and save file.
 | `--quality` | 0, 1 (default), 2 | Thin cloud slice with no bank mirror, balanced volumes, finer volumes and reflections |
 | `--shadows` | `cached` (default), `live`, `proxy` | Update the wide map after 0.125 s of wind, redraw every frame, or redraw with simplified casters. Close shadows always update. |
 | `--no-reflections` | Flag | Skip the extra mirrored bank pass and keep the reflected sky |
+| `--no-cull` | Flag | Submit all static landscape regions as a reference. Tree instance culling still applies. |
 | `--progress`, `--time` | 0…1 and 0…86400 seconds, both 0 | Set the flight pose and animation clock independently for captures |
 
 Use `--capture build/flight.ppm --shot flight --progress 0.53 --time 9.54`

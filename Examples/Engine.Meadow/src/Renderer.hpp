@@ -26,6 +26,7 @@ namespace Meadow
         unsigned quality{1};
         ShadowMode shadows{ShadowMode::Cached};
         bool ravine{}, reflections{true};
+        bool cullRegions{true};
     };
 
     struct Frame
@@ -55,6 +56,7 @@ namespace Meadow
         [[nodiscard]] auto Capture(const Frame&, unsigned width, unsigned height) -> Image;
         void Drain();
         [[nodiscard]] auto ShadowUpdates() const -> std::array<unsigned, 2>;
+        [[nodiscard]] auto TriangleCount() const -> std::uint64_t;
 
       private:
         struct Impl;

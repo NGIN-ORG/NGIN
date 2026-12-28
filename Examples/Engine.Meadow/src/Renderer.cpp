@@ -203,6 +203,80 @@ namespace Meadow
         };
         static_assert(sizeof(Instance) == 96 && sizeof(Camera) == 160 && sizeof(Vertex) == 48);
 
+        struct Region
+        {
+            unsigned first, count;
+            Vec center;
+            float radius;
+        };
+
+        // Bucket triangles once at upload. Keep every original vertex and
+        // enclose all three corners, even when a triangle straddles a cell.
+        // The coarser bins outside the walk reduce overhead on long views.
+        auto Partition(const Model& model, std::vector<Region>& regions) -> std::vector<unsigned>
+        {
+            constexpr int side = 20;
+            auto cell = [](float x) {
+                const float d = std::abs(x);
+                const int band = d < 192 ? int(d / 24) : d < 360 ? 8 : 9;
+                return x < 0 ? 9 - band : 10 + band;
+            };
+            const auto& src = model.indices;
+            auto bucket = [&](std::size_t i) {
+                const auto& v = model.vertices[src[i]];
+                return cell(v.z) * side + cell(v.x);
+            };
+            std::array<unsigned, side * side> ends{};
+            for (std::size_t i = 0; i < src.size(); i += 3)
+                ends[bucket(i)] += 3;
+            unsigned offset = 0;
+            for (auto& cursor : ends)
+            {
+                const auto start = offset;
+                offset += cursor;
+                cursor = start;
+            }
+            std::vector<unsigned> indices(src.size());
+            for (std::size_t i = 0; i < src.size(); i += 3)
+            {
+                auto& cursor = ends[bucket(i)];
+                std::copy_n(src.data() + i, 3, indices.data() + cursor);
+                cursor += 3;
+            }
+            unsigned start = 0;
+            for (const auto end : ends)
+            {
+                if (start == end)
+                    continue;
+                Vec low{}, high{};
+                low.fill(std::numeric_limits<float>::max());
+                high.fill(std::numeric_limits<float>::lowest());
+                for (auto i = start; i < end; ++i)
+                {
+                    const auto& v = model.vertices[indices[i]];
+                    const Vec p{v.x, v.y, v.z};
+                    for (int j = 0; j < 3; ++j)
+                    {
+                        low[j] = std::min(low[j], p[j]);
+                        high[j] = std::max(high[j], p[j]);
+                    }
+                }
+                Region region{start, end - start};
+                float extent2 = 0;
+                for (int j = 0; j < 3; ++j)
+                {
+                    region.center[j] = .5f * (low[j] + high[j]);
+                    const auto half = .5f * (high[j] - low[j]);
+                    extent2 += half * half;
+                }
+                // Include the maximum bend and half a projected shadow texel.
+                region.radius = std::sqrt(extent2) + 1.f;
+                regions.push_back(region);
+                start = end;
+            }
+            return indices;
+        }
+
         struct Mesh
         {
             unsigned id, count;
@@ -211,6 +285,7 @@ namespace Meadow
             Chain proxyMask;
             Chain color, normal;
             Vec center{}, half{};
+            std::vector<Region> regions;
         };
 
         struct Scene
@@ -263,8 +338,12 @@ namespace Meadow
                     Mesh mesh{model.id, unsigned(model.indices.size())};
                     mesh.vertices = arena.Upload(cmd, std::as_bytes(std::span(model.vertices)), Access::VertexRead,
                                                  "Meadow vertices");
-                    mesh.indices =
-                        arena.Upload(cmd, std::as_bytes(std::span(model.indices)), Access::IndexRead, "Meadow indices");
+                    {
+                        const auto sorted = model.worldSpace ? Partition(model, mesh.regions) : std::vector<unsigned>{};
+                        const auto& indices = model.worldSpace ? sorted : model.indices;
+                        mesh.indices =
+                            arena.Upload(cmd, std::as_bytes(std::span(indices)), Access::IndexRead, "Meadow indices");
+                    }
                     const bool cutout = model.id == 102 || model.id == 104 || model.id == 114;
                     mesh.color = model.albedo.empty() ? white : Texture(arena, cmd, model.albedo, false, cutout);
                     mesh.normal = model.normal.empty() ? neutral : Texture(arena, cmd, model.normal, true, false);
@@ -362,6 +441,15 @@ namespace Meadow
             {
                 Dynamic poses;
                 std::vector<Instance> items;
+                std::vector<G::DrawIndexedArguments> ranges;
+
+                void Include(const Region& block)
+                {
+                    if (!ranges.empty() && ranges.back().firstIndex + ranges.back().indexCount == block.first)
+                        ranges.back().indexCount += block.count;
+                    else
+                        ranges.push_back({block.count, 1, block.first, 0, 0});
+                }
             };
             Group visible, casters, horizon, reflected;
 
@@ -373,6 +461,8 @@ namespace Meadow
                 casters.items.clear();
                 horizon.items.clear();
                 reflected.items.clear();
+                for (auto* set : {&visible, &casters, &horizon, &reflected})
+                    set->ranges.clear();
                 NGIN::Assets::MaterialParameters surface;
                 if (frame.pack)
                     if (const auto asset = frame.pack->Mesh({mesh.id}))
@@ -408,36 +498,59 @@ namespace Meadow
                         relative[i] = center[i] - camera.eye[i];
                         radius2 += extent * extent;
                     }
-                    const float radius = std::sqrt(radius2) + .25f;
-                    const float z = Dot(relative, camera.forward);
-                    if (z + radius > 0 && std::abs(Dot(relative, camera.right)) <= horizontal * z + radius * edgeX &&
-                        std::abs(Dot(relative, camera.up)) <= vertical * z + radius * edgeY)
-                        visible.items.push_back(pose);
-
-                    if (mesh.id == 117)
-                        continue;
-                    const auto within = [&](float extent, Vec position) {
+                    const auto seen = [&](Vec point, float radius) {
+                        const float z = Dot(point, camera.forward);
+                        return z + radius > 0 &&
+                               std::abs(Dot(point, camera.right)) <= horizontal * z + radius * edgeX &&
+                               std::abs(Dot(point, camera.up)) <= vertical * z + radius * edgeY;
+                    };
+                    const auto within = [&](float extent, Vec position, float radius) {
                         const float depth = Dot(position, camera.sun);
                         const float reach = 1.42f * extent + radius;
                         const float length2 =
                             position[0] * position[0] + position[1] * position[1] + position[2] * position[2];
                         return std::abs(depth) < 2.5f * extent + radius && length2 - depth * depth < reach * reach;
                     };
-                    if (within(camera.shadow[3], relative))
-                        casters.items.push_back(pose);
                     // The wide proxy pass omits fine ground cover.
                     const bool simplified = frame.weather.shadows == ShadowMode::Proxy;
-                    if (distant && within(180.f, center) && !(simplified && (mesh.id == 106 || mesh.id == 107)))
-                        horizon.items.push_back(pose);
-                    if (mirror && center[1] + radius > 0 && mesh.id != 106 && mesh.id != 107)
+                    const bool grass = mesh.id == 106 || mesh.id == 107;
+                    const bool wide = distant && !(simplified && grass);
+                    if (!mesh.regions.empty() && frame.weather.cullRegions)
                     {
-                        relative[1] -= 2 * center[1];
-                        const float depth = Dot(relative, camera.forward);
-                        if (depth + radius > 0 &&
-                            std::abs(Dot(relative, camera.right)) <= horizontal * depth + radius * edgeX &&
-                            std::abs(Dot(relative, camera.up)) <= vertical * depth + radius * edgeY)
-                            reflected.items.push_back(pose);
+                        for (const auto& region : mesh.regions)
+                        {
+                            Vec point = region.center;
+                            for (int i = 0; i < 3; ++i)
+                                point[i] -= camera.eye[i];
+                            if (seen(point, region.radius))
+                                visible.Include(region);
+                            if (mesh.id == 117)
+                                continue;
+                            if (within(camera.shadow[3], point, region.radius))
+                                casters.Include(region);
+                            if (wide && within(180.f, region.center, region.radius))
+                                horizon.Include(region);
+                            point[1] -= 2 * region.center[1];
+                            if (mirror && !grass && seen(point, region.radius))
+                                reflected.Include(region);
+                        }
+                        for (auto* set : {&visible, &casters, &horizon, &reflected})
+                            if (!set->ranges.empty())
+                                set->items.push_back(pose);
+                        continue;
                     }
+                    const float radius = std::sqrt(radius2) + .25f;
+                    if (seen(relative, radius))
+                        visible.items.push_back(pose);
+                    if (mesh.id == 117)
+                        continue;
+                    if (within(camera.shadow[3], relative, radius))
+                        casters.items.push_back(pose);
+                    if (wide && within(180.f, center, radius))
+                        horizon.items.push_back(pose);
+                    relative[1] -= 2 * center[1];
+                    if (mirror && !grass && center[1] + radius > 0 && seen(relative, radius))
+                        reflected.items.push_back(pose);
                 }
             }
         };
@@ -550,6 +663,7 @@ namespace Meadow
         Storage arena;
         G::Pipeline lit, sky, shade, cloudShadow, background;
         unsigned frames{}, farUpdates{};
+        std::uint64_t triangles{};
         std::array<G::Pipeline, 2> resolve{};
         std::array<std::unique_ptr<Slot>, 3> slots;
         std::unique_ptr<Scene> scene;
@@ -661,7 +775,15 @@ namespace Meadow
                 const auto count = casting ? CastBindings.size() : LitBindings.size();
                 Check(cmd.Bind(casting ? shade : lit, std::span(resources).first(count)));
                 Check(cmd.SetIndexBuffer(approximate ? mesh.proxyIndices : mesh.indices));
-                Check(cmd.DrawIndexed({approximate ? 18u : mesh.count, unsigned(set.items.size()), 0, 0, 0}));
+                const auto draw = [&](G::DrawIndexedArguments args) {
+                    Check(cmd.DrawIndexed(args));
+                    triangles += std::uint64_t(args.indexCount / 3) * args.instanceCount;
+                };
+                if (set.ranges.empty())
+                    draw({approximate ? 18u : mesh.count, unsigned(set.items.size()), 0, 0, 0});
+                else
+                    for (const auto& range : set.ranges)
+                        draw(range);
             }
         }
 
@@ -809,6 +931,11 @@ namespace Meadow
         r.targets.reset();
         r.frames = r.farUpdates = 0;
         r.slots = std::move(slots);
+    }
+
+    auto Renderer::TriangleCount() const -> std::uint64_t
+    {
+        return m_impl->triangles;
     }
 
     auto Renderer::ShadowUpdates() const -> std::array<unsigned, 2>

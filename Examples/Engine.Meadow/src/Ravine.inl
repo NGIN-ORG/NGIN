@@ -32,6 +32,10 @@ namespace Meadow
             explicit Channel(float column) : x(column)
             {
                 z = -34.f + 10.f * std::sin(x * .039f) + 2.8f * std::sin(x * .103f);
+                // Turn the river behind a spur beyond the walkable valley.
+                // A straight cut through every distant ridge exposed the horizon.
+                const float bend = Rise(114, 320, std::abs(x));
+                z += bend * (88.f + 35.f * std::sin(.014f * x));
                 width = 8.6f + 1.8f * std::sin(x * .084f) + .58f * Patch(x * .21f, 4) + .27f * Patch(x * .74f, 8);
                 cliff = 1.f - Rise(9, 43, std::abs(x - 6.f));
                 cliff = std::max(cliff, .70f * Rise(48, 85, std::abs(x)));
@@ -532,7 +536,11 @@ namespace Meadow
         Geometry g;
         LoadTrees(g, trees);
         for (unsigned id : {115u, 116u, 106u, 107u, 114u, 117u})
-            g.models.emplace_back().id = id;
+        {
+            auto& surface = g.models.emplace_back();
+            surface.id = id;
+            surface.worldSpace = true;
+        }
         Valley(g.models[4], g.models[5]);
         Benches(g.models[5]);
         Sward(g.models[6], g.models[7]);

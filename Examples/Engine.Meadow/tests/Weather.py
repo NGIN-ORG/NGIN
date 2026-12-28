@@ -60,8 +60,22 @@ def main():
             for change in changes:
                 if base == run("--shot", shot, *change)[0]:
                     raise RuntimeError(f"No response to {change} in {shot}")
-        run("--shot", "flight", "--progress", ".76", "--time", "13.68", "--verify",
-            "--wind", "2", "--elevation", "7")
+        # Leave the index order unchanged for the reference. Only skip
+        # submitting region ranges after a conservative visibility test.
+        for options in [
+            ("--shot", "flight", "--progress", ".76", "--time", "13.68", "--verify",
+             "--wind", "2", "--elevation", "7"),
+            ("--shot", "flight", "--progress", ".53", "--time", "9.54", "--shadows", "proxy"),
+            ("--shot", "river", "--quality", "2", "--elevation", "12", "--shadow", "256"),
+            ("--shot", "shade", "--azimuth", "-66", "--shadows", "live"),
+        ]:
+            culled, log = run(*options)
+            full, reference = run(*options, "--no-cull")
+            def triangles(output):
+                line = next(s for s in output.splitlines() if s.startswith("Scene triangles submitted"))
+                return int(line.split("|")[1])
+            if culled != full or not 0 < triangles(log) < triangles(reference):
+                raise RuntimeError(f"Region culling changed the image or saved no triangles for {options}")
     print(f"River Tarn weather and shadow checks passed on {args.api}")
 
 

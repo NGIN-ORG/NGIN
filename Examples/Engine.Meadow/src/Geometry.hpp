@@ -17,6 +17,7 @@ namespace Meadow
         std::vector<Vertex> vertices;
         std::vector<unsigned> indices;
         std::vector<unsigned char> albedo, normal; // 512x512 RGBA8, sRGB albedo, linear tangent normal
+        bool worldSpace{};                         // Single, identity-placed landscape surface
     };
 
     struct Geometry

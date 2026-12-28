@@ -118,6 +118,8 @@ namespace Meadow
                     o.weather.quality = Number(next(), 0u, 2u);
                 else if (flag == "--no-reflections")
                     o.weather.reflections = false;
+                else if (flag == "--no-cull")
+                    o.weather.cullRegions = false;
                 else if (flag == "--shadows")
                 {
                     const std::string_view mode = next();
@@ -582,6 +584,9 @@ namespace Meadow
             Offscreen(renderer, options, objects, pack, landscape);
         const auto [nearCount, farCount] = renderer.ShadowUpdates();
         std::cout << "Sun shadow updates | near " << nearCount << ", distant " << farCount << '\n';
+        if (nearCount)
+            std::cout << "Scene triangles submitted per frame across all views | "
+                      << renderer.TriangleCount() / nearCount << '\n';
         return 0;
     }
 } // namespace Meadow
