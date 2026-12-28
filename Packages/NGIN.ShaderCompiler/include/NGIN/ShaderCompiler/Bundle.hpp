@@ -26,8 +26,8 @@ namespace NGIN::ShaderCompiler
         std::uint32_t storageFloats = 0; ///< Components of a typed RWTexture2D of 32-bit floats.
     };
 
-    /// Offline artifact. GLSL bytecode is source text with an explicit length.
-    /// All storage belongs to the generated translation unit.
+    /// Borrowed artifact. GLSL bytecode is source text with an explicit length.
+    /// The generated translation unit or a live revision owns the storage.
     struct Shader
     {
         std::string_view name;

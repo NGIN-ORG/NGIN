@@ -2,10 +2,18 @@
 
 <Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.ShaderCompiler" Version="0.1.0">
   <Metadata>
-    <Description>Offline HLSL compilation, descriptor reflection and C++ shader bundles.</Description>
+    <Description>HLSL compilation, descriptor reflection, C++ shader bundles and optional live updates.</Description>
     <License>Apache-2.0</License>
   </Metadata>
   <Library Name="Bundle" Default="true" />
+  <Library Name="Live">
+    <Uses>
+      <Library Name="Bundle" Public="true" />
+      <Package Name="NGIN.Base" Version="0.1">
+        <Library Name="IO" />
+      </Package>
+    </Uses>
+  </Library>
   <Tool Name="ShaderCompiler">
     <Uses>
       <Package Name="NGIN.Base" Version="0.1">
@@ -26,6 +34,7 @@
   <Adapters>
     <cmake:AddSubdirectory Source=".">
       <cmake:Target Export="Bundle" Name="NGIN::ShaderCompiler::Bundle" />
+      <cmake:Target Export="Live" Name="NGIN::ShaderCompiler::Live" />
       <cmake:Target Export="ShaderCompiler" Name="ngin_shader_compiler" />
     </cmake:AddSubdirectory>
   </Adapters>

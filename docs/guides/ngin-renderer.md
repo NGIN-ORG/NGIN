@@ -141,6 +141,7 @@ To access the cooked parameters use the `NGIN_SURFACE` varyings and bind
 both the normal and ORM maps at t5 and t6. The vertex stage reads the
 parameter block and texture presence flags at t4. Test those flags before
 using a map. Slots for absent maps alias the base texture.
+Tools can [recompile a fragment asynchronously](ngin-live-shaders.md).
 
 ### Lifetime and failures
 

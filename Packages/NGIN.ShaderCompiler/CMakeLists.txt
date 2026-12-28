@@ -29,18 +29,25 @@ endif()
 
 find_program(NGIN_SPIRV_CROSS NAMES spirv-cross HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
 
-add_executable(ngin_shader_compiler src/main.cpp src/Reflection.cpp)
+add_library(ngin_shader_driver STATIC src/Compiler.cpp src/Reflection.cpp)
+target_link_libraries(ngin_shader_driver PRIVATE NGIN::Base::IO NGIN::ShaderCompiler::Bundle)
+
+add_library(ngin_shader_live STATIC EXCLUDE_FROM_ALL src/Live.cpp)
+add_library(NGIN::ShaderCompiler::Live ALIAS ngin_shader_live)
+target_link_libraries(ngin_shader_live PUBLIC NGIN::ShaderCompiler::Bundle PRIVATE ngin_shader_driver)
+
+add_executable(ngin_shader_compiler src/main.cpp)
 set_target_properties(ngin_shader_compiler PROPERTIES OUTPUT_NAME ngin-shader-compiler)
 target_link_libraries(ngin_shader_compiler PRIVATE
-    NGIN::Base::IO NGIN::Base::Serialization NGIN::ShaderCompiler::Bundle)
+    ngin_shader_driver NGIN::Base::Serialization NGIN::ShaderCompiler::Bundle)
 foreach(_tool IN ITEMS NGIN_DXC_SPIRV NGIN_DXC_DXIL NGIN_SPIRV_CROSS)
     if(EXISTS "${${_tool}}")
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${${_tool}}")
         file(SHA256 "${${_tool}}" _compiler_digest)
-        target_compile_definitions(ngin_shader_compiler PRIVATE
+        target_compile_definitions(ngin_shader_driver PRIVATE
             ${_tool}="${${_tool}}" ${_tool}_ID="${_compiler_digest}")
     else()
-        target_compile_definitions(ngin_shader_compiler PRIVATE ${_tool}="" ${_tool}_ID="")
+        target_compile_definitions(ngin_shader_driver PRIVATE ${_tool}="" ${_tool}_ID="")
     endif()
 endforeach()
 
