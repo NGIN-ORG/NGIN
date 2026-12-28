@@ -118,7 +118,7 @@ namespace Forest
 
         struct Slot
         {
-            Buffer upload, pageUpload, view, arguments, count, sprites, hud, bounds;
+            Buffer upload, pageUpload, view, visible, arguments, count, sprites, hud, bounds;
             std::array<Buffer, 2> casterArgs, casterCounts;
             std::optional<QueuePoint> done;
             QueuePoint boundsReady;
@@ -201,7 +201,7 @@ namespace Forest
         };
         std::optional<ShadowKey> previousShadow;
         Format format{};
-        Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{}, prepass{};
+        Pipeline cull, compactDraws, compactMesh, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{}, prepass{};
         Pipeline temporal, cluster, water;
         std::array<Texture, 2> motion, history;
         Texture horizontal, bloom;
@@ -378,6 +378,7 @@ namespace Forest
             {
                 frame.bounds = Upload(cmd, std::as_bytes(std::span(data.groups)), Access::ComputeRead,
                                       "Cluster bounds", stream ? CellBytes : 0);
+                frame.visible = scene.Keep(device.CreateBuffer({groupCount * 4ull, Memory::Device, "Cluster lengths"}));
                 frame.arguments = scene.Keep(device.CreateBuffer(
                     {maxVisible * (meshPath ? 8 : sizeof(DrawIndexedArguments)), Memory::Device, "Compacted draws"}));
                 frame.count = scene.Keep(device.CreateBuffer({sizeof(Counters), Memory::Device, "Visibility counters"}));
@@ -541,6 +542,13 @@ namespace Forest
             const auto cullBindings = std::span(cullLayout).first(hiz ? 10 : 8);
             cull = Create({.compute = Shader(hiz ? "DepthCull.cs" : "Cull.cs"), .bindings = cullBindings,
                            .label = "Forest culling"});
+            const std::array compactLayout{geometry[0], cullLayout[1], BindingLayout{2, BindingType::ReadBuffer, 4},
+                                           BindingLayout{3, BindingType::WriteBuffer, 4}};
+            compactDraws = Create({.compute = Shader("Compact.cs"), .bindings = compactLayout,
+                                   .label = "Compact indexed draws"});
+            if (requestMesh)
+                compactMesh = Create({.compute = Shader("CompactMesh.cs"), .bindings = compactLayout,
+                                      .label = "Compact mesh dispatches"});
             if (hiz)
                 prepass = Create({.vertex = Shader("Occluders.vs"),
                                   .bindings = geometry,
@@ -756,6 +764,8 @@ namespace Forest
             Require(graph.Import(slot.view, slot.done ? Access::VertexRead : Access::Undefined));
             Require(graph.Import(slot.count, slot.countState));
             const auto drawRead = meshPath ? Access::VertexRead : Access::IndirectRead;
+            Require(graph.Import(slot.visible, slot.countState != Access::Undefined ? Access::ComputeRead : Access::Undefined,
+                                 slot.done));
             Require(graph.Import(slot.arguments, slot.countState != Access::Undefined ? drawRead : Access::Undefined,
                                  slot.done));
             for (auto handle : {slot.casterCounts[0], slot.casterCounts[1], slot.casterArgs[0], slot.casterArgs[1]})
@@ -824,14 +834,14 @@ namespace Forest
                        Queue::Compute,
                        {{slot.view, Access::ComputeRead},
                         {slot.bounds, Access::ComputeRead},
-                        {slot.arguments, Access::ComputeWrite},
+                        {slot.visible, Access::ComputeWrite},
                         {slot.casterArgs[0], Access::ComputeWrite},
                         {slot.casterCounts[0], Access::ComputeWrite, true},
                         {slot.casterArgs[1], Access::ComputeWrite},
                         {slot.casterCounts[1], Access::ComputeWrite, true},
                         {slot.count, Access::ComputeWrite, true}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
-                           const std::array bindings{Binding{slot.view}, Binding{slot.bounds}, Binding{slot.arguments},
+                           const std::array bindings{Binding{slot.view}, Binding{slot.bounds}, Binding{slot.visible},
                                                      Binding{slot.count}, Binding{slot.casterArgs[0]},
                                                      Binding{slot.casterCounts[0]}, Binding{slot.casterArgs[1]},
                                                      Binding{slot.casterCounts[1]},
@@ -846,6 +856,15 @@ namespace Forest
                 visibility.uses.push_back({slot.pyramid->odd, Access::ComputeRead});
             }
             graph.Add(std::move(visibility));
+            graph.Add({"Compact visible clusters", Queue::Compute,
+                       {{slot.view, Access::ComputeRead}, {slot.bounds, Access::ComputeRead},
+                        {slot.visible, Access::ComputeRead}, {slot.arguments, Access::ComputeWrite}},
+                       [&](CommandRecorder& cmd, const RG::Resources&) {
+                           Require(cmd.Bind(meshPath ? compactMesh : compactDraws,
+                                            std::array{Binding{slot.view}, Binding{slot.bounds}, Binding{slot.visible},
+                                                       Binding{slot.arguments}}));
+                           return cmd.Dispatch(1);
+                       }});
 
             for (const auto texture : leaves) Require(graph.Import(texture, Access::FragmentRead));
             for (const auto texture : materialsTile) Require(graph.Import(texture, Access::FragmentRead));

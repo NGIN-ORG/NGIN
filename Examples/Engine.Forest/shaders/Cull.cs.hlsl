@@ -11,7 +11,7 @@ struct Group
 };
 StructuredBuffer<Camera> view : register(t0);
 StructuredBuffer<Group> groups : register(t1);
-RWStructuredBuffer<uint> arguments : register(u2);
+RWStructuredBuffer<uint> visible : register(u2);
 RWStructuredBuffer<uint> drawCount : register(u3);
 RWStructuredBuffer<uint> sunArgs : register(u4);
 RWStructuredBuffer<uint> sunCount : register(u5);
@@ -43,6 +43,7 @@ void main(uint id : SV_DispatchThreadID)
     Camera cam = view[0];
     const uint capacity = (uint)cam.upGroups.w;
     if (id >= capacity) return;
+    visible[id] = 0;
     Group box = groups[id];
     if (!box.count) return;
     bool distant = box.first >= cam.pages.x && box.first < cam.pages.y;
@@ -78,17 +79,10 @@ void main(uint id : SV_DispatchThreadID)
     }
 #endif
 #ifdef MESH_OUTPUT
-    // Reserve the entire visible cell (or core group) in one atomic.
-    // The host proves the sum of all possible reservations before dispatch.
-    const uint blocks = (box.count + 383) / 384;
-    uint start;
-    InterlockedAdd(drawCount[0], blocks, start);
-    for (uint i = 0; i < blocks; ++i)
-    {
-        arguments[(start + i) * 2] = box.first + i * 384;
-        arguments[(start + i) * 2 + 1] = min(box.count - i * 384, 384u);
-    }
+    const uint commands = (box.count + 383) / 384;
 #else
-    AppendDraw(arguments, drawCount, box);
+    const uint commands = 1;
 #endif
+    visible[id] = commands;
+    InterlockedAdd(drawCount[0], commands);
 }

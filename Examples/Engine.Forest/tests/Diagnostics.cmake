@@ -51,6 +51,11 @@ expect(0 "measured noise" "${COMPARE}" calibrate limits.txt reference repeat)
 expect(2 "new, writable profile" "${COMPARE}" calibrate limits.txt reference repeat)
 expect(0 "PASS vista clip" "${COMPARE}" check limits.txt reference repeat)
 
+# Compare a separate run against the measured profile. Rechecking just
+# the calibration input would accept a renderer that changes on every draw.
+expect(0 "Captured vista" "${PLAYER}" ${args} --diagnostics holdout)
+expect(0 "PASS vista clip" "${COMPARE}" check limits.txt reference holdout)
+
 # Exercise all five poster layers and a non-poster frame. Every file here
 # belongs to this test invocation, never to a maintained reference set.
 foreach(file IN ITEMS frame-012.ppm linear.pfm depth.pfm objects.u64le motion.pfm frame-005.ppm)

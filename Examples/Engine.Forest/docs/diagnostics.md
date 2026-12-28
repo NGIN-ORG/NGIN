@@ -145,7 +145,14 @@ a depth discontinuity above 3% in the surrounding 3 × 3 neighborhood.
 The largest D3D12 H display difference was 19 channel levels at vista
 frame 14, pixel (779, 471). The five-repeat limits remain unchanged.
 
-The observed differences are sparse. Their exact cause is unconfirmed.
+The original camera pass used unordered atomic appends. An ordered
+prefix sum now emits indexed and mesh commands in cluster order. A fresh
+set of three captures per API under **the same 1280 × 720 settings**
+matched exactly on all 30 comparisons, including the independent third
+capture. The maximum, mean and changed counts were zero for both APIs.
+This result uses the same rendering path in the player and diagnostics.
+It does not establish a universal tolerance on other hardware.
+
 Keep the failed comparisons for technical review. A passing repeat
 check alone cannot establish that the canopy motion or silhouettes
 meet the visual quality bar.

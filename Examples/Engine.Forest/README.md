@@ -566,8 +566,11 @@ controls vegetation motion in the player. G toggles it on and off.
   changing worlds need chunk updates.
 - [Mesh](src/Mesh.hpp) spatially sorts triangles and builds conservative
   bounds for groups of up to 64 triangles. [Compute](shaders/Cull.cs.hlsl)
-  rejects groups outside the camera frustum and compacts indexed indirect
-  draws. The [renderer](src/Renderer.cpp) compacts two additional caster
+  rejects groups outside the camera frustum. An [ordered scan](shaders/Compact.cs.hlsl)
+  packs the visible commands in input order for indexed and mesh paths.
+  This keeps equal-depth fragments consistent across runs. See the
+  [GPU Gems chapter on parallel prefix sums](https://developer.nvidia.com/gpugems/gpugems3/part-vi-gpu-computing/chapter-39-parallel-prefix-sum-scan-cuda).
+  The [renderer](src/Renderer.cpp) compacts two additional caster
   lists independently of camera visibility so an offscreen tree can
   shade the trail. The 18 m and 88 m square light-space regions move
   in whole texel increments. Filtered shadow comparisons blend through
