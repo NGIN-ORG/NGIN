@@ -21,11 +21,13 @@ namespace NGIN::Editor
         double tanHalfFov, seconds;
         PreviewView view{};
         PreviewDiagnostics* diagnostics{}; // Optional output for this draw only.
+        const Assets::PackView* pack{};
+        const std::filesystem::path* module{}; // Trusted host selection, borrowed for this call
     };
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 2;
+        static constexpr std::uint32_t Version = 3;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -36,6 +38,7 @@ namespace NGIN::Editor
         // Inspect the last completed draw. Return false to fall back to the
         // cooked mesh, true for a definitive answer (including an empty hit).
         PreviewPick pick{};
+        PreviewPlay play{};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

@@ -25,6 +25,11 @@ namespace NGIN::Editor
     void Controller::Select(UInt64 id, bool extend)
     {
         if (id && !Document().Find(id)) return;
+        if (studio.mesh && (!id || Document().Find(id)->mesh.value != studio.mesh))
+        {
+            studio = {};
+            inspectorOffset = 0;
+        }
         if (!extend || !id) selection.Clear();
         if (id)
         {
@@ -143,6 +148,7 @@ namespace NGIN::Editor
         case Action::Rename:
             if (doc.Selected())
             {
+                studio = {};
                 desktop.Show(Panel::Inspector);
                 inspectorOffset = 0;
                 m_naming = m_replace = true;
@@ -398,6 +404,11 @@ namespace NGIN::Editor
                 if (inside && click && hit.enabled) Invoke(hit.action, hit.id);
                 Reflow();
             }
+            return true;
+        }
+        if (studio.mesh && !Playing() && Showing(Panel::Inspector) && pressed(Key::Escape))
+        {
+            Invoke(Action::Author);
             return true;
         }
         if (ctrl)

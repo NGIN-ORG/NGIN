@@ -2,6 +2,11 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
+
+namespace NGIN::Assets { class PackView; struct Collision; }
+namespace NGIN::Platform { struct InputFrame; }
+namespace NGIN::World { struct Snapshot; }
 
 namespace NGIN::Editor
 {
@@ -26,4 +31,23 @@ namespace NGIN::Editor
     };
 
     using PreviewPick = bool (*)(void* context, const PreviewRay&, PreviewHit&) noexcept;
+
+    // Optional project-owned fixed-step behavior. The editor owns the clock,
+    // input and frame storage. The callback may update poses in this play
+    // snapshot only. It must not retain references or mutate the document.
+    struct PreviewStep
+    {
+        World::Snapshot& snapshot;
+        const Assets::PackView& pack;
+        const std::filesystem::path& scene;
+        const Platform::InputFrame& input;
+        bool begin{};
+        std::array<float,3> eye{}, forward{};
+        const char* status{}; // Borrowed until the next call
+        // Live, validated shapes for this pack. Copy during begin. An empty
+        // lookup means use the project's default collider for this mesh.
+        const void* assets{};
+        const Assets::Collision* (*collision)(const void*, std::uint64_t mesh) noexcept{};
+    };
+    using PreviewPlay = const char* (*)(void* context, PreviewStep&) noexcept;
 }

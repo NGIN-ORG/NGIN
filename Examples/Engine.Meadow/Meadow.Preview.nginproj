@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="Meadow.Preview" Version="0.1.0" Kind="Plugin">
+  <Uses>
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+      <Library Name="IO" />
+    </Package>
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Assets" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1">
+      <Library Name="Input" />
+    </Package>
+    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Game.cpp" />
+    <Source Include="src/Ground.cpp" />
+    <Source Include="preview/Preview.cpp" />
+    <Source Include="src/Geometry.cpp" />
+    <Source Include="src/Renderer.cpp" />
+  </Build>
+  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
+    <File Include="shaders/**/*.hlsl" />
+    <File Include="shaders/**/*.hlsli" />
+  </Generate>
+  <Stage>
+    <File From="content/trees.bin" To="trees.bin" />
+    <File From="content/NOTICE.txt" To="NOTICE.txt" />
+    <File From="content/ProcThreeTree-LICENSE.txt" To="ProcThreeTree-LICENSE.txt" />
+    <File From="../../LICENSE" To="LICENSE" />
+  </Stage>
+</Library>

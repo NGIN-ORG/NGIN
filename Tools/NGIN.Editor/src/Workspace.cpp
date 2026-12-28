@@ -167,6 +167,20 @@ namespace NGIN::Editor
         }
         if (authored.empty())
             throw std::runtime_error("Preview scene does not match the project's Stage input");
+        // A custom preview may also use the ordinary CookAssets action.
+        // Recover its exact input list for artist reimport, retaining the
+        // existing provider-owned path for previews without a staged pack.
+        for (const auto item : Array(root, "fileRoles"))
+        {
+            const auto fields = Object(item);
+            if (String(fields, "role") != "ActionOutput" || !String(fields, "path").ends_with(".ngap")) continue;
+            const auto generated = (output / "actions" / Path(String(fields, "path"))).lexically_normal();
+            if (generated != fs::absolute(pack).lexically_normal()) continue;
+            auto resolved = ResolveScene(project, snapshotJson, output);
+            if (resolved.scene != authored || resolved.pack != fs::absolute(pack).lexically_normal())
+                throw std::runtime_error("Preview inputs differ from the project's staged scene and pack");
+            return resolved;
+        }
         SceneFiles files{authored, pack};
         files.configuration = String(Object(Field(root, "context")), "configuration");
         files.manifest = project.manifest;

@@ -21,6 +21,7 @@ namespace NGIN::Editor
         : m_app(app), m_device(device), m_strict(!options.device.presentation || options.frames)
     {
         if (!library) return;
+        m_module = options.previewLibrary;
         m_provider = library->Resolve<GetPreviewProvider>(PreviewEntry)();
         if (!m_provider || m_provider->version != PreviewProvider::Version || !m_provider->create ||
             !m_provider->draw || !m_provider->destroy || !m_provider->groundHeight)
@@ -44,6 +45,7 @@ namespace NGIN::Editor
     void ScenePreview::Release()
     {
         m_app.previewPick = nullptr;
+        m_app.previewPlay = nullptr;
         m_app.previewContext = nullptr;
         m_app.previewHit = {};
         m_app.previewStats = {};
@@ -126,10 +128,12 @@ namespace NGIN::Editor
         const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
             m_app.Document().Document().landscape, {eye.X(), eye.Y(), eye.Z()},
             {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,
-            inspect ? m_app.previewView : PreviewView::Lit, inspect ? &m_app.previewStats : nullptr};
+            inspect ? m_app.previewView : PreviewView::Lit, inspect ? &m_app.previewStats : nullptr,
+            &m_app.Scene().pack, &m_module};
         if (auto error = m_provider->draw(m_context, frame)) return Failed(error);
         m_app.previewContext = m_context;
         m_app.previewPick = m_provider->pick;
+        m_app.previewPlay = m_provider->play;
         return true;
     }
 }

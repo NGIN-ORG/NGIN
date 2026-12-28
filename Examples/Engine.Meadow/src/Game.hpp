@@ -4,11 +4,19 @@
 #include <NGIN/Platform/Input.hpp>
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
+namespace NGIN::Assets
+{
+    struct Collision;
+}
+
 namespace Meadow
 {
+    using CollisionSource = std::function<const NGIN::Assets::Collision*(std::uint64_t)>;
+
     struct Controls
     {
         float forward{}, right{}, turn{}, look{};
@@ -24,7 +32,7 @@ namespace Meadow
     {
       public:
         Game(const NGIN::World::Snapshot& source, const NGIN::Assets::PackView& pack,
-             const std::filesystem::path& sceneFile);
+             const std::filesystem::path& sceneFile, const CollisionSource& live = {});
         ~Game();
         void Step(Controls input);
         [[nodiscard]] auto Eye() const -> std::array<float, 3>;

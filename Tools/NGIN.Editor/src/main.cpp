@@ -85,6 +85,12 @@ namespace
             else if (arg == "--commands") options.commands.stdio = true;
             else if (arg == "--commands-live") options.commands.pipe = next();
             else if (arg == "--palette") options.paletteQuery = next();
+            else if (arg == "--asset-page")
+            {
+                options.assetPage = next();
+                if (options.assetPage != "material" && options.assetPage != "graph" && options.assetPage != "mesh")
+                    throw std::runtime_error("--asset-page requires material, graph or mesh");
+            }
             else if (arg == "--allow-edit" || arg == "--allow-save" || arg == "--allow-destructive" || arg == "--allow-jobs")
             {
                 const auto grant = arg == "--allow-edit" ? Access::Edit : arg == "--allow-save" ? Access::Save :
@@ -118,6 +124,8 @@ namespace
             throw std::runtime_error("Access grants require an explicit command host");
         if (!options.paletteQuery.empty() && (options.capture.empty() || options.verify))
             throw std::runtime_error("--palette requires --capture without verification");
+        if (!options.assetPage.empty() && (options.capture.empty() || options.verify || !options.paletteQuery.empty()))
+            throw std::runtime_error("--asset-page requires --capture without verification or a palette");
         options.device.presentation = !options.verify && options.capture.empty() && !inspect && !commands.stdio;
         if (options.verifyEdit)
         {

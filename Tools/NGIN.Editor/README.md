@@ -14,6 +14,11 @@ host](../../docs/guides/ngin-editor-automation.md). The optional [MCP
 adapter](docs/mcp.md) lets a local agent inspect and edit a paired session.
 The editor starts without an automation endpoint by default.
 
+For [material graphs and collision authoring](../../docs/guides/ngin-editor-assets.md),
+select a mesh object and open **Material**, **Graph** or **Mesh** below
+its tint channels. The asset inspector has separate undo, save and bake
+commands. **Escape** returns to the ordinary object inspector.
+
 ## Open the sample projects
 
 Use PowerShell 7 from the repository root with the
@@ -36,6 +41,14 @@ checkout without the developer shell or a build, use one of these commands.
 .\Tools\NGIN.Editor\Open-Editor.ps1 -NoBuild -Scene 2D
 .\Tools\NGIN.Editor\Open-Editor.ps1 -NoBuild -Api d3d12
 ```
+
+For [Alder Reach](../../Examples/Engine.Meadow/README.md), run
+`./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Meadow -Api d3d12`.
+Use **F5** to play, **WASD** to walk, the arrows to look, **E** for the
+gate and **J** to jump. **Space** pauses. The [material and mesh
+guide](../../docs/guides/ngin-editor-assets.md) uses the gate for its
+examples. Rebuild once without `-NoBuild` for each scene using a native
+preview module after changing the private provider interface.
 
 To edit the [Bell Crossing route](../../Examples/Engine.Forest/README.md),
 run `Open-Editor.ps1 -Scene Briar` once from the developer shell. This also
@@ -295,7 +308,8 @@ procedural cell stream has its own [profiling switches](../../Examples/Engine.Fo
 - The [controller](src/Controller.cpp) owns the editable snapshot and
   constructs [NGIN.World](../../docs/guides/ngin-world.md) from current
   edits only during play. The preview runs the sample fixed-step movement
-  system. Stopping destroys that world.
+  system or the selected project's [play callback](docs/scene-preview.md).
+  Stopping destroys the host's play world.
 - The [display](src/Display.cpp) hosts the selected
   [renderer](../../docs/guides/ngin-renderer.md) and NGIN.UI on the same
   GPU target. Each window frame presents once. Only explicit verification
@@ -313,7 +327,8 @@ list shows the imported filenames and Details identifies the mesh and texture
 sources. A bad input leaves the last good preview active.
 
 **Preview sources only updates the open editor session.** Ctrl+S writes the
-scene. To publish asset changes to the player, rebuild the product. Regenerate
+scene on the Object page and saves recipes on an asset page. Rebuild the
+product for new sources or use Bake to export overrides. Regenerate
 the product snapshot after adding or removing inputs. Standalone scene/pack
 pairs, including the extra Briar project, have no asset input list.
 

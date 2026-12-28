@@ -83,6 +83,9 @@ namespace
         Check(files.manifest == projects[1].manifest && files.output == root / "out",
               "Build target lost the matched manifest or generator output");
         const auto independent = Replace(workspace, "NGIN.Renderer.3D", "NGIN.Other");
+        const auto generated = ResolvePreview(independent, product, files.scene, files.pack, files.output);
+        Check(generated.assetInputs.Size() == 1 && generated.assetInputs[0] == files.assetInputs[0],
+              "Provider with a matching cook lost its editable source inputs");
         const auto preview = ResolvePreview(independent, product, files.scene, files.pack, root / "preview");
         Check(preview.manifest == files.manifest && preview.output == root / "preview" &&
               preview.configuration == files.configuration, "Preview lost its project identity");

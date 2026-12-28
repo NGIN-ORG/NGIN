@@ -18,14 +18,15 @@ namespace NGIN::Editor
         auto operator=(const Previews&) -> Previews& = delete;
         void Begin() { ++m_frame; }
         void End();
-        auto Get(const Assets::PackView&, UInt64 id, bool flat) -> UI::TextureHandle;
+        auto Get(const Assets::PackView&, UInt64 id, bool flat, bool sphere = false,
+                 std::array<F32,2> uv = {1,1}) -> UI::TextureHandle;
         auto Relief(const Controller& app) -> UI::TextureHandle;
 
     private:
         struct Entry
         {
             UInt64 id, mesh, texture, seen;
-            bool flat;
+            bool flat, sphere;
             UI::TextureHandle image;
         };
 

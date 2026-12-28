@@ -115,9 +115,12 @@ namespace NGIN::Editor
         {
             add(Action::EditMenu, 98, 7, 45, 34);
             add(Action::WindowMenu, 144, 7, 76, 34);
-            add(Action::Save, 234, 8, 34, 32, edit);
-            add(Action::Undo, 272, 8, 31, 32, edit && doc.CanUndo());
-            add(Action::Redo, 304, 8, 31, 32, edit && doc.CanRedo());
+            const auto assetPage = studio.mesh && Showing(Panel::Inspector);
+            add(assetPage ? Action::SaveAssets : Action::Save, 234, 8, 34, 32, edit);
+            add(assetPage ? Action::UndoAsset : Action::Undo, 272, 8, 31, 32, edit &&
+                (assetPage ? Scene().recipes.CanUndo() : doc.CanUndo()));
+            add(assetPage ? Action::RedoAsset : Action::Redo, 304, 8, 31, 32, edit &&
+                (assetPage ? Scene().recipes.CanRedo() : doc.CanRedo()));
             add(Action::Palette, width - (Playing() ? 327 : 250), 8, 142, 32);
             add(Action::Play, width - (Playing() ? 175 : 98), 8, 84, 32);
             if (Playing())
@@ -161,13 +164,14 @@ namespace NGIN::Editor
                 }
             }
         }
-        if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
+        if (const auto area = Area(Panel::Inspector); area.w && studio.mesh) AssetControls(area);
+        else if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
         {
             const auto fields = Properties();
             const auto rows = fields.matrix ? 4u : 3u;
             const auto material = doc.Find(doc.Selected())->mesh.value != 0;
             const float pickerHeight = tintOwner ? 140.f : 0.f;
-            inspectorLimit = std::max(0.f, (material ? 295.f : 230.f) + rows * 65 + pickerHeight +
+            inspectorLimit = std::max(0.f, (material ? 334.f : 230.f) + rows * 65 + pickerHeight +
                                            (m_scene->prefabRoot ? 81.f : 0.f) - p.h);
             inspectorOffset = std::clamp(inspectorOffset, 0.f, inspectorLimit);
             const auto x = p.x + 14, y = p.y - inspectorOffset;
@@ -195,6 +199,9 @@ namespace NGIN::Editor
                 const auto width = (p.w - 24) / 4;
                 for (unsigned i = 0; i < 4; ++i)
                     field(Action::Field, x + i * width, base + 82, width - 4, 30, edit, 12 + i);
+                const auto tab = (p.w - 24) / 3;
+                for (UInt64 i = 1; i <= 3; ++i)
+                    field(Action::Author, x + (i-1)*tab, base + 125 + pickerHeight, tab - 4, 28, edit, i);
                 if (tintOwner)
                 {
                     if (m_tintDrag.action == Action::None) tintPicker.Read(doc.Find(tintOwner)->tint);
@@ -205,7 +212,7 @@ namespace NGIN::Editor
             }
             if (m_scene->prefabRoot)
             {
-                const auto top = base + (material ? 132 : 67) + pickerHeight;
+                const auto top = base + (material ? 170 : 67) + pickerHeight;
                 const auto enable = edit && m_scene->prefabSource;
                 field(Action::SourceObject, x, top, p.w-28, 27, enable);
                 field(Action::RefreshLink, x, top+30, stride-4, 29, enable);

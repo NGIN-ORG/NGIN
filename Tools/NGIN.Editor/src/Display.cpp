@@ -464,6 +464,11 @@ namespace NGIN::Editor
         void Offscreen(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
         {
             app.Resize(Width, Height);
+            if (!options.assetPage.empty())
+            {
+                app.Invoke(Action::Author, options.assetPage == "material" ? 1 : options.assetPage == "graph" ? 2 : 3);
+                if (!app.studio.mesh) throw std::runtime_error(app.message);
+            }
             if (!options.paletteQuery.empty()) app.palette.Open(app, options.paletteQuery);
             LiveLighting lighting(options, device);
             lighting.Update(app);

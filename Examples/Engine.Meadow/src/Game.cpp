@@ -46,11 +46,23 @@ namespace Meadow
             return std::move(*value);
         }
 
-        auto Proxy(const A::PackView& pack, A::AssetId id, const fs::path& scene) -> A::Collision
+        auto Proxy(const A::PackView& pack, A::AssetId id, const fs::path& scene, const CollisionSource& live)
+            -> A::Collision
         {
+            auto validate = [&](A::Collision data) {
+                if (id.value == 109)
+                    for (const auto& shape : data.shapes)
+                        if (shape.kind == A::CollisionKind::Triangles)
+                            throw std::runtime_error("Moving gate requires convex or primitive collision");
+                return data;
+            };
+            // A live edit session supersedes any previous export on disk.
+            if (live)
+                if (const auto* shapes = live(id.value))
+                    return validate(*shapes);
             auto path = scene;
             path += "." + std::to_string(id.value) + ".ngcl";
-            if (fs::exists(path))
+            if (!live && fs::exists(path))
             {
                 const auto n = fs::file_size(path);
                 if (n > 16 * 1024 * 1024)
@@ -58,12 +70,7 @@ namespace Meadow
                 std::vector<NGIN::Byte> bytes(n);
                 if (!std::ifstream(path, std::ios::binary).read(reinterpret_cast<char*>(bytes.data()), n))
                     throw std::runtime_error("Could not read collision proxy");
-                auto data = Check(A::ReadCollision(pack, id, bytes));
-                if (id.value == 109)
-                    for (const auto& shape : data.shapes)
-                        if (shape.kind == A::CollisionKind::Triangles)
-                            throw std::runtime_error("Moving gate requires convex or primitive collision");
-                return data;
+                return validate(Check(A::ReadCollision(pack, id, bytes)));
             }
             const auto view = pack.Mesh(id);
             if (!view)
@@ -115,9 +122,9 @@ namespace Meadow
         std::optional<A::Collision> cell;
         unsigned contacts{}, evictions{}, returns{};
 
-        Impl(const SnapshotType& source, const A::PackView& pack, const fs::path& file)
+        Impl(const SnapshotType& source, const A::PackView& pack, const fs::path& file, const CollisionSource& live)
             : snapshot(source), gate(Find(source, 1, 109)), hinge(source.objects[gate].current),
-              gateLocal(Proxy(pack, {109}, file))
+              gateLocal(Proxy(pack, {109}, file, live))
         {
             const auto& marker = source.objects[Find(source, 5, 112)].current;
             targetX = marker(0, 3);
@@ -128,7 +135,7 @@ namespace Meadow
                 const auto id = item.mesh.value;
                 if (item.id == 1 || id == 102 || id == 104 || (id >= 105 && id <= 107) || id == 114)
                     continue;
-                auto shapes = Check(A::TransformCollision(Proxy(pack, item.mesh, file), item.current));
+                auto shapes = Check(A::TransformCollision(Proxy(pack, item.mesh, file, live), item.current));
                 for (auto& shape : shapes.shapes)
                     scenery.shapes.push_back(std::move(shape));
             }
@@ -210,8 +217,8 @@ namespace Meadow
         }
     };
 
-    Game::Game(const SnapshotType& source, const A::PackView& pack, const fs::path& file)
-        : m_state(std::make_unique<Impl>(source, pack, file))
+    Game::Game(const SnapshotType& source, const A::PackView& pack, const fs::path& file, const CollisionSource& live)
+        : m_state(std::make_unique<Impl>(source, pack, file, live))
     {
     }
     Game::~Game() = default;

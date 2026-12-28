@@ -33,6 +33,7 @@ namespace NGIN::Editor
         Controller& m_app;
         Graphics::Device& m_device;
         const PreviewProvider* m_provider{};
+        std::filesystem::path m_module;
         UIntSize m_source{};
         void* m_context{};
         Graphics::Format m_format{};

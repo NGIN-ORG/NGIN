@@ -66,12 +66,25 @@ operations still require an `arguments` object.
 | --- | --- |
 | `editor.state`, `editor.history`, `project.list` | Selection, dirty flag, active document, play tick, recent operation outcomes and trusted projects |
 | `scene.list`, `scene.inspect`, `assets.list`, `assets.uses` | Resolve targets by identity, inspect transforms and follow references |
+| `material.inspect`, `material.set`, `material.graph`, `mesh.inspect`, `mesh.collision`, `mesh.query` | [Edit a material graph or collision recipe](ngin-editor-assets.md) and query the effective mesh |
+| `assets.status`, `assets.undo`, `assets.redo`, `assets.save`, `assets.bake` | Inspect independent recipe history, save recipes or bake new pack and collision files beside the scene |
 | `scene.edit.preview`, `scene.edit.diff`, `scene.edit.commit`, `scene.edit.cancel` | Inspect the [grouped transform and tint workflow](ngin-editor-commands.md#drive-a-scene-through-the-editor) |
 | `window.list`, `window.dock`, `window.resize`, `view.setCamera` | Discover panel and split identities, then arrange a view |
 | `view.capture`, `view.diagnostics` | Request frame graph inspection and read graph and pass metrics after rendering |
 | `view.reloadShaders` | Request a rebuild of the lighting shader configured at launch with `--shader-path`. Requires a live watcher and the jobs grant. The native shortcut is Ctrl+Shift+F5. |
 | `play.toggle`, `play.pause`, `play.step` | In a headless host, explicitly step simulation. In a window, pause before checking exact ticks. |
+| `play.simulate` | With edit access, run 1–120 ticks of held input and leave play paused. Returns tick, camera eye, project callback availability and status. |
 | `project.job`, `project.status`, `project.cancel` | Observe the latest supervised task. Cancel by job ID. Only a configured project host can launch work. |
+
+For [Alder Reach](../../Examples/Engine.Meadow/README.md), pair with the
+live Meadow editor and wait for `editor.state` to report `projectPlay`
+as true. Send `play.simulate` with `{"ticks":120,"keys":"W"}` using the
+write envelope below. The first call starts play. Use any combination
+of uppercase WASDEJ or an empty string to release the keys. These inputs
+stay inside the simulation. Inspect the returned tick and use a fresh
+revision on each call. See [the full route](../../Examples/Engine.Meadow/tests/Parity.py).
+Without a loaded provider, including in the standalone command host,
+this command runs the generic play world.
 
 ## Guard a change
 

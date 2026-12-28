@@ -7,6 +7,7 @@
 #include "Workspace.hpp"
 #include "ProjectJobs.hpp"
 #include "Commands.hpp"
+#include "AssetRecipes.hpp"
 #include "Palette.hpp"
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Editor/Session.hpp>
@@ -39,6 +40,8 @@ namespace NGIN::Editor
         // Editor owns a snapshot. Keeping the cook output mapped prevents atomic replacement on Windows.
         Containers::Vector<Byte> storage;
         Assets::PackView pack;
+        AssetRecipes recipes;
+        [[nodiscard]] auto Raw() const -> std::span<const Byte> { return {storage.data(), storage.Size()}; }
         Session session;
         Containers::Vector<Row> rows;
         World::Snapshot edit;
@@ -68,7 +71,7 @@ namespace NGIN::Editor
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
         Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse, ProjectJob,
-        OpenCopy, ForgetDraft, Palette, ReloadShaders, Count
+        OpenCopy, ForgetDraft, Palette, ReloadShaders, Author, AdjustAsset, UndoAsset, RedoAsset, SaveAssets, BakeAssets, Count
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -90,6 +93,11 @@ namespace NGIN::Editor
         explicit Controller(Containers::Vector<Source> projects);
         CommandRegistry commands;
         Palette palette;
+        AssetInspector studio;
+        [[nodiscard]] auto AuthorMesh() const -> UInt64;
+        [[nodiscard]] auto Unsaved() const -> bool { return Document().Dirty() || Scene().recipes.Dirty(); }
+        void EditAsset(UInt64 mesh, AssetRecipe recipe);
+        void AssetAction(Action action, UInt64 id);
         void EnableRecovery();
         [[nodiscard]] auto Recovering() const -> bool { return m_pending == Action::OpenCopy; }
         [[nodiscard]] auto RecoveryConflict() const -> bool { return m_recoveryConflict; }
@@ -128,6 +136,7 @@ namespace NGIN::Editor
         PreviewView previewView{};
         PreviewDiagnostics previewStats{};
         PreviewPick previewPick{};
+        PreviewPlay previewPlay{};
         void* previewContext{};
         PreviewHit previewHit{};
         [[nodiscard]] auto Pick(Math::Vector2D point) -> UInt64;
@@ -241,6 +250,7 @@ namespace NGIN::Editor
         void ListControls();
         void MenuControls();
         void LandscapeControls();
+        void AssetControls(Rect area);
         void LandscapeCommand(Action action, UInt64 id);
         void Stamp(Math::Vector2D point);
         void StampTree(Math::Vector2D point);
@@ -265,6 +275,8 @@ namespace NGIN::Editor
         auto Finish() -> bool;
         void Keyboard(const Platform::InputFrame& input);
         void PlayFrame(const Platform::InputFrame& input, F64 dt);
+        void ProjectFrame(const Platform::InputFrame& input, bool begin);
+        [[nodiscard]] auto PlayPose(UInt64 id) const -> Utilities::Optional<Math::AffineMatrix3D>;
         auto Apply(Session::Result result) -> bool;
 
         std::unique_ptr<OpenScene> m_scene;

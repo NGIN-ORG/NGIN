@@ -78,6 +78,8 @@ namespace NGIN::Editor
 
     OpenScene::OpenScene(const Source& source) : pack(Load(storage, source.files.pack))
     {
+        recipes.Open(source.files.scene, Raw());
+        pack = recipes.View(Raw());
         if (auto r = session.Open(Path(source.files.scene), pack); !r) throw std::runtime_error(r.error().CStr());
         meshes = MeshIds(pack);
         Rebuild();
@@ -126,8 +128,9 @@ namespace NGIN::Editor
                                           Load(incoming, files.pack);
         if (auto valid = session.ValidateAssets(candidate); !valid) throw std::runtime_error(valid.error().CStr());
         auto ids = MeshIds(candidate);
+        recipes.Reimport({incoming.data(), incoming.Size()});
         storage = std::move(incoming);
-        pack = *Assets::PackView::Open({storage.data(), storage.Size()});
+        pack = recipes.View(Raw());
         meshes = std::move(ids);
         imported = std::move(names);
         Filter();
@@ -232,10 +235,32 @@ namespace NGIN::Editor
         return camera.Pick(viewport, point, Snapshot(), m_scene->pack);
     }
 
+    auto Controller::PlayPose(UInt64 id) const -> Utilities::Optional<Math::AffineMatrix3D>
+    {
+        if (!m_play) return {};
+        if (!previewPlay) return m_play->LocalTransform(id);
+        const auto find = [&](UInt64 object) {
+            return std::ranges::find(m_frame.objects, object, &World::Instance::id);
+        };
+        const auto item = find(id);
+        if (item == m_frame.objects.end()) return m_play->LocalTransform(id);
+        const auto* source = Document().Find(id);
+        if (!source || !source->parent) return item->current;
+
+        // Providers publish world poses. Keep Pose writes a local transform.
+        auto parent = Document().WorldTransform(source->parent);
+        if (!parent) return {};
+        const auto simulated = find(source->parent);
+        if (simulated != m_frame.objects.end()) *parent = simulated->current;
+        const auto inverse = Math::TryInverse(*parent);
+        if (!inverse) return {};
+        return *inverse * item->current;
+    }
+
     auto Controller::Properties() const -> Fields
     {
         if (m_play)
-            if (const auto local = m_play->LocalTransform(Document().Selected())) return Inspect(*local, matrix);
+            if (const auto local = PlayPose(Document().Selected())) return Inspect(*local, matrix);
         const auto* object = Document().Find(Document().Selected());
         return object ? Inspect(object->local, matrix) : Fields{};
     }
@@ -337,6 +362,7 @@ namespace NGIN::Editor
         frozen = false;
         previewLit = previewAvailable = flying = false;
         previewPick = nullptr;
+        previewPlay = nullptr;
         previewContext = nullptr;
         previewView = {};
         previewHit = {};
@@ -348,6 +374,7 @@ namespace NGIN::Editor
         inspectorOffset = 0;
         tintOwner = 0;
         asset = 0;
+        studio = {};
         selection.Clear();
         if (Document().Selected()) selection.PushBack(Document().Selected());
         camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD, .yaw = .18, .pitch = .38};
@@ -460,7 +487,15 @@ namespace NGIN::Editor
         {
             if (action == Action::Cancel) { m_pending = {}; Reflow(); return; }
             if (action != Action::Discard && action != Action::SaveFirst) return;
-            if (action == Action::SaveFirst && !Apply(doc.Save())) return;
+            if (action == Action::SaveFirst)
+            {
+                if (m_scene->recipes.Dirty())
+                {
+                    try { m_scene->recipes.Save(); }
+                    catch (const std::exception& e) { m_commandFailed = true; message = e.what(); return; }
+                }
+                if (doc.Dirty() && !Apply(doc.Save())) return;
+            }
             action = m_pending;
             id = m_target;
             m_pending = {};
@@ -471,7 +506,7 @@ namespace NGIN::Editor
             if (action == Action::Close && doc.Editing() && !Finish()) return;
             if (action == Action::Project && id == active) return;
             const bool leave = action == Action::SourceObject && !m_scene->prefabProject.empty() && !Playing();
-            if ((action == Action::Close || action == Action::Project || action == Action::Reload || leave) && doc.Dirty())
+            if ((action == Action::Close || action == Action::Project || action == Action::Reload || leave) && Unsaved())
             {
                 m_pending = action;
                 m_target = id;
@@ -502,6 +537,7 @@ namespace NGIN::Editor
             previewView = {};
             previewHit = {};
             previewPick = nullptr;
+            previewPlay = nullptr;
             previewContext = nullptr;
             overlay = {};
             frozen = false;
@@ -543,6 +579,8 @@ namespace NGIN::Editor
                 const bool reimport = action == Action::Reimport;
                 const auto reused = m_scene->ReloadAssets(sources[active], reimport);
                 if (asset && !m_scene->pack.Mesh({asset})) asset = 0;
+                if (studio.mesh && !m_scene->pack.Mesh({studio.mesh})) studio = {};
+                else studio.Refresh(*this);
                 ++m_generation;
                 message = reimport ? std::format("In memory only   /   {} updated, {} reused     Ctrl R restores the disk pack",
                                                 m_scene->pack.Count() - reused, reused) :
@@ -551,7 +589,7 @@ namespace NGIN::Editor
             catch (const std::exception& e) { m_commandFailed = true; message = std::string("Kept current assets. ") + e.what(); }
         }
         else if (action == Action::ProjectJob)
-            jobs.Invoke(id, sources[active].files, doc.Dirty(), message);
+            jobs.Invoke(id, sources[active].files, Unsaved(), message);
         else if (action == Action::Play)
         {
             if (m_play)
@@ -576,6 +614,7 @@ namespace NGIN::Editor
             }
             message.clear();
             paused = m_step = false;
+            if (m_play && previewPlay) ProjectFrame({},true);
         }
         else if (action == Action::Grid) grid = !grid;
         else if (action == Action::Frame) Focus();
@@ -592,7 +631,7 @@ namespace NGIN::Editor
             if (action == Action::Fold) EditCommand(action, id);
             if (action == Action::KeepPose && paused && doc.Selected())
             {
-                const auto local = m_play->LocalTransform(doc.Selected());
+                const auto local = PlayPose(doc.Selected());
                 if (!local || !Apply(doc.SetLocal(*local))) return;
                 m_editSelection = selection;
                 Invoke(Action::Play);
@@ -815,6 +854,29 @@ namespace NGIN::Editor
         }
     }
 
+    void Controller::ProjectFrame(const Platform::InputFrame& input, bool begin)
+    {
+        PreviewStep call{m_frame, Scene().pack, sources[active].files.scene, input, begin};
+        call.assets = &Scene().recipes;
+        call.collision = [](const void* assets, std::uint64_t mesh) noexcept {
+            return static_cast<const AssetRecipes*>(assets)->Collision(mesh);
+        };
+        if (const auto* error=previewPlay(previewContext,call))
+        {
+            std::string why=error;
+            Execute(Action::Play,0);
+            m_commandFailed=true;
+            message="Stopped project play. "+why;
+            return;
+        }
+        camera.yaw=std::atan2(-call.forward[0],-call.forward[2]);
+        camera.pitch=-std::asin(std::clamp(call.forward[1],-1.f,1.f));
+        camera.distance=6;
+        camera.focus={};
+        camera.focus=Vector3D{call.eye[0],call.eye[1],call.eye[2]}-camera.Origin();
+        if (call.status) message=call.status;
+    }
+
     void Controller::PlayFrame(const Platform::InputFrame& input, F64 dt)
     {
         const auto direction = [&](Key plus, Key minus) {
@@ -822,13 +884,15 @@ namespace NGIN::Editor
         };
         const auto velocity = Vector3D{direction(Key::Right, Key::Left), direction(Key::Up, Key::Down),
                                        direction(Key::S, Key::W)};
-        if (m_playTarget && !m_play->SetVelocity(m_playTarget, velocity))
+        if (!previewPlay && m_playTarget && !m_play->SetVelocity(m_playTarget, velocity))
             throw std::runtime_error("Play object disappeared");
         m_play->SetPaused(paused);
+        const bool simulateInput = !paused || m_step;
         if (m_step) m_play->Step();
         else m_play->Advance(std::min(dt, .1));
         m_step = false;
         m_frame = m_play->Extract();
+        if (previewPlay) ProjectFrame(simulateInput ? input : Platform::InputFrame{}, false);
     }
 
     void Controller::Update(const Platform::InputFrame& input, F64 dt)
@@ -925,9 +989,10 @@ namespace NGIN::Editor
         else if (Playing() && pressed(Key::F6)) Invoke(Action::Step);
         else if (down(Key::Control))
         {
-            if (pressed(Key::S)) Invoke(Action::Save);
-            if (pressed(Key::Y) || (down(Key::Shift) && pressed(Key::Z))) Invoke(Action::Redo);
-            else if (pressed(Key::Z)) Invoke(Action::Undo);
+            const auto editingAsset = studio.page != AssetPage::Object && Showing(Panel::Inspector);
+            if (pressed(Key::S)) Invoke(editingAsset ? Action::SaveAssets : Action::Save);
+            if (pressed(Key::Y) || (down(Key::Shift) && pressed(Key::Z))) Invoke(editingAsset ? Action::RedoAsset : Action::Redo);
+            else if (pressed(Key::Z)) Invoke(editingAsset ? Action::UndoAsset : Action::Undo);
         }
         else if (pressed(Key::F)) Invoke(Action::Frame);
         else if (pressed(Key::G)) Invoke(Action::Grid);

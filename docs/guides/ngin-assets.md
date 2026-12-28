@@ -52,6 +52,18 @@ cook. A bad source returns a diagnostic. This API never publishes files.
 The CLI uses the same implementation before replacing the output.
 The default runtime library remains independent of IO and serialization.
 
+Use `NGIN::Assets::CookOverrides` to apply a span of resolved
+`MeshOverride` records to an immutable pack in memory. Each record supplies
+one existing mesh ID, the base texture ID, a complete material, a local
+pivot in metres and two positive UV scale factors. Every vertex is rebased
+by subtracting the pivot before scaling its UVs. The cook validates texture
+references and numeric ranges, rejects duplicate mesh targets, updates
+affected revisions and returns an owned byte vector in ordinary NGAP v1
+format. Source bytes and unrelated revisions stay unchanged. Discard old
+meshlet and collision sidecars for a modified mesh and cook them against
+its final revision. The editor uses this API for its non-destructive
+[material and mesh workflow](ngin-editor-assets.md).
+
 ## Select the package
 
 Use the existing [generator action](generators.md) for a project that owns

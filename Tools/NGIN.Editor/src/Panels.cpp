@@ -154,7 +154,7 @@ namespace NGIN::Editor
                 }
                 Label(44, 11, 55, "NGIN", White, 17, true);
                 Box(226, 13, 1, 21, Line);
-                const auto title = app.Title() + (app.Document().Dirty() ? "  *" : "");
+                const auto title = app.Title() + (app.Unsaved() ? "  *" : "");
                 Label(348, 14, w - (app.Playing() ? 687 : 610), title, Paper, 14, true, TextAlignment::Center);
                 Box(0, Toolbar - 1, w, 1, Line);
                 Box(0, h - Footer, w, Footer, Base);
@@ -236,7 +236,7 @@ namespace NGIN::Editor
                     {
                         const auto hint = source.files.manifest.empty() ? "No linked project" :
                             jobs.Running() ? "Open Output to stop the task" :
-                            app.Document().Dirty() ? "Save before launch or package" :
+                            app.Unsaved() ? "Save before launch or package" :
                             std::format("{}   ·   Saved files", source.files.configuration.CStr());
                         Label(p.x + 10, p.y + 104, p.w - 20, hint, Muted, 11);
                     }
@@ -276,8 +276,73 @@ namespace NGIN::Editor
                 }
             }
 
+            void AssetPanel(Editor::Rect p)
+            {
+                const auto& editor = app.studio;
+                const auto& scene = app.Scene();
+                const auto& book = scene.recipes;
+                const auto id = editor.mesh;
+                const auto mesh = *scene.pack.Mesh({id});
+                const auto title = scene.MeshName(id);
+                const auto x = p.x + 12.f, y = p.y;
+                const auto width = p.w - 24.f;
+                const bool geometry = editor.page == AssetPage::Mesh;
+                const bool graph = editor.page == AssetPage::Graph;
+                if (p.h < 144 || width < 130) return;
+                Box(x,y+47,width,90,Rail,3);
+                const auto side = width > 196 ? 78.f : 54.f;
+                const auto artY = y + 92 - side * .5f;
+                if (const auto handle = previews.Get(scene.pack,id,false,!geometry,editor.uv))
+                    chrome->shapes.PushBack({{x+6,artY,side,side},{},0,0,handle});
+                const auto left = x + side + 16, room = width - side - 22;
+                Label(left,y+58,room,title,White,14,true);
+                const auto uses = scene.meshUses.GetPtr(id);
+                const auto sub = geometry ? std::format("{} instance{}",uses ? *uses : 0,uses && *uses == 1 ? "" : "s") :
+                    graph ? "Material graph" : std::string(ShaderName(mesh.material.shading)) + "   /   studio";
+                Label(left,y+81,room,sub,Muted,12);
+                const auto& r = book.Get(id);
+                const auto changed = r.SurfaceChanged() || r.proxy.has_value() || !r.graph.nodes.empty();
+                Label(left,y+105,room,changed ? "Override" : "From source",changed ? Gold : Dim,12,true);
+                if (p.h < 186) return;
+                Box(p.x,y+180,p.w,1,Line);
+                for (UIntSize i = 0; i < editor.rows.size(); ++i)
+                {
+                    const auto top = y + 185 + 30.f * i - app.inspectorOffset;
+                    if (top < y+184 || top+26 > y+p.h) continue;
+                    const auto& row = editor.rows[i];
+                    using Field = AssetField;
+                    const auto read = row.field == Field::Text;
+                    const auto paired = row.field == Field::NewNode || row.field == Field::Probe;
+                    const auto single = row.field == Field::Proxy || row.field == Field::Part || row.field == Field::AddPart;
+                    const auto valueSpace = read ? width*.48f : paired ? 126.f : single ? 74.f : graph ? 85.f : 64.f;
+                    const auto right = read ? x + width : x + width - 77;
+                    const auto buttonOnly = single || paired;
+                    const auto indent = row.field == Field::Link ? 7.f : 0.f;
+                    const auto stop = buttonOnly ? x + width - valueSpace : right - valueSpace;
+                    if (row.changed) Box(x-6,top+8,2,10,Gold,1);
+                    if (row.field == Field::Link)
+                    {
+                        Stroke(x+2,top-5,x+2,top+13,Dim,1);
+                        Stroke(x+2,top+13,x+9,top+13,Dim,1);
+                    }
+                    Label(x+indent,top+5,stop-x-indent-4,row.label,read ? Muted : Paper,12,false);
+                    if (!buttonOnly)
+                    {
+                        if (!read) Box(stop,top+1,valueSpace-1,24,Base,2);
+                        Label(stop+1,top+5,valueSpace-6,row.value,row.changed ? Gold : read ? Paper : White,12,false,TextAlignment::End);
+                    }
+                }
+                if (app.inspectorLimit > 0)
+                {
+                    const auto height = p.h - 182;
+                    const auto bar = height * height / (height + app.inspectorLimit);
+                    Box(p.x+p.w-4,p.y+182+(height-bar)*app.inspectorOffset/app.inspectorLimit,3,bar,Dim);
+                }
+            }
+
             void Inspector(Editor::Rect p)
             {
+                if (app.studio.mesh) { AssetPanel(p); return; }
                 const auto& doc = app.Document();
                 const auto* object = doc.Find(doc.Selected());
                 if (!object)
@@ -612,8 +677,61 @@ namespace NGIN::Editor
                     Stroke(cx + u, cy + v, cx + s, cy + t, color, 1.45f);
                 };
                 if (over) Box(x, y, a, b, Hover, 2);
-                switch (c.action)
+                auto icon = c.action;
+                if (!app.host && y < Toolbar)
                 {
+                    if (icon == Action::UndoAsset) icon = Action::Undo;
+                    if (icon == Action::RedoAsset) icon = Action::Redo;
+                    if (icon == Action::SaveAssets) icon = Action::Save;
+                }
+                switch (icon)
+                {
+                case Action::Author:
+                {
+                    constexpr std::string_view names[]{"Object","Material","Graph","Mesh"};
+                    const auto active = UInt64(app.studio.page) == c.id;
+                    Box(x,y,a,b,active ? Selected : (over ? Hover : Rail),2);
+                    caption(names[c.id],active ? accent : ink,a < 57 ? 11 : 12);
+                    break;
+                }
+                case Action::UndoAsset: case Action::RedoAsset: case Action::SaveAssets: case Action::BakeAssets:
+                {
+                    const auto save = c.action == Action::SaveAssets;
+                    Box(x,y,a,b,save && c.enabled ? Gold : (over ? Hover : Rail),2);
+                    caption(save ? "Save" : c.action == Action::UndoAsset ? "Undo" :
+                            c.action == Action::RedoAsset ? "Redo" : "Bake",save && c.enabled ? Base : ink,12);
+                    break;
+                }
+                case Action::AdjustAsset:
+                {
+                    const auto& row = app.studio.rows.at(c.id/3);
+                    const int dir = int(c.id%3) - 1;
+                    Box(x,y,a,b,over ? Hover : row.changed && row.field == AssetField::Proxy ? Selected : Rail,2);
+                    if (row.field == AssetField::Proxy) caption(row.changed ? "Remove" : "Fit",row.changed ? Gold : ink,12);
+                    else if (row.field == AssetField::Part || row.field == AssetField::AddPart) caption(row.value,ink,12);
+                    else if (row.field == AssetField::Probe) caption(dir < 0 ? "Ray" : "Sweep",ink,12);
+                    else if (row.field == AssetField::NewNode)
+                    {
+                        const auto name = row.key == "input" ? (dir < 0 ? "Scalar" : "RGB") :
+                                          row.key == "blend" ? (dir < 0 ? "Mix" : "Scale") : (dir < 0 ? "Invert" : "Add");
+                        caption(name,ink,12);
+                    }
+                    else if (!dir)
+                    {
+                        if (row.field == AssetField::Node || row.field == AssetField::Link)
+                        {
+                            line(-3,-3,3,3,ink);
+                            line(-3,3,3,-3,ink);
+                        }
+                        else Box(cx-3,cy-3,6,6,c.enabled ? Gold : Dim,3,c.enabled ? 0 : 1);
+                    }
+                    else
+                    {
+                        line(-4,0,4,0,ink);
+                        if (dir > 0) line(0,-4,0,4,ink);
+                    }
+                    break;
+                }
                 case Action::CaptureGraph:
                     Box(x,y,a,b,app.capture.passes.Size() ? Selected : (over ? Hover : Rail),2);
                     caption(app.capture.requested ? "Cancel capture" : app.capture.passes.Size() ?
@@ -795,12 +913,13 @@ namespace NGIN::Editor
                     Box(cx - 7, cy - 7, 14, 14, ink, 1, 1.5f);
                     Box(cx - 4, cy + 1, 8, 6, ink, 1, 1);
                     Box(cx - 3, cy - 6, 6, 4, ink);
-                    if (app.Document().Dirty()) Box(cx+5,cy-9,6,6,Gold,3);
+                    if (c.action == Action::SaveAssets ? app.Scene().recipes.Dirty() : app.Document().Dirty())
+                        Box(cx+5,cy-9,6,6,Gold,3);
                     break;
                 case Action::Undo:
                 case Action::Redo:
                 {
-                    const auto sign = c.action == Action::Undo ? 1.f : -1.f;
+                    const auto sign = icon == Action::Undo ? 1.f : -1.f;
                     Stroke(cx - sign * 8, cy - 3, cx + sign * 4, cy - 3, ink, 2);
                     Stroke(cx + sign * 4, cy - 3, cx + sign * 7, cy, ink, 2);
                     Stroke(cx + sign * 7, cy, cx + sign * 7, cy + 6, ink, 2);
@@ -1063,6 +1182,13 @@ namespace NGIN::Editor
                 case Action::ReloadAssets: tip = "Restore the last cooked pack   Ctrl R"; break;
                 case Action::TileBrush: tip = "Paint tiles   B      Drag to paint      Shift drag to erase"; break;
                 case Action::Assign: tip = "Assign the mesh selected in Assets"; break;
+                case Action::SaveAssets: tip = "Save the asset recipes beside this scene"; break;
+                case Action::BakeAssets: tip = "Write a new pack and configured colliders beside this scene"; break;
+                case Action::UndoAsset: tip = "Undo the last asset edit"; break;
+                case Action::RedoAsset: tip = "Restore the last undone asset edit"; break;
+                case Action::AdjustAsset:
+                    if (hover.id % 3 == 1) tip = "Reset override or remove graph node";
+                    break;
                 case Action::Tint: tip = "Open or close the color picker"; break;
                 case Action::Saturation: tip = "Saturation and value      Esc   Cancel"; break;
                 case Action::Hue: tip = "Hue      Esc   Cancel"; break;
@@ -1266,7 +1392,8 @@ namespace NGIN::Editor
                     return;
                 }
                 Label(w/2 - 184, h/2 - 66, 368, "Save changes?", White, 19, true);
-                Label(w/2 - 184, h/2 - 24, 368, app.message.empty() ? app.Title() : app.message,
+                Label(w/2 - 184, h/2 - 24, 368, app.message.empty() ?
+                      (app.Scene().recipes.Dirty() ? "Save asset recipes and pending scene edits" : app.Title()) : app.message,
                       app.message.empty() ? Muted : Gold, 13);
             }
         };

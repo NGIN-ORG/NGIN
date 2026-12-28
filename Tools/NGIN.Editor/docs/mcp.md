@@ -62,7 +62,7 @@ from tool arguments.
 | Flag | Additional authority |
 | --- | --- |
 | `--allow-edit` | Change session state and edit or undo in memory |
-| `--allow-save` | Write the current document, recover a copy or save a window layout |
+| `--allow-save` | Write the current document or asset recipes, recover a copy, save a window layout or export a new pack and collision files beside the scene |
 | `--allow-destructive` | Use operations classified as destructive by the registry |
 | `--allow-jobs` | Request supervised project operations on a configured project host |
 
@@ -138,6 +138,10 @@ skips a queued operation and suppresses a cancelled response. When a preview
 finishes during cancellation, the adapter requests cancellation of that
 preview. Disconnect releases the client's pending preview. Already committed
 edits and external effects persist. Check a running job separately.
+
+The [asset inspector](../../../docs/guides/ngin-editor-assets.md) has its own
+undo stack and save command. Check `assets.status` for pending material and
+collision changes before requesting a project switch or reload.
 
 ## Verify against a real editor
 

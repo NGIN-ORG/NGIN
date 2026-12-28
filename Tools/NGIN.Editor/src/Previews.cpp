@@ -12,6 +12,65 @@ namespace NGIN::Editor
     namespace
     {
         constexpr UInt32 Size = 56;
+        // Fixed studio swatch for comparing parameter changes without the
+        // lighting or object tint in the scene. The preview is cached by cook revision.
+        constexpr UInt32 BallSize = 144;
+        auto Swatch(const Assets::PackView& pack, const Assets::MeshView& mesh, std::array<F32,2> uv)
+        {
+            using V = Math::Vector3F;
+            const auto& m = mesh.material;
+            const auto& p = m.parameters;
+            const auto texture = *pack.Texture(mesh.texture);
+            const auto normal = pack.Texture(m.normal), orm = pack.Texture(m.orm);
+            std::array<std::array<Byte,4>,BallSize * BallSize> pixels{};
+            const auto light = Math::Normalize(V{-.58f,.78f,.48f});
+            const auto half = Math::Normalize(light + V{0,0,1});
+            for (UInt32 j = 0; j < BallSize; ++j)
+                for (UInt32 i = 0; i < BallSize; ++i)
+                {
+                    const auto x = (2.f*i+1)/BallSize-1, y = 1-(2.f*j+1)/BallSize;
+                    const auto d = 1 - x*x - y*y;
+                    if (d <= 0) continue;
+                    const auto z = std::sqrt(d);
+                    auto n = V{x,y,z};
+                    const auto sample = [&](const Assets::TextureView& tex, int channel) {
+                        const auto u = (std::atan2(x,z)*.31831f+.5f)*uv[0];
+                        const auto v = (.5f-std::asin(y)*.31831f)*uv[1];
+                        const auto tx = std::min(UInt32(std::clamp(u,0.f,1.f)*tex.width),tex.width-1);
+                        const auto ty = std::min(UInt32(std::clamp(v,0.f,1.f)*tex.height),tex.height-1);
+                        return std::to_integer<UInt8>(tex.rgba8[(UIntSize(ty)*tex.width+tx)*4+channel])/255.f;
+                    };
+                    const auto alpha = sample(texture,3)*p.baseColor[3];
+                    if (alpha < p.cutoff) continue;
+                    if (normal)
+                    {
+                        const auto t = Math::Normalize(V{z,0,-x});
+                        n = Math::Normalize(n*std::max(.001f,sample(*normal,2)*2-1) +
+                            (t*(sample(*normal,0)*2-1) + Math::Cross(n,t)*(sample(*normal,1)*2-1))*p.normalScale);
+                    }
+                    const auto nl = Math::Dot(n,light);
+                    const auto nh = std::max(0.f,Math::Dot(n,half));
+                    const float rough = std::max(.08f,p.roughness*(orm ? sample(*orm,1) : 1));
+                    const auto metal = p.metallic*(orm ? sample(*orm,2) : 1);
+                    const auto ao = orm ? std::lerp(1.f,sample(*orm,0),p.occlusion) : 1;
+                    const auto a2 = rough*rough*rough*rough;
+                    const auto term = nh*nh*(a2-1)+1;
+                    const auto specular = a2 / (term*term) * .28f;
+                    auto& pixel = pixels[j*BallSize+i];
+                    pixel[3] = Byte(std::lround(255*alpha));
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        const auto base = sample(texture,c)*p.baseColor[c];
+                        const auto f0 = std::lerp(.04f,base,metal);
+                        const auto direct = std::max(0.f,nl) * (base*(1-metal) + f0*specular);
+                        const auto back = m.shading == Assets::MaterialTemplate::Foliage ? base*.45f*std::max(0.f,-nl) : 0;
+                        const auto shaded = base*(.28f+.17f*n.Y())*ao + direct + back;
+                        const auto linear = (m.shading == Assets::MaterialTemplate::Unlit ? base : shaded) + p.emission[c];
+                        pixel[c] = Byte(std::lround(255*alpha*std::sqrt(std::clamp(linear,0.f,1.f))));
+                    }
+                }
+            return pixels;
+        }
         using Image = std::array<std::array<Byte, 4>, Size * Size>;
 
         struct Point
@@ -197,27 +256,31 @@ namespace NGIN::Editor
             }
     }
 
-    auto Previews::Get(const Assets::PackView& pack, UInt64 id, bool flat) -> UI::TextureHandle
+    auto Previews::Get(const Assets::PackView& pack, UInt64 id, bool flat, bool sphere, std::array<F32,2> uv) -> UI::TextureHandle
     {
         const auto mesh = pack.Mesh({id});
         if (!mesh || !mesh->vertexCount) return {};
         const auto texture = pack.Texture(mesh->texture);
         if (!texture) return {};
         for (auto& item : m_items)
-            if (item.id == id && item.mesh == mesh->revision && item.texture == texture->revision && item.flat == flat)
+            if (item.id == id && item.mesh == mesh->revision && item.texture == texture->revision &&
+                item.flat == flat && item.sphere == sphere)
             {
                 item.seen = m_frame;
                 return item.image;
             }
-        const auto image = m_backend.CreateTexture({{Size, Size}});
+        const auto side = sphere ? BallSize : Size;
+        const auto image = m_backend.CreateTexture({{side, side}});
         if (!image) return {};
-        const auto pixels = Preview(*mesh, *texture, flat);
-        if (!m_backend.UpdateTexture(*image, {{0,0,Size,Size}, Size * 4, std::as_bytes(std::span(pixels))}))
+        const auto upload = [&](const auto& pixels) {
+            return m_backend.UpdateTexture(*image, {{0,0,side,side}, side * 4, std::as_bytes(std::span(pixels))});
+        };
+        if (!(sphere ? upload(Swatch(pack,*mesh,uv)) : upload(Preview(*mesh,*texture,flat))))
         {
             (void)m_backend.DestroyTexture(*image);
             return {};
         }
-        m_items.PushBack({id, mesh->revision, texture->revision, m_frame, flat, *image});
+        m_items.PushBack({id, mesh->revision, texture->revision, m_frame, flat, sphere, *image});
         return *image;
     }
 }

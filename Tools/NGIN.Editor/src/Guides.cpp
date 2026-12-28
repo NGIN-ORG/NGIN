@@ -183,6 +183,118 @@ namespace NGIN::Editor
             }
         }
 
+        void CollisionOverlay(const Controller& app, UI::PaintContext& paint)
+        {
+            if (app.studio.page != AssetPage::Mesh || !app.Showing(Panel::Inspector)) return;
+            const auto* collision = app.Scene().recipes.Collision(app.studio.mesh);
+            if (!collision) return;
+            using V = Math::Vector3F;
+            using Kind = Assets::CollisionKind;
+            const auto eye = app.camera.Origin();
+            const auto view = Math::Matrix4D{app.camera.ViewProjection(app.viewport)};
+            UIntSize budget = 8192;
+            for (const auto& item : app.Snapshot().objects)
+            {
+                if (item.mesh.value != app.studio.mesh) continue;
+                const auto pose = view * Math::ToMatrix4(Math::RelativeToOrigin<F64>(item.current, eye));
+                const auto project = [&](V p) { return pose * Vector4D{p.X(), p.Y(), p.Z(), 1}; };
+                if (const auto& probe = app.studio.probe)
+                {
+                    const auto draw = [&](V start, V end, UI::Color color) {
+                        const auto a = project(start), b = project(end);
+                        if (a.W() <= 0 || b.W() <= 0 || a.Z() < 0 || b.Z() < 0 || a.Z() > a.W() || b.Z() > b.W()) return;
+                        const auto u = Pixel(app.viewport,a), v = Pixel(app.viewport,b);
+                        if (!app.viewport.Contains(u) || !app.viewport.Contains(v)) return;
+                        paint.Line(Point(u),Point(v),4,Ink(0x191c1b,.8f));
+                        paint.Line(Point(u),Point(v),2,color);
+                    };
+                    const auto offset = probe->delta * (probe->hit ? probe->hit->fraction : 1.f);
+                    const auto ink = probe->hit ? Ink(0xffbe71) : Ink(0x74c9ff);
+                    draw(probe->origin,probe->origin+offset,ink);
+                    if (probe->radius)
+                    {
+                        draw(probe->end,probe->end+offset,ink);
+                        for (const auto dx : {-probe->radius,probe->radius})
+                        {
+                            const auto side = V{dx,0,0}+offset;
+                            draw(probe->origin+side,probe->end+side,ink);
+                        }
+                    }
+                    if (probe->hit) draw(probe->hit->point,probe->hit->point+probe->hit->normal*.4f,Ink(0xff7970));
+                }
+                for (const auto& shape : collision->shapes)
+                {
+                    if (!shape.enabled) continue;
+                    if (!budget) return;
+                    const auto color = shape.trigger ? Ink(0xffcc66,.9f) : Ink(0x5fffc9,.88f);
+                    const auto line = [&](V a, V b) {
+                        if (!budget) return;
+                        --budget;
+                        const auto u = project(a), v = project(b);
+                        if (u.W() <= 0 || v.W() <= 0 || u.Z() < 0 || v.Z() < 0 || u.Z() > u.W() || v.Z() > v.W()) return;
+                        const auto start = Pixel(app.viewport,u), end = Pixel(app.viewport,v);
+                        if (app.viewport.Contains(start) && app.viewport.Contains(end))
+                        {
+                            paint.Line(Point(start),Point(end),3.f,Ink(0x112923,.6f));
+                            paint.Line(Point(start),Point(end),1.25f,color);
+                        }
+                    };
+                    if (shape.kind == Kind::Box)
+                    {
+                        const auto corner = [&](int mask) {
+                            const auto& a = shape.minimum;
+                            const auto& b = shape.maximum;
+                            return V{mask & 1 ? b.X() : a.X(),mask & 2 ? b.Y() : a.Y(),mask & 4 ? b.Z() : a.Z()};
+                        };
+                        for (int i = 0; i < 8; ++i)
+                            for (int bit : {1,2,4})
+                                if (!(i & bit)) line(corner(i),corner(i|bit));
+                    }
+                    else if (shape.kind == Kind::Sphere || shape.kind == Kind::Capsule)
+                    {
+                        const auto axis = shape.b - shape.a;
+                        const auto n = Math::Length(axis) > 1.e-6f ? Math::Normalize(axis) : V{0,1,0};
+                        const auto ref = std::abs(n.X()) < .9f ? V{1,0,0} : V{0,1,0};
+                        const auto u = Math::Normalize(Math::Cross(n,ref));
+                        const auto v = Math::Cross(u,n);
+                        const auto arc = [&](V center, V a, V b, int steps) {
+                            auto prior = center + a * shape.radius;
+                            for (int i = 1; i <= steps; ++i)
+                            {
+                                const auto angle = i * std::numbers::pi_v<F32> / 16;
+                                const auto next = center + (std::cos(angle)*a + std::sin(angle)*b) * shape.radius;
+                                line(prior,next);
+                                prior = next;
+                            }
+                        };
+                        arc(shape.a,u,v,32);
+                        if (shape.kind == Kind::Sphere)
+                        {
+                            arc(shape.a,u,n,32);
+                            arc(shape.a,v,n,32);
+                        }
+                        else
+                        {
+                            arc(shape.b,u,v,32);
+                            for (const auto tangent : {u,v})
+                            {
+                                arc(shape.a,tangent,-n,16);
+                                arc(shape.b,tangent,n,16);
+                                for (const auto sign : {-1.f,1.f})
+                                    line(shape.a+tangent*(shape.radius*sign),shape.b+tangent*(shape.radius*sign));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (UIntSize i = 0; i+2 < shape.indices.size() && budget; i+=3)
+                            for (int j = 0; j < 3; ++j)
+                                line(shape.vertices[shape.indices[i+j]],shape.vertices[shape.indices[i+(j+1)%3]]);
+                    }
+                }
+            }
+        }
+
         void Selection(const Controller& app, UI::PaintContext& paint, UInt64 selected)
         {
             Math::AABB2D bounds;
@@ -363,6 +475,7 @@ namespace NGIN::Editor
                 return;
             }
         }
+        CollisionOverlay(app,paint);
         if (app.Playing() || !app.Document().Selected()) return;
         for (auto id : app.selection) Selection(app, paint, id);
         const auto pivot = app.Pivot();

@@ -63,7 +63,7 @@ namespace NGIN::Editor
             case A::SaveLayout: return app.layoutBookmark.empty() ? "No workspace layout" : "";
             case A::OpenCopy: case A::ForgetDraft: return app.Recovering() ? "" : "No recovery pending";
             case A::SaveFirst: case A::Discard: return app.Recovering() ? "Resolve recovery first" : "";
-            case A::Reload: case A::Project: return app.Document().Dirty() ? "Save changes first" : "";
+            case A::Reload: case A::Project: return app.Unsaved() ? "Save changes first" : "";
             case A::TileBrush: return app.camera.orthographic ? "" : "Requires a 2D viewport";
             case A::Preview: return app.previewAvailable ? "" : "No live renderer";
             case A::ReloadShaders: return app.shaderReloadAvailable ? "" : "Launch with --shader-path to enable live 3D lighting";
@@ -174,6 +174,35 @@ namespace NGIN::Editor
         button(A::Play, "play.toggle", "Start or stop play", "F5");
         button(A::Pause, "play.pause", "Pause or resume play", "Space");
         button(A::Step, "play.step", "Advance one tick", "F6");
+        add({.id="play.simulate", .label="Replay fixed input",
+             .description="Start or continue paused play for 1 to 120 fixed ticks. Send held keys only to the simulation.",
+             .access=Access::Edit, .parameters={{"ticks",Kind::Integer,"Number of fixed ticks",true},
+                {"keys",Kind::String,"Held simulation letters from WASDEJ, e.g. WJ",true}},
+             .run=[](Controller& app,const Arguments& args) {
+                 const auto count=Index(args,"ticks",121);
+                 if (!count) throw Error("At least one tick required");
+                 Platform::InputFrame input;
+                 input.focused=true;
+                 for (char key:*args.Find("keys")->TryString())
+                 {
+                     if (std::string_view("WASDEJ").find(key)==std::string_view::npos)
+                         throw Error("Expected held simulation keys from WASDEJ");
+                     input.Set(Platform::Key(int(Platform::Key::A)+key-'A'),true);
+                 }
+                 if (!app.Playing()) app.Execute(A::Play,0);
+                 if (!app.Playing()) throw Error(app.message);
+                 app.paused=true;
+                 for (UInt64 i=0;i<count;++i)
+                 {
+                     app.m_step=true;
+                     app.PlayFrame(input,0);
+                     if (!app.Playing()) throw Error(app.message);
+                     input.BeginFrame();
+                 }
+                 const auto p=app.camera.Origin();
+                 return std::format(R"({{"tick":"{}","eye":[{},{},{}],"project":{},"status":{}}})",
+                     app.Snapshot().tick,p.X(),p.Y(),p.Z(),app.previewPlay!=nullptr,Quote(app.message));
+             }});
         button(A::KeepPose, "play.keepPose", "Keep selected pose and stop");
         button(A::Frame, "view.frame", "Frame selection", "F");
         button(A::Grid, "view.grid", "Toggle grid", "G");

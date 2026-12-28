@@ -120,6 +120,7 @@ namespace NGIN::Editor
     {
         RegisterHostCommands(*this);
         RegisterSceneCommands(*this);
+        RegisterAssetCommands(*this);
         RegisterBoundsExtension(*this);
         Add({.id="scene.edit.diff", .label="Inspect pending changes",
              .description="Before and after values for the active remote preview",
@@ -233,9 +234,10 @@ namespace NGIN::Editor
             if (!selection.empty()) selection += ',';
             selection += Quote(std::to_string(id));
         }
-        return std::format(R"({{"name":{},"selected":"{}","selection":[{}],"dirty":{},"canUndo":{},"canRedo":{},"editing":{},"playing":{},"paused":{},"tick":"{}","grid":{},"windowed":{},"prompt":{},"recovering":{},"activeProject":{}}})",
+        return std::format(R"({{"name":{},"selected":"{}","selection":[{}],"dirty":{},"canUndo":{},"canRedo":{},"editing":{},"playing":{},"paused":{},"tick":"{}","grid":{},"windowed":{},"prompt":{},"recovering":{},"activeProject":{},"projectPlay":{}}})",
             Quote(app.Title()), d.Selected(), selection, d.Dirty(), d.CanUndo(), d.CanRedo(), d.Editing(),
-            app.Playing(), app.paused, app.Snapshot().tick, app.grid, windowed, app.Prompt(), app.Recovering(), app.active);
+            app.Playing(), app.paused, app.Snapshot().tick, app.grid, windowed, app.Prompt(), app.Recovering(), app.active,
+            app.previewPlay != nullptr);
     }
 
     void CommandRegistry::Record(std::string_view command, std::string_view client, bool success)
@@ -305,6 +307,11 @@ namespace NGIN::Editor
         {
             static const auto empty = Json::Parse("{}");
             try { binding->run(app, *empty->Root().TryObject()); }
+            catch (const std::exception& e) { app.m_commandFailed = true; app.message = e.what(); }
+        }
+        else if (action == Action::AdjustAsset)
+        {
+            try { app.AssetAction(action, id); }
             catch (const std::exception& e) { app.m_commandFailed = true; app.message = e.what(); }
         }
         else app.Execute(action, id);

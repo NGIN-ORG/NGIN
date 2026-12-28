@@ -7,6 +7,13 @@ and saving. No preview module is needed to edit a cooked project.
 
 ## Try a provider
 
+Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Meadow -Api d3d12` to
+open [Alder Reach](../../../Examples/Engine.Meadow/README.md). Its
+[provider](../../../Examples/Engine.Meadow/preview/Preview.cpp) shares
+the project's renderer and game with its standalone player. Use **F5**
+for play, **WASD** to walk, arrows to look, **E** to lift the gate and
+**J** to jump. **Space** pauses the simulation. Stop play with **F5**.
+
 Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Briar` in a developer
 shell to build the player-independent `Briar.Preview` plugin, stage it
 through NGIN and launch the editor. Add `-NoBuild` on later launches.
@@ -71,7 +78,10 @@ unsupported scene before changing the target. Drain outstanding work in
 `destroy`. The host releases the provider context before its graphics
 device and keeps the library loaded until device teardown completes.
 
-Version 2 supplies a requested inspection view and an optional diagnostics
+Version 3 requires rebuilding the editor and each provider together. The
+frame includes the effective asset pack and the absolute path of the
+module selected by the host. A provider can load its staged resources
+relative to this location. Version 3 keeps the inspection view and optional diagnostics
 output. When Details is hidden, the host requests the normal lit view and
 passes a null output. Skip instrumentation in that case. Otherwise fill
 the counters for this draw and leave `gpuUs` negative when
@@ -80,6 +90,23 @@ ray with unit direction. Return true for a definitive answer, using object
 ID zero on a miss. Return false to defer to the cooked mesh. Keep IDs and
 positions needed to answer picks in provider-owned storage. Picking can
 occur between draws, when the borrowed frame is no longer valid.
+
+The optional [play callback](../../../Packages/NGIN.Editor/include/NGIN/Editor/PreviewQuery.hpp)
+starts with `begin` and tick zero. Copy the necessary simulation state
+and live collision shapes during this call. Each subsequent update gives
+the current input and target tick. Advance only the difference at 60 Hz.
+An update may arrive with zero elapsed ticks. Preserve object IDs, order
+and count, write previous and current world poses into the temporary
+snapshot and return an eye, unit forward vector and optional status text.
+The host restores the edit camera on stop. **Keep Pose** converts the
+selected snapshot pose back to local space as one undoable edit.
+All inputs and returned shape pointers are borrowed for one call. Do
+not retain the host's document, callbacks, buffers or input. Providers
+without this callback use the generic editor movement simulation.
+
+The [Windows integration test](../../../Examples/Engine.Meadow/tests/Parity.py)
+drives a live provider through the command host. It checks the replay,
+pose transfer, and collision edit and undo without writing the source scene.
 
 `--verify` checks that changing the camera and pressing F8 each update
 the rendered viewport. It then runs the existing edit, play, reload and

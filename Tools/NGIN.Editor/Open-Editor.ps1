@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D', 'Briar')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar', 'Meadow')] [string] $Scene = '3D',
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
     [switch] $Lightweight,
@@ -57,7 +57,31 @@ try {
             if ($LASTEXITCODE) { throw 'Cannot build the lit Briar preview. Use -Lightweight for the cooked editing mesh.' }
         }
     }
-    if (Test-Path -LiteralPath "$grove/briar.ngap") {
+    if ($Scene -eq 'Meadow') {
+        $products = Join-Path (Get-Location).Path 'build/players'
+        $player = Join-Path $products 'Engine.Meadow'
+        $pack = Join-Path $player 'actions/generated/content.ngap'
+        $preview = Join-Path $products 'Meadow.Preview'
+        $manifest = 'Examples/Engine.Meadow/Engine.Meadow.nginproj'
+        $course = Join-Path (Get-Location).Path 'Examples/Engine.Meadow/content/kit/alder.scene.json'
+        $snapshot = Join-Path $output 'Engine.Meadow.json'
+        if (!$NoBuild) {
+            & $cli stage --project $manifest --configuration Release --output $player
+            if ($LASTEXITCODE) { throw 'Cannot prepare Alder Reach' }
+            $data = & $cli editor snapshot --project $manifest --configuration Release
+            if ($LASTEXITCODE) { throw 'Cannot inspect Engine.Meadow' }
+            $data | Set-Content -LiteralPath $snapshot -Encoding utf8NoBOM
+            if (!$Lightweight) {
+                & $cli stage --project Examples/Engine.Meadow/Meadow.Preview.nginproj --configuration Release --output $preview
+                if ($LASTEXITCODE) { throw 'Cannot build Meadow.Preview' }
+            }
+        }
+        $flags += @('--extra-3d', $course, $pack, '--extra-project', $snapshot, $player, '--open-extra')
+        if (!$Lightweight) {
+            $module = if ($IsWindows) { 'Meadow.Preview.dll' } else { 'Meadow.Preview.so' }
+            $flags += @('--preview-library', (Join-Path $preview "stage/plugins/$module"))
+        }
+    } elseif (Test-Path -LiteralPath "$grove/briar.ngap") {
         $flags += @('--extra-3d', $route, "$grove/briar.ngap")
         $forest = Join-Path $output 'Engine.Forest.json'
         if (!$NoBuild) {
