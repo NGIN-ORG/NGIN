@@ -26,6 +26,10 @@ graphics and render graph APIs with the `--d3d12` switch.
   [Mesh pipelines](../../docs/guides/ngin-graphics.md#choose-a-geometry-path)
   use pipeline state streams and an independent 12-byte indirect signature.
   The provider checks mesh capability separately from the indexed baseline.
+- [Inline triangle queries](../../docs/guides/ngin-graphics.md#trace-opaque-triangles)
+  require DXR tier 1.1 and Shader Model 6.5. Compute reads the top-level
+  structure through a root SRV. The build orders bottom-level writes and
+  scratch reuse with an [enhanced barrier](https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html).
 - Set `DeviceDesc::presentation` to create a Win32 swapchain. The host owns
   the HWND and supplies it in `NativeWindow::window`. Use the graphics
   queue, transition the acquired texture to `ColorAttachment` and finish in

@@ -82,6 +82,8 @@ namespace NGIN::ShaderCompiler
                 if (layout == desc.bindings.end() || layout->stride != resource.stride || layout->count != resource.count)
                     return fail(detail() + " has no matching slot, stride and descriptor count");
                 const bool valid =
+                    (stage == ".cs" && layout->type == Type::AccelerationStructure &&
+                     resource.kind == BindingKind::AccelerationStructure && !resource.stride && resource.count == 1) ||
                     (stage != ".ps" && layout->type == Type::ReadBuffer && resource.kind == BindingKind::ShaderResource &&
                      resource.stride && resource.count == 1) ||
                     (stage == ".cs" && layout->type == Type::WriteBuffer && resource.kind == BindingKind::UnorderedAccess &&

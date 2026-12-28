@@ -53,14 +53,17 @@ namespace NGIN::ShaderCompiler::Driver
         const auto name = input.stem().string();
         const auto stage = input.stem().extension().string();
         const bool mesh = stage == ".ms" || stage == ".as";
+        const bool rayQuery = name.ends_with(".ray.cs");
         if (!mesh && stage != ".vs" && stage != ".ps" && stage != ".cs")
             throw std::runtime_error("expected a .vs.hlsl, .ps.hlsl, .cs.hlsl, .ms.hlsl or .as.hlsl stage");
-        std::vector<std::string> arguments = {"-E", "main", "-T", stage.substr(1) + (mesh ? "_6_5" : "_6_0"),
+        std::vector<std::string> arguments = {"-E", "main", "-T", stage.substr(1) + (mesh || rayQuery ? "_6_5" : "_6_0"),
                                               "-HV", "2021", "-Zpr", "-O3", "-WX", "-Vi"};
         const bool spirv = compiler.format != Format::Dxil;
         const bool glsl = compiler.format == Format::Glsl;
+        if (glsl && rayQuery) throw std::runtime_error("Inline ray queries require a Vulkan or DXIL shader");
         if (glsl) arguments.push_back("-DNGIN_OPENGL=1");
         if (spirv && mesh) arguments.push_back("-fspv-extension=SPV_EXT_mesh_shader");
+        if (spirv && rayQuery) arguments.push_back("-fspv-extension=SPV_KHR_ray_query");
         // DXC lowers clip() to OpKill for Vulkan 1.2. The newer demote
         // instruction requires a Vulkan-only GLSL extension in SPIRV-Cross.
         if (spirv)

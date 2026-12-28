@@ -56,6 +56,11 @@ namespace NGIN::Graphics::D3D12::Detail
         {
             return static_cast<Resource&>(object).object.Get();
         }
+
+        struct RayScene final : NativeResource
+        {
+            ComPtr<ID3D12Resource> bottom, top;
+        };
     }
 
     CommandEncoder::~CommandEncoder()
@@ -72,7 +77,7 @@ namespace NGIN::Graphics::D3D12::Detail
         }
     }
 
-    auto CommandEncoder::Initialize(ID3D12Device& device, ID3D12CommandSignature& signature,
+    auto CommandEncoder::Initialize(ID3D12Device10& device, ID3D12CommandSignature& signature,
                                     ID3D12CommandSignature& compute, ID3D12CommandSignature* mesh) -> Result<void>
     {
         m_device = &device;
@@ -133,6 +138,86 @@ namespace NGIN::Graphics::D3D12::Detail
         auto result = m_provider.Read(*m_storage->timingReadback, 0, std::as_writable_bytes(std::span(ticks)));
         if (!result) return std::unexpected(result.error());
         return NativeTimestamps{ticks[0], ticks[1], m_periodNs, 64};
+    }
+
+    auto CommandEncoder::BuildAccelerationStructure(std::span<const std::array<float, 3>> vertices) -> Result<NativePtr>
+    {
+        if (vertices.size() / 3 > D3D12_RAYTRACING_MAX_PRIMITIVES_PER_BOTTOM_LEVEL_ACCELERATION_STRUCTURE)
+            return Failure(DXGI_ERROR_UNSUPPORTED, "Triangle count exceeds DXR limit");
+        // The aligned instance record precedes the triangle list in one upload.
+        D3D12_RAYTRACING_INSTANCE_DESC instance{};
+        instance.Transform[0][0] = instance.Transform[1][1] = instance.Transform[2][2] = 1;
+        instance.InstanceMask = 0xff;
+        auto upload = m_provider.CreateBuffer({sizeof(instance) + vertices.size_bytes(), Memory::Upload, "Ray inputs"});
+        if (!upload) return std::unexpected(upload.error());
+        m_buildInput = std::move(*upload);
+        const auto address = Buffer(*m_buildInput)->GetGPUVirtualAddress();
+        D3D12_RAYTRACING_GEOMETRY_DESC geometry{};
+        geometry.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
+        geometry.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;
+        geometry.Triangles.VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT;
+        geometry.Triangles.VertexCount = static_cast<UINT>(vertices.size());
+        geometry.Triangles.VertexBuffer = {address + sizeof(instance), sizeof(vertices.front())};
+
+        UINT64 scratchSize = 0;
+        auto prepare = [&](D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC& build,
+                           ComPtr<ID3D12Resource>& output) -> Result<void>
+        {
+            build.Inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+            build.Inputs.NumDescs = 1;
+            build.Inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+            D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO sizes{};
+            m_device->GetRaytracingAccelerationStructurePrebuildInfo(&build.Inputs, &sizes);
+            if (!sizes.ResultDataMaxSizeInBytes) return Failure(E_INVALIDARG, "Invalid DXR geometry");
+            scratchSize = std::max(scratchSize, sizes.ScratchDataSizeInBytes);
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            heap.CreationNodeMask = heap.VisibleNodeMask = 1;
+            D3D12_RESOURCE_DESC1 desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width = sizes.ResultDataMaxSizeInBytes;
+            desc.Height = desc.DepthOrArraySize = desc.MipLevels = 1;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | D3D12_RESOURCE_FLAG_RAYTRACING_ACCELERATION_STRUCTURE;
+            const auto hr = m_device->CreateCommittedResource3(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, nullptr, 0, nullptr, IID_PPV_ARGS(&output));
+            if (FAILED(hr)) return Failure(hr, "Create acceleration structure");
+            build.DestAccelerationStructureData = output->GetGPUVirtualAddress();
+            return {};
+        };
+        auto scene = std::make_unique<RayScene>();
+        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC bottom{}, top{};
+        bottom.Inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL;
+        bottom.Inputs.pGeometryDescs = &geometry;
+        top.Inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
+        top.Inputs.InstanceDescs = address;
+        if (auto result = prepare(bottom, scene->bottom); !result) return std::unexpected(result.error());
+        if (auto result = prepare(top, scene->top); !result) return std::unexpected(result.error());
+        instance.AccelerationStructure = bottom.DestAccelerationStructureData;
+        if (auto result = m_provider.Write(*m_buildInput, 0, std::as_bytes(std::span(&instance, 1))); !result)
+            return std::unexpected(result.error());
+        if (auto result = m_provider.Write(*m_buildInput, sizeof(instance), std::as_bytes(vertices)); !result)
+            return std::unexpected(result.error());
+        auto scratch = m_provider.CreateBuffer({scratchSize, Memory::Device, "Ray scratch"});
+        if (!scratch) return std::unexpected(scratch.error());
+        m_buildScratch = std::move(*scratch);
+        bottom.ScratchAccelerationStructureData = top.ScratchAccelerationStructureData =
+            Buffer(*m_buildScratch)->GetGPUVirtualAddress();
+        m_commands->BuildRaytracingAccelerationStructure(&bottom, 0, nullptr);
+        // Order both the BLAS read and reuse of the scratch range in the TLAS build.
+        constexpr auto build = D3D12_BARRIER_SYNC_BUILD_RAYTRACING_ACCELERATION_STRUCTURE;
+        const D3D12_GLOBAL_BARRIER between{build, build,
+            D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE | D3D12_BARRIER_ACCESS_UNORDERED_ACCESS,
+            D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ | D3D12_BARRIER_ACCESS_UNORDERED_ACCESS};
+        D3D12_BARRIER_GROUP group{};
+        group.Type = D3D12_BARRIER_TYPE_GLOBAL;
+        group.NumBarriers = 1;
+        group.pGlobalBarriers = &between;
+        m_commands->Barrier(1, &group);
+        m_commands->BuildRaytracingAccelerationStructure(&top, 0, nullptr);
+        // ExecuteCommandLists ends this build recording before the first consumer.
+        return scene;
     }
 
     auto CommandEncoder::Barrier(NativeResource& native, Access before, Access after) -> Result<void>
@@ -265,6 +350,10 @@ namespace NGIN::Graphics::D3D12::Detail
             const auto& binding = bindings[index];
             switch (binding.layout.type)
             {
+            case BindingType::AccelerationStructure:
+                m_commands->SetComputeRootShaderResourceView(index,
+                    static_cast<RayScene&>(*binding.resource).top->GetGPUVirtualAddress());
+                break;
             case BindingType::ReadBuffer:
             {
                 const auto address = Buffer(*binding.resource)->GetGPUVirtualAddress();

@@ -38,6 +38,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             VkDeviceSize capacity{};
             uint32_t type{};
             bool images{};
+            bool addressable{};
             bool dedicated{};
             bool coherent{};
             void* mapped{};
@@ -73,7 +74,8 @@ namespace NGIN::Graphics::Vulkan::Detail
 
         // Exactly one of buffer and image is supplied.
         [[nodiscard]] auto Bind(Allocation& allocation, VkBuffer buffer, VkImage image,
-                                VkMemoryPropertyFlags required, VkMemoryPropertyFlags preferred) -> VkResult
+                                VkMemoryPropertyFlags required, VkMemoryPropertyFlags preferred,
+                                bool addressable = false) -> VkResult
         {
             auto dedicated = Structure<VkMemoryDedicatedRequirements>(VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS);
             auto info = Structure<VkMemoryRequirements2>(VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2);
@@ -123,7 +125,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 for (auto& page : m_pages)
                 {
                     if (page.dedicated || page.type != type || page.images != (image != VK_NULL_HANDLE) ||
-                        (page.mapped != nullptr) != mapped)
+                        (page.mapped != nullptr) != mapped || page.addressable != addressable)
                         continue;
                     VkDeviceSize offset = 0;
                     for (auto it = page.slices.begin(); ; ++it)
@@ -145,6 +147,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             page.device = m_device;
             page.type = type;
             page.images = image != VK_NULL_HANDLE;
+            page.addressable = addressable;
             page.dedicated = ownPage;
             page.coherent = coherent;
             page.capacity = ownPage ? size : pageSize;
@@ -153,6 +156,13 @@ namespace NGIN::Graphics::Vulkan::Detail
             origin.image = image;
             auto request = Structure<VkMemoryAllocateInfo>(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO);
             request.pNext = ownPage ? &origin : nullptr;
+            auto flags = Structure<VkMemoryAllocateFlagsInfo>(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO);
+            if (addressable)
+            {
+                flags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+                flags.pNext = request.pNext;
+                request.pNext = &flags;
+            }
             request.memoryTypeIndex = type;
             request.allocationSize = page.capacity;
             auto status = CreateHandle(page.memory, vkAllocateMemory, m_device, &request, nullptr);

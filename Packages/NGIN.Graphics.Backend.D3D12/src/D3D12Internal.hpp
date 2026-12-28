@@ -141,7 +141,7 @@ namespace NGIN::Graphics::D3D12::Detail
         CommandEncoder(RecorderPool& pool, Backend& provider, double periodNs)
             : m_pool(pool), m_provider(provider), m_periodNs(periodNs) {}
         ~CommandEncoder() override;
-        auto Initialize(ID3D12Device& device, ID3D12CommandSignature& signature, ID3D12CommandSignature& compute,
+        auto Initialize(ID3D12Device10& device, ID3D12CommandSignature& signature, ID3D12CommandSignature& compute,
                         ID3D12CommandSignature* mesh) -> Result<void>;
         [[nodiscard]] auto List() const -> ID3D12GraphicsCommandList7* { return m_commands; }
 
@@ -149,6 +149,7 @@ namespace NGIN::Graphics::D3D12::Detail
         auto BeginTiming() -> Result<void> override;
         auto ReadTiming() -> Result<NativeTimestamps> override;
         auto Barrier(NativeResource&, Access before, Access after) -> Result<void> override;
+        auto BuildAccelerationStructure(std::span<const std::array<float, 3>>) -> Result<NativePtr> override;
         auto CopyBuffer(NativeResource&, std::uint64_t, NativeResource&, std::uint64_t, std::uint64_t) -> Result<void> override;
         auto CopyTexture(NativeResource&, NativeResource&, std::uint32_t, bool, Rect, std::uint64_t) -> Result<void> override;
         auto Bind(NativeResource&, std::span<const NativeBinding>) -> Result<void> override;
@@ -185,7 +186,8 @@ namespace NGIN::Graphics::D3D12::Detail
         };
         auto Reserve(Page& page, D3D12_DESCRIPTOR_HEAP_TYPE type, UINT count) -> Result<void>;
 
-        ID3D12Device* m_device = nullptr;
+        ID3D12Device10* m_device = nullptr;
+        NativePtr m_buildInput, m_buildScratch;
         ID3D12CommandSignature* m_signature = nullptr;
         ID3D12CommandSignature* m_computeSignature = nullptr;
         ID3D12CommandSignature* m_meshSignature = nullptr;

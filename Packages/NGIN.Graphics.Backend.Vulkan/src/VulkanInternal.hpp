@@ -87,6 +87,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         case BindingType::SampledTexture: return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         case BindingType::Sampler: return VK_DESCRIPTOR_TYPE_SAMPLER;
         case BindingType::StorageTexture: return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        case BindingType::AccelerationStructure: return VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
         }
         return VK_DESCRIPTOR_TYPE_MAX_ENUM;
     }
@@ -125,6 +126,12 @@ namespace NGIN::Graphics::Vulkan::Detail
         PFN_vkSetDebugUtilsObjectNameEXT setName{};
         PFN_vkCmdDrawMeshTasksEXT drawMesh{};
         PFN_vkCmdDrawMeshTasksIndirectCountEXT drawMeshIndirectCount{};
+        PFN_vkCreateAccelerationStructureKHR createAcceleration{};
+        PFN_vkDestroyAccelerationStructureKHR destroyAcceleration{};
+        PFN_vkGetAccelerationStructureBuildSizesKHR accelerationSizes{};
+        PFN_vkGetAccelerationStructureDeviceAddressKHR accelerationAddress{};
+        PFN_vkCmdBuildAccelerationStructuresKHR buildAcceleration{};
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationLimits{};
         std::array<bool, 3> windows{};
         VkPhysicalDevice physical{};
         VkDevice device{};

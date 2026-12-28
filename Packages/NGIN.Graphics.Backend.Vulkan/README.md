@@ -25,6 +25,10 @@ with `--vulkan`. Offscreen workloads need no window or display server.
   mesh and task stages and loads direct and counted indirect dispatch.
   Check [usable stage support and limits](../../docs/guides/ngin-graphics.md#choose-a-geometry-path)
   before selecting those shaders.
+- [Inline triangle queries](../../docs/guides/ngin-graphics.md#trace-opaque-triangles)
+  use `VK_KHR_ray_query`, `VK_KHR_acceleration_structure`, deferred host
+  operations and buffer device addresses. Query builds use separate
+  addressable memory pages. Check `DeviceInfo::rayQueries` before use.
 
 ## Shaders, resources and caching
 

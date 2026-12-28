@@ -75,7 +75,7 @@ namespace NGIN::ShaderCompiler
 
                 BindingKind kind;
                 if (reg.starts_with("cb")) kind = BindingKind::ConstantBuffer;
-                else if (reg.starts_with('t')) kind = BindingKind::ShaderResource;
+                else if (reg.starts_with('t')) kind = dim == "ras" ? BindingKind::AccelerationStructure : BindingKind::ShaderResource;
                 else if (reg.starts_with('u')) kind = BindingKind::UnorderedAccess;
                 else if (reg.starts_with('s')) kind = BindingKind::Sampler;
                 else throw std::runtime_error("unknown DXIL register " + reg);
@@ -106,7 +106,7 @@ namespace NGIN::ShaderCompiler
             std::map<std::string, std::uint32_t> sets, slots, strides;
             std::map<std::string, std::uint32_t> storageFloats;
             std::map<std::string, std::string> firstMembers, constants, lengths;
-            std::set<std::string> readOnly, samplers, storageImages, textures;
+            std::set<std::string> readOnly, samplers, storageImages, textures, acceleration;
             std::string line;
             while (std::getline(lines, line))
             {
@@ -131,6 +131,7 @@ namespace NGIN::ShaderCompiler
                 else if (tokens >> field >> op && field == "=")
                 {
                     if (op == "OpTypeSampler") samplers.insert(id);
+                    if (op == "OpTypeAccelerationStructureKHR") acceleration.insert(id);
                     tokens >> value;
                     if (op == "OpVariable")
                     {
@@ -185,6 +186,7 @@ namespace NGIN::ShaderCompiler
 
                 auto kind = BindingKind::ShaderResource;
                 if (storage.at(id) == "Uniform") kind = BindingKind::ConstantBuffer;
+                else if (acceleration.contains(type)) kind = BindingKind::AccelerationStructure;
                 else if (samplers.contains(type)) kind = BindingKind::Sampler;
                 else if (storageImages.contains(type) ||
                          (storage.at(id) == "StorageBuffer" && !readOnly.contains(type) && !readOnly.contains(id)))
@@ -247,7 +249,8 @@ namespace NGIN::ShaderCompiler
         std::set<std::tuple<std::uint32_t, std::uint32_t, BindingKind>> used;
         for (const auto& [name, resource] : resources)
         {
-            const auto group = format == Format::SpirV ? BindingKind::ShaderResource : resource.kind;
+            const auto group = format == Format::SpirV || resource.kind == BindingKind::AccelerationStructure
+                ? BindingKind::ShaderResource : resource.kind;
             if (!used.emplace(resource.space, resource.slot, group).second)
                 throw std::runtime_error("conflicting descriptor slot for " + name);
         }

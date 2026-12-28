@@ -38,7 +38,7 @@ namespace NGIN::Graphics
 
     namespace Detail
     {
-        enum class Kind { Buffer, Texture, Pipeline };
+        enum class Kind { Buffer, Texture, Pipeline, AccelerationStructure };
 
         // Only split copies need multiple outstanding timelines. Whole uses
         // join every fragment and go back to the single point fast path.
@@ -113,6 +113,7 @@ namespace NGIN::Graphics
             auto Supports(Access access) const -> bool
             {
                 if (kind == Kind::Pipeline) return false;
+                if (kind == Kind::AccelerationStructure) return access == Access::ComputeRead;
                 if (owner) return access == Access::Present || access == Access::ColorAttachment;
                 if (kind == Kind::Texture && texture.format == Format::D32Float)
                     return access == Access::DepthWrite || access == Access::DepthRead ||
@@ -432,6 +433,41 @@ namespace NGIN::Graphics
         return Buffer{m_context->Insert(std::move(r))};
     }
 
+    auto Device::CreateAccelerationStructure(std::span<const std::array<float, 3>> vertices,
+                                              QueuePoint* ready) -> Result<AccelerationStructure>
+    {
+        if (vertices.empty() || vertices.size() % 3 || vertices.size() > UINT32_MAX)
+            return Invalid("Expected complete triangles with a 32-bit vertex count");
+        if (!Info().rayQueries) return Invalid("Inline ray queries unavailable", ErrorCode::Unsupported);
+        for (const auto& v : vertices)
+            if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]))
+                return Invalid("Acceleration structure vertices must be finite");
+        auto cmd = Record(Queue::Graphics, "Build triangle acceleration structure");
+        if (!cmd) return std::unexpected(cmd.error());
+        auto native = m_context->Invoke([&] {
+            return cmd->m_recording->payload.encoder->BuildAccelerationStructure(vertices);
+        });
+        if (!native) return std::unexpected(native.error());
+        auto list = cmd->Close();
+        if (!list) return std::unexpected(list.error());
+        auto resource = std::make_shared<Resource>();
+        resource->kind = Kind::AccelerationStructure;
+        resource->native = std::move(*native);
+        // The build changes Undefined to ComputeRead. Submission pins both levels
+        // even when the owner destroys the handle before the GPU reaches it.
+        const AccelerationStructure result{m_context->Insert(resource)};
+        const auto key = (std::uint64_t(result.generation) << 32) | result.slot;
+        list->m_recording->payload.uses.emplace(key, Use{resource, Access::Undefined, Access::ComputeRead});
+        auto point = Submit(std::move(*list));
+        if (!point)
+        {
+            static_cast<void>(Destroy(result));
+            return std::unexpected(point.error());
+        }
+        if (ready) *ready = *point;
+        return result;
+    }
+
     static auto CheckTexture(const TextureDesc& desc, const DeviceInfo& limits) -> Result<void>
     {
         if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA32Float ||
@@ -531,14 +567,22 @@ namespace NGIN::Graphics
         if (task && !Info().taskShaders)
             return Invalid("Task shaders unavailable on this device", ErrorCode::Unsupported);
         std::uint64_t textures = 0, stores = 0;
+        bool acceleration = false;
         for (const auto& layout : desc.bindings)
         {
             const bool buffer = layout.type == BindingType::ReadBuffer || layout.type == BindingType::WriteBuffer;
             const bool storage = layout.type == BindingType::StorageTexture;
             if ((depthOnly && !desc.maskedDepth && !buffer) || layout.type < BindingType::ReadBuffer ||
-                layout.type > BindingType::StorageTexture || (buffer && (!layout.stride || layout.stride % 4)) ||
+                layout.type > BindingType::AccelerationStructure || (buffer && (!layout.stride || layout.stride % 4)) ||
                 (!compute && (layout.type == BindingType::WriteBuffer || storage)))
                 return Invalid("Invalid binding type or structured buffer stride");
+            if (layout.type == BindingType::AccelerationStructure)
+            {
+                if (!compute || layout.stride || acceleration)
+                    return Invalid("Expected one compute acceleration structure with zero stride");
+                if (!Info().rayQueries) return Invalid("Inline ray queries unavailable", ErrorCode::Unsupported);
+                acceleration = true;
+            }
             if (storage ? (!IsStorageFormat(layout.storageFormat) || layout.stride) :
                           layout.storageFormat != Format::NoColor)
                 return Invalid("Invalid storage image format");
@@ -553,7 +597,8 @@ namespace NGIN::Graphics
                 const auto end = std::uint64_t(layout.slot) + layout.count;
                 if (end > (std::uint64_t{1} << 32)) return Invalid("Descriptor range overflows");
                 for (const auto& other : desc.bindings)
-                    if ((other.type == BindingType::SampledTexture || other.type == BindingType::ReadBuffer) &&
+                    if ((other.type == BindingType::SampledTexture || other.type == BindingType::ReadBuffer ||
+                         other.type == BindingType::AccelerationStructure) &&
                         other.slot > layout.slot && other.slot < end)
                         return Invalid("Overlapping shader resource register ranges");
                 textures += layout.count;
@@ -810,7 +855,8 @@ namespace NGIN::Graphics
         if (m_recording->restricted) return State("Pass cannot override declared resource transitions");
         auto r = m_recording->Pin(handle, before);
         if (!r) return std::unexpected(r.error());
-        if (!(*r)->Supports(after) || (before != Access::Undefined && !(*r)->Supports(before)))
+        if ((*r)->kind == Kind::AccelerationStructure || !(*r)->Supports(after) ||
+            (before != Access::Undefined && !(*r)->Supports(before)))
             return Invalid("Access incompatible with resource");
         auto result = m_recording->context->Invoke([&] {
             return m_recording->payload.encoder->Barrier(*(*r)->native, before, after);
@@ -1007,6 +1053,12 @@ namespace NGIN::Graphics
                     return Invalid("Invalid sampler filter, LOD range or anisotropy");
                 if (s.maxAnisotropy > record.context->backend->Info().maxAnisotropy)
                     return Invalid("Sampler exceeds maxAnisotropy", ErrorCode::Unsupported);
+            }
+            else if (layout.type == BindingType::AccelerationStructure)
+            {
+                auto resource = record.Get(binding.resource, Kind::AccelerationStructure, Access::ComputeRead);
+                if (!resource) return std::unexpected(resource.error());
+                native = (*resource)->native.get();
             }
             else
             {

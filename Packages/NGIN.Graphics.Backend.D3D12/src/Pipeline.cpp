@@ -94,12 +94,13 @@ namespace NGIN::Graphics::D3D12::Detail
                 const auto& binding = bindings[i];
                 auto& parameter = parameters[i];
                 parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-                if (binding.type == BindingType::ReadBuffer || binding.type == BindingType::WriteBuffer)
+                if (binding.type == BindingType::ReadBuffer || binding.type == BindingType::WriteBuffer ||
+                    binding.type == BindingType::AccelerationStructure)
                 {
                     if (!pipeline.compute && !mesh)
                         parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
-                    parameter.ParameterType = binding.type == BindingType::ReadBuffer
-                        ? D3D12_ROOT_PARAMETER_TYPE_SRV : D3D12_ROOT_PARAMETER_TYPE_UAV;
+                    parameter.ParameterType = binding.type == BindingType::WriteBuffer
+                        ? D3D12_ROOT_PARAMETER_TYPE_UAV : D3D12_ROOT_PARAMETER_TYPE_SRV;
                     parameter.Descriptor = {binding.slot, 0};
                     cost += 2;
                 }

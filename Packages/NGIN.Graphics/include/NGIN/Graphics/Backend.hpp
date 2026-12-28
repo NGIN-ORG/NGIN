@@ -73,6 +73,11 @@ namespace NGIN::Graphics
             return std::unexpected(Error{ErrorCode::Unsupported, "GPU timestamp queries unavailable"});
         }
         virtual auto Barrier(NativeResource&, Access before, Access after) -> Result<void> = 0;
+        /// A dedicated graphics recording owns all temporary input and scratch allocations.
+        virtual auto BuildAccelerationStructure(std::span<const std::array<float, 3>>) -> Result<NativePtr>
+        {
+            return std::unexpected(Error{ErrorCode::Unsupported, "Inline ray queries unavailable"});
+        }
         virtual auto CopyBuffer(NativeResource& src, std::uint64_t srcOffset, NativeResource& dst,
                                 std::uint64_t dstOffset, std::uint64_t bytes) -> Result<void> = 0;
         virtual auto CopyTexture(NativeResource& texture, NativeResource& buffer,

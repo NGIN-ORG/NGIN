@@ -178,6 +178,21 @@ ctest --test-dir build/graphics --output-on-failure --no-tests=error
   `ctest --test-dir build/graphics -R Camera --output-on-failure` for the
   enabled providers. The visibility executable retains its existing dependencies.
 
+## Check portable triangle queries
+
+The [triangle fixture](tests/RayQuery.cpp) builds an opaque triangle list
+and checks nearest-hit IDs, distances and a miss through the same
+[compute shader](tests/Triangles.ray.cs.hlsl) on Vulkan and D3D12. It
+also checks reflection, malformed inputs, resource lifetime and the
+dependency between graphics and compute. CTest skips adapters without
+usable inline queries.
+
+```powershell
+cmake -S Examples/Hello.Graphics -B build/rays86 -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_GRAPHICS_EXAMPLE_RAY_QUERIES=ON -DNGIN_GRAPHICS_EXAMPLE_VALIDATION=ON
+cmake --build build/rays86 --target NGINRayQueryTests
+ctest --test-dir build/rays86 -R Triangles --output-on-failure -V
+```
+
 ## Measure inline ray shadows
 
 The [Timber test](tests/Timber.cpp) is an opt-in D3D12 experiment on

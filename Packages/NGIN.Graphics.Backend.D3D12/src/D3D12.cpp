@@ -226,9 +226,10 @@ namespace NGIN::Graphics::D3D12::Detail
             if (FAILED(hr = m_device->CreateCommandSignature(&compute, nullptr, IID_PPV_ARGS(&m_computeSignature))))
                 return Failure(hr, "CreateCommandSignature for Dispatch");
             D3D12_FEATURE_DATA_SHADER_MODEL model{D3D_SHADER_MODEL_6_5};
-            if (m_info.nativeMeshShader.value_or(false) &&
-                SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model, sizeof(model))) &&
-                model.HighestShaderModel >= D3D_SHADER_MODEL_6_5)
+            const bool sm65 = SUCCEEDED(m_device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model, sizeof(model))) &&
+                              model.HighestShaderModel >= D3D_SHADER_MODEL_6_5;
+            m_info.rayQueries = sm65 && m_info.nativeRayQuery.value_or(false);
+            if (m_info.nativeMeshShader.value_or(false) && sm65)
             {
                 static_assert(sizeof(DispatchMeshArguments) == sizeof(D3D12_DISPATCH_MESH_ARGUMENTS));
                 draw.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH;

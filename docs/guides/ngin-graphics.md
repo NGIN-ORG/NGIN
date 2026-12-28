@@ -66,10 +66,10 @@ stages when the adapter supports mesh shaders. OpenGL leaves both unknown.
 [Vulkan mesh shader features](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceMeshShaderFeaturesEXT.html).
 
 `nativeRayQuery` reports the DXR 1.1 tier or support for Vulkan ray queries
-and acceleration structures. This is adapter inventory. The portable
-recorder does not expose acceleration structures. The
-[inline shadow experiment](../../Examples/Hello.Graphics/README.md#measure-inline-ray-shadows)
-uses its own D3D12 device and tests shader model support separately.
+and acceleration structures. Check `rayQueries` for usable
+[inline triangle queries](#trace-opaque-triangles). D3D12 also checks
+Shader Model 6.5. Vulkan enables the required features, device address
+allocations and extension entry points on eligible adapters.
 [Vulkan ray query requirements](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_ray_query.html)
 and [DirectX Raytracing specification](https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html).
 
@@ -285,6 +285,36 @@ For masked casters set `PipelineDesc::maskedDepth` and supply a pixel
 shader that performs a coverage test without producing any color outputs.
 See [the coverage shader](../../Examples/Hello.Graphics/tests/Mask.ps.hlsl).
 The shader compiler validates the output mask against the declared targets.
+
+## Trace opaque triangles
+
+When `device.Info().rayQueries` is true, call
+`device.CreateAccelerationStructure(positions, &ready)` with a nonempty
+span of finite `std::array<float, 3>` world positions. Each consecutive
+triple forms one opaque triangle. The build copies the input before
+returning and submits a dedicated graphics command list. It builds a
+single geometry and one identity instance with mask `0xff`. The zero-based
+primitive index maps directly to the triangle's input order. Allocation,
+build and ray traversal costs belong in the application's GI budget.
+
+Use the [query shader](../../Examples/Hello.Graphics/tests/Triangles.ray.cs.hlsl)
+pattern with `BindingLayout{0, BindingType::AccelerationStructure}` and
+`Binding{scene}` at `t0`. One acceleration structure is supported per
+compute pipeline. It remains immutable in `Access::ComputeRead`. No
+caller barrier is permitted. With `RestrictTo`, declare that access.
+On the graphics queue the first dispatch may immediately follow creation.
+To query on another physical queue, pass the optional `QueuePoint* ready`
+at creation and submit the consumer with
+`WaitPoint{ready, Access::ComputeRead}`. Subsequent queue changes also
+require the ordinary dependency on the last use.
+
+Create a replacement to change the triangles. Destroy the old handle
+after recording its last use. The normal submission pins keep the
+geometry alive while the GPU reads it. Only the build command retains
+its input and scratch allocations. The separate
+[D3D12 refit experiment](../../Examples/Hello.Graphics/README.md#measure-inline-ray-shadows)
+uses its own device. In-place refit and procedural geometry are outside
+the portable API.
 
 ## Write typed images on compute
 

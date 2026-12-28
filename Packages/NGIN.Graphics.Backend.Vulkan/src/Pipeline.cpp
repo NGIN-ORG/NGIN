@@ -74,7 +74,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             const auto device = pipeline.context->device;
             std::vector<VkDescriptorSetLayoutBinding> bindings;
             bindings.reserve(desc.bindings.size());
-            uint64_t buffers{}, textures{}, samplers{}, stores{};
+            uint64_t buffers{}, textures{}, samplers{}, stores{}, acceleration{};
             for (const auto& layout : desc.bindings)
             {
                 const auto type = DescriptorType(layout.type);
@@ -84,6 +84,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                     textures += layout.count;
                 else if (type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
                     ++stores;
+                else if (type == VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR)
+                    ++acceleration;
                 else
                     ++samplers;
                 const VkShaderStageFlags visibility = compute ? VkShaderStageFlags{VK_SHADER_STAGE_COMPUTE_BIT} :
@@ -91,7 +93,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 bindings.push_back({layout.slot, type, layout.count, visibility, nullptr});
             }
             auto set = Structure<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
-            const auto peak = compute ? buffers + textures + samplers + stores : std::max(buffers, textures + samplers);
+            const auto peak = compute ? buffers + textures + samplers + stores + acceleration : std::max(buffers, textures + samplers);
             if (buffers > std::min({limits.maxPerStageDescriptorStorageBuffers, limits.maxDescriptorSetStorageBuffers, limits.maxPerStageResources}) ||
                 textures > std::min(limits.maxPerStageDescriptorSampledImages, limits.maxDescriptorSetSampledImages) ||
                 samplers > std::min(limits.maxPerStageDescriptorSamplers, limits.maxDescriptorSetSamplers) ||
@@ -100,14 +102,17 @@ namespace NGIN::Graphics::Vulkan::Detail
                 // Some adapters expose large texture tables only on the alternate
                 // update-after-bind limits. A recorder still writes each set only once.
                 const auto& wide = pipeline.context->descriptorLimits;
+                const auto& rays = pipeline.context->accelerationLimits;
                 if (!pipeline.context->extendedDescriptors ||
+                    acceleration > std::min(rays.maxPerStageDescriptorUpdateAfterBindAccelerationStructures,
+                                            rays.maxDescriptorSetUpdateAfterBindAccelerationStructures) ||
                     buffers > std::min({wide.maxPerStageDescriptorUpdateAfterBindStorageBuffers,
                                        wide.maxDescriptorSetUpdateAfterBindStorageBuffers, wide.maxPerStageUpdateAfterBindResources}) ||
                     textures > std::min(wide.maxPerStageDescriptorUpdateAfterBindSampledImages, wide.maxDescriptorSetUpdateAfterBindSampledImages) ||
                     samplers > std::min(wide.maxPerStageDescriptorUpdateAfterBindSamplers, wide.maxDescriptorSetUpdateAfterBindSamplers) ||
                     stores > std::min(wide.maxPerStageDescriptorUpdateAfterBindStorageImages, wide.maxDescriptorSetUpdateAfterBindStorageImages) ||
                     peak > wide.maxPerStageUpdateAfterBindResources ||
-                    textures + samplers + buffers + stores > wide.maxUpdateAfterBindDescriptorsInAllPools)
+                    textures + samplers + buffers + stores + acceleration > wide.maxUpdateAfterBindDescriptorsInAllPools)
                     return std::unexpected(Error{ErrorCode::Unsupported, "Pipeline binding layout exceeds Vulkan descriptor limits"});
                 set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
                 pipeline.extendedDescriptors = true;

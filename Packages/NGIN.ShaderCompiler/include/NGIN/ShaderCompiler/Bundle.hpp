@@ -11,7 +11,7 @@ namespace NGIN::ShaderCompiler
     enum class Format { SpirV, Dxil, Glsl };
 
     /// Register classes are distinct in DXIL and share a namespace in SPIR-V.
-    enum class BindingKind { ConstantBuffer, ShaderResource, UnorderedAccess, Sampler };
+    enum class BindingKind { ConstantBuffer, ShaderResource, UnorderedAccess, Sampler, AccelerationStructure };
 
     /// A reflected binding in the backend's own register or descriptor space.
     struct Binding

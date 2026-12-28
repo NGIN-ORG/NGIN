@@ -32,7 +32,7 @@ namespace NGIN::Graphics
     enum class Api { Vulkan, D3D12, OpenGL };
     enum class Queue { Graphics, Compute, Transfer };
     enum class Memory { Device, Upload, Readback };
-    enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler, StorageTexture };
+    enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler, StorageTexture, AccelerationStructure };
     enum class Filter { Nearest, Linear };
     enum class Format
     {
@@ -128,12 +128,13 @@ namespace NGIN::Graphics
         GroupLimits meshLimits{}, taskLimits{};
         std::uint32_t maxMeshVertices{}, maxMeshPrimitives{}, maxTaskPayloadBytes{};
         std::uint32_t maxTextureLayers{};
-        std::optional<bool> nativeRayQuery{}; // Adapter inventory. No portable acceleration structure API yet.
+        std::optional<bool> nativeRayQuery{};
         std::uint32_t maxAnisotropy = 1;
         bool bcTextures = false;
         std::uint32_t maxStorageTextures = 0;
         std::uint32_t maxColorAttachments = 1;
         bool independentBlend = false;
+        bool rayQueries = false; // Inline triangle queries from compute.
     };
 
     struct MemoryBudget

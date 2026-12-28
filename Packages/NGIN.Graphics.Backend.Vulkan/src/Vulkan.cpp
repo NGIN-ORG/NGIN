@@ -264,11 +264,14 @@ namespace NGIN::Graphics::Vulkan::Detail
         auto ray = Structure<VkPhysicalDeviceRayQueryFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR);
         auto acceleration = Structure<VkPhysicalDeviceAccelerationStructureFeaturesKHR>(
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR);
+        auto addresses = Structure<VkPhysicalDeviceBufferDeviceAddressFeatures>(
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES);
         if (has(VK_KHR_RAY_QUERY_EXTENSION_NAME) && has(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME))
         {
             auto supported = Structure<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
             supported.pNext = &ray;
             ray.pNext = &acceleration;
+            acceleration.pNext = &addresses;
             vkGetPhysicalDeviceFeatures2(context.physical, &supported);
         }
         context.info.nativeRayQuery = ray.rayQuery && acceleration.accelerationStructure;
@@ -304,6 +307,33 @@ namespace NGIN::Graphics::Vulkan::Detail
             v13.pNext = &enableMesh;
             extensions.push_back(VK_EXT_MESH_SHADER_EXTENSION_NAME);
         }
+        bool enableRays = false;
+        if (ray.rayQuery && acceleration.accelerationStructure && addresses.bufferDeviceAddress &&
+            has(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME))
+        {
+            auto& limits = context.accelerationLimits;
+            limits.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+            auto properties = Structure<VkPhysicalDeviceProperties2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2);
+            properties.pNext = &limits;
+            vkGetPhysicalDeviceProperties2(context.physical, &properties);
+            VkFormatProperties format{};
+            vkGetPhysicalDeviceFormatProperties(context.physical, VK_FORMAT_R32G32B32_SFLOAT, &format);
+            if ((format.bufferFeatures & VK_FORMAT_FEATURE_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR) &&
+                limits.maxPerStageDescriptorAccelerationStructures && limits.maxDescriptorSetAccelerationStructures)
+            {
+                v12.bufferDeviceAddress = VK_TRUE;
+                acceleration = Structure<VkPhysicalDeviceAccelerationStructureFeaturesKHR>(
+                    VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR);
+                acceleration.accelerationStructure = VK_TRUE;
+                acceleration.pNext = v13.pNext;
+                ray.pNext = &acceleration;
+                v13.pNext = &ray;
+                extensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+                extensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+                extensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
+                enableRays = true;
+            }
+        }
         context.memoryBudget = has(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
         if (context.memoryBudget)
             extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
@@ -323,6 +353,21 @@ namespace NGIN::Graphics::Vulkan::Detail
         create.pQueueCreateInfos = &queues;
         if (auto status = CreateHandle(context.device, vkCreateDevice, context.physical, &create, nullptr); status != VK_SUCCESS)
             return Failure("vkCreateDevice", status);
+        if (enableRays)
+        {
+            context.createAcceleration = reinterpret_cast<PFN_vkCreateAccelerationStructureKHR>(
+                vkGetDeviceProcAddr(context.device, "vkCreateAccelerationStructureKHR"));
+            context.destroyAcceleration = reinterpret_cast<PFN_vkDestroyAccelerationStructureKHR>(
+                vkGetDeviceProcAddr(context.device, "vkDestroyAccelerationStructureKHR"));
+            context.accelerationSizes = reinterpret_cast<PFN_vkGetAccelerationStructureBuildSizesKHR>(
+                vkGetDeviceProcAddr(context.device, "vkGetAccelerationStructureBuildSizesKHR"));
+            context.accelerationAddress = reinterpret_cast<PFN_vkGetAccelerationStructureDeviceAddressKHR>(
+                vkGetDeviceProcAddr(context.device, "vkGetAccelerationStructureDeviceAddressKHR"));
+            context.buildAcceleration = reinterpret_cast<PFN_vkCmdBuildAccelerationStructuresKHR>(
+                vkGetDeviceProcAddr(context.device, "vkCmdBuildAccelerationStructuresKHR"));
+            context.info.rayQueries = context.createAcceleration && context.destroyAcceleration &&
+                context.accelerationSizes && context.accelerationAddress && context.buildAcceleration;
+        }
         if (enableMesh.meshShader)
         {
             context.drawMesh = reinterpret_cast<PFN_vkCmdDrawMeshTasksEXT>(

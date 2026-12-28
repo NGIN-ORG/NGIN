@@ -1,4 +1,5 @@
 #include "VulkanInternal.hpp"
+#include "RayBuild.hpp"
 
 namespace NGIN::Graphics::Vulkan::Detail
 {
@@ -108,6 +109,12 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return stages | m_transitionSources[static_cast<std::size_t>(consumer)];
             }
 
+            auto BuildAccelerationStructure(std::span<const std::array<float, 3>> vertices) -> Result<NativePtr> override
+            {
+                m_build = std::make_unique<RayBuild>(m_context);
+                return m_build->Record(Handle(), vertices);
+            }
+
             auto Barrier(NativeResource& object, Access before, Access after) -> Result<void> override
             {
                 const auto* texture = dynamic_cast<const Texture*>(&object);
@@ -200,6 +207,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                 m_buffers.resize(count);
                 m_images.resize(images);
                 uint32_t image = 0;
+                auto acceleration = Structure<VkWriteDescriptorSetAccelerationStructureKHR>(
+                    VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR);
                 m_writes.resize(count);
                 for (uint32_t i = 0; i < count; ++i)
                 {
@@ -212,6 +221,11 @@ namespace NGIN::Graphics::Vulkan::Detail
                     write.descriptorType = DescriptorType(binding.layout.type);
                     switch (binding.layout.type)
                     {
+                    case BindingType::AccelerationStructure:
+                        acceleration.accelerationStructureCount = 1;
+                        acceleration.pAccelerationStructures = &static_cast<RayScene*>(binding.resource)->top;
+                        write.pNext = &acceleration;
+                        break;
                     case BindingType::ReadBuffer:
                     case BindingType::WriteBuffer:
                     {
@@ -372,16 +386,21 @@ namespace NGIN::Graphics::Vulkan::Detail
                     const bool create = current == pools.size();
                     if (create)
                     {
-                        std::array<VkDescriptorPoolSize, 4> sizes{};
+                        std::array<VkDescriptorPoolSize, 5> sizes{};
                         uint32_t used = 0;
                         for (auto type : {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-                                          VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE})
+                                          VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                                          VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR})
                         {
                             uint32_t count = 0;
                             for (const auto& binding : bindings)
                                 if (DescriptorType(binding.layout.type) == type)
                                     count += binding.layout.count;
-                            if (!pipeline.extendedDescriptors)
+                            if (type == VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR)
+                            {
+                                if (count && !pipeline.extendedDescriptors) count = 128;
+                            }
+                            else if (!pipeline.extendedDescriptors)
                                 count = std::max(512u, count);
                             if (count)
                                 sizes[used++] = {type, count};
@@ -411,6 +430,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             }
 
             std::shared_ptr<Context> m_context;
+            std::unique_ptr<RayBuild> m_build;
             std::unique_ptr<Arena> m_arena;
             bool m_timed{};
             std::array<std::size_t, 2> m_currentPool{};

@@ -24,6 +24,7 @@ namespace NGIN::Graphics
     struct Buffer : ResourceHandle {};
     struct Texture : ResourceHandle {};
     struct Pipeline : ResourceHandle {};
+    struct AccelerationStructure : ResourceHandle {};
     using ColorAttachment = ColorView<Texture>;
     using DepthAttachment = DepthView<Texture>;
 
@@ -183,6 +184,10 @@ namespace NGIN::Graphics
         [[nodiscard]] auto PipelineCache() -> Result<std::vector<std::byte>>;
         [[nodiscard]] auto CreateSwapchain(const SwapchainDesc&) -> Result<std::unique_ptr<Swapchain>>;
         [[nodiscard]] auto CreateBuffer(const BufferDesc&) -> Result<Buffer>;
+        /// Opaque triangle list in world space. Copies vertices and submits the immutable
+        /// build on Graphics. Pass ready to capture a dependency for another queue.
+        [[nodiscard]] auto CreateAccelerationStructure(std::span<const std::array<float, 3>> vertices,
+                                                       QueuePoint* ready = nullptr) -> Result<AccelerationStructure>;
         [[nodiscard]] auto CreateTexture(const TextureDesc&) -> Result<Texture>;
         /// Disjoint single-mip 2D views in mip + layer * mips order. Destroy each handle independently.
         [[nodiscard]] auto CreateTextureSet(const TextureDesc& base, std::uint32_t mips, std::uint32_t layers = 1)
