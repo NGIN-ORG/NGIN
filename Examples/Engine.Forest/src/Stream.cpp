@@ -105,6 +105,7 @@ namespace Forest
     auto Stream::Update(Vec3 eye, Upload upload, void* context) -> bool
     {
         const auto focus = Focus(eye), detail = At(eye);
+        ++m_tick;
         constexpr int outer = FarSide / 2, inner = NearSide / 2, distant = HorizonSide / 2;
         bool dirty = m_startup || focus != m_focus;
         const bool moved = m_detail != detail;
@@ -122,6 +123,7 @@ namespace Forest
             if (result.group.count) upload(context, result.group.first, std::span(job.vertices),
                                            hasProbes(job) ? &job.probes : nullptr);
             m_resident[job.page] = result;
+            if (!m_startup) m_stats.maxRequestFrames = std::max(m_stats.maxRequestFrames, m_tick - job.requested);
             m_stats.uploaded += bytes(job);
             dirty = true;
         };
@@ -163,7 +165,9 @@ namespace Forest
                 return;
             }
             job.busy = true;
+            job.requested = m_tick;
             ++m_stats.pending;
+            m_stats.peakPending = std::max(m_stats.peakPending, m_stats.pending);
             if (!m_workers.Execute(NGIN::Execution::WorkItem([this, &job]() noexcept {
                 try { job.Build(m_landscape, m_probes); }
                 catch (...) { job.failure = std::current_exception(); }
@@ -171,16 +175,25 @@ namespace Forest
             }))) throw std::runtime_error("Unable to schedule a forest cell");
         };
 
-        // Visit nearer rings first. The last ring is a one-cell guard band.
+        // Fill the guard bands before requesting optional refinement.
+        // A diagonal crossing can need two horizon strips and two forest
+        // strips at once. Large understory jobs must not starve either.
         for (int r = 0; r <= distant; ++r)
             for (int z = -r; z <= r; ++z)
                 for (int x = -r; x <= r; ++x)
                 {
                     if (std::max(std::abs(x), std::abs(z)) != r) continue;
-                    const Cell cell{focus.x + x, focus.z + z}, close{detail.x + x, detail.z + z};
+                    const Cell cell{focus.x + x, focus.z + z};
                     if (r <= outer && cell.Wild()) request(cell, Page(cell, false));
-                    if (r <= inner && close.Within()) request(close, Page(close, true));
                     if (cell.Wild()) request(cell, HorizonPage(cell));
+                }
+        for (int r = 0; r <= inner; ++r)
+            for (int z = -r; z <= r; ++z)
+                for (int x = -r; x <= r; ++x)
+                {
+                    if (std::max(std::abs(x), std::abs(z)) != r) continue;
+                    const Cell close{detail.x + x, detail.z + z};
+                    if (close.Within()) request(close, Page(close, true));
                 }
         if (!dirty && !moved) return false;
         m_batches.fill({});

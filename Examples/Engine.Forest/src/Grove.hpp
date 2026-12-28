@@ -71,6 +71,7 @@ namespace Forest
         unsigned active{}, refined{}, trees{}, clumps{}, triangles{}, pending{}, stale{}, uploaded{};
         unsigned peakActive{}, peakUpload{}, missed{};
         unsigned long long totalBytes{}, arenaBytes{};
+        unsigned workers{}, stagingBytes{}, peakPending{}, maxRequestFrames{};
     };
 
     // Independent of the mutable voxel field. Safe to evaluate off thread.

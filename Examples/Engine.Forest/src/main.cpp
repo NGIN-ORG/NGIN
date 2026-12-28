@@ -659,7 +659,7 @@ namespace Forest
                                               o.expedition, renderer.Resident(), renderer.MeshPath(),
                                               {gpu.data(), gpu.Size()}, renderer.PyramidBytes(), o.cameraRoute,
                                               renderer.TemporalBytes(), renderer.ProbeBytes(), renderer.ProbeBakeNs(),
-                                              scRgb, o.paced, o.stationary, o.freezeStream, o.serialStream,
+                                              scRgb, o.paced, o.stationary, o.freezeStream,
                                               o.disableCull, firstPresentNs, peakWorkingSet, peakLocalUsage,
                                               minimumBudget, graphicsP95});
                 std::cout << (o.stationary ? "Stationary" : o.expedition ? "Expedition" : o.cameraRoute ? "Camera" : "Trail") << " benchmark | " << ApiName(info.api)

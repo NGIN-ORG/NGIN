@@ -387,9 +387,13 @@ starting between 23 and 28 m and finishing between 37 and 41 m.
 The [same deformation](shaders/Inputs.hlsli)
 applies to motion, color and both shadow passes. A cold crossing test
 renders independent populations 0.2 mm apart across a cell boundary.
-Three Base workers share at most 16 outstanding jobs. Each frame publishes
+Six Base workers share at most 24 outstanding jobs. Each frame publishes
 up to 12 pages (8,100,000 bytes including probe transfers) on the graphics
-queue. Startup and cuts across multiple cells fill the new view synchronously.
+queue. Three reusable staging buffers reserve 24,300,000 bytes. A buffer
+can be reused when its frame slot completes. Terrain and canopy coverage
+are scheduled before extra near detail. The record includes the longest
+request-to-publication delay in frames and peak queued jobs. Startup and
+cuts across multiple cells fill the new view synchronously.
 The trail keeps a fixed outer ring so restarting does not trigger a cold load.
 The [geometry clipmap technique](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry)
 informed the rolling cache. Run `--dense` on ForestStreamTests for an

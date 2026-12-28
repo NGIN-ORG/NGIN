@@ -110,7 +110,7 @@ namespace Forest
         std::uint64_t probeBytes{};
         std::uint64_t probeBakeNs{};
         bool scRgb{};
-        bool paced{}, stationary{}, freezeStream{}, serialStream{}, disableCull{};
+        bool paced{}, stationary{}, freezeStream{}, disableCull{};
         std::uint64_t firstPresentNs{}, peakWorkingSet{}, peakLocalUsage{}, minimumBudget{};
         double gpuP95Ms{};
     };
@@ -237,7 +237,10 @@ namespace Forest
             {"vsyncRequested", checked(json.Bool(run.paced))},
             {"culling", checked(json.Bool(!run.disableCull))},
             {"frozenStream", checked(json.Bool(run.freezeStream))},
-            {"streamWorkers", checked(json.UInt(run.serialStream ? 1u : 3u))},
+            {"streamWorkers", checked(json.UInt(r.workers))},
+            {"pageStagingBytes", checked(json.UInt(r.stagingBytes))},
+            {"maxRequestFrames", checked(json.UInt(r.maxRequestFrames))},
+            {"peakPending", checked(json.UInt(r.peakPending))},
             {"firstPresentNs", optionalUInt(run.firstPresentNs)},
             {"peakWorkingSetBytes", optionalUInt(run.peakWorkingSet)},
             {"peakLocalUsageBytes", optionalUInt(run.peakLocalUsage)},

@@ -203,6 +203,8 @@ namespace
         };
         settle();
         Check(stream.Stats().stale && stream.Stats().triangles == start.triangles, "Stale page reached active ring");
+        Check(stream.Stats().workers == Stream::Workers && stream.Stats().peakPending > 0 &&
+                  stream.Stats().peakPending <= Stream::InFlight, "Invalid stream concurrency");
         for (int i = 0; i < 13; ++i)
         {
             eye = eye + Vec3{16, 0, 16};

@@ -118,7 +118,7 @@ namespace Forest
 
         struct Slot
         {
-            Buffer upload, view, arguments, count, sprites, hud, bounds;
+            Buffer upload, pageUpload, view, arguments, count, sprites, hud, bounds;
             std::array<Buffer, 2> casterArgs, casterCounts;
             std::optional<QueuePoint> done;
             QueuePoint boundsReady;
@@ -150,7 +150,7 @@ namespace Forest
         bool useProbes{};
         std::uint64_t probeBakeNs{};
         NGIN::Memory::Scoped<Stream> stream;
-        unsigned streamWorkers = 3;
+        unsigned streamWorkers = Stream::Workers;
         bool frozen{};
         std::array<Slot, 3> slots;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, shadowSize;
@@ -336,17 +336,28 @@ namespace Forest
             for (auto& frame : slots) frame.boundsReady = uploaded;
         }
 
-        void UpdateStream(Vec3 eye)
+        void UpdateStream(Vec3 eye, Slot& slot)
         {
             // Restart or an explicit camera cut can skip the guard band.
             // Treat it like scene load, never draw a partially filled horizon.
             if (stream->Cut(eye))
                 stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape(), useProbes, streamWorkers);
+            // Ready pages share a fenced upload buffer. Record the copies only
+            // after the last write, because a recorded source is pinned.
+            struct Region
+            {
+                Buffer target;
+                std::size_t source, destination, length;
+            };
             struct Transfer
             {
                 Impl& renderer;
+                Buffer staging;
+                bool startup;
+                std::array<Region, Stream::UploadLimit * 2> regions{};
+                std::size_t count{}, cursor{};
                 std::optional<CommandRecorder> recording;
-            } transfer{*this};
+            } transfer{*this, slot.pageUpload, stream->Starting()};
             const auto copy = [](void* data, unsigned first, std::span<const PackedVertex> vertices, const ProbePage* page) {
                 auto& transfer = *static_cast<Transfer*>(data);
                 auto& renderer = transfer.renderer;
@@ -360,26 +371,39 @@ namespace Forest
                         Require(transfer.recording->Barrier(renderer.probes, Access::VertexRead, Access::CopyDest));
                 }
                 const auto bytes = std::as_bytes(vertices);
-                auto upload = Require(device.CreateBuffer({bytes.size() + (page ? sizeof(*page) : 0),
-                                                           Memory::Upload, "Forest page"}));
-                Require(device.Write(upload, 0, bytes));
-                if (page) Require(device.Write(upload, bytes.size(), std::as_bytes(std::span(page->samples))));
+                const auto length = bytes.size() + (page ? sizeof(*page) : 0);
+                const auto upload = transfer.startup
+                    ? Require(device.CreateBuffer({length, Memory::Upload, "Initial forest page"}))
+                    : transfer.staging;
+                const auto at = transfer.startup ? 0 : transfer.cursor;
+                Require(device.Write(upload, at, bytes));
+                if (page) Require(device.Write(upload, at + bytes.size(), std::as_bytes(std::span(page->samples))));
+                const auto enqueue = [&](Buffer target, std::size_t offset, std::size_t source, std::size_t size) {
+                    if (transfer.startup)
+                        Require(transfer.recording->CopyBuffer(upload, source, target, offset, size));
+                    else
+                        transfer.regions.at(transfer.count++) = {target, at + source, offset, size};
+                };
                 const unsigned treesAt = renderer.solidCount + 9 + Stream::HorizonVertices;
                 const unsigned detailAt = treesAt + Stream::FarVertices;
                 const Buffer target = first >= detailAt ? renderer.understory : first >= treesAt ? renderer.woods : renderer.mesh;
                 const unsigned base = first >= detailAt ? detailAt : first >= treesAt ? treesAt : 0;
-                Require(transfer.recording->CopyBuffer(upload, 0, target, (first - base) * sizeof(PackedVertex), bytes.size()));
+                enqueue(target, (first - base) * sizeof(PackedVertex), 0, bytes.size());
                 if (page)
                 {
                     const auto slot = (first - treesAt) / Stream::FarCapacity;
                     const auto offset = sizeof(Probe) * ProbePage::Offset(slot);
-                    Require(transfer.recording->CopyBuffer(upload, bytes.size(), renderer.probes, offset, sizeof(*page)));
+                    enqueue(renderer.probes, offset, bytes.size(), sizeof(*page));
                 }
-                Require(device.Destroy(upload));
+                if (transfer.startup) Require(device.Destroy(upload));
+                else transfer.cursor += length;
             };
             if (stream->Update(eye, copy, &transfer)) previousShadow.reset();
             if (transfer.recording)
             {
+                for (const auto& region : std::span(transfer.regions).first(transfer.count))
+                    Require(transfer.recording->CopyBuffer(slot.pageUpload, region.source, region.target,
+                                                           region.destination, region.length));
                 for (auto buffer : {mesh, woods, understory})
                     Require(transfer.recording->Barrier(buffer, Access::CopyDest, Access::VertexRead));
                 if (useProbes) Require(transfer.recording->Barrier(probes, Access::CopyDest, Access::VertexRead));
@@ -419,6 +443,8 @@ namespace Forest
         {
             for (auto &frame : slots)
             {
+                frame.pageUpload = owned.Keep(
+                    device.CreateBuffer({Stream::ByteLimit, Memory::Upload, "Forest streaming staging"}));
                 frame.upload = owned.Keep(
                     device.CreateBuffer({CameraBytes + sizeof(Counters) + SpriteBytes + HudBytes + CellBytes,
                                          Memory::Upload, "Frame staging"}));
@@ -644,7 +670,7 @@ namespace Forest
             constexpr auto cellsAt = hudAt + HudBytes;
             if (stream)
             {
-                if (!frozen) UpdateStream(frame.eye);
+                if (!frozen) UpdateStream(frame.eye, slot);
                 Require(device.Write(slot.upload, cellsAt, std::as_bytes(stream->Batches())));
             }
             if (!frame.sprites.empty()) Require(device.Write(slot.upload, spritesAt, std::as_bytes(frame.sprites)));
@@ -1071,7 +1097,9 @@ namespace Forest
 
     auto Renderer::Resident() const -> Residency
     {
-        return m_impl->stream ? m_impl->stream->Stats() : Residency{};
+        auto stats = m_impl->stream ? m_impl->stream->Stats() : Residency{};
+        stats.stagingBytes = unsigned(m_impl->slots.size()) * Stream::ByteLimit;
+        return stats;
     }
 
     auto Renderer::ProbeBytes() const -> std::uint64_t

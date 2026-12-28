@@ -23,7 +23,7 @@ namespace Forest
         static constexpr unsigned HorizonVertices = HorizonCapacity * HorizonPages, FarVertices = FarCapacity * FarPages;
         static constexpr unsigned NearVertices = NearCapacity * NearPages, Vertices = HorizonVertices + FarVertices + NearVertices;
         static_assert(std::max({HorizonVertices, FarVertices, NearVertices}) * sizeof(PackedVertex) < 128 * 1024 * 1024);
-        static constexpr unsigned InFlight = 16, UploadLimit = 12;
+        static constexpr unsigned Workers = 6, InFlight = 24, UploadLimit = 12;
         static constexpr unsigned ByteLimit = 3 * NearCapacity * sizeof(PackedVertex);
 
         // The callback copies the page into staging. All offsets are absolute
@@ -31,15 +31,17 @@ namespace Forest
         // A far geometry page and its optional lighting page publish together.
         using Upload = void (*)(void*, unsigned, std::span<const PackedVertex>, const ProbePage*);
         explicit Stream(unsigned offset, const NGIN::Scene::Landscape& landscape = {}, bool probes = false,
-                        unsigned workers = 3)
+                        unsigned workers = Workers)
             : m_offset(offset), m_landscape(landscape), m_probes(probes), m_workers(workers, InFlight)
         {
             m_stats.arenaBytes = Vertices * (sizeof(PackedVertex) + sizeof(unsigned));
+            m_stats.workers = workers;
         }
         auto Update(Vec3 eye, Upload upload, void* context) -> bool;
         auto Cut(Vec3 eye) const -> bool;
         auto Batches() const -> std::span<const Group> { return m_batches; }
         auto Stats() const -> const Residency& { return m_stats; }
+        auto Starting() const -> bool { return m_startup; }
         auto Landscape() const -> const NGIN::Scene::Landscape& { return m_landscape; }
 
       private:
@@ -54,14 +56,14 @@ namespace Forest
             Resident result{};
             NGIN::Containers::Vector<PackedVertex> vertices;
             ProbePage probes;
-            unsigned page{};
+            unsigned page{}, requested{};
             bool busy{};
             std::exception_ptr failure;
             std::atomic<bool> ready{};
             void Build(const NGIN::Scene::Landscape& landscape, bool bake);
         };
 
-        unsigned m_offset;
+        unsigned m_offset, m_tick{};
         NGIN::Scene::Landscape m_landscape;
         bool m_probes{};
         bool m_startup{true};
