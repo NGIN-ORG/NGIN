@@ -270,6 +270,82 @@ namespace
 
 namespace NGIN::Assets
 {
+    auto CookOverrides(std::span<const Byte> source, std::span<const MeshOverride> changes)
+        -> Utilities::Expected<std::vector<Byte>, std::string_view>
+    {
+        using namespace Format;
+        using Error = Utilities::Unexpected<std::string_view>;
+        const auto pack = PackView::Open(source);
+        if (!pack) return Error(pack.error());
+        std::vector<const MeshOverride*> sorted;
+        for (const auto& change : changes)
+        {
+            if (!pack->Mesh(change.mesh)) return Error("Missing mesh for authoring layer");
+            if (!pack->Texture(change.texture)) return Error("Missing base texture for authoring layer");
+            if (change.material.shading == MaterialTemplate::Palette &&
+                (change.material.normal.value || change.material.orm.value || change.material.reserved ||
+                 change.material.parameters != MaterialParameters{}))
+                return Error("Palette cannot hold material parameters");
+            for (auto v : change.uvScale)
+                if (!std::isfinite(v) || v <= 0) return Error("UV scale must be finite and positive");
+            sorted.push_back(&change);
+        }
+        std::ranges::sort(sorted, {}, [](const auto* item) { return item->mesh.value; });
+        for (UIntSize i = 1; i < sorted.size(); ++i)
+            if (sorted[i]->mesh == sorted[i - 1]->mesh) return Error("Duplicate mesh authoring layer");
+
+        const auto tableSize = pack->Count() * sizeof(Entry);
+        std::vector<Byte> bytes(sizeof(Header) + tableSize);
+        bytes.reserve(source.size());
+        UIntSize next{};
+        for (UIntSize i = 0; i < pack->Count(); ++i)
+        {
+            const auto offset = sizeof(Header) + i * sizeof(Entry);
+            auto entry = Read<Entry>(source, offset);
+            const auto payload = source.subspan(entry.offset, entry.size);
+            const auto* change = next < sorted.size() && sorted[next]->mesh.value == entry.id ? sorted[next++] : nullptr;
+            const bool surface = change && change->material.shading != MaterialTemplate::Palette;
+            const auto size = change ? UInt64(entry.first) * VertexStride + UInt64(entry.second) * sizeof(UInt32)
+                                       + (surface ? sizeof(Material) : 0) : entry.size;
+            if (size > UINT32_MAX - bytes.size()) return Error("Pack exceeds version 1 size limit");
+            entry.offset = static_cast<UInt32>(bytes.size());
+            entry.size = static_cast<UInt32>(size);
+            bytes.resize(bytes.size() + size);
+            auto* out = bytes.data() + entry.offset;
+            std::memcpy(out, payload.data(), std::min(payload.size(), UIntSize(size)));
+            if (change)
+            {
+                entry.kind = surface ? Kind::MaterialMesh : Kind::Mesh;
+                entry.texture = change->texture.value;
+                const auto vertexBytes = UIntSize(entry.first) * VertexStride;
+                for (UIntSize j = 0; j < vertexBytes; j += VertexStride)
+                {
+                    F32 vertex[5];
+                    std::memcpy(vertex, out + j, sizeof(vertex));
+                    for (int k = 0; k < 3; ++k) vertex[k] -= change->pivot[k];
+                    for (int k = 0; k < 2; ++k) vertex[3+k] *= change->uvScale[k];
+                    std::memcpy(out + j, vertex, sizeof(vertex));
+                }
+                if (surface) std::memcpy(out + size - sizeof(Material), &change->material, sizeof(Material));
+                entry.checksum = Checksum({out, entry.size});
+                const auto revision = [&](AssetId id) -> UInt64 {
+                    const auto image = pack->Texture(id);
+                    return image ? image->revision : 0;
+                };
+                const auto hash = Hashing::FNV1a64(reinterpret_cast<const char*>(out), entry.size);
+                const UInt64 key[]{Version, entry.id, entry.revision, entry.texture, hash, revision(change->texture),
+                                   revision(change->material.normal), revision(change->material.orm)};
+                entry.revision = Hashing::FNV1a64(reinterpret_cast<const char*>(key), sizeof(key));
+            }
+            std::memcpy(bytes.data() + offset, &entry, sizeof(entry));
+        }
+        const Header header{Magic, Version, static_cast<UInt32>(pack->Count()),
+                            Checksum({bytes.data() + sizeof(Header), tableSize})};
+        std::memcpy(bytes.data(), &header, sizeof(header));
+        if (const auto valid = PackView::Open(bytes); !valid) return Error(valid.error());
+        return bytes;
+    }
+
     auto Cook(IO::IFileSystem& fs, std::span<const IO::Path> inputs, std::span<const Byte> cache)
         -> Utilities::Expected<CookedPack, Text::String>
     try
