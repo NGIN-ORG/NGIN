@@ -24,11 +24,14 @@ namespace NGIN::Editor
         const Assets::PackView* pack{};
         const std::filesystem::path* module{}; // Trusted host selection, borrowed for this call
         PreviewWeather weather{};
+        bool streamed{};
+        bool secondView{};
+        std::array<double,3> secondEye{};
     };
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 4;
+        static constexpr std::uint32_t Version = 5;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -41,6 +44,11 @@ namespace NGIN::Editor
         PreviewPick pick{};
         PreviewPlay play{};
         bool supportsWeather{};
+        // Optional streamed world within this provider. The project selects its
+        // own document, ground query and half-extents in world XZ metres.
+        const char* streamScene{};
+        float (*streamGround)(float x, float z, const Scene::Landscape&) noexcept{};
+        std::array<float,2> streamExtent{};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

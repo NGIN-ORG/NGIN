@@ -66,7 +66,7 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the host for version 4.
+creating the context. Rebuild all providers with the host for version 5.
 The host sends `PreviewFrame::weather` by value on each draw. A provider
 that implements those controls sets `PreviewProvider::supportsWeather`.
 The [weather commands](../../../docs/guides/ngin-editor-automation.md)

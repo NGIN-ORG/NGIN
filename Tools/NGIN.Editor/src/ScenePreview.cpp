@@ -59,6 +59,8 @@ namespace NGIN::Editor
         Release();
         m_provider = nullptr;
         m_app.groundHeight = nullptr;
+        m_app.streamExtent = {};
+        m_app.pinnedView = false;
         m_app.previewAvailable = m_app.previewLit = false;
     }
 
@@ -75,6 +77,13 @@ namespace NGIN::Editor
         {
             Release();
             m_app.groundHeight = m_provider->groundHeight;
+            if (m_provider->streamScene && m_app.Document().Document().Name() == m_provider->streamScene)
+            {
+                if (!m_provider->streamGround || !(m_provider->streamExtent[0] > 0 && m_provider->streamExtent[1] > 0))
+                    throw std::runtime_error("Invalid streamed preview provider");
+                m_app.groundHeight = m_provider->streamGround;
+                m_app.streamExtent = m_provider->streamExtent;
+            }
             m_app.previewAvailable = m_app.previewLit = true;
             const auto& keys = m_app.Document().Document().landscape.camera;
             if (keys.Size()) m_app.Seek(F64(keys[0].tick));
@@ -125,16 +134,19 @@ namespace NGIN::Editor
         // In-progress brush samples are drawn by the editor. Rebuild the
         // authored terrain only at the stroke's transaction boundary.
         m_app.previewStats = {};
-        const bool inspect = m_app.Showing(Panel::Details);
+        const bool inspect = m_app.Streaming() || m_app.Showing(Panel::Details);
+        const bool pinned = m_app.Streaming() && m_app.pinnedView;
+        const auto second = pinned ? m_app.pinnedCamera.Origin() : eye;
         const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
             m_app.Document().Document().landscape, {eye.X(), eye.Y(), eye.Z()},
             {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,
             inspect ? m_app.previewView : PreviewView::Lit, inspect ? &m_app.previewStats : nullptr,
-            &m_app.Scene().pack, &m_module, m_app.previewWeather};
+            &m_app.Scene().pack, &m_module, m_app.previewWeather, m_app.Streaming(), pinned,
+            {second.X(), second.Y(), second.Z()}};
         if (auto error = m_provider->draw(m_context, frame)) return Failed(error);
         m_app.previewContext = m_context;
         m_app.previewPick = m_provider->pick;
-        m_app.previewPlay = m_provider->play;
+        m_app.previewPlay = m_app.Streaming() ? nullptr : m_provider->play;
         m_app.supportsWeather = m_provider->supportsWeather;
         return true;
     }

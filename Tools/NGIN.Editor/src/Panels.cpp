@@ -546,6 +546,17 @@ namespace NGIN::Editor
                 if (app.previewLit)
                 {
                     const auto& stats = app.previewStats;
+                    if (app.Streaming())
+                    {
+                        item(app.pinnedView ? "Two views" : "One view",
+                             std::format("{} selected   {} visible", stats.selected, stats.cells));
+                        item("Resident", std::format("{} pages   {:.1f} MiB", stats.pages, stats.arenaBytes / 1048576.));
+                        item("Streaming", std::format("{} queued   {} blending", stats.pending, stats.transitions));
+                        item("Parents", std::format("{} covering gaps", stats.missed));
+                        item("Vegetation", std::format("{} stems   {} proxies", stats.trees, stats.proxies));
+                        item("Terrain + plants", std::format("{:.2f} M triangles", stats.triangles / 1e6));
+                        return;
+                    }
                     item("Visible cells", std::format("{} total   {} detailed", stats.cells, stats.detailCells));
                     item("Submitted", std::format("{} trees   {:.2f} M triangles", stats.trees, stats.triangles / 1e6));
                     item("Residency", std::format("{:.1f} MiB   {} missing", stats.arenaBytes / 1048576., stats.missed));
@@ -743,9 +754,10 @@ namespace NGIN::Editor
                     if (app.previewLit)
                     {
                         constexpr std::string_view views[]{"Lit", "Normals", "Materials", "Distance", "LOD"};
+                        constexpr std::string_view streaming[]{"Lit", "LOD", "Blend", "Error", "Normals"};
                         const auto chosen = c.id == UInt64(app.previewView);
                         if (chosen) Box(x,y,a,b,Selected,2);
-                        caption(views[c.id], chosen ? accent : ink, 12);
+                        caption(app.Streaming() ? streaming[c.id] : views[c.id], chosen ? accent : ink, 12);
                         break;
                     }
                     constexpr std::string_view names[]{"Scene", "LOD", "Overdraw", "Motion", "Bounds", "Freeze"};

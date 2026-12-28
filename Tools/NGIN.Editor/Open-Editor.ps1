@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D', 'Briar', 'Meadow')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin')] [string] $Scene = '3D',
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
     [switch] $Lightweight,
@@ -57,17 +57,18 @@ try {
             if ($LASTEXITCODE) { throw 'Cannot build the lit Briar preview. Use -Lightweight for the cooked editing mesh.' }
         }
     }
-    if ($Scene -eq 'Meadow') {
+    if ($Scene -in 'Meadow', 'Basin') {
         $products = Join-Path (Get-Location).Path 'build/players'
         $player = Join-Path $products 'Engine.Meadow'
         $pack = Join-Path $player 'actions/generated/content.ngap'
         $preview = Join-Path $products 'Meadow.Preview'
         $manifest = 'Examples/Engine.Meadow/Engine.Meadow.nginproj'
-        $course = Join-Path (Get-Location).Path 'Examples/Engine.Meadow/content/kit/alder.scene.json'
+        $document = if ($Scene -eq 'Basin') { 'basin' } else { 'alder' }
+        $course = Join-Path (Get-Location).Path "Examples/Engine.Meadow/content/kit/$document.scene.json"
         $snapshot = Join-Path $output 'Engine.Meadow.json'
         if (!$NoBuild) {
             & $cli stage --project $manifest --configuration Release --output $player
-            if ($LASTEXITCODE) { throw 'Cannot prepare Alder Reach' }
+            if ($LASTEXITCODE) { throw 'Cannot prepare Engine.Meadow' }
             $data = & $cli editor snapshot --project $manifest --configuration Release
             if ($LASTEXITCODE) { throw 'Cannot inspect Engine.Meadow' }
             $data | Set-Content -LiteralPath $snapshot -Encoding utf8NoBOM

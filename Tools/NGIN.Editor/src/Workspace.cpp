@@ -137,6 +137,9 @@ namespace NGIN::Editor
         return Discover(json, {});
     }
 
+    static auto ResolveCookedScene(const Product& product, JSON::ObjectView root, const fs::path& output,
+                                   const fs::path& selected) -> SceneFiles;
+
     auto ResolvePreview(std::string_view workspaceJson, std::string_view snapshotJson, const fs::path& scene,
                         const fs::path& pack, const fs::path& output) -> SceneFiles
     {
@@ -176,7 +179,7 @@ namespace NGIN::Editor
             if (String(fields, "role") != "ActionOutput" || !String(fields, "path").ends_with(".ngap")) continue;
             const auto generated = (output / "actions" / Path(String(fields, "path"))).lexically_normal();
             if (generated != fs::absolute(pack).lexically_normal()) continue;
-            auto resolved = ResolveScene(project, snapshotJson, output);
+            auto resolved = ResolveCookedScene(project, root, output, authored);
             if (resolved.scene != authored || resolved.pack != fs::absolute(pack).lexically_normal())
                 throw std::runtime_error("Preview inputs differ from the project's staged scene and pack");
             return resolved;
@@ -201,7 +204,12 @@ namespace NGIN::Editor
         -> SceneFiles
     {
         const auto snapshot = Snapshot(snapshotJson, "NGIN.EditorProductSnapshot", 1);
-        const auto root = Object(snapshot.Root());
+        return ResolveCookedScene(product, Object(snapshot.Root()), output, {});
+    }
+
+    static auto ResolveCookedScene(const Product& product, JSON::ObjectView root, const fs::path& output,
+                                   const fs::path& selected) -> SceneFiles
+    {
         const auto identity = Object(Field(root, "product"));
         const auto boundary = product.manifest.parent_path();
         if (!Matches(product, identity))
@@ -237,7 +245,10 @@ namespace NGIN::Editor
                 actionOwner = owner;
             }
             else if (pack) SetOnce(files.pack, (boundary / path).lexically_normal(), "staged pack");
-            else SetOnce(files.scene, (boundary / path).lexically_normal(), "authored scene");
+            // Only an explicit preview resolves one of several staged scenes
+            // sharing a cook. Ordinary workspace discovery requires a unique scene.
+            else if (selected.empty() || boundary / path == selected)
+                SetOnce(files.scene, (boundary / path).lexically_normal(), "authored scene");
         }
         if (files.scene.empty() || files.pack.empty() || action.empty())
             throw std::runtime_error("Expected one staged .scene.json, one staged .ngap and its action output");

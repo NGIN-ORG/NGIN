@@ -25,6 +25,11 @@ namespace NGIN::Editor
     {
         std::uint64_t cells{}, detailCells{}, trees{}, triangles{}, arenaBytes{}, uploadBytes{}, missed{};
         double gpuUs{-1}; // Negative when timestamps are unavailable.
+        // Optional streaming counters from the last rendered frame. The
+        // six levels run from the finest pages to the coarsest parents.
+        std::array<unsigned,6> levels{};
+        unsigned pages{}, pending{}, evictions{}, transitions{}, selected{}, denied{}, proxies{};
+        std::uint64_t peakBytes{};
     };
 
     struct PreviewRay

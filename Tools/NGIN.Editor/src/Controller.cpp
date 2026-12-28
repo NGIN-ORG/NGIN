@@ -363,6 +363,8 @@ namespace NGIN::Editor
         previewLit = previewAvailable = flying = false;
         supportsWeather = false;
         previewWeather = {};
+        streamExtent = {};
+        pinnedView = false;
         previewPick = nullptr;
         previewPlay = nullptr;
         previewContext = nullptr;

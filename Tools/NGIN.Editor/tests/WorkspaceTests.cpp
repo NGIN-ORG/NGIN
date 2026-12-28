@@ -94,6 +94,15 @@ namespace
                  "provenance":{"kind":"ProjectStage","owner":"Hills"})");
         Check(ResolvePreview(independent, routes, files.scene, files.pack, root / "preview").scene == files.scene,
               "Another staged route obscured the selected preview scene");
+        const auto second = root / "Game/levels/second.scene.json";
+        const auto shared = ResolvePreview(independent, routes, second, files.pack, files.output);
+        Check(shared.scene == second && shared.pack == files.pack && shared.assetInputs.Size() == 1 &&
+              shared.assetInputs[0] == files.assetInputs[0], "A second scene lost its shared cooked pack or sources");
+        Check(ResolvePreview(independent, routes, files.scene, files.pack, files.output).scene == files.scene,
+              "The first staged entry overrode the explicitly selected scene");
+        Reject([&] { (void)ResolveScene(projects[1], routes, files.output); });
+        Reject([&] { (void)ResolvePreview(independent, Replace(routes, "second.scene", "hill.scene"),
+                                           files.scene, files.pack, files.output); });
         Reject([&] { (void)ResolvePreview(independent, Replace(routes, "second.scene", "hill.scene"),
                                            files.scene, files.pack, root / "preview"); });
         Reject([&] { (void)ResolvePreview(independent, product, root / "other.scene.json", files.pack, root / "out"); });

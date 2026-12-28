@@ -258,7 +258,7 @@ namespace NGIN::Editor
                      return execute(app, action, Index(args, "index", count ? count : app.sources.Size()));
                  }, .disabled=[=](const Controller& app) { return Unavailable(app, action); }, .action=action});
         };
-        choose(A::Overlay,"view.overlay","Select viewport overlay","0 scene, 1 levels, 2 overdraw, 3 motion, 4 bounds. Live preview uses lit, normals, materials, distance, levels.",5);
+        choose(A::Overlay,"view.overlay","Select viewport overlay","0 scene, 1 levels, 2 overdraw, 3 motion, 4 bounds. Live preview uses lit, normals, materials, distance, levels. Streamed worlds use lit, LOD, blend, error, normals.",5);
         choose(A::Project,"project.open","Switch project","Zero-based project index from project.list",0);
         choose(A::Brush,"terrain.brush","Select landscape brush","Brush index 0 to 7",8);
         choose(A::PassStep,"view.pass","Inspect adjacent render pass","0 previous, 1 next",2);
@@ -357,6 +357,79 @@ namespace NGIN::Editor
                {.cloud=.94f,.fog=1.8f,.wetness=1.f,.exposure=1.35f,.wind=1.3f});
         add({.id="view.camera", .label="Inspect camera", .description="View focus, distance and angles in radians",
              .run=[](Controller& app,const Arguments&) {return CameraState(app.camera);}});
+        const auto streamDisabled = [](const Controller& app) -> std::string {
+            if (!app.Streaming()) return "Requires a streamed preview";
+            return app.Playing() ? "Stop play first" : "";
+        };
+        const auto pinnedDisabled = [=](const Controller& app) -> std::string {
+            if (const auto reason = streamDisabled(app); !reason.empty()) return reason;
+            return app.pinnedView ? "" : "Pin a view first";
+        };
+        add({.id="view.stream", .label="Inspect world streaming",
+             .description="Current eye and pin in metres. Page counters reflect the last draw. Levels run fine to coarse.",
+             .run=[](Controller& app,const Arguments&) {
+                 const auto eye = [](const Camera& c) {
+                     const auto p = c.Origin();
+                     return std::format("[{},{},{}]", p.X(), p.Y(), p.Z());
+                 };
+                 const auto& s = app.previewStats;
+                 const auto& n = s.levels;
+                 return std::format(R"({{"eye":{},"pinnedEye":{},"overlay":{},"levels":[{},{},{},{},{},{}],)"
+                                    R"("residentBytes":{},"peakBytes":{},"uploadedBytes":{},"pages":{},"selected":{},)"
+                                    R"("visible":{},"pending":{},"fallback":{},"evictions":{},"transitions":{},"denied":{},)"
+                                    R"("triangles":{},"stems":{},"proxies":{}}})",
+                     eye(app.camera),app.pinnedView ? eye(app.pinnedCamera) : "null",unsigned(app.previewView),
+                     n[0],n[1],n[2],n[3],n[4],n[5],s.arenaBytes,s.peakBytes,s.uploadBytes,s.pages,s.selected,
+                     s.cells,s.pending,s.missed,s.evictions,s.transitions,s.denied,s.triangles,s.trees,s.proxies);
+             }, .disabled=[](const Controller& app)->std::string { return app.Streaming() ? "" : "Requires a streamed preview"; }});
+        add({.id="view.teleport", .label="Teleport to a world position",
+             .description="Set the eye in metres. Omit Y to stand on the ground. Angles match scene camera keys.",
+             .access=Access::Edit,
+             .parameters={{"x",Kind::Number,"East in metres",true},{"z",Kind::Number,"South in metres",true},
+                          {"y",Kind::Number,"Eye height above sea level"},
+                          {"yaw",Kind::Number,"Radians from -Z toward +X"},{"pitch",Kind::Number,"Radians up from horizontal"}},
+             .run=[](Controller& app,const Arguments& args) {
+                 const auto x = Scalar(args,"x",0,-app.streamExtent[0],app.streamExtent[0]);
+                 const auto z = Scalar(args,"z",0,-app.streamExtent[1],app.streamExtent[1]);
+                 const auto y = Scalar(args,"y",1.62 + std::max(0.f,app.Ground(F32(x),F32(z))),-1e6,1e6);
+                 auto c = app.camera;
+                 c.yaw = -Scalar(args,"yaw",-c.yaw,-1e6,1e6);
+                 c.pitch = -Scalar(args,"pitch",-c.pitch,-1.52,1.52);
+                 c.focus = {};
+                 c.focus = Math::Vector3D{x,y,z} - c.Origin();
+                 app.land.running = false;
+                 app.camera = c;
+                 app.Reflow();
+                 return CameraState(c);
+             }, .disabled=streamDisabled});
+        add({.id="view.pin", .label="Pin current view for streaming", .access=Access::Edit,
+             .run=[](Controller& app,const Arguments&) {
+                 app.pinnedCamera = app.camera;
+                 app.pinnedView = true;
+                 return CameraState(app.pinnedCamera);
+             }, .disabled=streamDisabled});
+        add({.id="view.swap", .label="Swap with pinned view", .access=Access::Edit,
+             .run=[](Controller& app,const Arguments&) {
+                 app.land.running = false;
+                 std::swap(app.camera,app.pinnedCamera);
+                 app.Reflow();
+                 return CameraState(app.camera);
+             }, .disabled=pinnedDisabled});
+        add({.id="view.unpin", .label="Release pinned view", .access=Access::Edit,
+             .run=[](Controller& app,const Arguments&) {
+                 app.pinnedView = false;
+                 return CameraState(app.camera);
+             }, .disabled=pinnedDisabled});
+        add({.id="view.nextKey", .label="Jump to next saved camera", .access=Access::Edit,
+             .run=[](Controller& app,const Arguments&) {
+                 const auto& keys = app.Document().Document().landscape.camera;
+                 if (!keys.Size()) throw Error("No saved cameras");
+                 const auto key = std::ranges::find_if(keys,[&](const auto& k){return k.tick > app.land.tick;});
+                 app.land.running = false;
+                 app.Seek(key == keys.end() ? keys[0].tick : key->tick);
+                 app.Reflow();
+                 return CameraState(app.camera);
+             }, .disabled=streamDisabled});
         add({.id="view.setCamera", .label="Position camera", .access=Access::Edit,
              .parameters={{"x",Kind::Number,"Focus X in metres"},{"y",Kind::Number,"Focus Y in metres"},{"z",Kind::Number,"Focus Z in metres"},
                           {"yaw",Kind::Number,"Radians"},{"pitch",Kind::Number,"Radians in [-1.56,1.56]"},

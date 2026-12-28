@@ -137,6 +137,10 @@ namespace NGIN::Editor
         PreviewWeather previewWeather{};
         bool supportsWeather{};
         PreviewDiagnostics previewStats{};
+        std::array<float,2> streamExtent{};
+        bool pinnedView{};
+        Camera pinnedCamera{};
+        [[nodiscard]] auto Streaming() const -> bool { return previewLit && streamExtent[0] > 0; }
         PreviewPick previewPick{};
         PreviewPlay previewPlay{};
         void* previewContext{};

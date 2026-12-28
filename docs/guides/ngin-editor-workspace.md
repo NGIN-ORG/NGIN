@@ -55,6 +55,39 @@ application runs from its stage directory. Refresh the snapshots after
 changing manifests, configurations or workspace membership. Restage a
 player after changing the [asset sources](ngin-assets.md).
 
+## Explore Alder Basin
+
+Open the [Basin scene](../../Examples/Engine.Meadow/content/kit/basin.scene.json)
+with the project's Meadow preview. Rebuild the editor and provider together
+on the first run. Use `-Api vulkan` to try the other backend.
+
+```powershell
+.\Tools\NGIN.Editor\Open-Editor.ps1 -Scene Basin -Api d3d12
+```
+
+The preview starts at the first key on a 90-second camera track. Try this
+comparison before changing the scene.
+
+1. Press **F1** and run **Pin current view for streaming**.
+2. Run **Jump to next saved camera** a few times. Open **Details**, switch
+   between **LOD** and **Blend**, then return to **Lit**. The counters show
+   the resident pages and the work still pending.
+3. Run **Swap with pinned view**. Both eyes request tiles from one shared
+   budget while the viewport draws the active camera. Run **Release pinned
+   view** to let the other region fall back to coarser pages.
+
+Edit the survey post or either tree in the hierarchy. Use **Add camera key**
+to store the current view at the playhead, replacing a key at that tick.
+**Ctrl+S** saves the authored objects and camera track. Pinning, swapping
+and inspecting a layer leave the document untouched. The generated terrain
+and canopy are procedural. The preview does not apply landscape brush
+strokes to these tiles. **F8** shows the cooked editing meshes alone.
+
+The provider selects the streamed world by the document name `Alder Basin`.
+Keep that name when making a working copy. Use `-Scene Meadow` for the
+separate Alder Reach game and its play controls. For exact coordinates,
+see the [live commands](ngin-editor-automation.md#inspect-a-streamed-world).
+
 ## Run project tools
 
 From a developer shell use the launcher above. Open **Projects**
@@ -89,7 +122,11 @@ Standalone scene files and recovery copies have no project actions.
 
 An independent 3D preview can supply `--extra-project <product-snapshot> <absolute-output>`
 alongside `--extra-3d`. The executable must be present in the workspace
-and stage the exact selected scene. The launcher associates Briar with
+and stage the exact selected scene. An explicit preview can select one
+of several staged scenes that share a single cooked pack. Normal workspace
+discovery still requires an unambiguous scene. If a newly added scene
+fails to match a Stage input, rerun the launcher without `-NoBuild` to
+refresh the project snapshot. The launcher associates Briar with
 `Engine.Forest`. Its CLI cook runs the game's generators. To rebuild the
 separate lightweight editing pack, launch with `-Scene Briar` without
 `-NoBuild`.

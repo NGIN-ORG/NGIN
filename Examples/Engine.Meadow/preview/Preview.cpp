@@ -1,6 +1,8 @@
 #include "../src/Geometry.hpp"
 #include "../src/Renderer.hpp"
 #include "../src/Game.hpp"
+#include "../src/Basin.hpp"
+#include "../src/TileStream.hpp"
 #include <NGIN/Editor/Preview.hpp>
 
 #include <cmath>
@@ -31,13 +33,24 @@ namespace
             {
                 if (!source.module)
                     throw std::runtime_error("Missing trusted preview location");
-                auto data = Meadow::LoadGeometry(source.module->parent_path().parent_path() / "trees.bin");
-                renderer.Load(data);
-                for (const auto& m : data.models)
+                const auto kit = source.module->parent_path().parent_path() / "trees.bin";
+                if (source.streamed)
                 {
-                    faces.at(m.id - 101) = m.indices.size() / 3;
-                    bytes += m.vertices.size() * sizeof(Meadow::Vertex) + m.indices.size() * 4 + m.albedo.size() +
-                             m.normal.size();
+                    Meadow::StreamSettings settings;
+                    settings.size = Meadow::LandscapeSize::Reach;
+                    settings.authored = true;
+                    renderer.OpenWorld(kit, settings);
+                }
+                else
+                {
+                    auto data = Meadow::LoadGeometry(kit);
+                    renderer.Load(data);
+                    for (const auto& m : data.models)
+                    {
+                        faces.at(m.id - 101) = m.indices.size() / 3;
+                        bytes += m.vertices.size() * sizeof(Meadow::Vertex) + m.indices.size() * 4 + m.albedo.size() +
+                                 m.normal.size();
+                    }
                 }
                 loaded = true;
             }
@@ -52,11 +65,35 @@ namespace
             const auto& w = source.weather;
             frame.weather = {w.azimuth, w.elevation, w.intensity, w.cloud, w.fog, w.wetness,
                              w.exposure, w.wind * source.landscape.wind, w.quality};
+            frame.weather.ravine = source.streamed;
+            frame.secondView = source.secondView;
+            frame.secondEye = vector(source.secondEye);
             renderer.Preview(frame, {source.target, {source.width, source.height, format}, G::Access::ColorAttachment},
                              {source.left, source.top, source.viewWidth, source.viewHeight});
             if (source.diagnostics)
             {
                 PreviewDiagnostics stats{};
+                if (source.streamed)
+                {
+                    const auto stream = renderer.Streaming();
+                    stats.cells = stream.visible;
+                    stats.trees = stream.individual;
+                    stats.proxies = stream.proxies;
+                    stats.triangles = stream.submitted;
+                    stats.arenaBytes = stream.resident;
+                    stats.peakBytes = stream.peak;
+                    stats.uploadBytes = stream.uploaded;
+                    stats.missed = stream.fallback;
+                    stats.pages = stream.pages;
+                    stats.pending = stream.pending;
+                    stats.evictions = stream.evictions;
+                    stats.transitions = stream.transitions;
+                    stats.selected = stream.selected;
+                    stats.denied = stream.denied;
+                    stats.levels = stream.levels;
+                    *source.diagnostics = stats;
+                    return;
+                }
                 for (const auto& item : source.snapshot.objects)
                 {
                     const auto id = item.mesh.value;
@@ -169,6 +206,9 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         [](float x, float z, const NGIN::Scene::Landscape&) noexcept { return Meadow::Ground(x, z); },
         nullptr,
         Play,
-        true};
+        true,
+        "Alder Basin",
+        [](float x, float z, const NGIN::Scene::Landscape&) noexcept { return Meadow::BasinHeight(x, z); },
+        {1536.f, 2560.f}};
     return &provider;
 }

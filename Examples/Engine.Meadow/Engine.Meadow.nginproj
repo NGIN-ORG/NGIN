@@ -41,6 +41,7 @@
   <Stage>
     <File From="../../build/players/Engine.Meadow/actions/generated/content.ngap" To="content.ngap" />
     <File From="content/kit/alder.scene.json" To="alder.scene.json" />
+    <File From="content/kit/basin.scene.json" To="basin.scene.json" />
     <File From="content/trees.bin" To="trees.bin" />
     <File From="content/NOTICE.txt" To="NOTICE.txt" />
     <File From="content/ProcThreeTree-LICENSE.txt" To="ProcThreeTree-LICENSE.txt" />

@@ -94,6 +94,37 @@ state with `view.weather`. A patch replaces only the supplied fields.
 All fields must validate before anything changes. These are session
 settings. They leave the scene, save state and undo history alone.
 
+## Inspect a streamed world
+
+Add `-Scene Basin` to the paired launch above to open
+[Alder Basin](ngin-editor-workspace.md#explore-alder-basin). These commands
+need the live provider. Stop play and use the lit viewport for navigation.
+Each write uses the edit grant and the [write envelope](#guard-a-change).
+With MCP, pass the document, revision and request ID alongside the tool
+arguments as in the [live test](../../Tools/NGIN.Editor/tests/Basin.py).
+
+| Command | Arguments | Effect |
+| --- | --- | --- |
+| `view.stream` | `{}` | Read current and pinned eye positions, overlay index and the last draw's streaming counters. |
+| `view.pin` | `{}` | Retain a second camera for tile selection. A new pin replaces the previous one. |
+| `view.teleport` | `{"x":-72,"z":88}` | Place the eye 1.62 m above terrain or water. Optional `y` is an absolute altitude. Optional `yaw` and `pitch` use the camera track's radians. |
+| `view.swap`, `view.unpin` | `{}` | Exchange the active and pinned cameras or release the pin. |
+| `view.nextKey` | `{}` | Seek the next authored camera key, wrapping to the first after the last. |
+| `view.overlay` | `{"index":2}` | Select lit (0), LOD (1), blend (2), projected error (3) or normals (4) in Basin. |
+
+Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
+eye position. The general `view.setCamera` command uses the orbit focus.
+Check `view.stream` again after a draw to see tile requests progress.
+`levels` counts selected pages from finest to coarsest before visibility
+culling. A parent can cover an area while finer tiles load (`fallback`)
+or participate in a blend (`transitions`). `residentBytes` describes the
+current tile data. `peakBytes` and cumulative `uploadedBytes` describe
+the lifetime of this streaming context.
+
+To try the Windows integration test after staging, run
+`python -I Tools/NGIN.Editor/tests/Basin.py d3d12` from the repository root.
+It saves edits to a temporary copy. Replace `d3d12` with `vulkan` for Vulkan.
+
 ## Guard a change
 
 On the same connection, read `editor.state` before writing. Copy its document
