@@ -35,6 +35,11 @@ before replacing goldens.
 
 ## Get the source assets right
 
+The [M5.1 oak and hazel trial](../journal/m51-trees/README.md) preserved
+the triangle counts, yet the Blender round trip changed packed wind values
+on 150,462 of 308,124 leaf vertices. The float control preserved every value.
+Retain this test when evaluating importers and runtime packing.
+
 1. **Calibrate.** Keep metres, [camera-relative coordinates](../guides/engine-coordinates.md),
    a grey card, roughness ramp, neutral sphere and known sun direction. Check
    linear HDR energy and final display output separately. Calibrate albedo and
