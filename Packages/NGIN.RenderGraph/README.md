@@ -26,6 +26,14 @@ formats and storage capabilities must match. Buffer sizes must match exactly bec
 can query their element counts. `Compile(outputs, false)` disables both
 forms of reuse for comparison.
 
+Use `Plan::Inspect()` for a printable schedule before recording, or pass
+submission points and drained GPU samples to annotate each measured pass.
+`FrameReport::text` includes queue names, dependencies, external waits,
+barrier counts, resource lifetimes and transient payload bytes. The plan
+allocates all slots together, so its physical payload peak equals
+`textureBytes + bufferBytes`. Compare that sum with `logicalBytes` to see
+the savings from reuse. The report excludes imports and driver overhead.
+
 ## Copy ranges
 
 Import a buffer with `Graph::ImportBuffer(buffer, byteCapacity, initial, ready)`

@@ -111,6 +111,15 @@ namespace NGIN::RenderGraph
         std::vector<Graphics::QueuePoint> ready;
     };
 
+    /// Graph-local payload only. The plan allocates all physical slots together.
+    /// Imported resources, native heap overhead and alignment are excluded.
+    struct FrameReport
+    {
+        std::uint64_t logicalBytes{}, textureBytes{}, bufferBytes{};
+        std::vector<std::optional<double>> passNanoseconds;
+        std::string text;
+    };
+
     /// Passes are indexed in execution order. Each Record call can run on a different worker.
     class Plan
     {
@@ -135,6 +144,11 @@ namespace NGIN::RenderGraph
         [[nodiscard]] auto PassTimings(std::span<const Graphics::QueuePoint> points,
                                        std::span<const Graphics::GpuTiming> samples) const
             -> Graphics::Result<std::vector<std::optional<double>>>;
+        /// Describe the compiled schedule, dependencies, lifetimes and transient peak.
+        /// Supply submission points and drained samples for per-pass GPU intervals.
+        [[nodiscard]] auto Inspect(std::span<const Graphics::QueuePoint> points = {},
+                                   std::span<const Graphics::GpuTiming> samples = {}) const
+            -> Graphics::Result<FrameReport>;
 
     private:
         friend class Graph;

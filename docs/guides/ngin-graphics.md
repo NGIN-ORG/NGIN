@@ -354,7 +354,14 @@ in texture copies.
 `Compile(outputs)` follows the last writers of exported imports and passes
 marked `sideEffect`. It removes unneeded passes and orders surviving uses,
 including read-before-overwrite hazards and explicit `after` dependencies.
-Inspect `Plan::Passes()` for barriers, consumer scopes and waits. Scheduled pass names label native
+Inspect `Plan::Passes()` for barriers, consumer scopes and waits.
+`Plan::Inspect()` returns a printable schedule including dependencies,
+physical slots, inclusive lifetimes and the transient payload peak.
+Pass the frame's submission points and drained timestamp samples to
+`Inspect(points, samples)` to include measured GPU durations. The peak
+counts each allocated texture and buffer slot once, excluding imports,
+padding and driver overhead. Compare with `logicalBytes` before reuse.
+Scheduled pass names label native
 command lists in D3D12 and Vulkan validation runs. A callback
 may bind pipelines and use only its declared resources. The graph supplies
 transitions. Resolve a logical texture or buffer through `resources[handle]` in the

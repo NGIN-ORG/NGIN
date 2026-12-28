@@ -1,7 +1,9 @@
 #include <NGIN/RenderGraph/RenderGraph.hpp>
 #include <algorithm>
 #include <atomic>
+#include <iomanip>
 #include <queue>
+#include <sstream>
 
 namespace NGIN::RenderGraph
 {
@@ -600,5 +602,64 @@ namespace NGIN::RenderGraph
             durations[i] = sample->nanoseconds;
         }
         return durations;
+    }
+
+    auto Plan::Inspect(std::span<const QueuePoint> points, std::span<const GpuTiming> samples) const
+        -> Result<FrameReport>
+    {
+        FrameReport report;
+        if (points.empty() && samples.empty()) report.passNanoseconds.resize(m_passes.size());
+        else
+        {
+            auto timings = PassTimings(points, samples);
+            if (!timings) return std::unexpected(timings.error());
+            report.passNanoseconds = std::move(*timings);
+        }
+
+        constexpr std::array queues{"graphics", "compute", "transfer"};
+        std::ostringstream out;
+        for (std::size_t i = 0; i < m_passes.size(); ++i)
+        {
+            const auto& pass = m_passes[i];
+            out << '[' << i << "] " << queues.at(static_cast<unsigned>(pass.queue)) << ' ' << std::quoted(pass.name);
+            if (const auto ns = report.passNanoseconds[i]) out << " GPU " << *ns / 1000. << " us";
+            if (!pass.dependencies.empty())
+            {
+                out << " after";
+                for (const auto& edge : pass.dependencies) out << ' ' << edge.pass;
+            }
+            for (const auto& wait : pass.externalWaits)
+                out << " wait q" << wait.point.queue << '@' << wait.point.value;
+            out << " barriers " << pass.barriers.size() << '\n';
+        }
+
+        std::vector<bool> textures(PhysicalTextureCount()), buffers(PhysicalBufferCount());
+        const auto append = [&](const auto& span, char kind, std::uint64_t bytes,
+                                std::vector<bool>& seen, std::uint64_t& physical) {
+            if (bytes > UINT64_MAX - report.logicalBytes) return false;
+            report.logicalBytes += bytes;
+            if (!seen[span.slot]) physical += bytes;
+            seen[span.slot] = true;
+            out << kind << span.slot << ' ' << std::quoted(span.desc.label) << " passes [" << span.firstPass
+                << ',' << span.lastPass << "] " << bytes << " bytes\n";
+            return true;
+        };
+        for (const auto& span : m_textures)
+        {
+            const auto& desc = span.desc;
+            const auto block = BlockExtent(desc.format);
+            const auto blocks = std::uint64_t(desc.width / block) * (desc.height / block);
+            const auto size = BytesPerBlock(desc.format);
+            if (blocks > UINT64_MAX / size || !append(span, 'T', blocks * size, textures, report.textureBytes))
+                return Invalid("Transient texture payload overflow");
+        }
+        for (const auto& span : m_buffers)
+            if (!append(span, 'B', span.desc.size, buffers, report.bufferBytes))
+                return Invalid("Transient buffer payload overflow");
+        out << "Transient peak " << report.textureBytes + report.bufferBytes << " bytes ("
+            << report.textureBytes << " textures, " << report.bufferBytes << " buffers), "
+            << report.logicalBytes << " before reuse\n";
+        report.text = std::move(out).str();
+        return report;
     }
 }

@@ -40,7 +40,7 @@ the feature checks. Each failed comparison exits with a nonzero status.
 | `--meshlets` | [Compare a conifer meshlet](src/Meshlets.cpp) on counted indexed, direct mesh, counted mesh and task-amplified paths. Unsupported stages fall back to indexed drawing. |
 | `--depth` | [Reduce a 9 × 7 reversed depth view](src/Depth.cpp) to 5 × 4 tiles on the compute queue. Sample mip 1 in layer 1, check odd edges and verify ranged uploads and readbacks on two sibling views. |
 | `--materials` | [Stream 4,096 textures](src/Materials.cpp) through a non-uniform array. Replace alternating pages while three versions are in flight. Compare every texel in all three outputs. This test requires a 4,096-entry sampled texture table. |
-| `--streaming` | [Stream 16,384 logical IDs](src/Streaming.cpp) through a four-descriptor window. Sample fallback and promoted mip chains and retire the table contents before verifying three frame readbacks. |
+| `--streaming` | [Reserve 16,384 logical IDs](src/Streaming.cpp) and stream a visible subset through a four-descriptor window. Sample fallback and promoted mip chains and retire the table contents before verifying three frame readbacks. |
 | `--transients` | [Generate two compute grids](src/Transients.cpp) in a transient buffer, dispatch both indirectly and check all 24 output cells. Render two images and verify every pixel with and without physical texture reuse. |
 | `--present` | The [optional window test](tests/Presentation.cpp) opens two Win32 or XCB windows, records the retained Settings panel, presents 24 frames with up to three in flight and rebuilds chains after resize. |
 

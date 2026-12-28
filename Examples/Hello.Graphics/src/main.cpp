@@ -204,16 +204,16 @@ namespace
             throw std::runtime_error("Unexpected GPU sample count");
         if (timings)
         {
-            const auto durations = Require(plan.PassTimings(points, samples));
+            const auto report = Require(plan.Inspect(points, samples));
             bool advanced = false;
-            for (std::size_t i = 0; i < durations.size(); ++i)
+            for (const auto& duration : report.passNanoseconds)
             {
-                if (!durations[i] || !std::isfinite(*durations[i]) || *durations[i] < 0)
+                if (!duration || !std::isfinite(*duration) || *duration < 0)
                     throw std::runtime_error("Missing or invalid pass timing");
-                advanced |= *durations[i] > 0;
-                std::cout << plan.Passes()[i].name << " GPU " << *durations[i] / 1000.0 << " us\n";
+                advanced |= *duration > 0;
             }
             if (!advanced) throw std::runtime_error("GPU timestamp counter did not advance");
+            std::cout << report.text;
         }
 
         std::vector<std::uint32_t> result(CounterBytes / 4 + candidates);

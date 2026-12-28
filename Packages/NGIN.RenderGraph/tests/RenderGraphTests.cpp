@@ -163,6 +163,12 @@ int main()
     CHECK(!plan->PassTimings({}, samples));
     const GpuTiming mismatch[] = {{"Draw", points[0], 24}};
     CHECK(!plan->PassTimings(points, mismatch));
+    CHECK(!plan->Inspect(points, mismatch) && !plan->Inspect({}, samples));
+    const auto report = plan->Inspect(points, samples);
+    CHECK(report && report->passNanoseconds == *times && report->logicalBytes == 0);
+    CHECK(report->text.contains("wait q0@8") && report->text.contains("GPU 0 us"));
+    CHECK(report->text.contains("[3] graphics \"Draw\"") && report->text.contains("after 2"));
+    CHECK(!report->text.contains("Dead"));
     Graph cycle;
     cycle.Add({"A", Queue::Graphics, {}, record, true, {1}});
     cycle.Add({"B", Queue::Graphics, {}, record, false, {0}});
@@ -199,6 +205,10 @@ int main()
     CHECK(lifetimes[1].slot != lifetimes[0].slot && lifetimes[0].slot == lifetimes[2].slot);
     CHECK(packed->Passes().back().barriers.at(0).before == Access::FragmentRead);
     CHECK(scratch.Compile({}, false)->PhysicalTextureCount() == 3);
+    const auto packedReport = packed->Inspect();
+    CHECK(packedReport && packedReport->logicalBytes == 3 * 16384 && packedReport->textureBytes == 2 * 16384);
+    CHECK(packedReport->bufferBytes == 0 && !packedReport->text.contains("GPU"));
+    CHECK(scratch.Compile({}, false)->Inspect()->textureBytes == 3 * 16384);
     CHECK(!scratch.Compile(std::array<ResourceHandle, 1>{x}));
     scratch.Add({"Later read", Queue::Graphics, {{x, Access::FragmentRead}}, record, true});
     const auto extended = scratch.Compile();
@@ -239,7 +249,18 @@ int main()
     CHECK(spans[0].slot == spans[2].slot && spans[1].slot != spans[0].slot);
     CHECK(bufferPlan->Passes()[3].barriers[0].before == Access::IndexRead);
     CHECK(buffers.Compile({}, false)->PhysicalBufferCount() == 4);
+    const auto bufferReport = bufferPlan->Inspect();
+    CHECK(bufferReport && bufferReport->bufferBytes == 480 && bufferReport->logicalBytes == 672);
+    CHECK(bufferReport->text.contains("B0 \"second\" passes [3,3] 192 bytes"));
     CHECK(!buffers.Compile(std::array<ResourceHandle, 1>{first}));
     buffers.Add({"Invalid", Queue::Graphics, {{small, Access::ColorAttachment}}, record, true});
     CHECK(!buffers.Compile());
+
+    Graph blocks;
+    const auto bc = *blocks.CreateTexture({16, 8, Format::BC1, "Compressed"});
+    blocks.Add({"Load", Queue::Transfer, {{bc, Access::CopyDest}}, record, true});
+    CHECK(blocks.Compile()->Inspect()->textureBytes == 64);
+    const auto huge = *blocks.CreateTexture({UINT32_MAX, UINT32_MAX, Format::RGBA32Float});
+    blocks.Add({"Too large", Queue::Graphics, {{huge, Access::ColorAttachment}}, record, true});
+    CHECK(!blocks.Compile()->Inspect());
 }
