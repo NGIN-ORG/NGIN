@@ -246,9 +246,81 @@ namespace NGIN::Editor
         return {};
     }
 
-    void Controller::Open(UIntSize index)
+    void Controller::EnableRecovery()
+    {
+        m_recovery = true;
+        const auto status = m_scene->session.ProbeRecovery(m_scene->pack);
+        m_recoveryBlocked = !status || *status != Session::Recovery::None;
+        if (!status) message = std::string("Recovery unavailable. ") + status.error().CStr();
+        else if (m_recoveryBlocked)
+        {
+            m_recoveryConflict = *status == Session::Recovery::Conflict;
+            m_pending = Action::OpenCopy;
+            message.clear();
+            Reflow();
+        }
+    }
+
+    void Controller::RecoveryChoice(Action action)
+    {
+        auto& doc = m_scene->session;
+        if (action == Action::Cancel)
+        {
+            m_pending = {};
+            message = "Draft kept. Save your changes manually or reload to review the draft";
+        }
+        else if (action == Action::ForgetDraft)
+        {
+            if (auto removed = doc.DiscardRecovery(); !removed) { message = removed.error().CStr(); return; }
+            m_recoveryBlocked = false;
+            m_pending = {};
+            message.clear();
+        }
+        else if (action == Action::OpenCopy)
+        {
+            namespace fs = std::filesystem;
+            try
+            {
+                Source copy = sources[active];
+                // A recovery file is a new document. It cannot inherit build
+                // authority or the explicitly selected native preview plugin.
+                copy.files.manifest.clear();
+                copy.files.output.clear();
+                const auto source = copy.files.scene;
+                auto stem = source.stem();
+                if (stem.extension() == ".scene") stem = stem.stem();
+                for (UInt32 i = 1; i <= 1000; ++i)
+                {
+                    auto file = stem;
+                    file += std::format(".recovered-{}.scene.json", i);
+                    copy.files.scene = source.parent_path() / file;
+                    if (fs::exists(copy.files.scene)) continue;
+                    if (auto result = doc.RecoverAs(Path(copy.files.scene), m_scene->pack); !result)
+                    {
+                        message = result.error().CStr();
+                        return;
+                    }
+                    copy.name = std::format("{} (recovered {})", copy.name, i);
+                    sources.PushBack(std::move(copy));
+                    try { Open(sources.Size() - 1, true); }
+                    catch (...) { sources.PopBack(); throw; }
+                    Reflow();
+                    return;
+                }
+                message = "Cannot find a free recovery file name";
+            }
+            catch (const std::exception& e) { message = e.what(); }
+        }
+        Reflow();
+    }
+
+    void Controller::Open(UIntSize index, bool recovered)
     {
         auto next = std::make_unique<OpenScene>(sources[index]);
+        message = recovered ? "Recovered a separate copy. Save applies only to the copy" : "";
+        if (m_recovery && m_scene && (recovered || (!m_recoveryBlocked && Document().Dirty())))
+            if (auto result = m_scene->session.DiscardRecovery(); !result) message = result.error().CStr();
+        m_pending = {};
         m_scene = std::move(next);
         ++m_generation;
         active = index;
@@ -276,6 +348,7 @@ namespace NGIN::Editor
         if (Document().Selected()) selection.PushBack(Document().Selected());
         camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD, .yaw = .18, .pitch = .38};
         camera.Frame(m_sceneViewport, Snapshot(), m_scene->pack);
+        if (m_recovery) EnableRecovery();
         Reflow();
     }
 
@@ -304,6 +377,9 @@ namespace NGIN::Editor
         }
         m_scene->Refresh();
         message.clear();
+        if (m_recovery && !m_recoveryBlocked && !Document().Editing())
+            if (auto result = m_scene->session.Checkpoint(); !result)
+                message = std::string("Recovery not updated. ") + result.error().CStr();
         return true;
     }
 
@@ -367,6 +443,7 @@ namespace NGIN::Editor
 
     void Controller::Invoke(Action action, UInt64 id)
     {
+        if (Recovering()) { RecoveryChoice(action); return; }
         auto& doc = m_scene->session;
         if (Prompt())
         {
@@ -456,6 +533,8 @@ namespace NGIN::Editor
             }
             catch (const std::exception& e) { message = std::string("Kept current assets. ") + e.what(); }
         }
+        else if (action == Action::ProjectJob)
+            jobs.Invoke(id, sources[active].files, doc.Dirty(), message);
         else if (action == Action::Play)
         {
             if (m_play)
@@ -506,10 +585,13 @@ namespace NGIN::Editor
         {
             switch (action)
             {
-            case Action::Close: quit = true; break;
+            case Action::Close:
+                if (m_recovery && !m_recoveryBlocked && doc.Dirty()) (void)doc.DiscardRecovery();
+                quit = true;
+                break;
             case Action::Reload:
             case Action::Project:
-                try { Open(action == Action::Project ? id : active); message.clear(); }
+                try { Open(action == Action::Project ? id : active); }
                 catch (const std::exception& e) { message = e.what(); }
                 break;
             case Action::Save: Apply(doc.Save()); break;
@@ -730,6 +812,7 @@ namespace NGIN::Editor
 
     void Controller::Update(const Platform::InputFrame& input, F64 dt)
     {
+        jobs.Poll(message);
         const auto pressed = [&](Key k) { return input.Pressed(k); };
         const auto down = [&](Key k) { return input.Down(k); };
         if (inputHost != host && Document().Editing()) Abort();
@@ -738,6 +821,7 @@ namespace NGIN::Editor
         const bool wasFlying = flying;
         flying = false;
         if ((m_naming || m_search != Panel::Count) && NameInput(input)) return;
+        if (input.quit && Recovering()) Invoke(Action::Cancel);
         if (input.quit && !Prompt())
         {
             if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) PaintLandscape(false, true);

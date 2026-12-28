@@ -43,6 +43,34 @@ landmarks. The editor can switch between a lightweight cooked view and a
 [live scene preview](docs/scene-preview.md) when a provider is available.
 Use **Lit** in the Scene toolbar or press F8.
 
+## Build or package the selected game
+
+Open **Projects** with **Ctrl+4** and choose **Project tools**. In a
+trusted workspace the [launcher](Open-Editor.ps1) enables validation,
+cooking, building, launching and packaging through the native CLI.
+Save before launching or packaging. Use **Output** to review a task,
+or **Stop** to cancel it and its child processes. Logs are saved under
+`build/editor/logs`. See the [command mapping and troubleshooting guide](../../docs/guides/ngin-editor-workspace.md#run-project-tools).
+
+## Recover unsaved work
+
+Interactive windows checkpoint each committed edit to a hidden sibling
+named `.<scene filename>.ngin-recovery`. Save, undo to the saved revision
+or explicitly discard changes to retire the checkpoint. A drag in progress
+and transient play state are excluded. Bounded tests and captures leave
+recovery files alone.
+
+On restart, **Open copy** validates the draft and opens a numbered sibling
+such as `grove.recovered-1.scene.json`. Existing files are never replaced.
+Ctrl+S now saves the copy. The original remains in Projects. A recovered
+copy uses the cooked view and has no project build or launch actions.
+If the original changed on disk the prompt warns about that conflict.
+**Later** leaves the draft in place and pauses automatic checkpoints for
+this scene. Save new edits manually. Reload the scene to review the draft
+again. **Discard** in the recovery prompt removes only the offered draft.
+If a draft is damaged or incompatible with the current pack, the editor
+keeps it untouched and reports the error. See the [recovery contract](../../docs/guides/ngin-editor-commands.md#recover-committed-edits).
+
 ## Browse scene assets
 
 Open **Assets** and use Ctrl+F to find a mesh by name or ID. Click its
@@ -298,6 +326,23 @@ The standalone test harness cooks a local pack and exercises both views.
 It also tests document interactions using synthetic platform input. The
 controller test saves its copy under the build directory.
 
+`Editor.Recovery` terminates a writer without running destructors, then
+opens the same isolated fixture in a second process. `Editor.PlayStress`
+checks 100 play/stop cycles on both 2D and 3D documents with 513 instances
+and an unsaved edit. After eight warm-ups, post-stop Windows private bytes
+must remain within 8 MiB of baseline.
+
+With desktop tests enabled, `Editor.vulkan.PlayStress` and
+`Editor.d3d12.PlayStress` exercise the full native window on Grove. Run
+the editor with `--verify-play` and the usual scene, pack and API options
+to repeat this check. Each cycle advances four fixed ticks, presents the
+play world, stops and presents the restored edit world. After eight warm-up
+cycles the test samples 100 stops, draining outstanding submissions before
+each measurement. Windows private bytes and GPU usage, when reported, must
+remain within 32 MiB of their separate post-warm-up baselines. The test
+reports baseline, peak and final bytes. It does not record desktop settings
+or save a scene.
+
 ```sh
 cmake -S Tools/NGIN.Editor -B build/editor-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_EDITOR_WINDOW=ON
 cmake --build build/editor-tests
@@ -310,3 +355,28 @@ at configure time. Omit `-DNGIN_EDITOR_WINDOW=ON` without a desktop. Set
 `-DNGIN_EDITOR_VALIDATION=ON` to request API validation. Run the
 [session tests](../../docs/guides/ngin-editor-commands.md#run-the-focused-tests)
 separately for persistence, conflict handling and history.
+
+### Windows play verification
+
+With the test build above, run the focused set from the repository root.
+
+```powershell
+ctest --test-dir build/editor-tests -V -R 'Editor\.(Recovery|.*PlayStress)$'
+.\build\editor-tests\NGIN.Editor.exe --d3d12 --scene Examples/Engine.Scene/content/grove.scene.json --pack build/editor-tests/content.ngap --verify-play
+```
+
+In the M5 Windows Release run on an RTX 4080 the native Grove window
+presented 216 frames per test. Values are bytes sampled after Stop.
+
+| Backend | Private baseline | Private peak | Private final | GPU throughout |
+| --- | ---: | ---: | ---: | ---: |
+| D3D12 | 216,793,088 | 217,468,928 | 217,464,832 | 46,284,800 |
+| D3D12 with API validation | 227,037,184 | 228,585,472 | 228,585,472 | 47,341,568 |
+| Vulkan with API validation | 241,807,360 | 242,860,032 | 242,728,960 | 79,536,128 |
+
+An additional D3D12 run with `NGIN_D3D12_GPU_VALIDATION=1` and
+`--validation` exceeded the 32 MiB gate. Private bytes grew from
+288,026,624 to 382,226,432 while GPU usage held at 52,338,688. A static
+1,300-frame window also showed sustained private memory growth with that
+instrumentation. The cause remains open. The ordinary validation run does
+not enable this extra GPU instrumentation.

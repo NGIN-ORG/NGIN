@@ -21,6 +21,7 @@
 #include <format>
 #include <iostream>
 #include <thread>
+#include "ProcessMemory.hpp"
 
 namespace NGIN::Editor
 {
@@ -659,6 +660,75 @@ namespace NGIN::Editor
             }
         };
 
+        // Every measured cycle must present both worlds. A timeout or surface
+        // resize retries the same phase without advancing the simulation.
+        struct PlayCheck
+        {
+            World::Snapshot edited;
+            UInt64 selected{};
+            UInt64 hostBase{}, hostPeak{}, hostEnd{}, gpuBase{}, gpuPeak{}, gpuEnd{};
+            UInt32 samples{};
+            bool gpuAvailable{};
+
+            void Begin(Controller& app)
+            {
+                edited = app.Snapshot();
+                selected = app.Document().Selected();
+                if (!edited.objects.Size()) throw std::runtime_error("Play verification requires a mesh");
+            }
+
+            void Advance(Controller& app, UInt32 presented)
+            {
+                if (!(presented % 2) && !app.Playing())
+                {
+                    app.Invoke(Action::Play);
+                    Platform::InputFrame input;
+                    input.focused = true;
+                    input.Set(Platform::Key::Right, true);
+                    for (int i = 0; i < 4; ++i) app.Update(input, World::World::FixedSeconds);
+                    if (!app.Playing() || app.Snapshot().tick != 4)
+                        throw std::runtime_error("Rendered play world did not advance");
+                }
+                else if (presented % 2 && app.Playing())
+                {
+                    app.Invoke(Action::Play);
+                    if (app.Playing() || app.Document().Dirty() || app.Document().Selected() != selected ||
+                        app.Snapshot() != edited) throw std::runtime_error("Stop changed the edit world");
+                }
+            }
+
+            void Sample(G::Device& device, NativeFrame& frame)
+            {
+                if (frame.presented % 2 || frame.presented < Options::WarmupCycles * 2) return;
+                frame.display->Drain();
+                const auto budget = device.Budget();
+                hostEnd = PrivateBytes();
+                gpuEnd = budget.usage;
+                if (frame.presented == Options::WarmupCycles * 2)
+                {
+                    hostBase = hostEnd;
+                    gpuBase = gpuEnd;
+                    gpuAvailable = budget.available;
+                }
+                else ++samples;
+                gpuAvailable &= budget.available;
+                hostPeak = std::max(hostPeak, hostEnd);
+                gpuPeak = std::max(gpuPeak, gpuEnd);
+            }
+
+            void Report() const
+            {
+                if (samples != Options::TestCycles) throw std::runtime_error("Rendered play test interrupted");
+                std::cout << samples << " rendered play/stop cycles, post-stop bytes (baseline, peak, final)\n";
+                if (hostBase) std::cout << "Private " << hostBase << ' ' << hostPeak << ' ' << hostEnd << '\n';
+                if (gpuAvailable) std::cout << "GPU " << gpuBase << ' ' << gpuPeak << ' ' << gpuEnd << '\n';
+                else std::cout << "GPU memory budget unavailable\n";
+                constexpr UInt64 growthLimit = 32 * 1024 * 1024;
+                if (hostPeak - hostBase > growthLimit || (gpuAvailable && gpuPeak - gpuBase > growthLimit))
+                    throw std::runtime_error("Rendered play/stop memory grew over 32 MiB after warm-up");
+            }
+        };
+
         // Each OS window owns its swapchain, retained UI, fonts and submission
         // fences. All of them share one document and a single simulation clock.
         void Window(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
@@ -680,6 +750,7 @@ namespace NGIN::Editor
                 }
             }
 
+            if (!options.frames) app.EnableRecovery();
             auto last = Clock::now();
             auto lastPresent = last;
             auto& windows = app.desktop.windows;
@@ -687,6 +758,8 @@ namespace NGIN::Editor
                 frames[i] = std::make_unique<NativeFrame>(windows[i].bounds, "NGIN", i || restored);
             };
             open(0);
+            PlayCheck play;
+            if (options.verifyPlay) play.Begin(app);
             const auto close = [&](int i) {
                 frames[i]->Retire();
                 frames[i].reset();
@@ -750,7 +823,9 @@ namespace NGIN::Editor
                 app.UseWindow(focused);
                 const auto& input = frames[focused]->input;
                 // A detached viewport can still be visible with the main frame minimized.
-                app.Update(input, drawable ? dt : 0.);
+                const auto before = frames[0]->presented;
+                if (options.verifyPlay && !input.quit) play.Advance(app, before);
+                else app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
                 preview.Update(drawable ? dt : 0.);
                 lighting.Update(app);
@@ -767,11 +842,13 @@ namespace NGIN::Editor
                     app.UseWindow(i);
                     frames[i]->Present(app, device, preview, lighting);
                 }
+                if (options.verifyPlay && frames[0]->presented != before) play.Sample(device, *frames[0]);
                 lastPresent = now;
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));
             }
             const auto total = frames[0]->presented;
             for (int i = WindowCount - 1; i >= 0; --i) if (frames[i]) close(i);
+            if (options.verifyPlay) play.Report();
             if (options.verifyDocking)
             {
                 if (check != 3 || app.desktop.HostOf(Panel::Inspector) || app.desktop.HostOf(Panel::View))

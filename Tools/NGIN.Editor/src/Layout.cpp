@@ -32,7 +32,7 @@ namespace NGIN::Editor
     {
         const auto h = Area(panel).h;
         if (panel == Panel::Tree) return Room(h - 46, 28);
-        if (panel == Panel::Projects) return Room(h - 9, 33);
+        if (panel == Panel::Projects) return Room(h - (jobs.Enabled() ? 43 : 9), 33);
         return Room(h - 46, AssetRowHeight());
     }
 
@@ -104,8 +104,8 @@ namespace NGIN::Editor
             if (host) return;
             const float y = height * .5f + 29;
             add(Action::Cancel, center - 183, y, 88, 34);
-            add(Action::Discard, center - 4, y, 86, 34);
-            add(Action::SaveFirst, center + 92, y, 92, 34);
+            add(Recovering() ? Action::ForgetDraft : Action::Discard, center - 12, y, 90, 34);
+            add(Recovering() ? Action::OpenCopy : Action::SaveFirst, center + 86, y, 98, 34);
             return;
         }
         const auto& doc = Document();
@@ -262,8 +262,42 @@ namespace NGIN::Editor
                 const double x = tree.x + 7 + 15. * std::min<UIntSize>(row.depth, 6);
                 controls.PushBack({Action::Fold, row.id, {x, tree.y + 41. + (i - scroll)*28, 17, 27}, true});
             }
-        list(Panel::Projects, Action::Project, projectScroll, sources.Size(), 5, 33,
-             [](UIntSize i) { return i; }, edit);
+        if (jobs.page == JobPage::Projects)
+            list(Panel::Projects, Action::Project, projectScroll, sources.Size(), jobs.Enabled() ? 39 : 5, 33,
+                 [](UIntSize i) { return i; }, edit);
+        if (const auto p = Area(Panel::Projects); p.w && jobs.Enabled())
+        {
+            const auto button = [&](JobAction choice, double x, double y, double w, bool enabled = true) {
+                controls.PushBack({Action::ProjectJob, UInt64(choice), {p.x + x, p.y + y, w, 27}, enabled});
+            };
+            const auto target = !sources[active].files.manifest.empty();
+            if (jobs.page == JobPage::Projects)
+                button(JobAction::Open, 6, 5, p.w - 12, target || jobs.state != JobState::Idle);
+            else
+            {
+                button(JobAction::Back, 6, 5, 47);
+                if (jobs.page == JobPage::Actions)
+                {
+                    constexpr JobAction actions[]{JobAction::Validate, JobAction::Cook, JobAction::Build,
+                                                  JobAction::Launch, JobAction::Package, JobAction::Output};
+                    const auto column = (p.w - 10.) / 3;
+                    for (int i = 0; i < 6; ++i)
+                    {
+                        const bool enabled = actions[i] == JobAction::Output ? jobs.state != JobState::Idle :
+                            target && !jobs.Running();
+                        button(actions[i], 7 + (i % 3) * column, 39 + (i / 3) * 32, column - 4, enabled);
+                    }
+                }
+                else
+                {
+                    if (jobs.Running()) button(JobAction::Stop, p.w - 55, 5, 49, jobs.state == JobState::Running);
+                    const auto column = (p.w - 10.) / 3;
+                    button(JobAction::Earlier, 7, p.h - 31, column - 4, jobs.offset + 1 < jobs.lines.size());
+                    button(JobAction::Later, 7 + column, p.h - 31, column - 4, jobs.offset != 0);
+                    button(JobAction::Tail, 7 + 2 * column, p.h - 31, column - 4, jobs.offset != 0);
+                }
+            }
+        }
         const auto step = AssetRowHeight();
         list(Panel::Assets, Action::Asset, assetScroll, m_scene->visibleMeshes.Size(), 41, step,
              [&](UIntSize i) { return m_scene->visibleMeshes[i]; }, edit);

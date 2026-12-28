@@ -5,6 +5,7 @@
 #include "Docking.hpp"
 #include "Viewport.hpp"
 #include "Workspace.hpp"
+#include "ProjectJobs.hpp"
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Editor/Session.hpp>
 #include <NGIN/Editor/PreviewQuery.hpp>
@@ -63,7 +64,8 @@ namespace NGIN::Editor
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
-        Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse
+        Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse, ProjectJob,
+        OpenCopy, ForgetDraft
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -83,6 +85,9 @@ namespace NGIN::Editor
     {
     public:
         explicit Controller(Containers::Vector<Source> projects);
+        void EnableRecovery();
+        [[nodiscard]] auto Recovering() const -> bool { return m_pending == Action::OpenCopy; }
+        [[nodiscard]] auto RecoveryConflict() const -> bool { return m_recoveryConflict; }
         void Resize(UInt32 width, UInt32 height);
         void UseWindow(int index);
         void Reflow();
@@ -173,6 +178,7 @@ namespace NGIN::Editor
         void Seek(F64 tick);
 
         Containers::Vector<Source> sources;
+        ProjectJobs jobs;
         UIntSize active{}, scroll{}, projectScroll{};
         Containers::Vector<Control> controls;
         Camera camera;
@@ -213,7 +219,9 @@ namespace NGIN::Editor
         } capture;
 
     private:
-        void Open(UIntSize index);
+        void Open(UIntSize index, bool recovered = false);
+        void RecoveryChoice(Action action);
+        bool m_recovery{}, m_recoveryBlocked{}, m_recoveryConflict{};
         void ProjectLink(Action action);
         std::string m_sourceProject;
         UInt64 m_sourceObject{};

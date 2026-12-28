@@ -9,9 +9,9 @@ foreach(package Reflection Editor World Platform ShaderCompiler Graphics.Backend
     add_subdirectory("${packages}/NGIN.${package}" "${package}")
 endforeach()
 
-add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Layout.cpp src/Landscape.cpp src/Interaction.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp)
+add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Layout.cpp src/Landscape.cpp src/Interaction.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp src/ProjectJobs.cpp)
 target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGIN::Platform::Input NGIN::Base::Serialization
-    PRIVATE NGIN::Assets::Cooking)
+    PRIVATE NGIN::Assets::Cooking NGIN::Base::IO)
 add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp src/Previews.cpp src/ScenePreview.cpp)
 target_link_libraries(NGIN.Editor PRIVATE EditorModel NGIN::Base::IO NGIN::Platform NGIN::Renderer::TwoD NGIN::Renderer::ThreeD
     NGIN::UI::Renderer::Graphics NGIN::Graphics::Vulkan NGIN::ShaderCompiler::Live)
@@ -36,7 +36,7 @@ add_custom_target(EditorAssets ALL DEPENDS "${pack}")
 set_property(TARGET NGIN.Graphics PROPERTY POSITION_INDEPENDENT_CODE ON)
 add_library(EditorPreviewFixture MODULE tests/PreviewFixture.cpp)
 target_link_libraries(EditorPreviewFixture PRIVATE NGIN::Editor NGIN::World NGIN::Graphics)
-foreach(test Transform Viewport Controller Workspace Docking)
+foreach(test Transform Viewport Controller Workspace Docking Job)
     add_executable(Editor${test}Tests tests/${test}Tests.cpp)
     target_link_libraries(Editor${test}Tests PRIVATE EditorModel)
     set(args)
@@ -48,6 +48,15 @@ foreach(test Transform Viewport Controller Workspace Docking)
         list(APPEND args "${content}" "${CMAKE_CURRENT_BINARY_DIR}/edits")
     endif()
     add_test(NAME Editor.${test} COMMAND Editor${test}Tests ${args})
+endforeach()
+
+add_executable(EditorResilienceTests tests/ResilienceTests.cpp)
+target_link_libraries(EditorResilienceTests PRIVATE EditorModel)
+add_dependencies(EditorResilienceTests EditorAssets)
+foreach(mode Recovery PlayStress)
+    add_test(NAME Editor.${mode} COMMAND "${CMAKE_COMMAND}"
+        "-DTEST=$<TARGET_FILE:EditorResilienceTests>" "-DPACK=${pack}" "-DMODE=${mode}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/Resilience.cmake")
 endforeach()
 
 set(flags)
@@ -88,6 +97,10 @@ foreach(api IN LISTS apis)
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     endforeach()
     if(NGIN_EDITOR_WINDOW)
+        add_test(NAME Editor.${api}.PlayStress COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
+            --pack "${pack}" --verify-play ${flags})
+        set_tests_properties(Editor.${api}.PlayStress PROPERTIES RUN_SERIAL TRUE TIMEOUT 90
+            FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
         add_test(NAME Editor.${api}.Window COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
             --pack "${pack}" --frames 12 ${flags})
         set_tests_properties(Editor.${api}.Window PROPERTIES RUN_SERIAL TRUE TIMEOUT 90

@@ -91,7 +91,7 @@ namespace NGIN::Editor
         }
     }
 
-    auto ReadWorkspace(std::string_view json) -> Products
+    static auto Discover(std::string_view json, const fs::path& preview) -> Products
     {
         const auto snapshot = Snapshot(json, "NGIN.EditorWorkspaceSnapshot", 2);
         Products products;
@@ -117,7 +117,7 @@ namespace NGIN::Editor
                     continue;
                 const auto id = String(fields, "id");
                 const bool flat = Contains(twoD, id), spatial = Contains(threeD, id);
-                if (flat == spatial) continue;
+                if (flat == spatial && (flat || preview.empty() || Path(String(fields, "manifest")) != preview)) continue;
                 const auto capabilities = Array(fields, "capabilities");
                 if (!Contains(capabilities, "Inspect") || !Contains(capabilities, "Stage")) continue;
                 const auto manifest = Path(String(fields, "manifest"));
@@ -130,6 +130,48 @@ namespace NGIN::Editor
             }
         }
         return products;
+    }
+
+    auto ReadWorkspace(std::string_view json) -> Products
+    {
+        return Discover(json, {});
+    }
+
+    auto ResolvePreview(std::string_view workspaceJson, std::string_view snapshotJson, const fs::path& scene,
+                        const fs::path& pack, const fs::path& output) -> SceneFiles
+    {
+        const auto snapshot = Snapshot(snapshotJson, "NGIN.EditorProductSnapshot", 1);
+        const auto root = Object(snapshot.Root());
+        const auto identity = Object(Field(root, "product"));
+        const auto projects = Discover(workspaceJson, Path(String(identity, "manifest")));
+        const auto& project = ResolveProduct(projects, snapshotJson);
+        if (project.pipeline != Pipeline::ThreeD || !output.is_absolute() ||
+            Field(Object(Field(root, "capabilities")), "fileRoles").TryBool() != true)
+            throw std::runtime_error("Expected a 3D preview project, staged file roles and an absolute output");
+        const auto boundary = project.manifest.parent_path();
+        const auto selected = fs::absolute(scene).lexically_normal();
+        fs::path authored;
+        for (const auto item : Array(root, "fileRoles"))
+        {
+            const auto fields = Object(item);
+            if (String(fields, "role") != "StageInput") continue;
+            const auto text = String(fields, "path");
+            if (!text.ends_with(".scene.json")) continue;
+            const auto owner = Object(Field(fields, "provenance"));
+            const auto path = Path(text);
+            if (path.empty() || path.has_root_path() || *path.begin() == ".." ||
+                Field(fields, "generated").TryBool() != false || String(fields, "kind") != "ProjectFile" ||
+                String(owner, "kind") != "ProjectStage" || String(owner, "owner") != project.name.View())
+                throw std::runtime_error("Invalid staged preview scene");
+            if (boundary / path == selected) SetOnce(authored, boundary / path, "preview scene");
+        }
+        if (authored.empty())
+            throw std::runtime_error("Preview scene does not match the project's Stage input");
+        SceneFiles files{authored, pack};
+        files.configuration = String(Object(Field(root, "context")), "configuration");
+        files.manifest = project.manifest;
+        files.output = output.lexically_normal();
+        return files;
     }
 
     auto ResolveProduct(const Products& products, std::string_view snapshotJson) -> const Product&
@@ -193,6 +235,8 @@ namespace NGIN::Editor
         if (directory.filename() != "actions" || directory / action != files.pack ||
             (!output.empty() && (fs::absolute(output) / "actions").lexically_normal() != directory))
             throw std::runtime_error("Build output and cooked pack do not match the project's Stage input");
+        files.manifest = product.manifest;
+        files.output = directory.parent_path();
 
         // A product can also compile shaders or run another generator. Only
         // use files selected by the exact declaration that produced the pack.

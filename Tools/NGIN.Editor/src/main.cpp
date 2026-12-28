@@ -23,9 +23,15 @@ namespace
         return std::move(*bytes);
     }
 
-    auto Sources(int argc, char** argv, Options& options, bool& inspect, bool& terrain) -> Containers::Vector<Source>
+    struct Tools
     {
-        fs::path scene, pack, workspace, extra, extraPack;
+        fs::path cli, root;
+    };
+
+    auto Sources(int argc, char** argv, Options& options, bool& inspect, bool& terrain, Tools& tools)
+        -> Containers::Vector<Source>
+    {
+        fs::path scene, pack, workspace, extra, extraPack, extraProject, extraOutput;
         Containers::Vector<fs::path> snapshots;
         bool flat = false, openExtra = false;
         for (int i = 1; i < argc; ++i)
@@ -40,6 +46,18 @@ namespace
             else if (arg == "--workspace") workspace = next();
             else if (arg == "--product") snapshots.EmplaceBack(next());
             else if (arg == "--extra-3d") { extra = next(); extraPack = next(); }
+            else if (arg == "--extra-project")
+            {
+                if (!extraProject.empty()) throw std::runtime_error("Specify only one preview project");
+                extraProject = next();
+                extraOutput = next();
+            }
+            else if (arg == "--project-tools")
+            {
+                if (!tools.cli.empty()) throw std::runtime_error("Specify only one project toolchain");
+                tools.cli = next();
+                tools.root = next();
+            }
             else if (arg == "--shader-path")
             {
                 if (!options.shaderPath.empty()) throw std::runtime_error("Specify only one live shader");
@@ -65,6 +83,7 @@ namespace
             else if (arg == "--allow-software") options.device.allowSoftware = true;
             else if (arg == "--inspect-scene") inspect = true;
             else if (arg == "--verify") options.verify = true;
+            else if (arg == "--verify-play") options.verifyPlay = true;
             else if (arg == "--verify-docking") options.verifyDocking = true;
             else if (arg == "--terrain-layout") terrain = true;
             else if (arg == "--capture") options.capture = next();
@@ -78,6 +97,12 @@ namespace
             else throw std::runtime_error("Unknown editor option " + std::string(arg));
         }
         options.device.presentation = !options.verify && options.capture.empty() && !inspect;
+        if (options.verifyPlay)
+        {
+            if (!options.device.presentation || options.verifyDocking || options.frames || terrain)
+                throw std::runtime_error("--verify-play is a standalone window test");
+            options.frames = 2 * (Options::WarmupCycles + Options::TestCycles);
+        }
         if (options.verifyDocking)
         {
             if (!options.device.presentation || options.frames)
@@ -96,10 +121,15 @@ namespace
 
         if ((!extra.empty() && workspace.empty()) || (openExtra && (extra.empty() || flat)))
             throw std::runtime_error("--extra-3d takes a scene and pack beside workspace products");
+        if (!tools.cli.empty() && workspace.empty())
+            throw std::runtime_error("--project-tools needs a trusted workspace");
+        if (!extraProject.empty() && extra.empty())
+            throw std::runtime_error("--extra-project needs --extra-3d");
         Containers::Vector<Source> sources;
         if (!workspace.empty() && snapshots.Size() && scene.empty() && pack.empty())
         {
-            const auto projects = ReadWorkspace(Read(workspace).View());
+            const auto workspaceText = Read(workspace);
+            const auto projects = ReadWorkspace(workspaceText.View());
             for (const auto& snapshot : snapshots)
             {
                 const auto bytes = Read(snapshot);
@@ -111,7 +141,9 @@ namespace
             }
             if (!extra.empty())
             {
-                sources.PushBack({extra.stem().stem().string(), {extra, extraPack}, Pipeline::ThreeD});
+                auto files = extraProject.empty() ? SceneFiles{extra, extraPack} :
+                    ResolvePreview(workspaceText.View(), Read(extraProject).View(), extra, extraPack, extraOutput);
+                sources.PushBack({extra.stem().stem().string(), std::move(files), Pipeline::ThreeD});
                 if (openExtra) std::rotate(sources.begin(), sources.end() - 1, sources.end());
             }
         }
@@ -152,7 +184,9 @@ try
 {
     NGIN::Editor::Options options;
     bool inspect{}, terrain{};
-    NGIN::Editor::Controller app(Sources(argc, argv, options, inspect, terrain));
+    Tools tools;
+    NGIN::Editor::Controller app(Sources(argc, argv, options, inspect, terrain, tools));
+    if (!tools.cli.empty()) app.jobs.Configure(tools.cli, tools.root);
     if (terrain) app.Invoke(Action::Arrange, UInt64(Arrangement::Terrain));
     if (inspect) Report(app);
     else Run(app, options);

@@ -55,6 +55,45 @@ application runs from its stage directory. Refresh the snapshots after
 changing manifests, configurations or workspace membership. Restage a
 player after changing the [asset sources](ngin-assets.md).
 
+## Run project tools
+
+From a developer shell use the launcher above. Open **Projects**
+(**Ctrl+4**), select the desired product, then choose **Project tools**.
+One task runs at a time. You can continue working, switch documents or
+move the panel to another window. The task keeps its original target.
+The CLI uses files on disk. Save the scene before launching or packaging.
+
+| Action | CLI operation | Result |
+| --- | --- | --- |
+| Validate | `validate`, then `doctor build` | Check the manifest, dependency resolution and local tools. |
+| Cook | `cook` | Run project generators. Use **Ctrl+R** to reload a scene player's pack. |
+| Build | `build` | Compile the product using its resolved graph and configuration. |
+| Launch | `run` | Build and stage the product, then supervise the external player until it exits. |
+| Package | `publish` | Build, stage and apply the project's sole Publish plan. |
+
+**Output** shows the last 300 lines. Use the wheel to review them and
+**Latest** to return to the newest messages. Maximize the panel with
+**Ctrl+Space** over it for long paths. Each invocation writes a fresh
+log to `build/editor/logs`. The process runner stops a command after
+32 MiB of combined output. **Stop** cancels the command tree. Closing the
+editor also cancels active work. A failure shows a diagnostic and exit
+status when available. Run **Validate** from a developer shell if CMake,
+Ninja or the compiler cannot be found.
+
+For manual startup, append `--project-tools <absolute-ngin-path> <absolute-workspace-root>`
+to the editor arguments. Use this only for trusted projects and tools.
+Snapshots never choose the CLI executable or supply a command line.
+The editor uses the matched product manifest, configuration and the
+output directory identified by the generated pack's file roles.
+Standalone scene files and recovery copies have no project actions.
+
+An independent 3D preview can supply `--extra-project <product-snapshot> <absolute-output>`
+alongside `--extra-3d`. The executable must be present in the workspace
+and stage the exact selected scene. The launcher associates Briar with
+`Engine.Forest`. Its CLI cook runs the game's generators. To rebuild the
+separate lightweight editing pack, launch with `-Scene Briar` without
+`-NoBuild`.
+
 ## Preview a material or lighting edit
 
 Edit a mesh's [material](ngin-assets.md#author-a-material) in its asset

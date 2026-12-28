@@ -8,7 +8,8 @@ namespace NGIN::Editor
     struct Options
     {
         Graphics::DeviceDesc device{.presentation = true};
-        bool d3d12{}, verify{}, verifyDocking{};
+        bool d3d12{}, verify{}, verifyDocking{}, verifyPlay{};
+        static constexpr UInt32 WarmupCycles = 8, TestCycles = 100;
         UInt32 frames{};
         std::filesystem::path capture, layout, previewLibrary, previewScene, shaderPath;
     };

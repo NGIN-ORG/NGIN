@@ -19,19 +19,22 @@ Push-Location -LiteralPath (Join-Path $PSScriptRoot '../..')
 try {
     $output = Join-Path (Get-Location).Path 'build/editor'
     $workspace = Join-Path $output 'workspace.json'
+    if ($IsWindows -and !$env:CC -and !$env:CXX) {
+        $env:CC = 'clang-cl'
+        $env:CXX = 'clang-cl'
+    }
+    $cli = if ($IsWindows) { './build/dev/Tools/NGIN.CLI/ngin.exe' } else { './build/dev/Tools/NGIN.CLI/ngin' }
+    if (Test-Path -LiteralPath $cli -PathType Leaf) { $cli = (Resolve-Path -LiteralPath $cli).Path }
+    else { $cli = (Get-Command ngin -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
     if (!$NoBuild) {
-        if ($IsWindows -and !$env:CC -and !$env:CXX) {
-            $env:CC = 'clang-cl'
-            $env:CXX = 'clang-cl'
-        }
-        $cli = if ($IsWindows) { './build/dev/Tools/NGIN.CLI/ngin.exe' } else { './build/dev/Tools/NGIN.CLI/ngin' }
-        if (!(Test-Path -LiteralPath $cli)) { $cli = (Get-Command ngin -CommandType Application).Source }
+        if (!$cli) { throw 'Build the native ngin CLI or add it to PATH first.' }
         New-Item -ItemType Directory -Force -Path $output | Out-Null
         $data = & $cli editor workspace --workspace NGIN.ngin
         if ($LASTEXITCODE) { throw 'Workspace inspection failed' }
         $data | Set-Content -LiteralPath $workspace -Encoding utf8NoBOM
     }
     $flags = @('--workspace', $workspace, "--$Api")
+    if ($cli) { $flags += @('--project-tools', $cli, (Get-Location).Path) }
     $grove = Join-Path $output 'briar'
     $route = Join-Path (Get-Location).Path 'Examples/Engine.Forest/content/briar.scene.json'
     if ($Scene -eq 'Briar' -and !$NoBuild) {
@@ -46,6 +49,15 @@ try {
     }
     if (Test-Path -LiteralPath "$grove/briar.ngap") {
         $flags += @('--extra-3d', $route, "$grove/briar.ngap")
+        $forest = Join-Path $output 'Engine.Forest.json'
+        if (!$NoBuild) {
+            $data = & $cli editor snapshot --project Examples/Engine.Forest/Engine.Forest.nginproj --configuration Release
+            if ($LASTEXITCODE) { throw 'Cannot inspect Engine.Forest' }
+            $data | Set-Content -LiteralPath $forest -Encoding utf8NoBOM
+        }
+        if (Test-Path -LiteralPath $forest -PathType Leaf) {
+            $flags += @('--extra-project', $forest, (Join-Path (Get-Location).Path 'build/players/Engine.Forest'))
+        }
         if ($Scene -eq 'Briar') {
             $flags += '--open-extra'
             if (!$Lightweight) {

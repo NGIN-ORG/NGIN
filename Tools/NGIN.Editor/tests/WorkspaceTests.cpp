@@ -80,6 +80,22 @@ namespace
         Reject([&] { (void)ResolveProduct(projects, Replace(product, "Hills.nginproj", "Cards.nginproj")); });
         Reject([&] { (void)ResolveProduct(projects, Replace(product, "Hills", "Cards")); });
         const auto files = ResolveScene(projects[1], product, root / "out");
+        Check(files.manifest == projects[1].manifest && files.output == root / "out",
+              "Build target lost the matched manifest or generator output");
+        const auto independent = Replace(workspace, "NGIN.Renderer.3D", "NGIN.Other");
+        const auto preview = ResolvePreview(independent, product, files.scene, files.pack, root / "preview");
+        Check(preview.manifest == files.manifest && preview.output == root / "preview" &&
+              preview.configuration == files.configuration, "Preview lost its project identity");
+        const auto routes = Replace(product, R"("role":"Build","path":"wrong.scene.json")",
+            R"("role":"StageInput","kind":"ProjectFile","path":"levels/second.scene.json","generated":false,
+                 "provenance":{"kind":"ProjectStage","owner":"Hills"})");
+        Check(ResolvePreview(independent, routes, files.scene, files.pack, root / "preview").scene == files.scene,
+              "Another staged route obscured the selected preview scene");
+        Reject([&] { (void)ResolvePreview(independent, Replace(routes, "second.scene", "hill.scene"),
+                                           files.scene, files.pack, root / "preview"); });
+        Reject([&] { (void)ResolvePreview(independent, product, root / "other.scene.json", files.pack, root / "out"); });
+        Reject([&] { (void)ResolvePreview(Replace(independent, "Hills.nginproj", "Other.nginproj"),
+                                           product, files.scene, files.pack, root / "out"); });
         Check(files.scene == root / "Game/levels/hill.scene.json" && files.configuration.View() == "Release",
               "Expected an authored scene from Stage");
         Check(files.pack == root / "out/actions/assets/hill.ngap" && ResolveScene(projects[1], product).pack == files.pack,

@@ -479,7 +479,12 @@ namespace NGIN::Editor
         if (input.wheel && !viewport.Contains(mouse))
         {
             if (Area(Panel::Tree).Contains(x,y)) scroll = Offset(scroll, input.wheel, m_scene->visibleRows.Size(), HierarchyCapacity());
-            if (Area(Panel::Projects).Contains(x,y)) projectScroll = Offset(projectScroll, input.wheel, sources.Size(), Capacity(Panel::Projects));
+            if (Area(Panel::Projects).Contains(x,y))
+            {
+                if (jobs.page == JobPage::Log) jobs.Scroll(input.wheel > 0 ? 3 : -3);
+                else if (jobs.page == JobPage::Projects)
+                    projectScroll = Offset(projectScroll, input.wheel, sources.Size(), Capacity(Panel::Projects));
+            }
             if (Area(Panel::Assets).Contains(x,y)) assetScroll = Offset(assetScroll, input.wheel, m_scene->visibleMeshes.Size(), Capacity(Panel::Assets));
             if (Area(Panel::Inspector).Contains(x,y)) inspectorOffset += -input.wheel * 34;
             if (Area(Panel::Details).Contains(x,y))

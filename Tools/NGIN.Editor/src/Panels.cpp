@@ -209,6 +209,7 @@ namespace NGIN::Editor
                             Label(p.x + 14, p.y + 53, p.w - 28, "No matching objects", Muted);
                         break;
                     case Panel::Inspector: Inspector(p); break;
+                    case Panel::Projects: ProjectTools(p); break;
                     case Panel::Details: Details(p, api); break;
                     case Panel::Landscape: Landscape(p); break;
                     case Panel::Assets:
@@ -218,6 +219,60 @@ namespace NGIN::Editor
                         break;
                     default: break;
                     }
+                }
+            }
+
+            void ProjectTools(Editor::Rect p)
+            {
+                const auto& jobs = app.jobs;
+                if (!jobs.Enabled()) return;
+                Box(p.x, p.y + 35, p.w, 1, Line);
+                if (jobs.page == JobPage::Projects) return;
+                if (jobs.page == JobPage::Actions)
+                {
+                    const auto& source = app.sources[app.active];
+                    Label(p.x + 63, p.y + 10, p.w - 72, source.name, White, 13, true);
+                    if (p.h >= 128)
+                    {
+                        const auto hint = source.files.manifest.empty() ? "No linked project" :
+                            jobs.Running() ? "Open Output to stop the task" :
+                            app.Document().Dirty() ? "Save before launch or package" :
+                            std::format("{}   ·   Saved files", source.files.configuration.CStr());
+                        Label(p.x + 10, p.y + 104, p.w - 20, hint, Muted, 11);
+                    }
+                    return;
+                }
+
+                const bool failed = jobs.state == JobState::Failed;
+                const auto status = failed ? Axes[0] : jobs.Running() ? Gold : Paper;
+                Label(p.x + 63, p.y + 10, p.w - (jobs.Running() ? 122 : 72),
+                      std::format("{}   ·   {}", JobTitle(jobs.action), jobs.summary), status, 12, true);
+                float y = p.y + 41;
+                const float end = p.y + p.h - 34;
+                if (end - y >= 58)
+                {
+                    Label(p.x + 10, y, p.w - 20, jobs.project, Paper, 12, true);
+                    y += 18;
+                }
+                if (!jobs.diagnostic.empty() && end - y >= 37)
+                {
+                    Label(p.x + 10, y, p.w - 20, jobs.diagnostic, Axes[0], 11);
+                    y += 18;
+                }
+                if (end - y >= 92)
+                {
+                    Label(p.x + 10, end - 18, p.w - 20,
+                          "build/editor/logs/" + jobs.log.filename().string(), Dim, 11);
+                }
+                const auto available = end - y - (end - y >= 92 ? 20 : 0);
+                const auto rows = UIntSize(std::max(0.f, std::floor(available / 17.f)));
+                const auto last = jobs.lines.size() - std::min(jobs.offset, jobs.lines.size());
+                const auto first = last - std::min(last, rows);
+                for (auto i = first; i < last; ++i, y += 17)
+                {
+                    const auto& line = jobs.lines[i];
+                    const bool error = line.contains("error:") || line.contains("FAIL") || line.contains("Error");
+                    Label(p.x + 10, y, p.w - 20, line, error ? Axes[0] : Muted, 11);
                 }
             }
 
@@ -822,6 +877,27 @@ namespace NGIN::Editor
                     Label(offset + 14, cy - 9, x + a - offset - 18, row.name, selected ? White : Paper, 13, selected);
                     break;
                 }
+                case Action::ProjectJob:
+                {
+                    const auto choice = JobAction(c.id);
+                    const auto& jobs = app.jobs;
+                    if (choice == JobAction::Open)
+                    {
+                        if (over) Box(x, y, a, b, Hover, 2);
+                        const auto text = jobs.Running() ? std::format("{} · {}", jobs.project, JobTitle(jobs.action)) :
+                            c.enabled ? "Project tools" : "No linked project";
+                        Label(x + 6, cy - 9, a - 26, text, jobs.Running() ? Gold : ink, 12, true);
+                        Stroke(x+a-13,cy-4,x+a-9,cy,ink);
+                        Stroke(x+a-9,cy,x+a-13,cy+4,ink);
+                    }
+                    else
+                    {
+                        const bool stop = choice == JobAction::Stop;
+                        Box(x, y, a, b, over ? Hover : stop ? Selected : Rail, 2);
+                        caption(JobTitle(choice), stop ? accent : ink, 12);
+                    }
+                    break;
+                }
                 case Action::Project:
                 {
                     const auto& project = app.sources[c.id];
@@ -914,7 +990,9 @@ namespace NGIN::Editor
                     break;
                 }
                 case Action::SaveFirst: Box(x, y, a, b, Gold, 5); caption("Save", Base); break;
-                case Action::Cancel: caption("Cancel", White); break;
+                case Action::OpenCopy: Box(x, y, a, b, Gold, 5); caption("Open copy", Base); break;
+                case Action::ForgetDraft: caption("Discard", Ink(0xff9989)); break;
+                case Action::Cancel: caption(app.Recovering() ? "Later" : "Cancel", White); break;
                 case Action::Discard: caption("Discard", Ink(0xff9989)); break;
                 default: break;
                 }
@@ -949,6 +1027,19 @@ namespace NGIN::Editor
                 case Action::Redo: tip = "Redo   Ctrl Y"; break;
                 case Action::Save: tip = "Save to the source scene   Ctrl S"; break;
                 case Action::Reload: tip = "Reload scene from disk"; break;
+                case Action::ProjectJob:
+                    switch (JobAction(hover.id))
+                    {
+                    case JobAction::Validate: tip = "Validate the manifest and check build prerequisites"; break;
+                    case JobAction::Cook: tip = "Run project generators on disk. Ctrl R reloads the cooked pack"; break;
+                    case JobAction::Build: tip = "Compile the saved project in the background"; break;
+                    case JobAction::Launch: tip = "Build and run the saved game in a separate process"; break;
+                    case JobAction::Package: tip = "Publish the saved game using the project's Publish plan"; break;
+                    case JobAction::Stop: tip = "Stop the command and its child processes"; break;
+                    case JobAction::Output: tip = "Review the most recent task. Full logs are in build/editor/logs"; break;
+                    default: tip = "Project tools   ·   Ctrl 4 opens Projects"; break;
+                    }
+                    break;
                 case Action::Duplicate: tip = "Duplicate selected subtree   Ctrl D"; break;
                 case Action::SourceObject: tip = "Select the original prefab root"; break;
                 case Action::RefreshLink: tip = "Inherit source properties and keep edited properties"; break;
@@ -1001,8 +1092,12 @@ namespace NGIN::Editor
                 if (app.Playing() && hover.action == Action::KeepPose)
                     tip = app.paused ? "Stop and apply only this local transform. Ctrl Z undoes it." :
                         "Pause to keep this object's pose";
-                Label(15, h - 21, w - 260, app.message.empty() ? tip : std::string_view(app.message),
-                      app.message.empty() ? Muted : Gold, 12);
+                const auto progress = app.jobs.Running() && !app.Showing(Panel::Projects) ?
+                    std::format("{}   ·   {}   ·   Ctrl 4 for output", app.jobs.project, JobTitle(app.jobs.action)) : "";
+                const bool details = hover.action == Action::ProjectJob && hover.enabled;
+                const auto info = details ? tip : !app.message.empty() ? std::string_view(app.message) :
+                                  progress.empty() ? tip : std::string_view(progress);
+                Label(15, h - 21, w - 260, info, info == tip ? Muted : Gold, 12);
                 const auto count = app.selection.Size();
                 const auto text = count > 1 ? std::format("{} selected", count) :
                     (app.Document().Dirty() ? "Unsaved changes" : app.sources[app.active].files.scene.filename().string());
@@ -1066,6 +1161,16 @@ namespace NGIN::Editor
                 Box(0, 0, w, h, Ink(0x080c11, .75f));
                 Box(w/2 - 210, h/2 - 90, 420, 180, Pane, 5);
                 Box(w/2 - 210, h/2 - 90, 420, 180, Line, 10, 1);
+                if (app.Recovering())
+                {
+                    Label(w/2 - 184, h/2 - 66, 368, app.RecoveryConflict() ? "Original changed on disk" :
+                          "Unsaved scene found", White, 19, true);
+                    Label(w/2 - 184, h/2 - 33, 368, app.sources[app.active].files.scene.filename().string(), Muted, 13);
+                    Label(w/2 - 184, h/2 - 10, 368, app.message.empty() ?
+                          "Open a separate file and keep the original intact." : app.message,
+                          app.message.empty() ? Paper : Gold, 13);
+                    return;
+                }
                 Label(w/2 - 184, h/2 - 66, 368, "Save changes?", White, 19, true);
                 Label(w/2 - 184, h/2 - 24, 368, app.message.empty() ? app.Title() : app.message,
                       app.message.empty() ? Muted : Gold, 13);
