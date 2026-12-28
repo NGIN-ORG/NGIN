@@ -288,6 +288,13 @@ float4 main(Pixel p) : SV_Target0
     float3 specular = fresnel * distribution * saturate(facing) * (foliage ? 0.18 : 0.30);
     // The projected crown describes a volume, not a planar glossy surface.
     if (model==114) specular=0;
+    if (model==401)
+    {
+        // A thin diffusing globe has less luminous material along a grazing
+        // view ray. Preserve its mean projected power across the disk.
+        float path=saturate(dot(eye,surfaceNormal));
+        base*=.10+1.35*path;
+    }
     if (model >= 400)
         return float4(ApplyAir(base,p.camera.xyz,p.world),1);
 #ifdef GI_RECEIVER

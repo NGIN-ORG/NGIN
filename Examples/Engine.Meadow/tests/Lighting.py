@@ -26,16 +26,45 @@ def main():
     with tempfile.TemporaryDirectory(prefix="NGIN illumination ") as folder:
         path = Path(folder) / "frame.ppm"
 
-        def capture(options):
+        def capture(options, frames=1):
             path.unlink(missing_ok=True)
+            sequence = ["--sequence", str(frames)] if frames > 1 else []
             result = subprocess.run([GAME, "--" + args.api, "--validation", "--width", "640", "--height", "360",
-                                     *options.split(), "--capture", path], capture_output=True, timeout=90, text=True)
+                                     *options.split(), *sequence, "--capture", path], capture_output=True, timeout=90, text=True)
             log = result.stdout + result.stderr
             require(result.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-|vkAllocateDescriptorSets", log, re.I),
                     f"{options}\n{log}")
             image = path.read_bytes()
-            require(image.startswith(HEADER) and len(image) == len(HEADER) + 640 * 360 * 3, "Incomplete image")
-            return image[len(HEADER):]
+            stride = len(HEADER) + 640 * 360 * 3
+            require(len(image) == frames * stride, "Incomplete frame sequence")
+            require(all(image.startswith(HEADER, i * stride) for i in range(frames)), "Missing PPM header")
+            if frames == 1:
+                return image[len(HEADER):]
+            return [image[i * stride + len(HEADER):(i + 1) * stride] for i in range(frames)]
+
+        # A grazing floor previously alternated between lit and ambient rows.
+        hall = capture("--demo sponza --at -10 3.9 1.53 80 -2 --rays 4")
+        rows = [sum(hall[(640*y + 371)*3:(640*y + 389)*3])/54 for y in range(193, 205)]
+        require(sum(abs(a-b) for a, b in zip(rows, rows[1:])) / 11 < 3, f"Striped arcade floor {rows}")
+
+        # Compare live frames after warm-up, without resetting random seeds
+        # or asking the higher-sample still path to render the same input.
+        sequence = capture("--demo sponza --shot arcade", frames=48)
+        change = sum(difference(a[::13], b[::13]) for a, b in zip(sequence[31:], sequence[32:])) / 16
+        print(f"Live arcade mean frame delta {change:.3f}", flush=True)
+        require(change < .55, "Unstable surface lighting at a fixed camera")
+        moved = capture("--demo sponza --shot arcade --slide 0.6", frames=6)
+        require(difference(moved[0], moved[-1]) > 5, "Lateral capture did not move")
+
+        # Both regions are masonry outside the luminous meshes.
+        def channel(image, x, y, c):
+            return sum(sum(image[(640*j+x-7)*3+c:(640*j+x+7)*3+c:3]) for j in range(y-7, y+7)) / 196
+
+        emit = "--demo sponza --shot emission --lamps 0"
+        lit, off = capture(emit), capture(emit + " --emission 0")
+        for x, y, c in ((177, 174, 0), (420, 189, 2)):
+            require(channel(lit, x, y, c) > max(channel(off, x, y, c), channel(lit, x, y, 2-c)) + 40,
+                    "Lost colored emission on the arcade")
 
         # Each pair uses the same exposure, clock and camera. Comparing against
         # a per-pixel control also catches an accidental return to ambient fill.
@@ -76,7 +105,8 @@ def main():
             log = result.stdout + result.stderr
             require(result.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-", log, re.I), log)
         for options in ("--demo chapel --door 2", "--demo sponza --door 1", "--gi surface",
-                        "--demo sponza --patches 25000", "--world sector --bounces 0"):
+                        "--demo sponza --patches 25000", "--world sector --bounces 0",
+                        "--demo sponza --slide 1", "--demo sponza --sequence 2"):
             result = subprocess.run([GAME, *options.split(), "--frames", "1"], capture_output=True, timeout=30)
             require(result.returncode != 0, f"Accepted invalid options {options}")
     print(f"Lighting checks passed on {args.api}")

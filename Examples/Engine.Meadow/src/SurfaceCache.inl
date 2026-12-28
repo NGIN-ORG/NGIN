@@ -201,8 +201,12 @@ namespace
                 auto data = pending.get();
                 if (loading == cell)
                 {
+                    // Adjacent regions overlap by two cells. Keep compatible
+                    // world-space history there instead of flashing the whole
+                    // viewport. Camera cuts still invalidate it in Resolve.
+                    if (!rays || std::abs(rays->cell[0] - cell[0]) > 1 || std::abs(rays->cell[1] - cell[1]) > 1)
+                        generation = 0;
                     rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
-                    generation = 0;
                 }
             }
             if (!rays || (f.settle && cell != rays->cell))
@@ -262,6 +266,7 @@ namespace
             bool valid = !still && !s.first && turn < .035f && camera.sun[3] == previous.sun[3] &&
                          camera.weather == previous.weather &&
                          config.lamps == prior.lamps && config.emission == prior.emission &&
+                         config.sphereEmitters == prior.sphereEmitters &&
                          config.bounces == prior.bounces && config.lights == prior.lights && config.view == prior.view;
             for (unsigned i = 0; i < 3; i++)
                 valid &= std::abs(camera.eye[i] - previous.eye[i]) < 6 &&
@@ -269,6 +274,7 @@ namespace
             if (!valid)
                 generation = 0;
             jitter[2] = turn > 0 ? std::clamp(.035f / turn, 3.f, 24.f) : 96.f;
+            jitter[3] = float(config.sphereEmitters);
             previous = camera;
             prior = config;
             const auto paths = still ? config.StillPaths(hardware) : config.rays;

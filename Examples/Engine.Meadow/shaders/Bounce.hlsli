@@ -10,24 +10,36 @@ RWStructuredBuffer<Patch> cache : register(u5);
 float3 LocalLight(float3 p,float3 n)
 {
     float3 result=0;
-    if(settings[0].strengths.x<=0) return 0;
+    bool spheres=settings[0].jitter.w!=0;
+    float strength=spheres ? settings[0].strengths.y : settings[0].strengths.x;
+    if(strength<=0) return 0;
     [loop] for(uint i=0;i<4;i++)
     {
         Lamp light=settings[0].lights[i];
         float3 d=light.positionRange.xyz-p;
         float len=length(d);
-        if(len>=light.positionRange.w || len<.001) continue;
+        if((!spheres && len>=light.positionRange.w) || len<.001) continue;
         d/=len;
         float c=dot(d,n);
         float dist=max(.002,len-light.colorRadius.w);
         if(c<=0) continue;
         if(TraceScene(p,d,dist)==Miss)
         {
-            float falloff=saturate(1-len*len/(light.positionRange.w*light.positionRange.w));
-            result+=c*light.colorRadius.rgb*falloff*falloff/(len*len+.09);
+            if(spheres)
+            {
+                // Projected solid angle / pi for a sphere wholly above the
+                // horizon. Approximate visibility with one ray to its near face.
+                float sine=saturate(light.colorRadius.w/len);
+                result+=c*light.colorRadius.rgb*sine*sine;
+            }
+            else
+            {
+                float falloff=saturate(1-len*len/(light.positionRange.w*light.positionRange.w));
+                result+=c*light.colorRadius.rgb*falloff*falloff/(len*len+.09);
+            }
         }
     }
-    return result*settings[0].strengths.x;
+    return result*strength;
 }
 
 float3 Direction(float3 n,float z,float phi)
@@ -60,7 +72,8 @@ float3 Incident(float3 p,float3 d,inout uint seed)
         float3 albedo=float3(t.red,t.green,t.blue);
         if(t.emissive>0)
         {
-            total+=throughput*albedo*settings[0].strengths.y;
+            // Sphere emitters were integrated explicitly at the last vertex.
+            if(!settings[0].jitter.w) total+=throughput*albedo*settings[0].strengths.y;
             break;
         }
         float3 n=dot(t.n,d)<0?t.n:-t.n;
@@ -110,7 +123,7 @@ void main(uint id : SV_DispatchThreadID)
         value.g+=basis*light.g;
         value.b+=basis*light.b;
     }
-    float3 local=settings[0].strengths.z==2 ? 0 : LocalLight(p,s.n);
+    float3 local=settings[0].strengths.z==2 && !settings[0].jitter.w ? 0 : LocalLight(p,s.n);
     value.r.x+=local.r;
     value.g.x+=local.g;
     value.b.x+=local.b;

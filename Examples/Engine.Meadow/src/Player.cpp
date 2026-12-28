@@ -83,6 +83,8 @@ namespace Meadow
                     return ChapelCamera(shot);
                 if (sponza)
                 {
+                    if (shot == "emission")
+                        return {0, -9.6f, 1.52f, 3.96f, 1.57f, -.043f, 1.08f};
                     if (shot == "gallery")
                         return {0, -8.7f, 5.7f, 3.8f, 1.0472f, -.192f, 1.17f};
                     if (shot == "arcade")
@@ -130,7 +132,8 @@ namespace Meadow
                                              LocalLight{{266.5f, 71, 258.1f}, 5, {1.9f, .63f, .13f}, .31f}};
                     }
                 }
-            bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{};
+            bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{},
+                overrideSun{};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
             o.scene = directory / "alder.scene.json";
@@ -347,7 +350,10 @@ namespace Meadow
                 else if (flag == "--exposure")
                     o.weather.exposure = Number(next(), .1f, 6.f);
                 else if (flag == "--intensity")
+                {
+                    overrideSun = true;
                     o.weather.intensity = Number(next(), .1f, 4.f);
+                }
                 else if (flag == "--wind")
                     o.weather.wind = Number(next(), 0.f, 5.f);
                 else if (flag == "--quality")
@@ -396,8 +402,11 @@ namespace Meadow
                     throw std::runtime_error("Choose a demo pose without a scene override");
                 if (o.shot.empty() && !o.custom)
                     o.shot = o.sponza ? "atrium" : "sanctuary";
-                if (!o.custom && (o.sponza ? o.shot != "atrium" && o.shot != "gallery" && o.shot != "arcade"
-                                           : o.shot != "sanctuary" && o.shot != "door" && o.shot != "exterior"))
+                if (o.sponza && o.shot == "emission" && !overrideSun)
+                    o.weather.intensity = .16f;
+                if (!o.custom &&
+                    (o.sponza ? o.shot != "atrium" && o.shot != "gallery" && o.shot != "arcade" && o.shot != "emission"
+                              : o.shot != "sanctuary" && o.shot != "door" && o.shot != "exterior"))
                     throw std::runtime_error("Invalid demo camera");
             }
             if (!o.world && !o.sponza && o.lighting.view != LightingView::Ambient)
@@ -736,8 +745,9 @@ namespace Meadow
             P::Window::UseMonitorScale();
             P::Window window(
                 o.width, o.height,
-                o.sponza          ? "Sponza  |  WASD move   RMB look   I lighting   G ground   R reset"
-                : o.stream.chapel ? "Chapel  |  WASD move   RMB look   I lighting   L lamps   O door   R reset"
+                o.lighting.sphereEmitters ? "Sponza  |  WASD move   RMB look   I lighting   L emission   R reset"
+                : o.sponza                ? "Sponza  |  WASD move   RMB look   I lighting   G ground   R reset"
+                : o.stream.chapel         ? "Chapel  |  WASD move   RMB look   I lighting   L lamps   O door   R reset"
                 : o.world ? "Alder Basin  |  WASD move   RMB look   I lighting   G ground   Q/E altitude   Shift fast  "
                             " R reset"
                 : o.weather.ravine
@@ -934,10 +944,11 @@ namespace Meadow
                                 window.SetTitle(title.c_str());
                             }
                             o.weather.azimuth += float(dt) * 27 * (int(input.Down(Key::K)) - int(input.Down(Key::J)));
-                            if (o.stream.chapel && input.Pressed(Key::L))
+                            if ((o.stream.chapel || o.lighting.sphereEmitters) && input.Pressed(Key::L))
                             {
-                                o.lighting.lamps = o.lighting.lamps > 0 ? 0 : 1;
-                                o.lighting.emission = o.lighting.lamps;
+                                o.lighting.emission = o.lighting.emission > 0 ? 0 : 1;
+                                if (o.stream.chapel)
+                                    o.lighting.lamps = o.lighting.emission;
                                 renderer.SetLighting(o.lighting);
                             }
                             if (o.stream.chapel && input.Pressed(Key::O))
@@ -1017,7 +1028,7 @@ namespace Meadow
     int Player(int argc, char** argv, const std::filesystem::path& directory, const Snapshot& snapshot,
                const Pack& pack, const Landscape& landscape)
     {
-        const auto options = Parse(argc, argv, directory);
+        auto options = Parse(argc, argv, directory);
         auto valley = options.weather.ravine && !options.world && !options.sponza ? RavineObjects() : Snapshot{};
         const auto& objects = options.weather.ravine && !(options.world && options.stream.authored) ? valley : snapshot;
         auto gpu = Device(options);
@@ -1026,8 +1037,9 @@ namespace Meadow
         Renderer renderer(*gpu, options.shadow, options.supersample);
         if (options.Demo())
         {
-            const auto models =
-                options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
+            auto models = options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
+            if (options.sponza && options.shot == "emission")
+                AddSponzaEmitters(models, options.lighting);
             for (const auto& model : models.models)
             {
                 NGIN::World::Instance obj;

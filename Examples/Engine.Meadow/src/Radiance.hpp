@@ -40,6 +40,7 @@ namespace Meadow
         TraceMode trace{TraceMode::Automatic};
         unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{};
         float lamps{1}, emission{1};
+        bool sphereEmitters{};
         std::array<LocalLight, 4> lights{};
         auto StillPaths(bool hardware) const -> unsigned { return stillRays ? stillRays : hardware ? 32u : 8u; }
     };

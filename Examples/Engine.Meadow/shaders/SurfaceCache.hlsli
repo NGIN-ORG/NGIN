@@ -6,7 +6,7 @@ struct Settings
     Camera camera;
     uint4 counts;       // capacity, frame, paths per receiver, bounces
     float4 strengths;   // lamps, emission, display mode, node count
-    float4 jitter;      // projection offset XY, temporal limit, reserved
+    float4 jitter;      // projection offset XY, temporal limit, sphere emitters
     Lamp lights[4];
 };
 struct Patch
