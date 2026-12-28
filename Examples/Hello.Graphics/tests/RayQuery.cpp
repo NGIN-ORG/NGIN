@@ -70,6 +70,9 @@ try
     invalid[1][2] = std::numeric_limits<float>::quiet_NaN();
     if (gpu.CreateAccelerationStructure(invalid)) throw std::runtime_error("Accepted non-finite vertex");
     auto pipeline = Require(gpu.CreatePipeline(compute));
+    PipelineDesc clear{.compute = SC::FindShader("ClearHits.cs", SC::FormatFor(api)), .bindings = std::span(layout).last(1)};
+    Require(SC::ValidatePipeline(clear, api));
+    auto prepare = Require(gpu.CreatePipeline(clear));
     std::array<std::uint32_t, 6> hits{};
     auto data = Require(gpu.CreateBuffer({sizeof(hits), Memory::Device, "Ray hits"}));
     auto output = Require(gpu.CreateBuffer({sizeof(hits), Memory::Readback, "Ray readback"}));
@@ -84,6 +87,10 @@ try
     if (cmd.Barrier(scene, Access::ComputeRead, Access::ComputeRead))
         throw std::runtime_error("Accepted transition of immutable geometry");
     Require(cmd.Barrier(data, Access::Undefined, Access::ComputeWrite));
+    // The first pass has no ray descriptors. Its pool cannot serve the query pass.
+    Require(cmd.Bind(prepare, std::array{Binding{data}}));
+    Require(cmd.Dispatch(1));
+    Require(cmd.Barrier(data, Access::ComputeWrite, Access::ComputeWrite));
     Require(cmd.Bind(pipeline, std::array{Binding{scene}, Binding{data}}));
     Require(cmd.Dispatch(1));
     Require(cmd.Barrier(data, Access::ComputeWrite, Access::CopySource));
@@ -100,6 +107,7 @@ try
             throw std::runtime_error("Accepted a stale acceleration structure");
     }
     Require(gpu.Destroy(pipeline));
+    Require(gpu.Destroy(prepare));
     Require(gpu.Destroy(data));
     Require(gpu.Wait(done));
     Require(gpu.Read(output, 0, std::as_writable_bytes(std::span(hits))));

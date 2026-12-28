@@ -106,7 +106,9 @@ namespace NGIN::Graphics::Vulkan::Detail
         VkCommandPool pool{};
         VkCommandBuffer commands{};
         VkQueryPool timestamps{};
-        std::array<std::vector<VkDescriptorPool>, 2> descriptors;
+        // Ordinary and update-after-bind pools, each with a separate ray variant.
+        static constexpr std::size_t DescriptorClasses = 4;
+        std::array<std::vector<VkDescriptorPool>, DescriptorClasses> descriptors;
         std::unique_ptr<Arena> next;
 
         ~Arena()
@@ -222,6 +224,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         VkDescriptorSetLayout descriptors{};
         VkPipelineBindPoint bindPoint{};
         bool extendedDescriptors{};
+        bool accelerationDescriptors{};
 
         ~Pipeline() override
         {

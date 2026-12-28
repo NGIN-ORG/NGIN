@@ -379,8 +379,12 @@ namespace NGIN::Graphics::Vulkan::Detail
             auto AllocateSet(const Pipeline& pipeline, std::span<const NativeBinding> bindings) -> Result<VkDescriptorSet>
             {
                 const auto device = m_context->device;
-                auto& pools = m_arena->descriptors[pipeline.extendedDescriptors];
-                auto& current = m_currentPool[pipeline.extendedDescriptors];
+                // A pool created for ordinary passes has no acceleration descriptors.
+                // Drivers can allocate from it without reporting OUT_OF_POOL_MEMORY.
+                const auto poolClass = (pipeline.extendedDescriptors ? 1u : 0u) +
+                                       (pipeline.accelerationDescriptors ? 2u : 0u);
+                auto& pools = m_arena->descriptors[poolClass];
+                auto& current = m_currentPool[poolClass];
                 for (;; ++current)
                 {
                     const bool create = current == pools.size();
@@ -433,7 +437,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             std::unique_ptr<RayBuild> m_build;
             std::unique_ptr<Arena> m_arena;
             bool m_timed{};
-            std::array<std::size_t, 2> m_currentPool{};
+            std::array<std::size_t, Arena::DescriptorClasses> m_currentPool{};
             std::array<VkPipelineStageFlags2, static_cast<std::size_t>(Access::DepthWrite) + 1>
                 m_transitionSources{};
             std::vector<VkWriteDescriptorSet> m_writes;

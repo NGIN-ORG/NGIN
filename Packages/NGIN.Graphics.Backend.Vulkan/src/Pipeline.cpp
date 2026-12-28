@@ -93,6 +93,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 bindings.push_back({layout.slot, type, layout.count, visibility, nullptr});
             }
             auto set = Structure<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
+            pipeline.accelerationDescriptors = acceleration != 0;
             const auto peak = compute ? buffers + textures + samplers + stores + acceleration : std::max(buffers, textures + samplers);
             if (buffers > std::min({limits.maxPerStageDescriptorStorageBuffers, limits.maxDescriptorSetStorageBuffers, limits.maxPerStageResources}) ||
                 textures > std::min(limits.maxPerStageDescriptorSampledImages, limits.maxDescriptorSetSampledImages) ||
