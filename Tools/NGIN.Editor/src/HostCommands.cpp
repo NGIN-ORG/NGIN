@@ -1,0 +1,372 @@
+#include "Controller.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <stdexcept>
+
+namespace NGIN::Editor
+{
+    namespace
+    {
+        using A = Action;
+        using Error = std::runtime_error;
+        constexpr std::string_view PanelNames[] = {"view", "tree", "inspector", "projects", "assets", "details", "landscape"};
+        constexpr std::string_view Panels = "view, tree, inspector, projects, assets, details or landscape";
+
+        auto PanelId(Arguments args, std::string_view key = "panel") -> Panel
+        {
+            const auto name = *args.Find(key)->TryString();
+            for (int i = 0; i < PanelCount; ++i)
+                if (PanelNames[i] == name) return Panel(i);
+            throw Error("Unknown panel");
+        }
+
+        auto Index(Arguments args, std::string_view key, UInt64 count) -> UInt64
+        {
+            const auto value = args.Find(key)->TryUInt64();
+            if (!value || *value >= count) throw Error(std::string(key) + " is out of range");
+            return *value;
+        }
+
+        auto Scalar(Arguments args, std::string_view key, double current, double low, double high) -> double
+        {
+            const auto field = args.Find(key);
+            if (!field) return current;
+            const auto value = *field->TryDouble();
+            if (!std::isfinite(value) || value < low || value > high) throw Error(std::string(key) + " is out of range");
+            return value;
+        }
+
+        auto Unavailable(const Controller& app, A action) -> std::string
+        {
+            const bool window = app.commands.windowed;
+            switch (action)
+            {
+            case A::Redo: return app.Document().CanRedo() ? "" : "Nothing to redo";
+            case A::Undo: return app.Document().CanUndo() ? "" : "Nothing to undo";
+            case A::Step: case A::Pause: return app.Playing() ? "" : "Start play mode first";
+            case A::KeepPose: return app.Playing() && app.paused && app.Document().Selected() ? "" : "Pause and select an object";
+            case A::Reimport: return app.sources[app.active].files.assetInputs.Size() ? "" : "No import sources";
+            case A::Parent: return app.Document().Selected() && app.Document().Find(app.Document().Selected())->parent ? "" : "No parent";
+            case A::CopySource:
+                if (app.sources.Size() < 2) return "Open a workspace with multiple scenes";
+                if (app.Document().Dirty()) return "Save this scene first";
+                [[fallthrough]];
+            case A::Instantiate: return !app.Scene().prefabRoot && app.Document().Selected() ? "" : "Select an original object";
+            case A::Tint: case A::Rename: case A::Duplicate: case A::Delete: case A::Reset:
+            case A::Assign: case A::ClearMesh:
+                return app.Document().Selected() ? "" : "Select an object first";
+            case A::SourceObject: case A::RefreshLink: case A::RevertLink: case A::Unlink:
+                return app.Scene().prefabRoot ? "" : "Select a linked object";
+            case A::RecallLayout: return app.bookmarkAvailable ? "" : "No saved layout";
+            case A::SaveLayout: return app.layoutBookmark.empty() ? "No workspace layout" : "";
+            case A::OpenCopy: case A::ForgetDraft: return app.Recovering() ? "" : "No recovery pending";
+            case A::SaveFirst: case A::Discard: return app.Recovering() ? "Resolve recovery first" : "";
+            case A::Reload: case A::Project: return app.Document().Dirty() ? "Save changes first" : "";
+            case A::TileBrush: return app.camera.orthographic ? "" : "Requires a 2D viewport";
+            case A::Preview: return app.previewAvailable ? "" : "No live renderer";
+            case A::CaptureGraph: if (app.previewLit || !app.Snapshot().objects.Size()) return "Requires a cooked mesh"; break;
+            case A::PassStep: return app.capture.passes.Size() ? "" : "Capture a frame first";
+            case A::Freeze: return app.InspectMesh() ? "" : "Select a diagnostic overlay";
+            case A::TerrainMode: case A::MapOrigin: case A::MapCamera: case A::Brush: case A::Radius: case A::Strength:
+            case A::Angle: case A::Wind: case A::AddKey: case A::RemoveKey: case A::Route: case A::Timeline:
+                return app.camera.orthographic ? "Requires a 3D viewport" : "";
+            case A::Overlay: case A::Float: case A::DockBack: case A::Tab: case A::Maximize:
+            case A::Show: case A::Hide: case A::ResetLayout: case A::Arrange: case A::DividerDrag:
+                break;
+            default: return "";
+            }
+            return window ? "" : "Requires the windowed editor";
+        }
+
+        auto CameraState(const Camera& c) -> std::string
+        {
+            return std::format(R"({{"x":{},"y":{},"z":{},"distance":{},"pitch":{},"yaw":{},"fov":{},"orthographic":{}}})",
+                c.focus.X(), c.focus.Y(), c.focus.Z(), c.distance, c.pitch, c.yaw, c.fov, c.orthographic);
+        }
+
+        auto Windows(const Controller& app) -> std::string
+        {
+            std::string list;
+            for (int i = 0; i < PanelCount; ++i)
+            {
+                if (i) list += ',';
+                const auto panel = Panel(i);
+                const auto group = app.desktop.GroupOf(panel);
+                list += std::format(R"({{"panel":{},"window":{},"group":{},"active":{}}})", Quote(PanelNames[i]),
+                    app.desktop.HostOf(panel), group, group >= 0 && app.desktop.nodes[group].active == panel);
+            }
+            std::string splits;
+            for (int i = 0; i < NodeCount; ++i)
+            {
+                const auto& node = app.desktop.nodes[i];
+                if (node.Group()) continue;
+                if (!splits.empty()) splits += ',';
+                splits += std::format(R"({{"index":{},"vertical":{},"ratio":{},"first":{},"second":{}}})",
+                    i, node.vertical, node.ratio, node.first, node.second);
+            }
+            return "{\"panels\":[" + list + "],\"splits\":[" + splits + "]}";
+        }
+
+        auto Job(const Controller& app) -> std::string
+        {
+            const auto& jobs = app.jobs;
+            constexpr std::string_view states[]{"idle","running","stopping","cancelled","failed","complete"};
+            return std::format(R"({{"jobId":"{}","state":{},"action":{},"project":{},"summary":{},"lines":{}}})",
+                jobs.serial, Quote(states[int(jobs.state)]), Quote(JobTitle(jobs.action)), Quote(jobs.project),
+                Quote(jobs.summary), jobs.lines.size());
+        }
+    }
+
+    void RegisterHostCommands(CommandRegistry& registry)
+    {
+        const auto add = [&](Command c) {
+            if (!registry.Add(std::move(c))) throw Error("Duplicate host command");
+        };
+        // Input bindings and programmatic invocations share the original editor operations.
+        const auto execute = [](Controller& app, A action, UInt64 id) -> std::string {
+            app.m_commandFailed = false;
+            app.Execute(action, id);
+            if (app.m_commandFailed) throw Error(app.message);
+            if (action == A::Step) app.PlayFrame({}, 0);
+            return "{}";
+        };
+        const auto button = [&](A action, std::string key, std::string label, std::string shortcut = {},
+                                Access access = Access::Edit, UInt64 value = 0) {
+            add({.id=std::move(key), .label=label, .description=label, .access=access,
+                 .run=[=](Controller& app, const Arguments&) { return execute(app, action, value); },
+                 .disabled=[=](const Controller& app) -> std::string {
+                     if (action == A::Arrange && value == UInt64(Arrangement::Terrain) && app.camera.orthographic)
+                         return "Requires a 3D viewport";
+                     if (action == A::PasteLink && (!app.m_sourceObject || app.sources[app.active].name == app.m_sourceProject))
+                         return "Copy a source in another scene first";
+                     return Unavailable(app, action);
+                 },
+                 .shortcut=std::move(shortcut), .action=action, .actionValue=value});
+        };
+        const auto local = [&](A a, std::string key, std::string label, std::string shortcut = {}) {
+            button(a, std::move(key), std::move(label), std::move(shortcut), Access::Local);
+        };
+        local(A::Palette, "palette.show", "Find a command", "Ctrl Shift P");
+        add({.id="editor.disconnect", .label="Disconnect all paired clients",
+             .description="Close the live command channel for this editor session", .access=Access::Local,
+             .run=[](Controller& app, const Arguments&) {
+                 app.commands.Disconnect(app, {});
+                 app.commands.paired = app.commands.writable = false;
+                 app.message = "Live commands disconnected";
+                 return "{}";
+             }, .disabled=[](const Controller& app) {return app.commands.paired ? "" : "No live command channel";},
+             .shortcut="Ctrl Shift F12"});
+        local(A::Close, "window.close", "Close editor", "Alt F4");
+        local(A::WindowMenu, "window.menu", "Open Window menu");
+        local(A::EditMenu, "edit.menu", "Open Edit menu");
+        local(A::SaveFirst, "dialog.save", "Save and continue");
+        local(A::Discard, "dialog.discard", "Discard and continue");
+        button(A::Cancel, "dialog.cancel", "Cancel dialog");
+        button(A::OpenCopy, "dialog.recover", "Recover as a separate copy", {}, Access::Save);
+        button(A::ForgetDraft, "dialog.forget", "Forget recovery draft", {}, Access::Destructive);
+        button(A::Save, "scene.save", "Save scene", "Ctrl S", Access::Save);
+        button(A::Reload, "scene.reload", "Reopen saved scene");
+        button(A::Undo, "scene.undo", "Undo", "Ctrl Z");
+        button(A::Redo, "scene.redo", "Redo", "Ctrl Y");
+        button(A::Play, "play.toggle", "Start or stop play", "F5");
+        button(A::Pause, "play.pause", "Pause or resume play", "Space");
+        button(A::Step, "play.step", "Advance one tick", "F6");
+        button(A::KeepPose, "play.keepPose", "Keep selected pose and stop");
+        button(A::Frame, "view.frame", "Frame selection", "F");
+        button(A::Grid, "view.grid", "Toggle grid", "G");
+        button(A::Matrix, "inspector.matrix", "Toggle matrix fields");
+        button(A::Snap, "tools.snap", "Toggle snapping", "X");
+        button(A::Reset, "inspector.reset", "Reset selected transform");
+        button(A::Tint, "inspector.tint", "Toggle color picker");
+        button(A::CopySource, "prefab.copy", "Copy link source", "Ctrl Shift C");
+        button(A::PasteLink, "prefab.paste", "Paste linked object", "Ctrl Shift V");
+        button(A::SourceObject, "prefab.source", "Select prefab source");
+        button(A::Preview, "view.preview", "Toggle live preview", "F8");
+        button(A::Freeze, "view.freeze", "Freeze visibility");
+        button(A::CaptureGraph, "view.capture", "Capture or release frame graph");
+        button(A::ReloadAssets, "assets.reload", "Reload cooked assets", "Ctrl R");
+        button(A::Reimport, "assets.reimport", "Reimport assets in memory", "Ctrl Shift R");
+        button(A::SaveLayout, "window.save", "Save window layout", {}, Access::Save);
+        button(A::RecallLayout, "window.restore", "Restore saved layout");
+        button(A::ResetLayout, "window.reset", "Reset window layout", "Ctrl 0");
+        button(A::TerrainMode, "terrain.toggle", "Paint terrain in viewport", "B");
+        button(A::TileBrush, "tiles.toggle", "Toggle tile painting", "B");
+        button(A::MapOrigin, "terrain.origin", "Return map to origin");
+        button(A::MapCamera, "terrain.camera", "Center map on camera");
+        button(A::AddKey, "timeline.add", "Add camera key");
+        button(A::RemoveKey, "timeline.remove", "Remove camera key", {}, Access::Destructive);
+        button(A::Route, "timeline.play", "Play or stop camera track");
+
+        // Selection-relative conveniences are local. Automation targets explicit IDs via scene.*.
+        local(A::Create, "edit.create", "Create object", "Ctrl N");
+        local(A::Duplicate, "edit.duplicate", "Duplicate selection", "Ctrl D");
+        local(A::Delete, "edit.delete", "Delete selection", "Delete");
+        local(A::Rename, "edit.rename", "Rename selection", "F2");
+        local(A::Parent, "edit.detach", "Detach from parent");
+        local(A::Assign, "edit.assign", "Assign selected mesh");
+        local(A::ClearMesh, "edit.clearMesh", "Clear mesh");
+        local(A::Instantiate, "edit.instantiate", "Create linked copy", "Ctrl Shift D");
+        local(A::RefreshLink, "edit.refresh", "Refresh linked copy");
+        local(A::RevertLink, "edit.revert", "Revert prefab overrides");
+        local(A::Unlink, "edit.unlink", "Unlink prefab");
+        local(A::Select, "edit.clearSelection", "Clear selection", "Esc");
+        button(A::Find, "edit.find", "Find in hierarchy", "Ctrl F", Access::Local, UInt64(Panel::Tree));
+        button(A::ClearFind, "edit.clearFind", "Clear hierarchy filter", {}, Access::Local, UInt64(Panel::Tree));
+        button(A::Mode, "tools.move", "Move tool", "W", Access::Edit, 0);
+        button(A::Mode, "tools.rotate", "Rotate tool", "E", Access::Edit, 1);
+        button(A::Mode, "tools.scale", "Scale tool", "R", Access::Edit, 2);
+        button(A::Arrange, "window.terrain", "Terrain layout", "Ctrl 8", Access::Edit, 1);
+        button(A::Arrange, "window.rendering", "Rendering layout", "Ctrl 9", Access::Edit, 2);
+
+        const auto choose = [&](A action, std::string key, std::string label, std::string options, UInt64 count) {
+            add({.id=std::move(key), .label=label, .description=label, .access=Access::Edit,
+                 .parameters={{"index", Kind::Integer, std::move(options), true}},
+                 .run=[=](Controller& app, const Arguments& args) {
+                     return execute(app, action, Index(args, "index", count ? count : app.sources.Size()));
+                 }, .disabled=[=](const Controller& app) { return Unavailable(app, action); }, .action=action});
+        };
+        choose(A::Overlay,"view.overlay","Select viewport overlay","0 scene, 1 levels, 2 overdraw, 3 motion, 4 bounds. Live preview uses lit, normals, materials, distance, levels.",5);
+        choose(A::Project,"project.open","Switch project","Zero-based project index from project.list",0);
+        choose(A::Brush,"terrain.brush","Select landscape brush","Brush index 0 to 7",8);
+        choose(A::PassStep,"view.pass","Inspect adjacent render pass","0 previous, 1 next",2);
+        choose(A::Radius,"terrain.radius","Change brush radius","0 smaller, 1 larger",2);
+        choose(A::Strength,"terrain.strength","Change strength or variant","0 previous, 1 next",2);
+        choose(A::Wind,"terrain.wind","Adjust wind","0 decrease, 1 increase",2);
+        choose(A::Angle,"view.angle","Adjust field of view","0 narrower, 1 wider",2);
+
+        const auto panel = [&](A a, std::string id, std::string label) {
+            add({.id=std::move(id), .label=label, .description=label, .access=Access::Edit,
+                 .parameters={{"panel",Kind::String,std::string(Panels),true}},
+                 .run=[=](Controller& app, const Arguments& args) {
+                     const auto p = PanelId(args);
+                     const auto host = app.desktop.HostOf(p);
+                     if (host < 0 && a != A::Show) throw Error("Panel is hidden");
+                     if (host >= 0) app.UseWindow(host);
+                     return execute(app, a, UInt64(p));
+                 }, .disabled=[=](const Controller& app) { return Unavailable(app, a); }, .action=a});
+        };
+        panel(A::Show, "window.show","Show panel");
+        panel(A::Tab, "window.activate","Activate tab");
+        panel(A::Float, "window.float","Float panel");
+        panel(A::DockBack, "window.return","Return panel to main window");
+        panel(A::Maximize, "window.maximize","Toggle maximized panel");
+        panel(A::Hide, "window.hide","Hide panel");
+        for (int i = 0; i < PanelCount; ++i)
+            button(A::Show, "window.show." + std::string(PanelNames[i]), "Show " + std::string(TitleOf(Panel(i))),
+                   "Ctrl " + std::to_string(i + 1), Access::Local, UInt64(i));
+        add({.id="window.list", .label="Inspect layout", .description="Show panel, host and split identities",
+             .run=[](Controller& app,const Arguments&) { return Windows(app); }});
+        add({.id="window.dock", .label="Dock a panel", .access=Access::Edit,
+             .parameters={{"panel",Kind::String,std::string(Panels),true},{"target",Kind::String,std::string(Panels),true},
+                          {"side",Kind::Integer,"0 tab, 1 left, 2 right, 3 top, 4 bottom",true}},
+             .run=[](Controller& app, const Arguments& args) {
+                 const auto p = PanelId(args), to = PanelId(args, "target");
+                 if (to == p || app.desktop.GroupOf(to) < 0) throw Error("Choose a different visible target");
+                 app.desktop.Dock(p, {app.desktop.HostOf(to), app.desktop.GroupOf(to), Zone(Index(args,"side",5)), to});
+                 app.UseWindow(app.desktop.HostOf(p));
+                 app.Reflow();
+                 return Windows(app);
+             }, .disabled=[](const Controller& app){return Unavailable(app,A::Tab);}});
+        add({.id="window.resize", .label="Resize a split", .access=Access::Edit,
+             .parameters={{"index",Kind::Integer,"Split index from window.list",true},{"ratio",Kind::Number,"Fraction from 0.1 to 0.9",true}},
+             .run=[](Controller& app, const Arguments& args) {
+                 auto& split = app.desktop.nodes[Index(args,"index",NodeCount)];
+                 if (split.Group()) throw Error("Expected a split");
+                 split.ratio = float(Scalar(args,"ratio",.5,.1,.9));
+                 app.Reflow();
+                 return Windows(app);
+             }, .disabled=[](const Controller& app){return Unavailable(app,A::DividerDrag);}, .action=A::DividerDrag});
+        add({.id="view.camera", .label="Inspect camera", .description="View focus, distance and angles in radians",
+             .run=[](Controller& app,const Arguments&) {return CameraState(app.camera);}});
+        add({.id="view.setCamera", .label="Position camera", .access=Access::Edit,
+             .parameters={{"x",Kind::Number,"Focus X in metres"},{"y",Kind::Number,"Focus Y in metres"},{"z",Kind::Number,"Focus Z in metres"},
+                          {"yaw",Kind::Number,"Radians"},{"pitch",Kind::Number,"Radians in [-1.56,1.56]"},
+                          {"distance",Kind::Number,"Metres in [0.01,100000]"},{"fov",Kind::Number,"Radians in [0.1,3]"}},
+             .run=[](Controller& app,const Arguments& args) {
+                 auto c = app.camera;
+                 c.focus = Math::Vector3D{Scalar(args,"x",c.focus.X(),-1e6,1e6), Scalar(args,"y",c.focus.Y(),-1e6,1e6), Scalar(args,"z",c.focus.Z(),-1e6,1e6)};
+                 c.distance = Scalar(args,"distance",c.distance,.01,1e5);
+                 c.yaw = Scalar(args,"yaw",c.yaw,-1e6,1e6);
+                 c.pitch = Scalar(args,"pitch",c.pitch,-1.56,1.56);
+                 c.fov = Scalar(args,"fov",c.fov,.1,3.);
+                 app.land.running = false;
+                 app.camera = c;
+                 app.Reflow();
+                 return CameraState(c);
+             }});
+        add({.id="timeline.seek", .label="Seek camera track", .access=Access::Edit,
+             .parameters={{"tick",Kind::Number,"Position on the 60 Hz track",true}},
+             .run=[](Controller& app,const Arguments& args) {
+                 const auto tick = Scalar(args,"tick",0,0,app.TrackLength());
+                 app.land.running = false;
+                 app.Seek(tick);
+                 return CameraState(app.camera);
+             }, .disabled=[](const Controller& app){return Unavailable(app,A::Timeline);}, .action=A::Timeline});
+        const auto byId = [&](A action, std::string key, std::string label) {
+            add({.id=std::move(key), .label=label, .access=Access::Edit,
+                 .parameters={{"id",Kind::Id,action == A::Fold ? "Object ID" : "Mesh asset ID",true}},
+                 .run=[=](Controller& app,const Arguments& args) {
+                     const auto id = ReadId(*args.Find("id")->TryString());
+                     if (action == A::Fold ? !app.Document().Find(id) : !app.Scene().pack.Mesh({id}))
+                         throw Error("Unknown target ID");
+                     return execute(app,action,id);
+                 }, .action=action});
+        };
+        byId(A::Fold,"hierarchy.fold","Toggle hierarchy branch");
+        byId(A::Asset,"assets.choose","Select mesh asset");
+        byId(A::AssetUse,"assets.next","Frame next mesh use");
+        add({.id="editor.filter", .label="Filter hierarchy or assets", .access=Access::Edit,
+             .parameters={{"panel",Kind::String,"tree or assets",true},{"text",Kind::String,"Search or empty to clear",true}},
+             .run=[](Controller& app,const Arguments& args) {
+                 const auto panel = PanelId(args);
+                 if (panel != Panel::Tree && panel != Panel::Assets) throw Error("Expected tree or assets");
+                 const auto text = *args.Find("text")->TryString();
+                 if (text.size() > 256) throw Error("Filter exceeds 256 bytes");
+                 (panel == Panel::Tree ? app.m_scene->treeFilter : app.m_scene->assetFilter) = text;
+                 app.m_scene->Filter();
+                 app.Reflow();
+                 return "{}";
+             }});
+        add({.id="project.list", .label="List workspace projects",
+             .run=[](Controller& app,const Arguments&) {
+                 std::string list;
+                 for (const auto& source : app.sources)
+                 {
+                     if (!list.empty()) list += ',';
+                     list += Quote(source.name);
+                 }
+                 return "{\"projects\":[" + list + "]}";
+             }});
+        add({.id="project.job", .label="Start project job", .description="Execute a trusted project task",
+             .access=Access::Jobs, .parameters={{"index",Kind::Integer,"0 validate, 1 cook, 2 build, 3 launch, 4 package",true}},
+             .run=[=](Controller& app,const Arguments& args) {
+                 if (app.jobs.Running()) throw Error("Another task is running");
+                 execute(app,A::ProjectJob,Index(args,"index",5));
+                 if (!app.jobs.Running()) throw Error(app.message);
+                 return Job(app);
+             }, .disabled=[](const Controller& app){return app.jobs.Enabled() ? "" : "No trusted project tools";}, .action=A::ProjectJob});
+        add({.id="project.status", .label="Inspect latest project job",
+             .run=[](Controller& app,const Arguments&) {return Job(app);}});
+        add({.id="project.cancel", .label="Stop project job", .access=Access::Jobs,
+             .parameters={{"jobId",Kind::Id,"Running job ID",true}},
+             .run=[=](Controller& app,const Arguments& args) {
+                 if (!app.jobs.Running() || app.jobs.serial != ReadId(*args.Find("jobId")->TryString()))
+                     throw Error("Job is no longer active");
+                 execute(app,A::ProjectJob,UInt64(JobAction::Stop));
+                 return Job(app);
+             }});
+        add({.id="view.diagnostics", .label="Inspect frame metrics",
+             .run=[](Controller& app,const Arguments&) {
+                 std::string passes;
+                 for (const auto& p : app.metrics.passes)
+                 {
+                     if (!passes.empty()) passes += ',';
+                     passes += std::format(R"({{"name":{},"us":{}}})",Quote(p.name),p.us);
+                 }
+                 return std::format(R"({{"draws":{},"uploadBytes":{},"visible":{},"tested":{},"passes":[{}],"capture":{},"selectedPass":{}}})",
+                     app.metrics.draws,app.metrics.uploadBytes,app.metrics.visible,app.metrics.tested,passes,app.capture.frame,app.capture.selected);
+             }, .disabled=[](const Controller& app){return Unavailable(app,A::Overlay);}});
+    }
+}

@@ -82,6 +82,15 @@ namespace
             else if (arg == "--validation") options.device.validation = true;
             else if (arg == "--allow-software") options.device.allowSoftware = true;
             else if (arg == "--inspect-scene") inspect = true;
+            else if (arg == "--commands") options.commands.stdio = true;
+            else if (arg == "--commands-live") options.commands.pipe = next();
+            else if (arg == "--palette") options.paletteQuery = next();
+            else if (arg == "--allow-edit" || arg == "--allow-save" || arg == "--allow-destructive" || arg == "--allow-jobs")
+            {
+                const auto grant = arg == "--allow-edit" ? Access::Edit : arg == "--allow-save" ? Access::Save :
+                                   arg == "--allow-destructive" ? Access::Destructive : Access::Jobs;
+                options.commands.grants = Access(unsigned(options.commands.grants) | unsigned(grant));
+            }
             else if (arg == "--verify") options.verify = true;
             else if (arg == "--verify-play") options.verifyPlay = true;
             else if (arg == "--verify-edit") options.verifyEdit = true;
@@ -97,7 +106,19 @@ namespace
             }
             else throw std::runtime_error("Unknown editor option " + std::string(arg));
         }
-        options.device.presentation = !options.verify && options.capture.empty() && !inspect;
+        const auto& commands = options.commands;
+        if (commands.stdio && (!commands.pipe.empty() || !options.shaderPath.empty() || !options.previewLibrary.empty()))
+            throw std::runtime_error("Headless commands cannot load a live editor or preview");
+        if (commands.stdio || !commands.pipe.empty())
+        {
+            if (inspect || options.verify || options.verifyEdit || options.verifyDocking || options.verifyPlay ||
+                !options.capture.empty() || options.frames) throw std::runtime_error("Choose a single editor host mode");
+        }
+        else if (commands.grants != Access::Read)
+            throw std::runtime_error("Access grants require an explicit command host");
+        if (!options.paletteQuery.empty() && (options.capture.empty() || options.verify))
+            throw std::runtime_error("--palette requires --capture without verification");
+        options.device.presentation = !options.verify && options.capture.empty() && !inspect && !commands.stdio;
         if (options.verifyEdit)
         {
             if (!options.device.presentation || options.verifyPlay || options.verifyDocking || options.frames || terrain ||
@@ -197,6 +218,7 @@ try
     if (!tools.cli.empty()) app.jobs.Configure(tools.cli, tools.root);
     if (terrain) app.Invoke(Action::Arrange, UInt64(Arrangement::Terrain));
     if (inspect) Report(app);
+    else if (options.commands.stdio) CommandHost(app, options.commands).Serve();
     else Run(app, options);
     return 0;
 }

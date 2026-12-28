@@ -30,6 +30,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Running() const -> bool { return state == JobState::Running || state == JobState::Stopping; }
 
         JobPage page{};
+        UInt64 serial{};
         JobState state{};
         JobAction action{};
         std::string project, summary, diagnostic;

@@ -7,6 +7,13 @@ can open the same saved document without linking the editor or its UI.
 
 ![The Bell Crossing route with live lighting in the native scene editor](docs/viewport.png)
 
+Use **F1** or **Ctrl+Shift+P** to search commands, including actions supplied
+by editor extensions. Press Enter to run a selection or Escape to close the
+palette. The same registry powers the [headless editor and live command
+host](../../docs/guides/ngin-editor-automation.md). The optional [MCP
+adapter](docs/mcp.md) lets a local agent inspect and edit a paired session.
+The editor starts without an automation endpoint by default.
+
 ## Open the sample projects
 
 Use PowerShell 7 from the repository root with the

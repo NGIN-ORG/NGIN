@@ -464,6 +464,7 @@ namespace NGIN::Editor
         void Offscreen(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
         {
             app.Resize(Width, Height);
+            if (!options.paletteQuery.empty()) app.palette.Open(app, options.paletteQuery);
             LiveLighting lighting(options, device);
             lighting.Update(app);
             Display display(device, G::Format::RGBA8, preview, lighting);
@@ -870,6 +871,7 @@ namespace NGIN::Editor
             }
 
             if (!options.frames) app.EnableRecovery();
+            CommandHost commands(app, options.commands);
             auto last = Clock::now();
             auto lastPresent = last;
             auto& windows = app.desktop.windows;
@@ -913,7 +915,7 @@ namespace NGIN::Editor
                     }
                 }
                 int focused = 0, closed = -1;
-                bool repaint = false, drawable = false;
+                bool repaint = commands.Poll(), drawable = false;
                 for (int i = 0; i < WindowCount; ++i)
                 {
                     if (i && windows[i].root < 0)

@@ -1,0 +1,429 @@
+#include "Controller.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <format>
+#include <random>
+#include <stdexcept>
+
+namespace NGIN::Editor
+{
+    namespace
+    {
+        namespace Json = Serialization::JSON;
+        using Clock = std::chrono::steady_clock;
+
+        auto Allowed(Access grants, Access needed) -> bool
+        {
+            return (unsigned(grants) & unsigned(needed)) == unsigned(needed);
+        }
+
+        auto Name(Access access) -> const char*
+        {
+            switch (access)
+            {
+            case Access::Read: return "read";
+            case Access::Edit: return "edit";
+            case Access::Save: return "save";
+            case Access::Destructive: return "destructive";
+            case Access::Jobs: return "jobs";
+            default: return "local";
+            }
+        }
+
+        auto Schema(const Command& command) -> std::string
+        {
+            std::string properties, required;
+            constexpr std::string_view types[]{"string", "string", "integer", "number", "boolean", "array", "object"};
+            for (const auto& p : command.parameters)
+            {
+                if (!properties.empty()) properties += ',';
+                properties += Quote(p.name) + ":{\"type\":" + Quote(types[int(p.kind)]) +
+                              ",\"description\":" + Quote(p.description);
+                if (p.kind == Kind::Id) properties += R"(,"pattern":"^(0|[1-9][0-9]{0,19})$")";
+                if (p.kind == Kind::Array)
+                {
+                    if (p.minItems) properties += std::format(R"(,"minItems":{})", p.minItems);
+                    if (p.maxItems) properties += std::format(R"(,"maxItems":{})", p.maxItems);
+                    properties += R"(,"items":)";
+                    properties += p.itemsSchema.empty() ? "{}" : p.itemsSchema;
+                }
+                properties += "}";
+                if (p.required)
+                {
+                    if (!required.empty()) required += ',';
+                    required += Quote(p.name);
+                }
+            }
+            return R"({"type":"object","additionalProperties":false,"properties":{)" + properties +
+                   "},\"required\":[" + required + "]}";
+        }
+
+        auto String(Arguments object, std::string_view key) -> std::string_view
+        {
+            if (const auto v = object.Find(key))
+                if (const auto s = v->TryString(); s && !s->empty() && !s->contains('\0')) return *s;
+            throw std::runtime_error("Expected string field " + std::string(key));
+        }
+
+        void Validate(const Command& command, Arguments args)
+        {
+            for (const auto& parameter : command.parameters)
+                if (parameter.required && !args.Find(parameter.name))
+                    throw std::runtime_error("Missing argument " + parameter.name);
+            for (const auto member : args)
+            {
+                const auto p = std::ranges::find(command.parameters, member.Key(), &Parameter::name);
+                if (p == command.parameters.end()) throw std::runtime_error("Unknown command argument");
+                const auto v = member.Value();
+                switch (p->kind)
+                {
+                case Kind::Id: (void)ReadId(String(args, p->name)); continue;
+                case Kind::String: if (const auto s = v.TryString(); s && !s->contains('\0')) continue; break;
+                case Kind::Number: if (v.TryDouble()) continue; break;
+                case Kind::Integer: if (!v.IsDouble() && (v.TryUInt64() || v.TryInt64())) continue; break;
+                case Kind::Boolean: if (v.TryBool()) continue; break;
+                case Kind::Array: if (v.TryArray()) continue; break;
+                case Kind::Object: if (v.TryObject()) continue; break;
+                }
+                throw std::runtime_error("Invalid type for " + p->name);
+            }
+        }
+    }
+
+    auto ReadId(std::string_view text) -> UInt64
+    {
+        UInt64 id{};
+        const auto result = std::from_chars(text.data(), text.data() + text.size(), id);
+        if (result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
+            (text.size() > 1 && text.front() == '0')) throw std::runtime_error("Expected a decimal 64-bit ID string");
+        return id;
+    }
+
+    auto Quote(std::string_view text) -> std::string
+    {
+        std::string result{"\""};
+        for (const unsigned char c : text)
+        {
+            if (c < 32) result += std::format("\\u{:04x}", unsigned(c));
+            else
+            {
+                if (c == '"' || c == '\\') result += '\\';
+                result += char(c);
+            }
+        }
+        result += '"';
+        return result;
+    }
+
+    CommandRegistry::CommandRegistry()
+    {
+        RegisterHostCommands(*this);
+        RegisterSceneCommands(*this);
+        RegisterBoundsExtension(*this);
+        Add({.id="scene.edit.diff", .label="Inspect pending changes",
+             .description="Before and after values for the active remote preview",
+             .run=[this](Controller&, const Arguments&) {
+                 return Previewing() ? m_diff : std::string(R"({"changes":[]})");
+             }});
+        // Keep extension handlers independent of the wire protocol and of the palette.
+        Add({.id="editor.state", .label="Inspect editor state", .description="Active scene, selection, history and play status",
+             .run=[this](Controller& app, const Arguments&) { return State(app); }});
+        Add({.id="editor.commands", .label="List editor commands", .description="Discover granted commands and their argument schemas",
+             .run=[this](Controller& app, const Arguments&) { return Catalog(app, Access::All); }});
+        Add({.id="editor.history", .label="Inspect command history", .description="Recent operation outcomes without payloads or file paths",
+             .run=[this](Controller&, const Arguments&) {
+                 std::string entries;
+                 for (const auto& entry : m_journal) { if (!entries.empty()) entries += ','; entries += entry; }
+                 return "{\"entries\":[" + entries + "]}";
+             }});
+    }
+
+    auto CommandRegistry::Find(std::string_view id) const -> const Command*
+    {
+        const auto it = std::ranges::find(m_commands, id, &Command::id);
+        return it == m_commands.end() ? nullptr : &*it;
+    }
+
+    auto CommandRegistry::Add(Command command) -> bool
+    {
+        if (m_executing || command.id.empty() || command.id.size() > 96 || !command.run || command.label.empty() ||
+            command.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos ||
+            Find(command.id)) return false;
+        for (const auto& p : command.parameters)
+            if (p.name.empty() || p.name == "requestId" || p.name == "document" || p.name == "revision" ||
+                std::ranges::count(command.parameters, p.name, &Parameter::name) != 1) return false;
+        m_commands.push_back(std::move(command));
+        return true;
+    }
+
+    auto CommandRegistry::Remove(std::string_view id) -> bool
+    {
+        const auto it = std::ranges::find(m_commands, id, &Command::id);
+        if (m_executing || it == m_commands.end() || it->action != Action::None ||
+            id.starts_with("editor.")) return false;
+        m_commands.erase(it);
+        return true;
+    }
+
+    void CommandRegistry::Synchronize(const Controller& app)
+    {
+        if (m_generation != app.m_documentSerial)
+        {
+            m_generation = app.m_documentSerial;
+            std::random_device random;
+            m_document = std::format("{:08x}{:08x}-{}", random(), random(), m_generation);
+            m_recent.clear();
+            ++m_revision;
+        }
+        if (app.Document().Revision() != m_editRevision || app.Document().Selected() != m_selected)
+        {
+            m_editRevision = app.Document().Revision();
+            m_selected = app.Document().Selected();
+            ++m_revision;
+        }
+    }
+
+    auto CommandRegistry::Blocked(const Controller& app, const Command& command) const -> std::string
+    {
+        if (command.id == "editor.disconnect") return command.disabled(app);
+        if (command.access != Access::Read)
+        {
+            const bool dialog = command.id.starts_with("dialog.");
+            if (app.Prompt() != dialog) return dialog ? "No dialog" : "Resolve the current dialog first";
+            const bool finish = command.id == "scene.edit.commit" || command.id == "scene.edit.cancel";
+            if (finish && !Previewing()) return "No pending preview";
+            if (!finish && (app.Document().Editing() || app.Dragging() || app.Naming() || app.Searching() != Panel::Count))
+                return "Finish the current edit first";
+            if (app.Playing() && !command.id.starts_with("play.") && !command.id.starts_with("view.") &&
+                command.action != Action::Palette && command.action != Action::Close)
+                return "Stop play mode first";
+        }
+        return command.disabled ? command.disabled(app) : std::string{};
+    }
+
+    auto CommandRegistry::Reason(const Controller& app, const Command& command) const -> std::string
+    {
+        if (auto reason = Blocked(app, command); !reason.empty()) return reason;
+        if (std::ranges::any_of(command.parameters, &Parameter::required)) return "Requires arguments";
+        return {};
+    }
+
+    auto CommandRegistry::Catalog(const Controller& app, Access grants) const -> std::string
+    {
+        std::string out;
+        for (const auto& c : m_commands)
+        {
+            if (!Allowed(grants, c.access)) continue;
+            if (!out.empty()) out += ',';
+            const auto reason = Blocked(app, c);
+            out += std::format(R"({{"id":{},"version":1,"label":{},"description":{},"access":"{}","available":{},"reason":{},"inputSchema":{}}})",
+                               Quote(c.id), Quote(c.label), Quote(c.description.empty() ? c.label : c.description),
+                               Name(c.access), reason.empty(), Quote(reason), Schema(c));
+        }
+        return "{\"commands\":[" + out + "]}";
+    }
+
+    auto CommandRegistry::State(const Controller& app) const -> std::string
+    {
+        const auto& d = app.Document();
+        std::string selection;
+        for (auto id : app.selection)
+        {
+            if (!selection.empty()) selection += ',';
+            selection += Quote(std::to_string(id));
+        }
+        return std::format(R"({{"name":{},"selected":"{}","selection":[{}],"dirty":{},"canUndo":{},"canRedo":{},"editing":{},"playing":{},"paused":{},"tick":"{}","grid":{},"windowed":{},"prompt":{},"recovering":{},"activeProject":{}}})",
+            Quote(app.Title()), d.Selected(), selection, d.Dirty(), d.CanUndo(), d.CanRedo(), d.Editing(),
+            app.Playing(), app.paused, app.Snapshot().tick, app.grid, windowed, app.Prompt(), app.Recovering(), app.active);
+    }
+
+    void CommandRegistry::Record(std::string_view command, std::string_view client, bool success)
+    {
+        if (m_journal.size() >= 128) m_journal.pop_front();
+        m_journal.push_back(std::format(R"({{"command":{},"client":{},"revision":"{}","ok":{}}})",
+                                       Quote(command), Quote(client), m_revision, success));
+    }
+
+    auto CommandRegistry::Run(Controller& app, std::string_view id) -> bool
+    {
+        const auto* command = Find(id);
+        if (!command || m_executing) return false;
+        app.message = Reason(app, *command);
+        if (!app.message.empty()) return false;
+        try
+        {
+            m_executing = true;
+            const auto empty = Json::Parse("{}");
+            const auto result = command->run(app, *empty->Root().TryObject());
+            if (command->access == Access::Read) app.message = result.substr(0, 160);
+            m_executing = false;
+            Synchronize(app);
+            if (command->access != Access::Read) ++m_revision;
+            Record(id, "palette", true);
+            return true;
+        }
+        catch (const std::exception& e)
+        {
+            m_executing = false;
+            app.message = e.what();
+            Record(id, "palette", false);
+            return false;
+        }
+    }
+
+    auto CommandRegistry::Binding(Action action, UInt64 id) const -> const Command*
+    {
+        switch (action)
+        {
+        case Action::None: case Action::Count: return nullptr;
+        case Action::Field: case Action::Hue: case Action::Saturation: case Action::Opacity:
+            return Find("scene.edit.preview");
+        case Action::Surface: return Find("scene.landscape.paint");
+        case Action::Select: if (id) return Find("scene.select"); break;
+        case Action::Mode: return Find(id == 2 ? "tools.scale" : id == 1 ? "tools.rotate" : "tools.move");
+        case Action::Arrange: return Find(id == 2 ? "window.rendering" : id == 1 ? "window.terrain" : "window.reset");
+        default: break;
+        }
+        const auto exact = std::ranges::find_if(m_commands, [&](const Command& c) {
+            return c.action == action && c.actionValue == id && c.parameters.empty();
+        });
+        if (exact != m_commands.end()) return &*exact;
+        const auto it = std::ranges::find(m_commands, action, &Command::action);
+        return it == m_commands.end() ? nullptr : &*it;
+    }
+
+    void CommandRegistry::Invoke(Controller& app, Action action, UInt64 id)
+    {
+        if (action == Action::None || Previewing()) return;
+        const auto* binding = Binding(action, id);
+        if (!binding) throw std::logic_error("Unregistered editor action");
+        app.m_commandFailed = false;
+        // The native gesture handlers own pointer capture. Parameterless menu
+        // items and shortcuts can call the registered operation directly.
+        if (binding->parameters.empty() && binding->actionValue == id && binding->action == action && action != Action::Step)
+        {
+            static const auto empty = Json::Parse("{}");
+            try { binding->run(app, *empty->Root().TryObject()); }
+            catch (const std::exception& e) { app.m_commandFailed = true; app.message = e.what(); }
+        }
+        else app.Execute(action, id);
+        if (!m_executing)
+        {
+            Synchronize(app);
+            ++m_revision;
+            Record(binding->id, "native", !app.m_commandFailed);
+        }
+    }
+
+    void CommandRegistry::Disconnect(Controller& app, std::string_view client)
+    {
+        if (m_owner.empty() || (!client.empty() && m_owner != client)) return;
+        app.Abort();
+        ++m_revision;
+        Record("scene.edit.cancel", m_owner, true);
+        m_owner.clear();
+        m_diff.clear();
+        app.message = "Remote preview cancelled";
+    }
+
+    void CommandRegistry::AcceptPreview(Controller& app)
+    {
+        if (!Previewing()) return;
+        if (!app.Apply(app.m_scene->session.Commit())) return;
+        app.Reflow();
+        Synchronize(app);
+        ++m_revision;
+        Record("scene.edit.commit", "native", true);
+        m_owner.clear();
+        m_diff.clear();
+    }
+
+    void CommandRegistry::Expire(Controller& app)
+    {
+        if (Previewing() && Clock::now() >= m_deadline) Disconnect(app, {});
+    }
+
+    auto CommandRegistry::Dispatch(Controller& app, std::string_view request, Access grants, std::string_view client)
+        -> std::string
+    {
+        Expire(app);
+        Synchronize(app);
+        auto envelope = [&](bool ok) {
+            return std::format(R"({{"ok":{},"document":{},"revision":"{}",)", ok, Quote(m_document), m_revision);
+        };
+        auto fail = [&](std::string_view code, std::string_view what) {
+            return envelope(false) + "\"error\":{\"code\":" + Quote(code) + ",\"message\":" + Quote(what.substr(0, 1024)) + "}}";
+        };
+        if (m_executing || client.empty()) return fail("busy", "Command context unavailable");
+        if (request.size() > 65536) return fail("invalid", "Request exceeds 64 KiB");
+        const auto parsed = Json::Parse(request);
+        if (!parsed || !parsed->Root().TryObject()) return fail("invalid", "Expected one JSON request object");
+        const auto root = *parsed->Root().TryObject();
+        std::string_view name, requestId;
+        try
+        {
+            for (const auto member : root)
+            {
+                const auto k = member.Key();
+                if (k != "command" && k != "arguments" && k != "document" && k != "revision" && k != "requestId")
+                    return fail("invalid", "Unexpected request field");
+            }
+            name = String(root, "command");
+            const auto* command = Find(name);
+            if (!command) return fail("unknown", "Unknown editor command");
+            if (!Allowed(grants, command->access)) return fail("denied", "Command requires a separate host grant");
+            const auto args = root.Find("arguments");
+            if (!args || !args->TryObject()) return fail("invalid", "Expected arguments object");
+            const bool write = command->access != Access::Read;
+            if (write)
+            {
+                requestId = String(root, "requestId");
+                if (requestId.size() > 96) return fail("invalid", "Request ID exceeds 96 bytes");
+                for (const auto& entry : m_recent)
+                    if (entry.client == client && entry.requestId == requestId)
+                        return entry.request == request ? entry.response : fail("conflict", "Request ID already used");
+                if (String(root, "document") != m_document || String(root, "revision") != std::to_string(m_revision))
+                    return fail("conflict", "State changed. Inspect the document again.");
+                if (Previewing() && client != m_owner) return fail("busy", "Another client owns the preview");
+                if (app.palette.Active()) return fail("busy", "The command palette is open");
+            }
+            if (auto reason = Blocked(app, *command); !reason.empty()) return fail("unavailable", reason);
+            Validate(*command, *args->TryObject());
+            m_executing = true;
+            const auto result = name == "editor.commands" ? Catalog(app, grants) :
+                                command->run(app, *args->TryObject());
+            m_executing = false;
+            if (write)
+            {
+                if (name == "scene.edit.preview")
+                {
+                    m_owner = client;
+                    m_diff = result;
+                    m_deadline = Clock::now() + std::chrono::seconds(60);
+                    app.message = "Remote preview    /    Enter to keep    Esc to cancel";
+                }
+                else if (!app.Document().Editing()) { m_owner.clear(); m_diff.clear(); }
+                Synchronize(app);
+                ++m_revision;
+                Record(name, client, true);
+            }
+            auto reply = envelope(true) + "\"result\":" + result + "}";
+            if (reply.size() >= 1024 * 1024)
+                reply = fail("limit", "Response exceeds 1 MiB. Use a smaller page.");
+            if (write)
+            {
+                if (m_recent.size() == 64) m_recent.pop_front();
+                m_recent.push_back({std::string(client), std::string(requestId), std::string(request), reply});
+            }
+            return reply;
+        }
+        catch (const std::exception& error)
+        {
+            m_executing = false;
+            Synchronize(app);
+            if (!requestId.empty() && name.size() <= 96) Record(name, client, false);
+            return fail("invalid", error.what());
+        }
+    }
+}

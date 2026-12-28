@@ -118,6 +118,7 @@ namespace NGIN::Editor
             add(Action::Save, 234, 8, 34, 32, edit);
             add(Action::Undo, 272, 8, 31, 32, edit && doc.CanUndo());
             add(Action::Redo, 304, 8, 31, 32, edit && doc.CanRedo());
+            add(Action::Palette, width - (Playing() ? 327 : 250), 8, 142, 32);
             add(Action::Play, width - (Playing() ? 175 : 98), 8, 84, 32);
             if (Playing())
             {
@@ -315,38 +316,40 @@ namespace NGIN::Editor
     void Controller::MenuControls()
     {
         float y = 46;
-        const auto append = [&](Action action, bool enabled, UInt64 id = 0) {
-            controls.PushBack({action, id, {menu == Action::WindowMenu ? 144. : 94., y, 224, 31}, enabled, true});
+        const auto append = [&](Action action, UInt64 id = 0) {
+            const auto* command = commands.Binding(action, id);
+            if (!command) return;
+            const auto enabled = commands.Reason(*this, *command).empty();
+            controls.PushBack({action, id, {menu == Action::WindowMenu ? 144. : 94., y, MenuWidth, 31}, enabled, true});
             y += 31;
         };
         if (menu == Action::WindowMenu)
         {
-            for (int i = 0; i < PanelCount; ++i) append(Action::Show, true, i);
+            for (int i = 0; i < PanelCount; ++i) append(Action::Show, i);
             y += 6;
-            append(Action::Arrange, !camera.orthographic, UInt64(Arrangement::Terrain));
-            append(Action::Arrange, true, UInt64(Arrangement::Rendering));
-            append(Action::ResetLayout, true);
+            append(Action::Arrange, UInt64(Arrangement::Terrain));
+            append(Action::Arrange, UInt64(Arrangement::Rendering));
+            append(Action::ResetLayout);
             y += 6;
-            append(Action::SaveLayout, !layoutBookmark.empty());
-            append(Action::RecallLayout, bookmarkAvailable);
+            append(Action::SaveLayout);
+            append(Action::RecallLayout);
         }
         else
         {
-            const bool edit = !Playing(), selected = edit && Document().Selected();
-            append(Action::Create, edit);
-            append(Action::Rename, selected);
-            append(Action::Duplicate, selected);
-            append(Action::Instantiate, selected && !m_scene->prefabRoot);
+            append(Action::Create);
+            append(Action::Rename);
+            append(Action::Duplicate);
+            append(Action::Instantiate);
             if (sources.Size() > 1)
             {
-                append(Action::CopySource, selected && !m_scene->prefabRoot);
-                append(Action::PasteLink, edit && m_sourceObject && sources[active].name != m_sourceProject);
+                append(Action::CopySource);
+                append(Action::PasteLink);
             }
-            append(Action::Delete, selected);
-            append(Action::Parent, selected && Document().Find(Document().Selected())->parent);
-            append(Action::Reload, edit);
-            append(Action::ReloadAssets, true);
-            append(Action::Reimport, sources[active].files.assetInputs.Size() != 0);
+            append(Action::Delete);
+            append(Action::Parent);
+            append(Action::Reload);
+            append(Action::ReloadAssets);
+            append(Action::Reimport);
         }
     }
 }

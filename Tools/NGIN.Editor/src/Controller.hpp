@@ -6,6 +6,8 @@
 #include "Viewport.hpp"
 #include "Workspace.hpp"
 #include "ProjectJobs.hpp"
+#include "Commands.hpp"
+#include "Palette.hpp"
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Editor/Session.hpp>
 #include <NGIN/Editor/PreviewQuery.hpp>
@@ -60,13 +62,13 @@ namespace NGIN::Editor
         None, Select, Project, Save, Reload, Undo, Redo, Play, Pause, Step, Grid, Frame, Matrix, Field,
         Reset, Close, SaveFirst, Discard, Cancel,
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, SaveLayout, RecallLayout, Arrange, ResetLayout, DockBack,
-        Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
+        Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh,
         Tint, Saturation, Hue, Opacity,
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
         Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse, ProjectJob,
-        OpenCopy, ForgetDraft
+        OpenCopy, ForgetDraft, Palette, Count
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -86,6 +88,8 @@ namespace NGIN::Editor
     {
     public:
         explicit Controller(Containers::Vector<Source> projects);
+        CommandRegistry commands;
+        Palette palette;
         void EnableRecovery();
         [[nodiscard]] auto Recovering() const -> bool { return m_pending == Action::OpenCopy; }
         [[nodiscard]] auto RecoveryConflict() const -> bool { return m_recoveryConflict; }
@@ -221,6 +225,12 @@ namespace NGIN::Editor
         } capture;
 
     private:
+        friend class SceneCommands;
+        friend class CommandRegistry;
+        friend void RegisterHostCommands(CommandRegistry&);
+        void Execute(Action action, UInt64 id);
+        UInt64 m_documentSerial{};
+        bool m_commandFailed{};
         void Open(UIntSize index, bool recovered = false);
         void RecoveryChoice(Action action);
         bool m_recovery{}, m_recoveryBlocked{}, m_recoveryConflict{};

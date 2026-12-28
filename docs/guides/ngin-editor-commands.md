@@ -6,6 +6,56 @@ editing one [scene document](ngin-scene.md). The package uses Scene and
 Base IO. It works without a window, renderer or simulation. Select
 `NGIN.Editor` version `0.1` in the project or link `NGIN::Editor` in CMake.
 
+## Drive a scene through the editor
+
+The [native command host](ngin-editor-automation.md) exposes the same session
+to tools. Use `editor.commands` to check availability, grants and argument
+schemas. Object and asset IDs cross the command boundary as decimal strings.
+Use the host's document token and revision for writes. The host tracks
+changes to editor state in addition to the session's scene revision.
+
+On a disposable copy of [Grove](../../Examples/Engine.Scene/content/grove.scene.json),
+query `scene.list` with `{"mesh":"102"}`, then `scene.inspect` with
+`{"id":"3"}`. Inspect the parent transform before moving the west pine.
+For example, replace the document and revision below with the values from
+the latest reply. Send the JSON as one line to the native host.
+
+```json
+{"command":"scene.edit.preview","document":"from-editor-state","revision":"8","requestId":"pine-1","arguments":{"edits":[{"id":"3","translate":[1,0,0],"space":"local"},{"id":"3","tint":[1,0.5,0.25,1]}]}}
+```
+
+Check `result.changes` for the before and after values. The object moves
+one metre in parent coordinates along its normalized local X axis. Use
+`"space":"parent"` for the parent's axes, which are the default. A scaled
+parent can change how far the object moves in world space. Finish with
+`scene.edit.commit` or `scene.edit.cancel`, empty arguments, the new revision
+and a fresh request ID. One Ctrl+Z reverses the committed move and tint.
+`scene.edit.apply` validates and commits the same input in a single request.
+
+Use up to 64 ordered entries. Later entries for an ID start from the earlier
+ones. Set one transform per entry with `translate`, `local` (12 row-major
+entries) or `field` and `value` (zero-based inspector index and replacement
+value). Set `matrix` to true for matrix fields. A tint has four linear RGBA
+channels in [0, 1]. An invalid entry rejects the whole batch. File writes,
+hierarchy operations and other actions cannot be included in this batch.
+
+| Task | Commands and arguments |
+| --- | --- |
+| Find objects | `scene.list` accepts `mesh` and `parent` filters. `scene.inspect` returns the local, world and parent matrices, inspector values, links and tint. |
+| Inspect dependencies | `assets.list` shows the cooked pack. `assets.uses` finds objects by mesh or texture `id`, including normal and ORM texture references. |
+| Select | `scene.select` takes `id`. Set `extend` to toggle a member, or use ID `"0"` to clear. |
+| Change hierarchy | `scene.create` takes a name and optional parent and mesh IDs. `scene.rename`, `scene.reparent`, `scene.mesh`, `scene.duplicate` and `scene.delete` take explicit target IDs. |
+| Manage prefabs | `scene.prefab.instantiate` takes a source ID and optional workspace project name. Use an instance member ID with `scene.prefab.refresh`, `scene.prefab.revert` or `scene.prefab.unlink`. |
+| Paint a 2D grid | `scene.tiles.paint` takes a mesh and integer `cells` like `[[1,2],[-1,0]]`. `scene.tiles.erase` takes just the cells. |
+| Edit 3D terrain | `scene.landscape.list` returns wind, trees and strokes. `scene.landscape.paint` appends an array of XZ disks. Use `scene.landscape.wind`, `scene.tree.set` and `scene.tree.remove` for wind and planted trees. |
+| Edit a track | `scene.camera.list`, `scene.camera.set` and `scene.camera.remove` use the 60 Hz track. Key positions are in metres and angles in radians. Use `timeline.seek` to view a tick. |
+
+Page lists and asset uses with `offset` (starting at 0) and `limit`
+(1 to 100, default 50). Landscape pages apply the same offset and limit
+to both lists. Each tile or terrain stroke is a single undo step. Keep
+requests within the host's size limit even when the scene format permits
+more cells or disks.
+
 ## Open and select
 
 `Open(path, pack)` reads a regular file, parses the document, resolves its

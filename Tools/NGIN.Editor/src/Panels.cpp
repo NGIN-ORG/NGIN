@@ -155,7 +155,7 @@ namespace NGIN::Editor
                 Label(44, 11, 55, "NGIN", White, 17, true);
                 Box(226, 13, 1, 21, Line);
                 const auto title = app.Title() + (app.Document().Dirty() ? "  *" : "");
-                Label(348, 14, w - 549, title, Paper, 14, true, TextAlignment::Center);
+                Label(348, 14, w - (app.Playing() ? 687 : 610), title, Paper, 14, true, TextAlignment::Center);
                 Box(0, Toolbar - 1, w, 1, Line);
                 Box(0, h - Footer, w, Footer, Base);
                 Box(0, h - Footer, w, 1, Line);
@@ -602,7 +602,7 @@ namespace NGIN::Editor
                 const auto x = float(c.box.x), y = float(c.box.y), a = float(c.box.width), b = float(c.box.height);
                 const auto cx = x + a / 2, cy = y + b / 2;
                 const bool over = c.enabled && app.inputHost == app.host && app.Hit(app.mouse).action == c.action &&
-                                  c.box.Contains(app.mouse) && app.menu == Action::None;
+                                  c.box.Contains(app.mouse) && app.menu == Action::None && !app.palette.Active();
                 const auto ink = c.enabled ? (over ? White : Muted) : Ink(0x606660);
                 const auto accent = c.enabled ? Gold : Dim;
                 const auto caption = [&](std::string_view text, Color color, float size = 13) {
@@ -724,6 +724,12 @@ namespace NGIN::Editor
                 case Action::DividerDrag: if (over) Box(x, y, a, b, Gold); break;
                 case Action::WindowMenu: caption("Window", ink); break;
                 case Action::EditMenu: caption("Edit", ink); break;
+                case Action::Palette:
+                    Box(x+8,cy-7,10,10,ink,5,1.5f);
+                    Stroke(x+16,cy+1,x+21,cy+6,ink,1.5f);
+                    Label(x+29,cy-10,81,"Commands",ink,13,true);
+                    Label(x+a-25,cy-9,20,"F1",Dim,12);
+                    break;
                 case Action::Create:
                     Stroke(x+10,cy,x+22,cy,Gold); Stroke(x+16,cy-6,x+16,cy+6,Gold);
                     Label(x + 31, cy - 10, a - 31, "New", ink, 13, true);
@@ -1018,6 +1024,7 @@ namespace NGIN::Editor
                     "Orbit   Right drag     Fly   Shift + Right     Pan   Middle     Zoom   Wheel     Focus   F";
                 switch (hover.action)
                 {
+                case Action::Palette: tip = "Search commands and shortcuts    F1    or    Ctrl Shift P"; break;
                 case Action::Surface: tip = "Paint   Drag     Pan   Middle drag     Zoom   Wheel     Focus scene   Ctrl + Click"; break;
                 case Action::TerrainMode: tip = "Paint terrain directly in the scene   B"; break;
                 case Action::MapOrigin: tip = "Return to the 64 m map at the world origin"; break;
@@ -1097,11 +1104,122 @@ namespace NGIN::Editor
                 const bool details = hover.action == Action::ProjectJob && hover.enabled;
                 const auto info = details ? tip : !app.message.empty() ? std::string_view(app.message) :
                                   progress.empty() ? tip : std::string_view(progress);
-                Label(15, h - 21, w - 260, info, info == tip ? Muted : Gold, 12);
+                std::string help;
+                if (hover.popup)
+                    if (const auto* command = app.commands.Binding(hover.action, hover.id))
+                        help = hover.enabled ? command->description : app.commands.Reason(app, *command);
+                Label(15, h - 21, w - 260, help.empty() ? info : std::string_view(help),
+                      (help.empty() ? info == tip : hover.enabled) ? Muted : Gold, 12);
                 const auto count = app.selection.Size();
-                const auto text = count > 1 ? std::format("{} selected", count) :
+                auto text = count > 1 ? std::format("{} selected", count) :
                     (app.Document().Dirty() ? "Unsaved changes" : app.sources[app.active].files.scene.filename().string());
+                if (app.commands.paired)
+                {
+                    text = app.commands.writable ? "Live commands" : "Read-only link";
+                    text += app.Document().Dirty() ? "    /    Unsaved" : "    /    Ctrl Shift F12";
+                }
                 Label(w - 234, h - 21, 220, text, app.Document().Dirty() ? Gold : Dim, 12, false, TextAlignment::End);
+            }
+
+            void Commands()
+            {
+                Layer();
+                const auto& palette = app.palette;
+                const auto sheet = palette.Bounds(app);
+                const auto [x,y,a,b] = sheet.box;
+                const auto& results = palette.Matches();
+                const bool wide = a >= 460;
+                const auto over = [&](Editor::Rect r) { return r.Contains(float(app.mouse.X()), float(app.mouse.Y())); };
+                Box(0,0,w,h,Ink(0x080c0a,.46f));
+                Box(x-2,y-1,a+4,b+5,Ink(0x080b09,.68f),5);
+                Box(x,y,a,b,Pane,4);
+                Box(x,y,a,b,Line,4,1);
+                Box(x+1,y+1,a-2,44,Base,3);
+                Box(x+16,y+16,12,12,Gold,6,1.7f);
+                Stroke(x+26,y+26,x+32,y+32,Gold,1.7f);
+                auto query = palette.Query();
+                const auto field = a - (query.empty() ? 94 : 144);
+                if (query.empty())
+                {
+                    Label(x+44,y+12,field,wide ? "Find a command or shortcut" : "Find a command",Muted,15);
+                }
+                else
+                {
+                    if (palette.Replacing()) Box(x+40,y+9,field,28,Selected,2);
+                    // Keep the end of long queries visible at the insertion point.
+                    const auto limit = UIntSize(field / 9);
+                    const bool cut = query.size() > limit;
+                    if (cut)
+                    {
+                        query.remove_prefix(query.size() - limit);
+                        while (!query.empty() && (query.front() & 0xc0) == 0x80) query.remove_prefix(1);
+                    }
+                    Label(x+44,y+12,field,(cut ? "..." : "") + std::string(query) + "|",White,15);
+                    const auto clear = sheet.Clear();
+                    if (over(clear)) Box(clear.x,clear.y,clear.w,clear.h,Hover,2);
+                    Label(clear.x,clear.y+6,clear.w,"Clear",Muted,12,false,TextAlignment::Center);
+                }
+                const auto close = sheet.Close();
+                if (over(close)) Box(close.x,close.y,close.w,close.h,Hover,2);
+                Stroke(close.x+11,close.y+11,close.x+21,close.y+21,Muted);
+                Stroke(close.x+11,close.y+21,close.x+21,close.y+11,Muted);
+                Box(x+1,y+44,a-2,1,Line);
+                for (auto i = sheet.first; i < sheet.first + sheet.count; ++i)
+                {
+                    const auto r = sheet.Row(i);
+                    const auto& row = results[i];
+                    const bool selected = i == palette.Selected();
+                    const bool enabled = row.reason.empty();
+                    if (selected)
+                    {
+                        Box(r.x,r.y,r.w,r.h,enabled ? Selected : Hover,2);
+                        Box(r.x,r.y+4,3,r.h-8,enabled ? Gold : Dim,1);
+                    }
+                    if (wide && (i == sheet.first || results[i-1].category != row.category))
+                        Label(r.x+13,r.y+7,93,row.category,selected && enabled ? Gold : Muted,12);
+                    const auto inset = wide ? 112.f : 14.f;
+                    const auto keys = row.shortcut.empty() && enabled ? 10.f : 118.f;
+                    Label(r.x+inset,r.y+6,r.w-inset-keys,row.label,enabled ? White : Dim,14,selected);
+                    Label(r.x+r.w-120,r.y+7,108,enabled ? row.shortcut : "Unavailable",enabled ? Muted : Dim,
+                          12,false,TextAlignment::End);
+                }
+                if (sheet.count && sheet.count < results.size())
+                {
+                    const auto first = sheet.Row(sheet.first);
+                    const auto unit = first.h * sheet.count / results.size();
+                    Box(x+a-4,first.y+unit*sheet.first,2,unit*sheet.count,Dim,1);
+                }
+                const auto foot = y + b - 56;
+                Box(x+1,foot,a-2,1,Line);
+                auto hints = foot + 29;
+                if (results.empty())
+                {
+                    Label(x+18,y+56,a-36,"No matching commands",White,14,true);
+                    Label(x+18,foot+7,a-36,"Try another word or clear the search.",Muted,13);
+                }
+                else
+                {
+                    const auto& chosen = results[palette.Selected()];
+                    const auto disabled = !chosen.reason.empty();
+                    const auto described = !chosen.description.empty() && chosen.description != chosen.label;
+                    if (disabled || described)
+                        Label(x+18,foot+7,a-36,disabled ? chosen.reason : chosen.description,disabled ? Gold : Paper,13);
+                    else hints = foot + 18;
+                    if (wide) Label(x+264,hints,a-282,chosen.id,Dim,12,false,TextAlignment::End);
+                    // Draw arrows in the same stroke style as the toolbar
+                    // so navigation remains legible with limited native fonts.
+                    for (int i = 0; i < 2; ++i)
+                    {
+                        const auto u = x + 21 + 12*i, v = hints + 10;
+                        const auto d = i ? 1.f : -1.f;
+                        Stroke(u,v-5*d,u,v+5*d,Muted,1.3f);
+                        Stroke(u-3,v+2*d,u,v+5*d,Muted,1.3f);
+                        Stroke(u+3,v+2*d,u,v+5*d,Muted,1.3f);
+                    }
+                }
+                const auto run = sheet.count && results[palette.Selected()].reason.empty();
+                Label(x+(sheet.count ? 46 : 18),hints,a-58,run ? "Choose       Enter   Run       Esc   Close" :
+                      sheet.count ? "Choose       Esc   Close" : "Esc   Close",Muted,12);
             }
 
             void Popup()
@@ -1111,48 +1229,24 @@ namespace NGIN::Editor
                 const auto x = windows ? 144.f : 94.f;
                 const auto last = app.controls.Size() ? app.controls[app.controls.Size() - 1].box : Viewport{};
                 const auto length = float(last.y + last.height - 46);
-                Box(x-3, 44, 230, length+7, Ink(0x0d0e0d), 3);
-                Box(x-2, 45, 228, length+4, Pane, 2);
+                Box(x-3, 44, MenuWidth+6, length+7, Ink(0x0d0e0d), 3);
+                Box(x-2, 45, MenuWidth+4, length+4, Pane, 2);
                 if (windows)
                 {
-                    Box(x+8, 49+31*PanelCount, 208, 1, Line);
-                    Box(x+8, 55+31*(PanelCount+3), 208, 1, Line);
+                    Box(x+8, 49+31*PanelCount, MenuWidth-16, 1, Line);
+                    Box(x+8, 55+31*(PanelCount+3), MenuWidth-16, 1, Line);
                 }
                 for (const auto& c : app.controls)
                 {
                     if (!c.popup) continue;
                     const auto y = float(c.box.y);
-                    if (c.enabled && c.box.Contains(app.mouse)) Box(x,y,224,31,Hover);
-                    std::string name, key;
-                    switch (c.action)
-                    {
-                    case Action::Show:
-                        name = TitleOf(Panel(c.id));
-                        if (app.desktop.HostOf(Panel(c.id)) >= 0) Box(x+8,y+13,5,5,Gold,3);
-                        key = std::format("Ctrl {}", c.id+1);
-                        break;
-                    case Action::ResetLayout: name = "Reset layout"; key = "Ctrl 0"; break;
-                    case Action::Arrange:
-                        if (c.id == UInt64(Arrangement::Terrain)) { name = "Terrain layout"; key = "Ctrl 8"; }
-                        else { name = "Render layout"; key = "Ctrl 9"; }
-                        break;
-                    case Action::SaveLayout: name = "Save my layout"; break;
-                    case Action::RecallLayout: name = "My layout"; break;
-                    case Action::Create: name = "New object"; key = "Ctrl N"; break;
-                    case Action::Rename: name = "Rename"; key = "F2"; break;
-                    case Action::Duplicate: name = "Duplicate"; key = "Ctrl D"; break;
-                    case Action::Instantiate: name = "Linked copy"; key = "Ctrl ⇧ D"; break;
-                    case Action::CopySource: name = "Copy source"; key = "Ctrl ⇧ C"; break;
-                    case Action::PasteLink: name = "Paste link"; key = "Ctrl ⇧ V"; break;
-                    case Action::Delete: name = "Delete"; key = "Del"; break;
-                    case Action::Parent: name = "Detach from parent"; break;
-                    case Action::Reload: name = "Reload scene"; break;
-                    case Action::ReloadAssets: name = "Reload assets"; key = "Ctrl R"; break;
-                    case Action::Reimport: name = "Preview sources"; key = "Ctrl ⇧ R"; break;
-                    default: break;
-                    }
-                    Label(x+21,y+6,150,name,c.enabled ? White : Dim,13);
-                    Label(x+157,y+7,54,key,Dim,12,false,TextAlignment::End);
+                    if (c.enabled && c.box.Contains(app.mouse)) Box(x,y,MenuWidth,31,Hover);
+                    const auto* command = app.commands.Binding(c.action, c.id);
+                    if (!command) continue;
+                    if (c.action == Action::Show && app.desktop.HostOf(Panel(c.id)) >= 0) Box(x+8,y+13,5,5,Gold,3);
+                    const auto keys = command->shortcut.empty() ? 0.f : 90.f;
+                    Label(x+21,y+6,MenuWidth-34-keys,command->label,c.enabled ? White : Dim,13);
+                    Label(x+MenuWidth-keys-12,y+7,keys,command->shortcut,Dim,12,false,TextAlignment::End);
                 }
             }
 
@@ -1194,6 +1288,7 @@ namespace NGIN::Editor
         for (const auto& c : app.controls)
             if (!c.popup) page.Button(c);
         if (app.menu != Action::None && app.menuHost == app.host) page.Popup();
+        if (app.palette.Visible(app)) page.Commands();
         if (app.draggingTab && app.drop.host == app.host)
         {
             page.Layer();

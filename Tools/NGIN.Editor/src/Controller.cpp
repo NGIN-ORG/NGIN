@@ -271,7 +271,7 @@ namespace NGIN::Editor
         }
         else if (action == Action::ForgetDraft)
         {
-            if (auto removed = doc.DiscardRecovery(); !removed) { message = removed.error().CStr(); return; }
+            if (auto removed = doc.DiscardRecovery(); !removed) { m_commandFailed = true; message = removed.error().CStr(); return; }
             m_recoveryBlocked = false;
             m_pending = {};
             message.clear();
@@ -297,6 +297,7 @@ namespace NGIN::Editor
                     if (fs::exists(copy.files.scene)) continue;
                     if (auto result = doc.RecoverAs(Path(copy.files.scene), m_scene->pack); !result)
                     {
+                        m_commandFailed = true;
                         message = result.error().CStr();
                         return;
                     }
@@ -310,6 +311,7 @@ namespace NGIN::Editor
                 message = "Cannot find a free recovery file name";
             }
             catch (const std::exception& e) { message = e.what(); }
+            m_commandFailed = true;
         }
         Reflow();
     }
@@ -322,6 +324,7 @@ namespace NGIN::Editor
             if (auto result = m_scene->session.DiscardRecovery(); !result) message = result.error().CStr();
         m_pending = {};
         m_scene = std::move(next);
+        ++m_documentSerial;
         m_lastCommit = {};
         ++m_generation;
         active = index;
@@ -364,6 +367,7 @@ namespace NGIN::Editor
     {
         if (!result)
         {
+            m_commandFailed = true;
             message = result.error().CStr();
             return false;
         }
@@ -444,6 +448,12 @@ namespace NGIN::Editor
 
     void Controller::Invoke(Action action, UInt64 id)
     {
+        commands.Invoke(*this, action, id);
+    }
+
+    void Controller::Execute(Action action, UInt64 id)
+    {
+        if (action == Action::Palette) { palette.Open(*this); return; }
         if (Recovering()) { RecoveryChoice(action); return; }
         auto& doc = m_scene->session;
         if (Prompt())
@@ -503,6 +513,7 @@ namespace NGIN::Editor
         }
         else if (action == Action::CaptureGraph && !previewLit)
         {
+            desktop.Show(Panel::Details);
             if (capture.passes.Size() || capture.requested) capture = {};
             else if (!Snapshot().objects.Size()) message = "Add a mesh to inspect a frame";
             else capture.requested = true;
@@ -532,7 +543,7 @@ namespace NGIN::Editor
                                                 m_scene->pack.Count() - reused, reused) :
                                      "Reloaded " + sources[active].files.pack.filename().string();
             }
-            catch (const std::exception& e) { message = std::string("Kept current assets. ") + e.what(); }
+            catch (const std::exception& e) { m_commandFailed = true; message = std::string("Kept current assets. ") + e.what(); }
         }
         else if (action == Action::ProjectJob)
             jobs.Invoke(id, sources[active].files, doc.Dirty(), message);
@@ -593,7 +604,7 @@ namespace NGIN::Editor
             case Action::Reload:
             case Action::Project:
                 try { Open(action == Action::Project ? id : active); }
-                catch (const std::exception& e) { message = e.what(); }
+                catch (const std::exception& e) { m_commandFailed = true; message = e.what(); }
                 break;
             case Action::Save: Apply(doc.Save()); break;
             case Action::Undo: if (doc.CanUndo()) Apply(doc.Undo()); break;
@@ -820,11 +831,24 @@ namespace NGIN::Editor
         jobs.Poll(message);
         const auto pressed = [&](Key k) { return input.Pressed(k); };
         const auto down = [&](Key k) { return input.Down(k); };
-        if (inputHost != host && Document().Editing()) Abort();
+        commands.Expire(*this);
+        if (inputHost != host && Document().Editing() && !commands.Previewing()) Abort();
         inputHost = host;
         mouse = Vector2D{input.mouseX / scale, input.mouseY / scale};
         const bool wasFlying = flying;
         flying = false;
+        if (commands.paired && down(Key::Control) && down(Key::Shift) && pressed(Key::F12))
+        {
+            commands.Run(*this, "editor.disconnect");
+            return;
+        }
+        if (commands.Previewing())
+        {
+            if (input.quit || pressed(Key::Escape)) commands.Disconnect(*this, {});
+            else if (input.focused && pressed(Key::Enter)) commands.AcceptPreview(*this);
+            if (!input.quit) return;
+        }
+        if (palette.Update(*this, input)) return;
         if ((m_naming || m_search != Panel::Count) && NameInput(input)) return;
         if (input.quit && Recovering()) Invoke(Action::Cancel);
         if (input.quit && !Prompt())

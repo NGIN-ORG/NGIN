@@ -41,6 +41,7 @@ namespace NGIN::Editor
     auto Controller::CursorShape() const -> Platform::Cursor
     {
         using Platform::Cursor;
+        if (palette.Visible(*this)) return palette.Cursor(*this);
         if (host != inputHost) return Cursor::Arrow;
         const auto control = Dragging() ? m_drag : Hit(mouse);
         if (!control.enabled) return Cursor::Arrow;
@@ -82,6 +83,7 @@ namespace NGIN::Editor
             break;
         case Action::Find:
             if (panel != Panel::Tree && panel != Panel::Assets) break;
+            if (!Area(panel).w) desktop.Show(panel);
             m_search = panel;
             m_replace = true;
             m_typed = panel == Panel::Tree ? m_scene->treeFilter : m_scene->assetFilter;
@@ -98,9 +100,9 @@ namespace NGIN::Editor
             if (!layoutBookmark.empty() && desktop.SaveTo(layoutBookmark))
             {
                 bookmarkAvailable = true;
-                message = "Layout saved. Choose My layout in Window to restore it.";
+                message = "Layout saved. Choose Restore saved layout in Window.";
             }
-            else message = "Could not save your layout";
+            else { m_commandFailed = true; message = "Could not save your layout"; }
             break;
         }
         case Action::RecallLayout:
@@ -108,6 +110,7 @@ namespace NGIN::Editor
             const auto main = desktop.windows[0].bounds;
             if (layoutBookmark.empty() || !desktop.LoadFrom(layoutBookmark))
             {
+                m_commandFailed = true;
                 message = "Cannot read the saved layout. Kept the current windows.";
                 break;
             }
@@ -437,7 +440,7 @@ namespace NGIN::Editor
             if (!ctrl && pressed(Key::W)) Invoke(Action::Mode, UInt64(Tool::Move));
             if (!ctrl && pressed(Key::E)) Invoke(Action::Mode, UInt64(Tool::Rotate));
             if (!ctrl && pressed(Key::R)) Invoke(Action::Mode, UInt64(Tool::Scale));
-            if (!ctrl && pressed(Key::X)) snap = !snap;
+            if (!ctrl && pressed(Key::X)) Invoke(Action::Snap);
             erasing = input.Down(Key::Shift);
             if (tileBrush && click && viewport.Contains(mouse))
             {

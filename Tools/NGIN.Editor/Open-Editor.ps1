@@ -8,11 +8,17 @@ param(
     [switch] $Verify,
     [switch] $Validation,
     [switch] $AllowSoftware,
+    [ValidatePattern('^[0-9a-fA-F]{32}$')] [string] $CommandSession,
+    [ValidateSet('edit', 'save', 'destructive', 'jobs')] [string[]] $Grant,
     [string] $ShaderPath,
     [uint32] $Frames = 0
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Grant -and !$CommandSession) { throw 'Command grants require -CommandSession.' }
+if ($CommandSession -and (!$IsWindows -or $Verify -or $Frames)) {
+    throw 'Live commands need an interactive Windows editor.'
+}
 $previousCC = $env:CC
 $previousCXX = $env:CXX
 Push-Location -LiteralPath (Join-Path $PSScriptRoot '../..')
@@ -34,6 +40,10 @@ try {
         $data | Set-Content -LiteralPath $workspace -Encoding utf8NoBOM
     }
     $flags = @('--workspace', $workspace, "--$Api")
+    if ($CommandSession) {
+        $flags += @('--commands-live', $CommandSession)
+        foreach ($permission in $Grant) { $flags += "--allow-$($permission.ToLowerInvariant())" }
+    }
     if ($cli) { $flags += @('--project-tools', $cli, (Get-Location).Path) }
     $grove = Join-Path $output 'briar'
     $route = Join-Path (Get-Location).Path 'Examples/Engine.Forest/content/briar.scene.json'
@@ -90,7 +100,11 @@ try {
     if ($AllowSoftware) { $flags += '--allow-software' }
     if ($Verify) { $flags += '--verify' }
     if ($Frames) { $flags += @('--frames', "$Frames") }
-    if ($NoBuild) {
+    if ($CommandSession -and !$NoBuild) {
+        & $cli stage --project Tools/NGIN.Editor/NGIN.Editor.nginproj --configuration Release --output build/editor/app
+        if ($LASTEXITCODE) { throw 'Cannot prepare the paired editor' }
+    }
+    if ($NoBuild -or $CommandSession) {
         $stage = Join-Path $output 'app/stage'
         $app = Join-Path $stage $(if ($IsWindows) { 'bin/NGIN.Editor.exe' } else { 'bin/NGIN.Editor' })
         foreach ($path in $app, $workspace, "$output/Engine.3D.json", "$output/Engine.2D.json") {

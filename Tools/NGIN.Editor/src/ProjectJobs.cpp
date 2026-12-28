@@ -292,6 +292,7 @@ namespace NGIN::Editor
             log = file;
             action = choice;
             state = JobState::Running;
+            ++serial;
             page = JobPage::Log;
             summary = "Running";
             lines.clear();
