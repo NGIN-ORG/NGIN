@@ -164,7 +164,7 @@ float4 main(Surface i
     // space only inside that band. Keep terrain continuous under the trees.
     float horizontal = length(d.xz);
     float noise = frac(52.982 * frac(dot(i.position.xy, float2(.06711, .005837))));
-    if (layer == 1)
+    if (layer == 1 && horizontal < 70)
         clip(smoothstep(53,70,horizontal) - noise - .0001);
     if (layer == 2)
         clip(noise - smoothstep(70,84,horizontal));
@@ -180,7 +180,7 @@ float4 main(Surface i
         n = folded * rsqrt(max(dot(folded,folded), 1e-22));
         if (dot(n,v) < 0) n = -n;
     }
-    float veins = LeafCoverage(i.canopy.xy, i.material);
+    float veins = LeafCoverage(i.canopy.xy, i.material, layer == 1 ? .42 : .5);
     bool leaf = i.material == 2 || i.material == 3 || i.material == 5 || i.material == 13 || i.material == 14 || i.material == 16 || i.material == 17;
     float diffuse = dot(n, sun);
     uint w, h;
@@ -221,6 +221,8 @@ float4 main(Surface i
     ambient += rebound * (sky * .6 + sunlight * (.18 * i.tint.w));
     float3 bounced = albedo * lerp(ambient, localSky, metal*.72) + localSky * rim * (1-rough) * .16;
     float3 c = bounced + direct * sunlight * visible;
+    if (layer == 1 && leaf)
+        c *= .73 + .59*Grain(i.world.xz*1.17 + i.world.y*.59);
     if (wing) c += albedo * (localSky + sunlight * visible * saturate(-diffuse) * .52);
     [unroll] for (int lamp = 0; lamp < 3; ++lamp)
     {
@@ -283,7 +285,7 @@ float4 main(Surface i
             scatter += shadowMap.Load(int3(clamp(at,0,int(w)-1),0)) >= samplePoint.z ? 1.0 / steps : 0;
         }
     }
-    float fog = 1 - exp(-.0107*distance - .000066*distance*distance);
+    float fog = 1 - exp(-.0093*distance - .000044*distance*distance);
     fog = lerp(fog, 1, smoothstep(131, 173, distance));
     float3 mist = Mist(day, -v, sun);
     c = lerp(c, mist, fog);

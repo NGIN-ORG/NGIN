@@ -2,7 +2,7 @@
 Texture2D<float4> leafMask : register(t6);
 SamplerState leafSampler : register(s7);
 
-float LeafCoverage(float2 uv, uint kind)
+float LeafCoverage(float2 uv, uint kind, float threshold = .5)
 {
     float2 dx = ddx(uv), dy = ddy(uv);
     if (kind == 17)
@@ -26,6 +26,6 @@ float LeafCoverage(float2 uv, uint kind)
     if (kind != 2 && kind != 16) return 1;
     float4 values = leafMask.SampleGrad(leafSampler, uv, dx, dy);
     float2 pair = kind == 16 ? values.ba : values.rg;
-    clip(pair.y - .5);
+    clip(pair.y - threshold);
     return .39 + pair.x * .98;
 }

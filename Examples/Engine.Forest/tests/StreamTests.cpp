@@ -276,8 +276,8 @@ namespace
 
     void Valley()
     {
-        struct Flora { unsigned water{}, blooms{}, granite{}, spears{}; };
-        const auto inspect = [](void* data, Vec3 a, Vec3 b, Vec3 c, Vec3, unsigned material, Vec3) {
+        struct Flora { unsigned water{}, blooms{}, granite{}, spears{}, broadLeaves{}, knees{}; };
+        const auto inspect = [](void* data, Vec3 a, Vec3 b, Vec3 c, Vec3, unsigned material, Vec3 weight) {
             auto& out = *static_cast<Flora*>(data);
             switch (material & SurfaceMask)
             {
@@ -286,6 +286,8 @@ namespace
                     ++out.water;
                     break;
                 case 17: ++out.spears; break;
+                case 13: ++out.broadLeaves; break;
+                case 3: if (weight.x == .53f && weight.z == .53f) ++out.knees; break;
                 case 4: ++out.granite; break;
                 case 5: ++out.blooms; break;
             }
@@ -293,6 +295,7 @@ namespace
         Flora bank, verge;
         Grow({12,-8}, true, inspect, &bank);
         Check(bank.water && bank.blooms && bank.granite && bank.spears, "Missing riverbank habitat");
+        Check(bank.knees > 500 && bank.broadLeaves > 128, "Missing ribbons or dogwood colonies");
         Grow({1,1}, true, inspect, &verge, {}, true);
         Check(!verge.water && verge.spears && verge.blooms, "Missing cover beyond the authored path");
     }

@@ -23,7 +23,7 @@ namespace Forest
         constexpr float BlockSize = 2.f / 3.f;
         constexpr int SeaLevel = 12;
         enum Material : unsigned { Soil, Bark, Leaf, Grass, Stone, Flower, Path, Voxel, Heartwood, StreamWater = 12,
-                                   Pine = 16, Blade = 17 };
+                                   FernSurface = 13, Pine = 16, Blade = 17 };
 
         auto Hash(unsigned x) -> unsigned
         {
@@ -382,6 +382,9 @@ namespace Forest
                 const auto crown = p + Up * h + lean;
                 const auto spread = h * rng.Next(spruce ? .108f : .14f, spruce ? .21f : .24f);
                 const auto phase = rng.Next(0, Tau);
+                // Use a separate stream for the lower crown boundary. Both
+                // representations must agree on where the first whorl starts.
+                const float skirt = Random{Hash(rng.seed ^ 711)}.Next(.16f,.47f);
                 if (horizon)
                 {
                     // Same dimensions, lean and pigments as the resident tree.
@@ -389,31 +392,32 @@ namespace Forest
                     Stem(p - Up * .32f, Mix(fork,crown,.56f), radius, radius*.36f, trunk, 3);
                     if (spruce)
                     {
-                        const float skirt = rng.Next(.16f,.47f);
                         for (int level = 0; level < 4; ++level)
                         {
                             const float t = level * .225f;
                             const auto base = Mix(p,crown,skirt+(1-skirt)*t);
                             const auto peak = Mix(p,crown,std::min(1.f,skirt+(1-skirt)*(t+.48f)));
-                            const auto rim = [&](int k) {
-                                return base + Radial(phase + level*.7f + Tau*k/6) * (spread * (1-.76f*t));
-                            };
+                            Vec3 rim[6];
                             for (int k = 0; k < 6; ++k)
-                                Tri(rim(k),peak,rim(k+1),leaf*(.68f+.44f*t),Pine,{.55f,1,.55f});
+                                rim[k] = base + Radial(phase + level*.7f + Tau*k/6) * (spread * (1-.76f*t) * rng.Next(.73f,1.26f))
+                                              - Up * (spread * rng.Next(.03f,.52f));
+                            for (int k = 0; k < 6; ++k)
+                                Tri(rim[k],peak,rim[(k+1)%6],leaf*(.58f+.41f*t),Pine,{.55f,1,.55f});
                         }
                     }
                     else
                     {
                         for (int level = 0; level < 2; ++level)
                         {
-                            const auto center = Mix(fork, crown, .37f+.4f*level);
-                            auto rim = [&](int k) {
-                                return center + Radial(phase + level*.83f + k*Tau/6) * (spread*(1.46f-.32f*level));
-                            };
+                            const auto center = Mix(fork,crown,.37f+.45f*level) + Radial(phase+level*3.1f)*(.29f*spread);
+                            Vec3 rim[6];
+                            for (int k = 0; k < 6; ++k)
+                                rim[k] = center + Radial(phase + level*.83f + k*Tau/6) * (spread*rng.Next(.91f,1.62f))
+                                         + Up * (spread*rng.Next(-.61f,.48f));
                             for (int k = 0; k < 6; ++k)
                             {
-                                Tri(rim(k),center+Up*h*.235f,rim(k+1),leaf,Leaf,{.74f,1,.74f});
-                                Tri(rim(k+1),center-Up*h*.15f,rim(k),leaf*.77f,Leaf,{.74f,.51f,.74f});
+                                Tri(rim[k],center+Up*h*.207f,rim[(k+1)%6],leaf*.87f,Leaf,{.74f,1,.74f});
+                                Tri(rim[(k+1)%6],center-Up*h*.15f,rim[k],leaf*.64f,Leaf,{.74f,.51f,.74f});
                             }
                         }
                     }
@@ -427,9 +431,22 @@ namespace Forest
                     Stem(p + Up * (radius * 1.9f), Base(p.x + toe.x, p.z + toe.z) - Up * .07f,
                          radius * .53f, .05f, trunk, 3);
                 }
+                // Dead lower limbs persist in the intermediate model. Each
+                // fork follows the lean and narrows to a broken tip.
+                for (int i = 0; i < 4; ++i)
+                {
+                    const auto t = tips.Next(.14f, spruce ? skirt : .41f);
+                    const auto base = Mix(p, fork, t/.43f);
+                    const auto d = Radial(phase + 2.4f*i);
+                    const auto bend = base + (d + Up * tips.Next(-.36f,.57f)) * (radius * tips.Next(1.7f,3.8f));
+                    const auto end = bend + (d + Up * tips.Next(-.42f,1.33f)) * (radius * 1.58f);
+                    Stem(base, bend, radius*.31f, radius*.16f, trunk, 4);
+                    Stem(bend, end, radius*.16f, .011f, trunk*.83f, 3);
+                    const auto twig = end + Cross(d,Up) * radius + Up * (radius*tips.Next(.3f,1.7f));
+                    if (fine) DetailAt(bend).Stem(bend, twig, radius*.095f, .005f, trunk*.77f, 3);
+                }
                 if (spruce)
                 {
-                    const float skirt = rng.Next(.16f, .47f);
                     for (int i = 0; i < 36; ++i)
                     {
                         const float t = float(i) / 36;
@@ -438,7 +455,7 @@ namespace Forest
                         const auto side = Cross(d, Up);
                         const auto base = Mix(p, crown, skirt + (1 - skirt) * t);
                         const auto tip = base + d * r - Up * r * rng.Next(.09f, .54f);
-                        const auto mid = Mix(base, tip, .64f);
+                        const auto mid = Mix(base, tip, .64f) - Up * (.11f * r);
                         const auto peak = i >= 31 ? crown : base + Up * (.44f * r + .042f * h);
                         const auto edge = side * (r * .33f);
                         const auto color = leaf * ((.7f + .49f * t) * rng.Next(.8f, 1.18f));
@@ -457,6 +474,9 @@ namespace Forest
                             const auto sprig = DetailAt(a);
                             sprig.Tri(a, b, Mix(a, tip, .59f), color * tips.Next(.95f, 1.28f), Pine, {.25f, 1, .81f});
                             sprig.Tri(a, b + Up * (.16f * r), b, color * .8f, Pine, {.25f, .9f, 1});
+                            if (k % 2 == 0)
+                                sprig.Tri(b, b + (d*.13f - Up*.29f) * r, Mix(a,b,.61f) - Up*(r*.07f),
+                                          color*.87f, Pine, {1,1,.71f});
                         }
                     }
                     return;
@@ -478,8 +498,55 @@ namespace Forest
                     {
                         const auto tip = end + Radial(phase + j * 2.4f) * (.78f * r) + Up * (r * tips.Next(-.56f,.31f));
                         const auto twig = DetailAt(tip);
+                        twig.Stem(end, tip, .027f, .007f, trunk, 3);
                         twig.Clump(tips, tip, {.38f*r, .31f*r, .35f*r}, color, Leaf, 4);
                         twig.Sprays(tips, tip, .68f*r, color, 7);
+                    }
+                }
+            }
+
+            // Understory dogwood. Two planes meet at each midrib. Opposing
+            // leaf pairs alternate around a crooked stem towards the light.
+            void Thicket(Random& rng, Vec3 root, float scale, bool autumn, bool blossom) const
+            {
+                const auto tint = autumn ? Mix(Color(0x9b331e),Color(0xe88724),rng.Next()) :
+                                            Mix(Color(0x28633f),Color(0xb7bf31),rng.Next());
+                const auto wood = Color(0x70442a);
+                const auto phase = rng.Next(0,Tau);
+                for (int stem = 0; stem < 4; ++stem)
+                {
+                    const auto dir = Radial(phase + 2.4f * stem);
+                    const auto node = root + (Up * .39f + dir * .23f) * scale;
+                    const auto tip = node + (Up * rng.Next(.19f,.81f) + dir * .23f) * scale;
+                    Stem(root, node, .023f*scale, .012f*scale, wood, 3);
+                    Stem(node, tip, .012f*scale, .003f, wood, 3);
+                    for (int i = 0; i < 8; ++i)
+                    {
+                        const auto origin = Mix(node,tip,.11f + (i/2)*.29f);
+                        const auto out = Radial(phase + stem + (i/2)*1.57f + (i%2)*3.14f);
+                        const auto axis = out + Up * rng.Next(-.39f, .81f);
+                        const auto r = rng.Next(.128f,.247f) * std::sqrt(scale);
+                        const auto ridge = origin + (axis * .5f + Up * .14f) * r;
+                        const auto point = origin + axis * r;
+                        const auto width = Cross(out,Up)*(.33f*r);
+                        const auto pigment = tint * rng.Next(.69f,1.21f);
+                        for (float side : {1.f,-1.f})
+                        {
+                            const auto edge = ridge + width*side - Up*(r*.12f);
+                            Tri(origin,edge,ridge,pigment*.84f,FernSurface,{0,.5f,.5f});
+                            Tri(ridge,edge,point,pigment,FernSurface,{.5f,.5f,1});
+                        }
+                    }
+                    if (!blossom) continue;
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        const auto v = Radial(k*2.4f);
+                        const auto r = rng.Next(.046f,.098f);
+                        const auto mid = tip + (v + Up)*r;
+                        const auto edge = Cross(v,Up)*.027f;
+                        const auto color = Color(autumn ? 0xb81612 : 0xfff4c9) * rng.Next(.87f,1.19f);
+                        Tri(tip,mid - edge,mid + edge,color,Flower,{0,.22f,.22f});
+                        Tri(mid - edge,mid + edge,mid + Up*.042f,color,Flower,{.22f,.22f,.26f});
                     }
                 }
             }
@@ -528,8 +595,15 @@ namespace Forest
                         const bool conifer = random.Next() < .72f;
                         const bool golden = !conifer && random.Next() < .13f;
                         if (p.y < -.32f && std::abs(z - River(x)) < 2.f) continue;
-                        if (landscape.Sample(x, z).exclude) continue;
-                        if (conifer) Spruce(shape, p, h, r, detail);
+                        const auto paint = landscape.Sample(x, z);
+                        if (paint.exclude) continue;
+                        using NGIN::Scene::Biome;
+                        const auto species = Random{Hash(shape.seed)}.Next() < paint.biomeWeight ? paint.biome : Biome::Natural;
+                        if (species == Biome::Meadow) continue;
+                        if (species != Biome::Natural)
+                            WildTree(shape, p, h, r, species == Biome::Spruce, species == Biome::Autumn, false,
+                                     false, species == Biome::Birch, species == Biome::Autumn);
+                        else if (conifer) Spruce(shape, p, h, r, detail);
                         else Broadleaf(shape, p, h, r, detail, golden);
                     }
                 // Place landmark trees outside the trail corridor. The central maple
@@ -801,11 +875,13 @@ namespace Forest
         // is unnecessary because the height field uses global lattice points.
         constexpr int edges = Cell::Side * 2;
         float heights[edges + 1][edges + 1];
-        for (int j = 0; j <= edges; ++j)
-            for (int i = 0; i <= edges; ++i)
+        const int stride = horizon ? 4 : 1;
+        for (int j = 0; j <= edges; j += stride)
+            for (int i = 0; i <= edges; i += stride)
                 heights[j][i] = model.HeightAt(x0 + .5f * i, z0 + .5f * j);
         const auto position = [&](int i, int j) { return Vec3{x0 + .5f * i, heights[j][i], z0 + .5f * j}; };
         const auto sample = [&](float x, float z) {
+            if (horizon) return model.Base(x,z);
             const auto u = (x - x0) * 2, v = (z - z0) * 2;
             const int i = std::min(int(u), edges - 1), j = std::min(int(v), edges - 1);
             const float s = u - i, t = v - j;
@@ -835,7 +911,6 @@ namespace Forest
         const bool central = !cell.Wild();
         if (!central)
         {
-            const int stride = horizon ? 4 : 1;
             for (int j = 0; j < edges; j += stride)
                 for (int i = 0; i < edges; i += stride)
                 {
@@ -1037,6 +1112,21 @@ namespace Forest
             }
         }
 
+        // Root a few dense shrub colonies in each glade, leaving connected
+        // open ground between them. The same patches straddle cell edges.
+        for (unsigned index = 0; index < 19; ++index)
+        {
+            Random rng{Hash(seed ^ (index * 0x7ced7141u + 373))};
+            const auto x = x0 + rng.Next(.05f,15.95f), z = z0 + rng.Next(.05f,15.95f);
+            const auto p = sample(x,z);
+            if (!allowed(p) || rng.Next() >= local.Sample(x,z).cover) continue;
+            const float shelter = .45f + .27f*std::cos(.42f*x-.34f*z) + .28f*std::sin(.52f*z+.33f*x);
+            if (shelter < rng.Next(.04f,.59f)) continue;
+            const auto size = rng.Next(.58f,1.49f) * (.59f + moisture(p)*.49f + .36f*shelter);
+            const bool blossom = rng.Next() < .34f;
+            model.DetailAt(p).Thicket(rng,p,size,biome(p) > .67f,blossom);
+        }
+
         // Stratified understorey. The clear radius of a trunk excludes grass.
         // Bare scree, gaps in the canopy and wet hollows change the species mix.
         for (unsigned patch = 0; patch < 40 * 36; ++patch)
@@ -1082,7 +1172,32 @@ namespace Forest
                 const auto foot = base + dir * .121f;
                 const auto width = Cross(dir, Up) * rng.Next(.047f, .089f);
                 const auto tip = foot + (Up * rng.Next(.55f, 1.22f) + dir * rng.Next(.27f, 1.16f)) * size;
-                model.DetailAt(base).Tri(foot - width, tip, foot + width, tint, Blade, {0, 1, 0});
+                const auto plant = model.DetailAt(base);
+                if (blade >= 2)
+                {
+                    plant.Tri(foot - width, tip, foot + width, tint, Blade, {0, 1, 0});
+                    continue;
+                }
+                // A grass ribbon bends over a raised knee. Darken the foot
+                // where the surrounding tuft screens out the sky.
+                const auto knee = Mix(foot,tip,.59f) + (Up*.33f - dir*.134f)*size;
+                const auto edge = width*.146f;
+                const auto deep = tint * (.74f + .11f*sun);
+                plant.Tri(foot-width*.227f, knee-edge, foot+width*.227f, deep, Grass, {0,.53f,0});
+                plant.Tri(foot+width*.227f, knee-edge, knee+edge, tint*.92f, Grass, {0,.53f,.53f});
+                plant.Tri(knee-edge,tip,knee+edge,tint, Grass, {.53f,1,.53f});
+                if (blade == 0 && patch % 9 == 0 && sun > .49f)
+                {
+                    const auto head = base + (Up*1.72f + dir*.45f)*size;
+                    const auto straw = Mix(tint,Color(0xf9da91),.69f);
+                    plant.Tri(base, head, base+width*.18f, straw, Grass,{0,.91f,0});
+                    for (int j = 0; j < 5; ++j)
+                    {
+                        const auto a = Mix(base,head,.77f + .053f*j);
+                        const auto bract = width*(j%2 ? .39f : -.39f);
+                        plant.Tri(a, a+bract + Up*.05f, a + bract*.39f + Up*.064f, straw, Flower, {.88f,.95f,1});
+                    }
+                }
             }
         }
         return population;
@@ -1170,9 +1285,9 @@ namespace Forest
             model.Terrain();
             model.Woods();
             model.Floor();
-              for (const auto& tree : m_landscape.trees)
-                  if (tree.x >= -32 && tree.x < 32 && tree.z >= -32 && tree.z < 32)
-                      PlantedTree(tree, m_landscape, sink, context);
+            for (const auto& tree : m_landscape.trees)
+                if (tree.x >= -32 && tree.x < 32 && tree.z >= -32 && tree.z < 32)
+                    PlantedTree(tree, m_landscape, sink, context);
             return;
         }
         // Emit only faces next to air. The two tangents form an outward-facing basis.
