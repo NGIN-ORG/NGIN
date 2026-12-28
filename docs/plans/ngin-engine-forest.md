@@ -1,17 +1,19 @@
 # NGIN engine roadmap
 
-**M6 is ready for Windows review.** Walk [Alder Reach](../../Examples/Engine.Meadow/README.md)
-in its player or open the native editor with `-Scene Meadow`. Compare the
-[meadow edge and oak crown](../journal/m6.md) in motion before accepting the art.
+**M7 is ready for Windows review.** Fly [River Tarn](../../Examples/Engine.Meadow/README.md#river-tarn),
+walk [Pier 07](../../Examples/Engine.Quay/README.md), or watch the
+[18-second flight](../journal/m7/river-tarn.mp4). Open the native editor
+with `-Scene Meadow` and use F1 to change the weather in Alder Reach.
+Review the canopy, shadows and workshop in motion before accepting the art.
 The [material and mesh editors](../guides/ngin-editor-assets.md) work through
 the [command host and MCP adapter](../guides/ngin-editor-automation.md).
 Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What should we implement next? | [Delivery milestones](#delivery-milestones) and [M7 lighting and weather](#m7-lighting-and-weather) |
+| What should we implement next? | [Delivery milestones](#delivery-milestones) and [M8 large worlds](#m8-large-worlds) |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -45,7 +47,7 @@ to an exact player, editor, content revision and machine.
 
 ## Delivery milestones
 
-This is the single sequence for new work. M7 onward is proposed. Each row
+This is the single sequence for new work. M8 onward is proposed. Each row
 ends with a reviewable build and a decision about what can safely become a
 shared contract. A failed gate stays open even when later experiments start.
 
@@ -132,6 +134,14 @@ grid, shaders or controllers.
   same tree across a map.
 
 ### M7 Lighting and weather
+
+The [Windows review](measurements/m7-review.md) covers a resident
+landscape, cached and proxy shadows, two reflected surfaces on the quay
+and weather commands in the live Meadow provider. Keep the
+[screenshots and flight](../journal/m7.md) as controls for M8. The
+crests still repeat, fine detail can shimmer, and the workshop uses
+authored indirect light. Traced references and broader hardware testing
+remain open. The original targets follow.
 
 Build the [ravine shot](ngin-rendering-research.md#what-the-camera-must-see)
 with an open slope, shaded rock wall, river and layered ridges. Establish a
