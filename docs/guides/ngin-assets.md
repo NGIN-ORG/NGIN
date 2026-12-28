@@ -152,6 +152,18 @@ ranges. NGAP mesh kind 3 appends the three 16-byte parameter rows, two
 64-bit optional texture IDs (zero means absent), a 32-bit template tag
 and a zero reserved word. Read the validated instance from `MeshView::material`.
 
+### Filter a texture
+
+Use [Downsample](../../Packages/NGIN.Assets/include/NGIN/Assets/Mip.hpp)
+to build a linear RGBA8 mip level. Pass its `View()` into the next call
+until both dimensions reach one. Each step halves both dimensions,
+rounds down and clamps each to at least one. Fractional texel coverage
+preserves the area of odd-sized inputs. Choose a role for each use of a
+texture. `BaseColor` weights RGB by alpha and outputs straight colour.
+`Normal` renormalizes the filtered vector and falls back to positive Z
+when opposing normals cancel. `Orm` averages all channels independently.
+The result owns its storage. The view borrows it.
+
 ## Read the result
 
 Include [Pack.hpp](../../Packages/NGIN.Assets/include/NGIN/Assets/Pack.hpp).

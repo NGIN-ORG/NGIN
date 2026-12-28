@@ -60,7 +60,8 @@ namespace
             Check(bad.error().message.contains("201"), bad.error().message.c_str());
         }
         auto uploads = Require(device.Record());
-        const std::array meshes{Quad, depth ? Tree : Overlay, mapped ? Assets::AssetId{105} : Quad};
+        const std::array meshes{Quad, depth ? Tree : Overlay, mapped ? Assets::AssetId{105} : Quad,
+                                mapped ? Assets::AssetId{106} : Quad};
         auto pipeline = Require((depth ? Renderer::Create3D : Renderer::Create2D)(
             device, uploads, G::Format::RGBA8, *pack, meshes));
         Require(device.Submit(Require(uploads.Close())));
@@ -101,7 +102,11 @@ namespace
             // The checker is submitted last, behind the center of the tree.
             const std::array scene{Place(1, Tree, 0, -1.6f, -5), Place(2, Quad, 0, -1.6f, -6, 3.2f)};
             auto instances = std::vector(scene.begin(), scene.end());
-            if (mapped) instances.push_back(Place(3, {105}, 0, -.5f, -4));
+            if (mapped)
+            {
+                instances.push_back(Place(3, {105}, 0, -.5f, -4));
+                instances.push_back(Place(4, {106}, 1.5f, -.5f, -4));
+            }
             Require(pipeline->AddPasses(graph, target, view, instances));
         }
         else
@@ -262,6 +267,9 @@ namespace
                 // Only emission should remain in front of the palette-shaded scene.
                 if (mapped && x >= 56 && x < 72 && y >= 56 && y < 72)
                     Match(image, x, y, {51, 26, 77, 255});
+                // Large UV gradients must sample the checkerboard's 1x1 tail.
+                else if (mapped && x >= 80 && x < 96 && y >= 56 && y < 72)
+                    Match(image, x, y, {251, 215, 144, 255});
                 else Match(image, x, y, depth ? Grove(x, y, preserve) : Checker(x, y, preserve));
     }
 }

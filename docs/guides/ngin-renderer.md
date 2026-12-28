@@ -45,9 +45,12 @@ standard template uses [GGX and Smith visibility](https://google.github.io/filam
 with a directional key and hemispherical sky. Foliage adds backlighting.
 The unlit template applies tint and emission. Supply camera-relative positions
 for view-dependent highlights. UV gradients define the tangent frame and
-constant UVs fall back to the geometric normal. Texture IDs share uploads
-across meshes. The 2D and meshlet inspection paths use base textures and
-instance tint only.
+constant UVs fall back to the geometric normal. During pipeline creation
+the renderer builds [role-specific mip chains](ngin-assets.md#filter-a-texture)
+for the Surface shader. Each texture ID shares one upload per role across
+meshes. Authored materials use linear filtering. Palette draws retain
+nearest sampling. The 2D and meshlet inspection paths use base textures
+and instance tint only.
 
 ## Record a frame
 

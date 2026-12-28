@@ -12,6 +12,7 @@ set(sources "${fixtures}/quad.asset.json" "${fixtures}/checker.asset.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/fans.asset.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/mapped.asset.json" "${CMAKE_CURRENT_SOURCE_DIR}/normal.asset.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/orm.asset.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/minified.asset.json"
             "${fixtures}/tree.asset.json" "${fixtures}/palette.asset.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/overlay.asset.json" "${CMAKE_CURRENT_SOURCE_DIR}/tint.asset.json")
 set(pack "${CMAKE_CURRENT_BINARY_DIR}/reference.ngap")

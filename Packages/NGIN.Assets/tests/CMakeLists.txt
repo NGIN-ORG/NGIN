@@ -1,4 +1,7 @@
 add_executable(NGINAssetTests PackTests.cpp)
+add_executable(NGINMipTests MipTests.cpp)
+target_link_libraries(NGINMipTests PRIVATE NGIN::Assets)
+add_test(NAME Assets.Mips COMMAND NGINMipTests)
 target_link_libraries(NGINAssetTests PRIVATE NGIN::Assets NGIN::Base::IO)
 set(work "${CMAKE_CURRENT_BINARY_DIR}/scratch")
 add_test(NAME Assets.Cook COMMAND "${CMAKE_COMMAND}"

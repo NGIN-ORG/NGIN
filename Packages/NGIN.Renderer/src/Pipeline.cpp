@@ -1,9 +1,11 @@
 #include <NGIN/Renderer/Detail/Cooked.hpp>
 #include <NGIN/Renderer/Detail/Upload.hpp>
+#include <NGIN/Assets/Mip.hpp>
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Containers/Vector.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -23,13 +25,25 @@ namespace NGIN::Renderer::Detail
             return std::unexpected(G::Error{G::ErrorCode::InvalidArgument, std::move(message)});
         }
 
+        struct Image
+        {
+            G::Texture base{};
+            std::span<const G::Texture> chain{};
+
+            auto Sampled() const -> G::Binding
+            {
+                return chain.empty() ? G::Binding{base} : G::Binding{.mipChain = chain};
+            }
+        };
+
         struct Mesh
         {
             G::Buffer vertices, indices;
-            G::Texture texture;
+            Image texture;
             UInt32 indexCount;
             G::Buffer material{};
-            G::Texture normal{}, orm{};
+            Image normal{}, orm{};
+            G::Filter filter{G::Filter::Nearest};
         };
 
         struct Resident
@@ -61,16 +75,14 @@ namespace NGIN::Renderer::Detail
         return dst;
     }
 
-    auto Texture(Handles& handles, G::CommandRecorder& cmd, const Assets::TextureView& view) -> Result<G::Texture>
+    static auto UploadImage(Handles& handles, G::CommandRecorder& cmd, const Assets::TextureView& view,
+                            G::Texture dst) -> Result<void>
     {
         const UInt64 row = UInt64(view.width) * 4;
         const UInt64 pitch = (row + 255) & ~UInt64{255};
         if (pitch > UINT32_MAX || pitch * view.height > SIZE_MAX)
             return Invalid("Cooked texture exceeds upload limits");
 
-        auto dst = handles.Own(handles.Device().CreateTexture(
-            {view.width, view.height, G::Format::RGBA8, "Cooked texture"}));
-        if (!dst) return std::unexpected(dst.error());
         auto pixels = view.rgba8;
         std::vector<std::byte> padded;
         if (pitch != row)
@@ -83,14 +95,44 @@ namespace NGIN::Renderer::Detail
         Handles staging(handles.Device());
         auto src = staging.Upload(pixels);
         if (!src) return std::unexpected(src.error());
-        if (auto r = cmd.Barrier(*dst, Access::Undefined, Access::CopyDest); !r) return std::unexpected(r.error());
-        if (auto r = cmd.CopyTexture(*dst, *src, UInt32(pitch), true); !r) return std::unexpected(r.error());
-        if (auto r = cmd.Barrier(*dst, Access::CopyDest, Access::FragmentRead); !r) return std::unexpected(r.error());
+        if (auto r = cmd.Barrier(dst, Access::Undefined, Access::CopyDest); !r) return r;
+        if (auto r = cmd.CopyTexture(dst, *src, UInt32(pitch), true); !r) return r;
+        return cmd.Barrier(dst, Access::CopyDest, Access::FragmentRead);
+    }
+
+    auto Texture(Handles& handles, G::CommandRecorder& cmd, const Assets::TextureView& view) -> Result<G::Texture>
+    {
+        auto dst = handles.Own(handles.Device().CreateTexture(
+            {view.width, view.height, G::Format::RGBA8, "Cooked texture"}));
+        if (!dst) return std::unexpected(dst.error());
+        if (auto r = UploadImage(handles, cmd, view, *dst); !r) return std::unexpected(r.error());
         return dst;
     }
 
     namespace
     {
+        auto UploadMips(Handles& handles, G::CommandRecorder& cmd, Assets::TextureView view,
+                        Assets::TextureRole role) -> Result<Image>
+        {
+            const auto count = UInt32(std::bit_width(std::max(view.width, view.height)));
+            auto levels = handles.OwnChain(handles.Device().CreateTextureSet(
+                {view.width, view.height, G::Format::RGBA8, "Material texture"}, count));
+            if (!levels) return std::unexpected(levels.error());
+            Assets::Mip scratch;
+            for (UInt32 i = 0; i < count; ++i)
+            {
+                if (i)
+                {
+                    auto next = Assets::Downsample(view, role);
+                    if (!next) return Invalid(std::string(next.error()));
+                    scratch = std::move(*next);
+                    view = scratch.View();
+                }
+                if (auto r = UploadImage(handles, cmd, view, (*levels)[i]); !r) return std::unexpected(r.error());
+            }
+            return Image{levels->front(), *levels};
+        }
+
         struct Batch
         {
             Mesh mesh;
@@ -126,8 +168,9 @@ namespace NGIN::Renderer::Detail
                 if (auto r = cmd.BeginRendering(color, rendering, depth); !r) return r;
                 for (const auto& [mesh, transforms, count] : batches)
                 {
-                    const G::Binding bindings[] = {{mesh.vertices}, {transforms}, {mesh.texture}, {},
-                                                   {mesh.material}, {mesh.normal}, {mesh.orm}};
+                    const G::Binding bindings[] = {{mesh.vertices}, {transforms}, mesh.texture.Sampled(),
+                                                   {.filter = mesh.filter}, {mesh.material},
+                                                   mesh.normal.Sampled(), mesh.orm.Sampled()};
                     const auto size = mesh.material.device ? std::size(SurfaceBindings) : std::size(CookedBindings);
                     if (auto r = cmd.Bind(assets.pipeline, {bindings, size}); !r) return r;
                     if (auto r = cmd.SetIndexBuffer(mesh.indices); !r) return r;
@@ -272,13 +315,9 @@ namespace NGIN::Renderer::Detail
                         if (auto r = graph.Import(batch.transforms, Access::Undefined); !r) return r;
                         copies.push_back({batch.transforms, Access::CopyDest});
                         draws.push_back({batch.transforms, Access::VertexRead});
-                        const RG::ResourceUse resources[] = {{batch.mesh.vertices, Access::VertexRead},
-                            {batch.mesh.indices, Access::IndexRead}, {batch.mesh.texture, Access::FragmentRead},
-                            {batch.mesh.material, Access::VertexRead}, {batch.mesh.normal, Access::FragmentRead},
-                            {batch.mesh.orm, Access::FragmentRead}};
-                        for (auto use : resources)
+                        const auto read = [&](RG::ResourceUse use) -> Result<void>
                         {
-                            if (!use.handle.device || used.Contains(use.handle.slot)) continue;
+                            if (!use.handle.device || used.Contains(use.handle.slot)) return {};
                             used.Insert(use.handle.slot, true);
                             if (!imported.Contains(use.handle.slot))
                             {
@@ -286,6 +325,20 @@ namespace NGIN::Renderer::Detail
                                 imported.Insert(use.handle.slot, true);
                             }
                             draws.push_back(use);
+                            return {};
+                        };
+                        const auto& mesh = batch.mesh;
+                        if (auto r = read({mesh.vertices, Access::VertexRead}); !r) return r;
+                        if (auto r = read({mesh.indices, Access::IndexRead}); !r) return r;
+                        if (auto r = read({mesh.material, Access::VertexRead}); !r) return r;
+                        for (const auto& image : {mesh.texture, mesh.normal, mesh.orm})
+                        {
+                            if (image.chain.empty())
+                            {
+                                if (auto r = read({image.base, Access::FragmentRead}); !r) return r;
+                            }
+                            else for (auto level : image.chain)
+                                if (auto r = read({level, Access::FragmentRead}); !r) return r;
                         }
                     }
                     graph.Add({label + " transforms", G::Queue::Graphics, std::move(copies),
@@ -316,22 +369,32 @@ namespace NGIN::Renderer::Detail
         if (!pipeline) return std::unexpected(pipeline.error());
         assets->pipeline = *pipeline;
 
-        Containers::FlatHashMap<UInt64, G::Texture> textures;
-        const auto resolve = [&](Assets::AssetId id) -> Result<G::Texture>
+        // The same image may supply several roles. Their mip filters differ.
+        using Role = Assets::TextureRole;
+        Containers::FlatHashMap<UInt64, Image> textures[3];
+        const auto resolve = [&](Assets::AssetId id, Role role) -> Result<Image>
         {
-            if (const auto* image = textures.GetPtr(id.value)) return *image;
+            auto& cache = textures[UInt32(role)];
+            if (const auto* image = cache.GetPtr(id.value)) return *image;
             const auto view = pack.Texture(id);
             if (!view) return Invalid("Missing cooked texture " + std::to_string(id.value));
+            if (surface && (view->width > 1 || view->height > 1))
+            {
+                auto image = UploadMips(assets->handles, uploads, *view, role);
+                if (image) cache.Insert(id.value, *image);
+                return image;
+            }
             auto image = Texture(assets->handles, uploads, *view);
-            if (image) textures.Insert(id.value, *image);
-            return image;
+            if (!image) return std::unexpected(image.error());
+            cache.Insert(id.value, Image{*image});
+            return Image{*image};
         };
         for (auto id : meshes)
         {
             if (assets->meshes.Contains(id.value)) continue;
             const auto view = pack.Mesh(id);
             if (!view) return Invalid("Missing cooked mesh " + std::to_string(id.value));
-            auto image = resolve(view->texture);
+            auto image = resolve(view->texture, Role::BaseColor);
             if (!image) return std::unexpected(image.error());
             auto vertices = Geometry(assets->handles, uploads, view->vertices, Access::VertexRead);
             if (!vertices) return std::unexpected(vertices.error());
@@ -346,9 +409,10 @@ namespace NGIN::Renderer::Detail
                 if (!buffer) return std::unexpected(buffer.error());
                 mesh.material = *buffer;
                 // Every descriptor must be valid even when a map is disabled.
-                auto normal = resolve(m.normal.value ? m.normal : view->texture);
+                if (m.shading != Assets::MaterialTemplate::Palette) mesh.filter = G::Filter::Linear;
+                auto normal = m.normal.value ? resolve(m.normal, Role::Normal) : image;
                 if (!normal) return std::unexpected(normal.error());
-                auto orm = resolve(m.orm.value ? m.orm : view->texture);
+                auto orm = m.orm.value ? resolve(m.orm, Role::Orm) : image;
                 if (!orm) return std::unexpected(orm.error());
                 mesh.normal = *normal;
                 mesh.orm = *orm;
