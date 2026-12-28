@@ -226,6 +226,13 @@ float4 main(Pixel p) : SV_Target0
     float viewSun = dot(eye, Sun);
     float3 hemi = lerp(AmbientSky()*float3(.39,.33,.16), AmbientSky(), saturate(0.5 + 0.5 * normal.y));
     hemi *= ao * lerp(0.70, 1, vis);
+#ifdef WORLD_TILE
+    // Approximate light returned by vegetation below the crown. Tie the
+    // fill to incoming sky radiance so a change of exposure or sun power
+    // affects both sides of a branch together.
+    if (leaf || wood || model==120)
+        hemi+=ao*AmbientSky()*float3(.24,.23,.09)*(1-.66*vis)*saturate(.91-.48*normal.y);
+#endif
     if (model >= 109 && model <= 113)
         hemi += AmbientSky() * .28 * lerp(1,0.42,vis);
     float diffuse = saturate(facing);

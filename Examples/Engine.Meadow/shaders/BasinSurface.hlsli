@@ -106,6 +106,19 @@ void BasinGround(Pixel p,float3 dx,float3 dy,inout float3 base,inout float3 n,in
         face.color*=lerp(float3(.55,.61,.67),float3(1.35,1.22,1.07),ridge)*(.69+.56*flake+.22*vein);
         face.normal=normalize(a.normal*w.x+b.normal*w.y+c.normal*w.z);
         face.properties=a.properties*w.x+b.properties*w.y+c.properties*w.z;
+        // The small scan covers just over four metres. At distance carry
+        // the fracture colour across entire formations, and gradually
+        // replace repeating micro-normals with broader weathering.
+        float horizon=smoothstep(48,285,length(at-p.camera.xyz));
+        float2 uplift=float2(at.x-.43*at.z,strata);
+        float mass=Noise(uplift*float2(.009,.025)+.58*ridge);
+        float seam=Noise(uplift*float2(.028,.16)+float2(.43*mass,ridge));
+        float faults=Noise(uplift*float2(.19,.035)+float2(mass,.41*seam));
+        float3 rockTone=lerp(float3(.083,.084,.085),float3(.194,.162,.126),mass);
+        rockTone*=.41+.5*seam+.5*faults+.28*ridge;
+        face.color=lerp(face.color,rockTone,.82*horizon);
+        face.normal=normalize(lerp(face.normal,n,.86*horizon));
+        face.properties=lerp(face.properties,float3(.91,.82,.5),.88*horizon);
         float moss=p.surface.x==116?p.uv.x:saturate(1-rock+.47*ridge);
         moss*=smoothstep(.17,.85,n.y)*saturate(.88+fleck*1.4);
         [branch] if(moss>.01)

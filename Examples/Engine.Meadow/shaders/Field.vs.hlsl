@@ -55,10 +55,10 @@ GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
     float chance=Hash(cell*114.97+16);
     float density=smoothstep(.22,.96,sampleAt.y)*smoothstep(.65,1.36,sampleAt.x+.28*(jitter.x-.5));
     float survival=smoothstep(0,.14,density-.86*chance)*smoothstep(.15,.55,sampleAt.y);
-    float span=band==0 ? 1-smoothstep(5,22,dist) :
-               band==1 ? (.42+.58*smoothstep(2,17,dist))*(1-smoothstep(30,70,dist)) :
-               band==2 ? smoothstep(26,52,dist)*(1-smoothstep(74,165,dist)) :
-                         1-smoothstep(17,48,dist);
+    float span=band==0 ? 1-smoothstep(5,info.z,dist) :
+               band==1 ? (.42+.58*smoothstep(2,17,dist))*(1-smoothstep(30,info.z,dist)) :
+               band==2 ? smoothstep(26,52,dist)*(1-smoothstep(74,info.z,dist)) :
+                         1-smoothstep(17,info.z,dist);
     float amount=span*survival;
     if(amount<.001)
     {

@@ -524,7 +524,7 @@ namespace Meadow
             std::ofstream out(o.trace);
             out.exceptions(std::ios::badbit | std::ios::failbit);
             out << "frame,ms,progress,x,y,z,bytes,uploaded,loads,evictions,stale,denied,pending,fallback,blends,"
-                   "visible,stems,proxies,groups,L0,L1,L2,L3,L4,L5\n";
+                   "visible,stems,proxies,groups,L0,L1,L2,L3,L4,L5,surface_bytes,grass_triangles\n";
             for (unsigned i = 0; i < samples.size(); ++i)
             {
                 const auto& [progress, eye, s] = samples[i];
@@ -534,7 +534,7 @@ namespace Meadow
                     << s.visible << ',' << s.individual << ',' << s.proxies << ',' << s.meshGroups;
                 for (auto n : s.levels)
                     out << ',' << n;
-                out << '\n';
+                out << ',' << s.surfaceBytes << ',' << s.grassTriangles << '\n';
             }
             out.close();
         }

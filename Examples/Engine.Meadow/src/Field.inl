@@ -91,7 +91,8 @@ struct Field
                 {
                     const float px = t.x + x * step, pz = t.z + z * step;
                     const float dx = px + 4 - camera.eye[0], dz = pz + 4 - camera.eye[2];
-                    if (dx * dx + dz * dz > 174.f * 174.f)
+                    const auto farEdge = bands[2][2] + 7.f;
+                    if (dx * dx + dz * dz > farEdge * farEdge)
                         continue;
                     float lo = grid[z][x].height, hi = lo, cover = 0;
                     for (unsigned j = z; j <= z + Patch / step; ++j)

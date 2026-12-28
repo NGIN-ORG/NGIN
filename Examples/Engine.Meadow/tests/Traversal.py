@@ -1,4 +1,4 @@
-"""Reproduce the Windows M8 flight matrix or audit existing --trace CSVs.
+"""Reproduce the Windows M8 and M8.5 flights or audit existing --trace CSVs.
 
 Run with an empty output directory to time a staged player. --audit only
 reads previously recorded traces. Leave the benchmark window unoccluded.
@@ -27,12 +27,21 @@ CASES = {
     "voxel": ("--d3d12 --crowns voxel", 2000),
     "raw": ("--d3d12 --no-temporal", 2000),
 }
+SURFACES = {
+    "scalable": ("--d3d12 --profile scalable", 2000),
+    "high": ("--d3d12 --profile high", 2000),
+    "ultra": ("--d3d12 --profile ultra", 2000),
+    "bare": ("--d3d12 --grass 0", 2000),
+}
+CASES.update(SURFACES)
 
 
 def audit(name, path):
     options, length = CASES[name]
     words = options.split()
-    budget = int(words[words.index("--budget") + 1]) if "--budget" in words else 768
+    budget = {"scalable": 448, "ultra": 1536}.get(name, 768)
+    if "--budget" in words:
+        budget = int(words[words.index("--budget") + 1])
     with path.open(newline="") as stream:
         samples = list(csv.DictReader(stream))
     if len(samples) != length:
@@ -46,6 +55,15 @@ def audit(name, path):
         raise ValueError(f"{name} empty view or exceeded resident geometry budget")
     if not 0 <= min(fields["pending"]) <= max(fields["pending"]) <= 12:
         raise ValueError(f"{name} page queue out of range")
+    if name in SURFACES or "surface_bytes" in fields:
+        cap = 48 if name == "scalable" else 164
+        if len(set(fields["surface_bytes"])) != 1 or not 0 < fields["surface_bytes"][0] <= cap * 2**20:
+            raise ValueError(f"{name} surface payload exceeded its budget or changed during flight")
+        blades = fields["grass_triangles"]
+        if min(blades) < 0 or (name == "bare" and max(blades) != 0):
+            raise ValueError(f"{name} invalid grass workload")
+        if name not in ("bare", "cuts", "reverse") and max(blades) <= 0:
+            raise ValueError(f"{name} no grass rendered")
     if not max(fields["blends"]) or max(fields["evictions"]) == 0:
         raise ValueError(f"{name} never exercised transitions or eviction")
     for metric in ("loads", "evictions", "stale", "denied", "uploaded"):
@@ -81,7 +99,10 @@ def main():
     args = parser.parse_args()
     if not args.audit:
         args.directory.mkdir(parents=True, exist_ok=True)
-    for name in args.case or CASES:
+    names = args.case or CASES
+    if args.audit and not args.case and not any((args.directory / (key + ".csv")).exists() for key in SURFACES):
+        names = [name for name in CASES if name not in SURFACES]
+    for name in names:
         options, length = CASES[name]
         output = args.directory / (name + ".csv")
         if not args.audit:
