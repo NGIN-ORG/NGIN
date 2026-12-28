@@ -203,12 +203,16 @@ namespace NGIN::Editor
                     }
                     case Panel::Tree:
                         Box(p.x, p.y + 38, p.w, 1, Line);
+                        if (!app.Scene().visibleRows.Size() && !app.Scene().treeFilter.empty())
+                            Label(p.x + 14, p.y + 53, p.w - 28, "No matching objects", Muted);
                         break;
                     case Panel::Inspector: Inspector(p); break;
                     case Panel::Details: Details(p, api); break;
                     case Panel::Landscape: Landscape(p); break;
                     case Panel::Assets:
-                        if (!app.Scene().meshes.Size()) Label(p.x + 12, p.y + 14, p.w - 24, "No cooked meshes", Muted);
+                        if (!app.Scene().visibleMeshes.Size())
+                            Label(p.x + 14, p.y + 53, p.w - 28,
+                                  app.Scene().meshes.Size() ? "No matching meshes" : "No cooked meshes", Muted);
                         break;
                     default: break;
                     }
@@ -540,7 +544,37 @@ namespace NGIN::Editor
                     Box(cx - 5, cy - 5, 10, 10, ink, 0, 1.4f);
                     if (app.desktop.windows[app.host].maximized >= 0) Box(cx - 2, cy - 2, 4, 4, ink);
                     break;
-                case Action::Hide: case Action::ClearMesh: line(-4,-4,4,4,ink); line(4,-4,-4,4,ink); break;
+                case Action::Hide: case Action::ClearMesh: case Action::ClearFind:
+                    line(-4,-4,4,4,ink); line(4,-4,-4,4,ink); break;
+                case Action::Fold:
+                    if (app.Scene().folded.Contains(c.id))
+                    {
+                        line(-2,-4,2,0,ink);
+                        line(2,0,-2,4,ink);
+                    }
+                    else
+                    {
+                        line(-4,-2,0,2,ink);
+                        line(0,2,4,-2,ink);
+                    }
+                    break;
+                case Action::Find:
+                {
+                    const auto tree = c.id == UInt64(Panel::Tree);
+                    const auto active = app.Searching() == Panel(c.id);
+                    const auto& query = tree ? app.Scene().treeFilter : app.Scene().assetFilter;
+                    if (a > 30)
+                    {
+                        Box(x,y,a,b,Base,3);
+                        Box(x,y,a,b,active ? Gold : over ? Dim : Line,3,1);
+                        const auto hint = tree ? "Find object or ID" : "Find mesh or ID";
+                        Label(x+30,cy-9,a-60,active ? query + "|" : query.empty() ? hint : query,
+                              active || !query.empty() ? Paper : Dim,12);
+                    }
+                    Box(x+8,cy-7,10,10,ink,5,1.5f);
+                    Stroke(x+16,cy+1,x+21,cy+6,ink,1.5f);
+                    break;
+                }
                 case Action::DividerDrag: if (over) Box(x, y, a, b, Gold); break;
                 case Action::WindowMenu: caption("Window", ink); break;
                 case Action::EditMenu: caption("Edit", ink); break;
@@ -666,14 +700,15 @@ namespace NGIN::Editor
                 {
                     const auto tree = app.Area(Panel::Tree);
                     const auto index = app.scroll + UIntSize(std::round((y - tree.y - 41) / 28));
-                    const auto& row = app.Scene().rows[index];
+                    const auto& row = app.Scene().rows[app.Scene().visibleRows[index]];
                     const bool selected = app.Selected(c.id);
                     if (selected) Box(x, y, a, b, Selected, 2);
                     if (app.dragRow == c.id) Box(x, y, a, b, Gold, 2, 1.5f);
                     if (app.Document().Selected() == c.id) Box(x, y, 2, b, Gold);
                     const auto color = selected ? Gold : Dim;
-                    const float offset = x + 17 + 15.f * std::min<UIntSize>(row.depth, 6);
-                    if (row.depth)
+                    const auto depth = app.Scene().treeFilter.empty() ? row.depth : 0;
+                    const float offset = x + 25 + 15.f * std::min<UIntSize>(depth, 6);
+                    if (depth && !row.branch)
                     {
                         Stroke(offset - 15, cy - 14, offset - 15, cy, Line, 1);
                         Stroke(offset - 15, cy, offset - 9, cy, Line, 1);
@@ -804,6 +839,9 @@ namespace NGIN::Editor
                 case Action::Unlink: tip = "Keep the current objects as an independent copy"; break;
                 case Action::Delete: tip = "Delete selected subtree   Delete"; break;
                 case Action::Create: tip = "Create a root object   Ctrl N"; break;
+                case Action::Fold: tip = "Show or hide children"; break;
+                case Action::Find: tip = "Filter this list by name or ID   Ctrl F"; break;
+                case Action::ClearFind: tip = "Clear the filter"; break;
                 case Action::Asset: tip = "Drag into the scene to place a mesh or select one to assign it"; break;
                 case Action::Assign: tip = "Assign the mesh selected in Assets"; break;
                 case Action::Tint: tip = "Open or close the color picker"; break;
@@ -832,6 +870,7 @@ namespace NGIN::Editor
                 if (app.PaintInScene() && app.viewport.Contains(app.mouse))
                     tip = "Paint   Drag      Cancel stroke   Esc      Leave brush   B";
                 if (app.Naming()) tip = "Type a name      Enter   Apply      Esc   Cancel";
+                if (app.Searching() != Panel::Count) tip = "Enter   Select first match      Esc   Clear filter";
                 if (app.flying) tip = "Fly   WASD      Rise / fall   E Q      Speed   Wheel      Release Shift or right mouse to orbit";
                 if (app.Playing()) tip = "Arrows   Move      W S   Depth      Space   Pause      F6   Step      Esc   Stop";
                 Label(15, h - 21, w - 260, app.message.empty() ? tip : std::string_view(app.message),

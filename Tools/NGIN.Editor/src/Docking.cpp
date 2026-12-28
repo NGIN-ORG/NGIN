@@ -28,6 +28,9 @@ namespace NGIN::Editor
                 if (tab == Panel::Landscape) size = {std::max(size.w, 240.f), std::max(size.h, 452.f)};
                 if (tab == Panel::Details) size.w = std::max(size.w, 246.f);
                 if (tab == Panel::Tree || tab == Panel::Assets) size.w = std::max(size.w, 202.f);
+                // Allow one full row below the search field even in a short dock.
+                if (tab == Panel::Assets) size.h = std::max(size.h, TabHeight + 46 + 43);
+                if (tab == Panel::Tree) size.h = std::max(size.h, TabHeight + 46 + 28);
             }
             size.w = std::max(size.w, float(node.tabs.Size()) * 68 + Tools);
             return size;

@@ -401,6 +401,18 @@ namespace
         Check(!app.Document().Dirty(), "Undo did not return to the saved revision");
 
         const auto saved = app.Snapshot();
+        click(Action::Fold, 1);
+        Check(app.Scene().visibleRows.Size() == 1, "Collapsed parent still shows children");
+        input.Set(Key::Control, true);
+        key(Key::F);
+        input.Set(Key::Control, false);
+        for (auto c : std::u32string_view{U"PiNe"}) input.Type(c);
+        key(Key::Enter);
+        Check(app.Scene().visibleRows.Size() == 3 && app.Document().Selected() == 2,
+              "Find did not select a matching hidden descendant");
+        click(Action::ClearFind, UInt64(Panel::Tree));
+        Check(app.Scene().visibleRows.Size() == 1 && !app.Document().Dirty(), "Search lost disclosure state");
+        click(Action::Fold, 1);
         click(Action::Select, 2);
         click(Action::EditMenu);
         click(Action::Instantiate);
@@ -423,6 +435,13 @@ namespace
         for (auto c : std::u32string_view{U"Ås 8"}) input.Type(c);
         key(Key::Enter);
         Check(app.Document().Find(created)->Name() == "Ås 8", "Native text edit lost characters");
+        click(Action::Find, UInt64(Panel::Tree));
+        input.Type(U'Å');
+        send();
+        Check(app.Scene().visibleRows.Size() == 1, "Search lost UTF-8 input");
+        key(Key::Backspace);
+        key(Key::Escape);
+        Check(app.Scene().visibleRows.Size() == app.Scene().rows.Size(), "Escape retained the filter");
         click(Action::Duplicate);
         const auto copy = app.Document().Selected();
         Check(copy != created && app.Document().Find(copy), "Duplicate reused a stable ID");
@@ -444,6 +463,12 @@ namespace
         Check(app.Document().Find(4)->parent == 3, "Tree drop");
         click(Action::Undo);
         click(Action::Tab, UInt64(Panel::Assets));
+        click(Action::Find, UInt64(Panel::Assets));
+        for (auto c : std::u32string_view{U"102"}) input.Type(c);
+        key(Key::Enter);
+        Check(app.Scene().visibleMeshes.Size() == 1 && app.asset == 102 &&
+              app.Scene().visibleRows.Size() == app.Scene().rows.Size(), "Asset search changed the hierarchy");
+        click(Action::ClearFind, UInt64(Panel::Assets));
         drag(Action::Asset, 102, Math::Vector2D{600,430});
         Check(app.Snapshot().objects.Size() == 4 && app.Document().Selected(), "Place cooked mesh by drag");
         click(Action::Undo);

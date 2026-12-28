@@ -69,7 +69,7 @@ namespace NGIN::Editor
                 const auto& object = *(*list)[level.index++];
                 auto name = std::string(object.Name());
                 if (name.empty()) name = std::format("{} {}", object.mesh.value ? "Mesh" : "Group", object.id);
-                rows.PushBack({object.id, stack.Size() - 1, std::move(name)});
+                rows.PushBack({object.id, stack.Size() - 1, std::move(name), children.Contains(object.id)});
                 stack.PushBack({object.id, 0});
             }
             return rows;
@@ -130,12 +130,41 @@ namespace NGIN::Editor
         pack = *Assets::PackView::Open({storage.data(), storage.Size()});
         meshes = std::move(ids);
         imported = std::move(names);
+        Filter();
         return reused;
+    }
+
+    void OpenScene::Filter()
+    {
+        const auto match = [](std::string_view text, std::string_view query) {
+            const auto fold = [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; };
+            return !std::ranges::search(text, query, {}, fold, fold).empty();
+        };
+        // Search the full hierarchy, including hidden descendants. Clearing
+        // the search restores the same disclosure state as before.
+        visibleRows.Clear();
+        UIntSize hiddenDepth = rows.Size();
+        for (UIntSize i = 0; i < rows.Size(); ++i)
+        {
+            const auto& row = rows[i];
+            if (treeFilter.empty())
+            {
+                if (row.depth > hiddenDepth) continue;
+                hiddenDepth = row.branch && folded.Contains(row.id) ? row.depth : rows.Size();
+            }
+            else if (!match(row.name, treeFilter) && !match(std::to_string(row.id), treeFilter)) continue;
+            visibleRows.PushBack(i);
+        }
+        visibleMeshes.Clear();
+        for (const auto mesh : meshes)
+            if (assetFilter.empty() || match(MeshName(mesh), assetFilter))
+                visibleMeshes.PushBack(mesh);
     }
 
     void OpenScene::Rebuild()
     {
         rows = Hierarchy(session.Document());
+        Filter();
         structure = session.StructureRevision();
         prefabRoot = prefabSource = 0;
         edit.objects.Clear();
@@ -204,6 +233,7 @@ namespace NGIN::Editor
         groundHeight = nullptr;
         matrix = false;
         scroll = assetScroll = 0;
+        m_search = Panel::Count;
         inspectorOffset = 0;
         tintOwner = 0;
         asset = 0;
@@ -581,7 +611,7 @@ namespace NGIN::Editor
         mouse = Vector2D{input.mouseX / scale, input.mouseY / scale};
         const bool wasFlying = flying;
         flying = false;
-        if (m_naming && NameInput(input)) return;
+        if ((m_naming || m_search != Panel::Count) && NameInput(input)) return;
         if (input.quit && !Prompt())
         {
             if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) PaintLandscape(false, true);

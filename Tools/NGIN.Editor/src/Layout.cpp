@@ -33,7 +33,7 @@ namespace NGIN::Editor
         const auto h = Area(panel).h;
         if (panel == Panel::Tree) return Room(h - 46, 28);
         if (panel == Panel::Projects) return Room(h - 9, 33);
-        return Room(h - 9, 43);
+        return Room(h - 46, 43);
     }
 
     auto Controller::HierarchyCapacity() const -> UIntSize { return Capacity(Panel::Tree); }
@@ -197,19 +197,40 @@ namespace NGIN::Editor
             for (UIntSize i = offset; i < std::min(offset + capacity, count); ++i)
                 controls.PushBack({action, value(i), {r.x + 6., r.y + top + (i - offset) * step, r.w - 12., step - 1.}, enabled});
         };
-        if (const auto r = Area(Panel::Tree); r.w)
+        const auto find = [&](Panel panel, bool expanded) {
+            const auto r = Area(panel);
+            if (!r.w) return;
+            const auto id = UInt64(panel);
+            const auto x = expanded ? r.x + 8. : r.x + r.w - 135.;
+            controls.PushBack({Action::Find, id, {x, r.y + 6., expanded ? r.w - 16. : 30., 28}, edit});
+            if (panel == Panel::Tree ? expanded : !m_scene->assetFilter.empty())
+                controls.PushBack({Action::ClearFind, id, {r.x + r.w - 36., r.y + 6., 28, 28}, edit});
+        };
+        const auto tree = Area(Panel::Tree);
+        const bool searching = m_search == Panel::Tree || !m_scene->treeFilter.empty();
+        find(Panel::Tree, searching);
+        find(Panel::Assets, true);
+        if (const auto r = tree; r.w && !searching)
         {
-            controls.PushBack({Action::Create, 0, {r.x + 8., r.y + 6., 78, 28}, edit});
+            controls.PushBack({Action::Create, 0, {r.x + 8., r.y + 6., std::min(78., r.w - 143.), 28}, edit});
             controls.PushBack({Action::Duplicate, 0, {r.x + r.w - 103., r.y + 6., 30, 28}, edit && Document().Selected()});
             controls.PushBack({Action::Delete, 0, {r.x + r.w - 71., r.y + 6., 30, 28}, edit && Document().Selected()});
             controls.PushBack({Action::Reload, 0, {r.x + r.w - 39., r.y + 6., 30, 28}, edit});
         }
-        list(Panel::Tree, Action::Select, scroll, m_scene->rows.Size(), 41, 28,
-             [&](UIntSize i) { return m_scene->rows[i].id; }, edit);
+        list(Panel::Tree, Action::Select, scroll, m_scene->visibleRows.Size(), 41, 28,
+             [&](UIntSize i) { return m_scene->rows[m_scene->visibleRows[i]].id; }, edit);
+        if (tree.w && m_scene->treeFilter.empty())
+            for (auto i = scroll; i < std::min(scroll + HierarchyCapacity(), m_scene->visibleRows.Size()); ++i)
+            {
+                const auto& row = m_scene->rows[m_scene->visibleRows[i]];
+                if (!row.branch) continue;
+                const double x = tree.x + 7 + 15. * std::min<UIntSize>(row.depth, 6);
+                controls.PushBack({Action::Fold, row.id, {x, tree.y + 41. + (i - scroll)*28, 17, 27}, edit});
+            }
         list(Panel::Projects, Action::Project, projectScroll, sources.Size(), 5, 33,
              [](UIntSize i) { return i; }, edit);
-        list(Panel::Assets, Action::Asset, assetScroll, m_scene->meshes.Size(), 5, 43,
-             [&](UIntSize i) { return m_scene->meshes[i]; }, edit);
+        list(Panel::Assets, Action::Asset, assetScroll, m_scene->visibleMeshes.Size(), 41, 43,
+             [&](UIntSize i) { return m_scene->visibleMeshes[i]; }, edit);
     }
 
     void Controller::MenuControls()

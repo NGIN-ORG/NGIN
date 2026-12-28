@@ -47,7 +47,8 @@ namespace NGIN::Editor
             return desktop.nodes[control.id].vertical ? Cursor::ResizeVertical : Cursor::ResizeHorizontal;
         if (Dragging() && m_moved) return Cursor::Move;
         if (control.action == Action::Field) return ActiveField() < 0 ? Cursor::ResizeHorizontal : Cursor::Text;
-        if (control.action == Action::Rename) return Cursor::Text;
+        if (control.action == Action::Rename || (control.action == Action::Find &&
+            (control.id == UInt64(Panel::Assets) || !Scene().treeFilter.empty()))) return Cursor::Text;
         return control.action == Action::None ? Cursor::Arrow : Cursor::Hand;
     }
 
@@ -73,6 +74,24 @@ namespace NGIN::Editor
         case Action::DockBack: desktop.Hide(panel); desktop.Show(panel); break;
         case Action::WindowMenu: case Action::EditMenu: menu = action; menuHost = host; break;
         case Action::Show: desktop.Show(panel); break;
+        case Action::Fold:
+            if (m_scene->folded.Contains(id)) m_scene->folded.Remove(id);
+            else m_scene->folded[id] = true;
+            m_scene->Filter();
+            break;
+        case Action::Find:
+            if (panel != Panel::Tree && panel != Panel::Assets) break;
+            m_search = panel;
+            m_replace = true;
+            m_typed = panel == Panel::Tree ? m_scene->treeFilter : m_scene->assetFilter;
+            message.clear();
+            break;
+        case Action::ClearFind:
+            (panel == Panel::Tree ? m_scene->treeFilter : m_scene->assetFilter).clear();
+            m_scene->Filter();
+            m_search = Panel::Count;
+            m_typed.clear();
+            break;
         case Action::SaveLayout:
         {
             if (!layoutBookmark.empty() && desktop.SaveTo(layoutBookmark))
@@ -139,6 +158,7 @@ namespace NGIN::Editor
     {
         if (input.Pressed(Key::Escape) || input.PressesOverflowed())
         {
+            if (m_search != Panel::Count) Invoke(Action::ClearFind, UInt64(m_search));
             m_typed.clear();
             m_naming = false;
             message.clear();
@@ -165,6 +185,29 @@ namespace NGIN::Editor
         }
         const bool click = input.Pressed(Key::MouseLeft);
         const bool save = input.Down(Key::Control) && input.Pressed(Key::S);
+        if (m_search != Panel::Count)
+        {
+            const bool tree = m_search == Panel::Tree;
+            auto& query = tree ? m_scene->treeFilter : m_scene->assetFilter;
+            if (query != m_typed)
+            {
+                query = m_typed;
+                (tree ? scroll : assetScroll) = 0;
+                m_scene->Filter();
+                Reflow();
+            }
+            const auto enter = input.Pressed(Key::Enter);
+            if (!(input.quit || click || save || enter || input.Pressed(Key::Tab) || input.Pressed(Key::F5) || !input.focused))
+                return true;
+            m_search = Panel::Count;
+            m_typed.clear();
+            if (enter && tree && m_scene->visibleRows.Size())
+                Select(m_scene->rows[m_scene->visibleRows[0]].id, false);
+            if (enter && !tree && m_scene->visibleMeshes.Size()) asset = m_scene->visibleMeshes[0];
+            // Dispatch a mouse click against the same controls the user saw.
+            if (!click) Reflow();
+            return !input.quit && !click && !save && !input.Pressed(Key::F5);
+        }
         if (!(input.quit || click || save || input.Pressed(Key::Enter) || input.Pressed(Key::Tab))) return true;
         if (!Apply(m_scene->session.Rename(m_typed))) return true;
         m_typed.clear();
@@ -240,7 +283,7 @@ namespace NGIN::Editor
                     if (m_drag.action == Action::Select)
                     {
                         const auto row = Hit(point);
-                        dragRow = row.action == Action::Select ? row.id : 0;
+                        dragRow = row.action == Action::Select || row.action == Action::Fold ? row.id : 0;
                         if (!held && Area(Panel::Tree).Contains(float(point.X()), float(point.Y())))
                             Apply(m_scene->session.Reparent(dragRow));
                     }
@@ -270,6 +313,13 @@ namespace NGIN::Editor
         }
         if (ctrl)
         {
+            if (!Playing() && pressed(Key::F))
+            {
+                const auto panel = Area(Panel::Assets).Contains(x,y) ? Panel::Assets : Panel::Tree;
+                if (!Area(panel).w) desktop.Show(panel);
+                Invoke(Action::Find, UInt64(panel));
+                return true;
+            }
             if (pressed(Key::R)) { Invoke(input.Down(Key::Shift) ? Action::Reimport : Action::ReloadAssets); return true; }
             if (pressed(Key::Digit0)) { Invoke(Action::ResetLayout); return true; }
             if (pressed(Key::Digit8)) { Invoke(Action::Arrange, UInt64(Arrangement::Terrain)); return true; }
@@ -332,9 +382,9 @@ namespace NGIN::Editor
         }
         if (input.wheel && !viewport.Contains(mouse))
         {
-            if (Area(Panel::Tree).Contains(x,y)) scroll = Offset(scroll, input.wheel, m_scene->rows.Size(), HierarchyCapacity());
+            if (Area(Panel::Tree).Contains(x,y)) scroll = Offset(scroll, input.wheel, m_scene->visibleRows.Size(), HierarchyCapacity());
             if (Area(Panel::Projects).Contains(x,y)) projectScroll = Offset(projectScroll, input.wheel, sources.Size(), Capacity(Panel::Projects));
-            if (Area(Panel::Assets).Contains(x,y)) assetScroll = Offset(assetScroll, input.wheel, m_scene->meshes.Size(), Capacity(Panel::Assets));
+            if (Area(Panel::Assets).Contains(x,y)) assetScroll = Offset(assetScroll, input.wheel, m_scene->visibleMeshes.Size(), Capacity(Panel::Assets));
             if (Area(Panel::Inspector).Contains(x,y)) inspectorOffset += -input.wheel * 34;
             Reflow();
         }

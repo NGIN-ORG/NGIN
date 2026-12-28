@@ -5,7 +5,7 @@ result in a temporary ECS world. The [editor executable](NGIN.Editor.nginproj)
 is optional. Both [standalone players](../../Examples/Engine.Scene/README.md)
 can open the same saved document without linking the editor or its UI.
 
-![The Bell Crossing route in the native scene editor](docs/viewport.png)
+![The Bell Crossing route with live lighting in the native scene editor](docs/viewport.png)
 
 ## Open the sample projects
 
@@ -138,6 +138,7 @@ to start with the terrain layout and ignore saved preferences.
 | Matrix / reset arrow | Edit the affine entries directly or restore the identity transform. |
 | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z | Undo or redo a command. |
 | Ctrl+S | Save the current document. |
+| Ctrl+F | Find an object by name or ID, including children in collapsed branches. Hover over Assets first to filter meshes. Enter selects the first match. Esc clears the active search. |
 | Ctrl+R | Reload an externally recooked asset pack. Works during play and preserves edits and history. |
 | Ctrl+Shift+R | Preview edits to the current project's asset sources in memory. Ctrl+R restores the disk pack. |
 | Right drag, middle drag, wheel | Orbit in 3D or pan in 2D, pan in either view, zoom around the cursor. |

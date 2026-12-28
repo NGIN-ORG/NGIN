@@ -25,6 +25,7 @@ namespace NGIN::Editor
         UInt64 id;
         UIntSize depth;
         std::string name;
+        bool branch{};
     };
 
     struct OpenScene
@@ -38,6 +39,11 @@ namespace NGIN::Editor
         World::Snapshot edit;
         Containers::Vector<UInt64> meshes;
         Containers::FlatHashMap<UInt64, std::string> imported;
+        Containers::FlatHashMap<UInt64, bool> folded;
+        Containers::Vector<UIntSize> visibleRows;
+        Containers::Vector<UInt64> visibleMeshes;
+        std::string treeFilter, assetFilter;
+        void Filter();
         UInt64 structure{}, prefabRoot{}, prefabSource{};
         void Refresh();
         auto ReloadAssets(const Source& source, bool reimport) -> UIntSize;
@@ -54,7 +60,8 @@ namespace NGIN::Editor
         Tint, Saturation, Hue, Opacity,
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
-        Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport
+        Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
+        Fold, Find, ClearFind
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -111,6 +118,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto CursorShape() const -> Platform::Cursor;
         [[nodiscard]] auto Dragging() const -> bool { return m_drag.action != Action::None; }
         [[nodiscard]] auto Naming() const -> bool { return m_naming; }
+        [[nodiscard]] auto Searching() const -> Panel { return m_search; }
         [[nodiscard]] auto Area(Panel panel) const -> Rect { return panels[int(panel)]; }
         Desktop desktop;
         std::filesystem::path layoutBookmark;
@@ -178,6 +186,7 @@ namespace NGIN::Editor
         Control m_drag;
         Math::Vector2D m_grab{};
         bool m_moved{}, m_naming{}, m_replace{}, m_continuousStroke{};
+        Panel m_search{Panel::Count};
         Viewport m_sceneViewport{};
         void Focus();
         void Abort();
