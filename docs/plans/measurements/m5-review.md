@@ -141,6 +141,134 @@ The timelines overlap. Each percentile uses nearest rank. The script flags
 every interval over 33.3 ms and identifies the largest host component.
 That component alone does not establish a root cause.
 
+## Results on the RTX 4080
+
+The [machine record](m5-win-4080.json) includes scene and executable
+hashes, exact submodule revisions, per-pass timing counts, frame
+distributions for all 30 runs, raw trace hashes and the memory samples
+summarized below. The packaged executables matched all 30 reference checks
+on each API, including the 120 frames across the five review shots.
+
+The following are five consecutive runs of the packaged player on each
+API. Each row represents 10,000 measured presentations. All times are in
+milliseconds. CPU and graphics columns show p95.
+
+| API | Run | fps | p50 | p95 | p99 | Worst | CPU | Graphics |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| D3D12 | 1 | 227.3 | 4.42 | 5.29 | 5.82 | 9.54 | 5.14 | 5.06 |
+| D3D12 | 2 | 231.0 | 4.34 | 5.13 | 5.59 | 8.24 | 5.01 | 4.98 |
+| D3D12 | 3 | 231.2 | 4.33 | 5.08 | 5.51 | 10.82 | 4.95 | 4.99 |
+| D3D12 | 4 | 213.5 | 4.70 | 5.68 | 6.16 | 9.31 | 5.49 | 5.41 |
+| D3D12 | 5 | 223.5 | 4.48 | 5.37 | 5.87 | 8.31 | 5.21 | 5.21 |
+| Vulkan | 1 | 239.1 | 4.15 | 4.95 | 5.53 | 41.74 | 1.09 | 4.87 |
+| Vulkan | 2 | 239.0 | 4.18 | 5.01 | 5.47 | 7.06 | 1.07 | 4.89 |
+| Vulkan | 3 | 242.8 | 4.10 | 4.88 | 5.31 | 7.40 | 1.05 | 4.79 |
+| Vulkan | 4 | 239.5 | 4.17 | 5.08 | 5.57 | 12.10 | 1.42 | 4.90 |
+| Vulkan | 5 | 242.4 | 4.11 | 5.00 | 5.55 | 7.39 | 1.32 | 4.84 |
+
+D3D12 averaged 225.29 fps with a population standard deviation of 6.55.
+Vulkan averaged 240.55 fps with a standard deviation of 1.69. Every run
+met the delivery, CPU and graphics percentile limits. The two APIs place
+different amounts of host waiting inside acquisition and submission, so
+the CPU column cannot by itself establish the relative cost of simulation.
+Peak sampled working set was 606.3 MiB on D3D12 and 450.7 MiB on Vulkan.
+Peak sampled local usage was 672.5 and 708.0 MiB respectively. No required
+inner cells were missing. The longest observed request took ten frames.
+
+### Slow frames requiring review
+
+All six intervals over 33.3 ms in the scheduled series were on Vulkan.
+The main thread spent most
+of each in polling and acquisition. Graphics spans rose before the waits
+appeared on the host. The longest spans in the first burst reached 41.90 ms
+at sample 1,887. In the single-worker tour, spans for samples 311 and 312
+were 74.77 and 89.50 ms. The two timelines overlap.
+
+| Run | Sample | Delivery ms | Poll and acquire ms | Update and submit ms | Present ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Steady 1 | 1,888 | 40.00 | 38.67 | 1.11 | 0.22 |
+| Steady 1 | 1,889 | 41.74 | 40.77 | 0.76 | 0.21 |
+| Steady 1 | 1,890 | 41.09 | 40.24 | 0.64 | 0.21 |
+| Steady 1 | 1,891 | 40.55 | 39.73 | 0.59 | 0.23 |
+| Serial tour | 313 | 75.57 | 74.47 | 0.72 | 0.39 |
+| Serial tour | 314 | 89.06 | 88.44 | 0.44 | 0.19 |
+
+The 156 other samples at those four flight positions across the five
+Vulkan traversals took at most 5.86 ms. Neither burst coincided with the
+scripted cut. The records show queue delays without missed cells. They do
+not identify what interrupted the GPU. The Vulkan check intentionally
+returns a review failure, and the original traces are retained.
+
+An additional single-worker replay outside that series did not reproduce
+the delay at samples 313 and 314. They took 4.29 and 5.23 ms. A later
+burst did recur in the same replay at the following positions. Each
+sample had taken under 4 ms in the original single-worker tour. Graphics
+time had risen to 46.47 ms at sample 3,457. No inner cell was missing.
+
+| Repeat sample | Delivery ms | Poll and acquire ms | Update and submit ms | Present ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,459 | 46.29 | 45.67 | 0.40 | 0.21 |
+| 3,460 | 44.19 | 43.64 | 0.38 | 0.17 |
+| 3,461 | 45.12 | 43.96 | 0.84 | 0.32 |
+| 3,462 | 43.90 | 43.08 | 0.56 | 0.26 |
+
+### Controls
+
+These are individual measurements, in frames per second. The stationary
+comparison measures the cost of checking a fully resident view. It cannot
+estimate the cost of loading new terrain during flight.
+
+| Comparison | D3D12 | Vulkan |
+| --- | ---: | ---: |
+| Indexed, culling enabled | 225.6 | 226.1 |
+| Indexed, culling disabled | 183.4 | 183.4 |
+| Mesh, culling enabled | 198.7 | 204.5 |
+| Camera tour, six workers | 265.7 | 285.5 |
+| Camera tour, one worker | 266.4 | 268.2 |
+| Stationary, live | 204.5 | 225.4 |
+| Stationary, frozen | 213.7 | 225.1 |
+
+The packaged cut took 3.76 ms on D3D12 and 3.79 ms on Vulkan. Cold and
+warm first presentations were 1,037 and 933 ms on D3D12 and 813 and
+882 ms on Vulkan. Separate vsync-requested runs delivered about 170
+presents per second on both paths. This is a host observation. The
+monitor's physical refresh and input latency were not independently timed.
+
+### Streaming soak
+
+The original streamer ran for 1,800.35 s at a 1,536 MiB sampled GPU
+limit and presented 28,962 frames. With guard coverage prioritized, six
+workers and reusable staging, a second run under a 1,024 MiB limit lasted
+1,800.17 s and presented 28,979 frames. Both ran at 640 × 360 on D3D12,
+reversed 603 times and finished with zero misses and no pending jobs.
+These tests overlapped other development work and are excluded from
+performance timings.
+
+The second run peaked at 24 pending jobs, 8,095,104 upload bytes per frame,
+440.8 MiB of local GPU usage and 618.7 MiB of working set. First and last
+minute median working sets were 433.8 and 390.7 MiB. Local usage changed
+from 440.0 to 440.8 MiB and remained at 440.8 MiB after draining. The
+streaming pools remain resident. The sampled guard checks usage against
+the configured cap and 80% of the reported budget. It does not impose a
+driver quota or establish a sub-frame high-water mark. Both long soaks
+preceded the final draw ordering and camera preload changes.
+The final packaged binary repeated the same 1,024 MiB workload for 60 s,
+including 959 frames and 19 reversals. It drained without misses or
+pending requests. The long runs and the short packaged check have
+separate records.
+
+## Verification scope
+
+The native Windows run passed 67 CLI cases (758 assertions), the consumer
+workflow, 34 graphics checks, 55 forest and runtime checks, five editor
+session checks and 32 editor checks. The forest suite used synchronization
+validation for Vulkan and GPU-based validation for D3D12. The editor suite
+used standard validation, with the extra instrumentation reported above.
+All four Python measurement tests passed. Rechecking the saved series
+returns success on D3D12 and a review flag on Vulkan. No queues, hardware
+vendors or operating systems beyond the measured configurations are
+certified by these tests.
+
 ## Hardware and outstanding checks
 
 Windows 11 Pro build 26300, Balanced power plan, i7-13700KF, 32 GiB RAM,

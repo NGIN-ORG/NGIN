@@ -1,0 +1,2182 @@
+{
+  "version": 1,
+  "revision": "06584199a2a1e0c14475c81e3bba9ebc4192a0a6",
+  "submodules": [
+    "4d65748527e0a3e5a2bfc2c07aeea02c3cb276cb Dependencies/NGIN/NGIN.Base (heads/feature/engine-playable-forest)",
+    " c20207d5c8ab04c27371fd5fcca060c53f3ee6e0 Dependencies/NGIN/NGIN.ECS (heads/main)",
+    " 7c3e6a8e7e6b01759c152d078e291d21258a0580 Dependencies/NGIN/NGIN.Log (heads/main)",
+    " b7c394f9f75207dcd4cc823121424881d6017188 Dependencies/NGIN/NGIN.Reflection (heads/main)"
+  ],
+  "sha256": {
+    "Engine.Forest.exe": "d958a295de12fc432f1b6186d1557341c0671491e27128785cbba6d780d49b41",
+    "briar.scene.json": "cb99eb6b1925f02df8eb91f44e974bb2b73f5a9fc2490fc031366438d8f65ba6",
+    "review.scene.json": "c9d413c36231792544c1d89d5f8548a67d5d603376e3a9cb9b3ebf02a6a235c5"
+  },
+  "host": {
+    "system": "Microsoft Windows 11 Pro",
+    "build": "26300",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13700KF",
+    "ram": 34103971840,
+    "disk": "Msft Virtual Disk",
+    "graphics": {
+      "Name": "NVIDIA GeForce RTX 4080",
+      "DriverVersion": "32.0.16.1742",
+      "CurrentHorizontalResolution": 1920,
+      "CurrentVerticalResolution": 1080,
+      "CurrentRefreshRate": 144
+    },
+    "power": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+    "compiler": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",
+    "dxc": "dxcompiler.dll: 1.9(5184-21d28f72)(1.9.2602.17) - 1.9.2602.17 (21d28f727)",
+    "cmake": "cmake version 3.31.4",
+    "ninja": "1.11.1"
+  },
+  "artifacts": [
+    {
+      "product": "Engine.Woodland",
+      "archive": "Engine.Woodland-0.1.0-demo.zip",
+      "bytes": 612300,
+      "sha256": "F4B059B3955A19B9FC1EF930F82C4175D6EFCB2551C84D0D99CCA1876530B895"
+    },
+    {
+      "product": "Engine.Forest",
+      "archive": "Engine.Forest-0.1.0-demo.zip",
+      "bytes": 1211577,
+      "sha256": "F26F383D6874D25B8E659F958BEAFA6C693B09D151FAE23DD67DA15DDF50C909"
+    },
+    {
+      "product": "Engine.2D",
+      "archive": "Engine.2D-0.1.0-demo.zip",
+      "bytes": 434074,
+      "sha256": "C19BA1FF3D7276211D22E77BCEA787CCDEC6E97898A9739E02C9BE94036CC07C"
+    },
+    {
+      "product": "Engine.3D",
+      "archive": "Engine.3D-0.1.0-demo.zip",
+      "bytes": 466150,
+      "sha256": "3DC686D0A5556CA7377A269898715FA8DECC73369BE03E36EFD83A1EA5142F15"
+    }
+  ],
+  "limits": {
+    "steadyFrames": 10000,
+    "runs": 5,
+    "p95Ms": 16.67,
+    "p99Ms": 20,
+    "cpuP95Ms": 8,
+    "graphicsP95Ms": 14.5,
+    "flagMs": 33.3
+  },
+  "profile": {
+    "width": 2560,
+    "height": 1440,
+    "shadow": 2048,
+    "probes": true,
+    "wind": true,
+    "temporal": true,
+    "validation": false
+  },
+  "soaks": [
+    {
+      "seconds": 1800.35,
+      "samples": 1712,
+      "frames": 28962,
+      "reversals": 603,
+      "gpuUsage": {
+        "peak": 462770176,
+        "firstMinuteMedian": 461393920.0,
+        "lastMinuteMedian": 462770176.0,
+        "drained": 462770176
+      },
+      "workingSet": {
+        "peak": 594825216,
+        "firstMinuteMedian": 392499200.0,
+        "lastMinuteMedian": 363573248.0,
+        "drained": 363810816
+      },
+      "pending": {
+        "peak": 16,
+        "firstMinuteMedian": 0.0,
+        "lastMinuteMedian": 0.0,
+        "drained": 0
+      },
+      "peakUpload": {
+        "peak": 8062488,
+        "firstMinuteMedian": 8062488.0,
+        "lastMinuteMedian": 8062488.0,
+        "drained": 8062488
+      },
+      "capMiB": 1536,
+      "executable": "23a8909e359180c423d32b3389acaf3d29164e528b716d05315dd076cb99473a",
+      "trace": "6ab2e7bc10ce5c79dde6ccd9c94b86f7edbe3bc982addc9ad118120c50c28caa"
+    },
+    {
+      "seconds": 1800.17,
+      "samples": 1709,
+      "frames": 28979,
+      "reversals": 603,
+      "gpuUsage": {
+        "peak": 462180352,
+        "firstMinuteMedian": 461393920.0,
+        "lastMinuteMedian": 462180352.0,
+        "drained": 462180352
+      },
+      "workingSet": {
+        "peak": 648785920,
+        "firstMinuteMedian": 454848512.0,
+        "lastMinuteMedian": 409696256.0,
+        "drained": 345014272
+      },
+      "pending": {
+        "peak": 24,
+        "firstMinuteMedian": 12.0,
+        "lastMinuteMedian": 0.0,
+        "drained": 0
+      },
+      "peakUpload": {
+        "peak": 8095104,
+        "firstMinuteMedian": 8095104.0,
+        "lastMinuteMedian": 8095104.0,
+        "drained": 8095104
+      },
+      "capMiB": 1024,
+      "executable": "a3129f325fdd34a8a391e47eab9109a9805dd6409e0d4518e18a43e59c400771",
+      "trace": "286b85ece57c11b9d8d099fdaeca918e9583f5fc8a26fb4ff842de83105905e1"
+    }
+  ],
+  "captures": {
+    "d3d12": {
+      "packageMatches": 30,
+      "width": 1280,
+      "height": 720,
+      "shots": 5,
+      "framesPerShot": 24,
+      "checks": 30,
+      "changed": 0
+    },
+    "vulkan": {
+      "packageMatches": 30,
+      "width": 1280,
+      "height": 720,
+      "shots": 5,
+      "framesPerShot": 24,
+      "checks": 30,
+      "changed": 0
+    }
+  },
+  "measurements": {
+    "d3d12": {
+      "meanFps": 225.2864870139473,
+      "stddevFps": 6.547111777272611,
+      "passes": {
+        "Upload camera": {
+          "samples": 50000,
+          "peakUs": 1085.44,
+          "meanUs": 3.5953
+        },
+        "Bin lanterns": {
+          "samples": 50000,
+          "peakUs": 697.344,
+          "meanUs": 6.1517
+        },
+        "Distant sun shadows": {
+          "samples": 50000,
+          "peakUs": 933.888,
+          "meanUs": 356.4336
+        },
+        "Local sun shadows": {
+          "samples": 50000,
+          "peakUs": 1655.808,
+          "meanUs": 233.6365
+        },
+        "Grove": {
+          "samples": 50000,
+          "peakUs": 5049.344,
+          "meanUs": 2716.3031
+        },
+        "Sky and sprites": {
+          "samples": 50000,
+          "peakUs": 585.728,
+          "meanUs": 8.3555
+        },
+        "Water reflections": {
+          "samples": 50000,
+          "peakUs": 1224.704,
+          "meanUs": 87.2275
+        },
+        "Temporal resolve": {
+          "samples": 50000,
+          "peakUs": 1331.2,
+          "meanUs": 186.48
+        },
+        "Bloom prefilter": {
+          "samples": 50000,
+          "peakUs": 627.712,
+          "meanUs": 71.5898
+        },
+        "Bloom vertical": {
+          "samples": 50000,
+          "peakUs": 550.912,
+          "meanUs": 6.1098
+        },
+        "Display transform": {
+          "samples": 50000,
+          "peakUs": 5805.056,
+          "meanUs": 142.763
+        },
+        "Present": {
+          "samples": 50000,
+          "peakUs": 1.024,
+          "meanUs": 0.0046
+        },
+        "Cull triangle clusters": {
+          "samples": 50000,
+          "peakUs": 41.984,
+          "meanUs": 4.2232
+        },
+        "Compact visible clusters": {
+          "samples": 50000,
+          "peakUs": 32.768,
+          "meanUs": 9.2179
+        },
+        "Forest page upload": {
+          "samples": 24074,
+          "peakUs": 1452.512,
+          "meanUs": 221.612
+        }
+      },
+      "runs": [
+        {
+          "name": "cold",
+          "samples": 600,
+          "fps": 234.91267473685676,
+          "problems": [],
+          "delivery": {
+            "p50": 4.2887,
+            "p95": 5.0574,
+            "p99": 5.316,
+            "worst": 6.4327
+          },
+          "cpu": {
+            "p50": 4.178,
+            "p95": 4.9099,
+            "p99": 5.1877,
+            "worst": 6.2925
+          },
+          "graphics": {
+            "p50": 4.328448,
+            "p95": 4.92544,
+            "p99": 5.132288,
+            "worst": 5.198848
+          },
+          "outliers": [],
+          "firstPresentMs": 1036.9058,
+          "peakWorkingSet": 804560896,
+          "peakLocalUsage": 705327104,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 9,
+          "trace": "26049c0cc7927b9b5cc4620449c8d849c1423147e7aff0aa07cccc7186f11e39",
+          "rawRecord": "e22698d9e511538b9165cfe3b533bf525cf6ef27484ea5a02d3d93e0c700ad45",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "600",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "cold.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099784,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1589626944
+        },
+        {
+          "name": "warm",
+          "samples": 600,
+          "fps": 233.02496621720576,
+          "problems": [],
+          "delivery": {
+            "p50": 4.3107,
+            "p95": 5.1243,
+            "p99": 5.7186,
+            "worst": 7.9975
+          },
+          "cpu": {
+            "p50": 4.1968,
+            "p95": 4.985,
+            "p99": 5.5078,
+            "worst": 7.8953
+          },
+          "graphics": {
+            "p50": 4.355072,
+            "p95": 4.957184,
+            "p99": 5.13536,
+            "worst": 5.366784
+          },
+          "outliers": [],
+          "firstPresentMs": 932.5984,
+          "peakWorkingSet": 628572160,
+          "peakLocalUsage": 705064960,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "d46dc064431e4b5bc89a37da78ea6f0cdd0e68c11306a04df3a83c35b45b9607",
+          "rawRecord": "0a97335a9185abdcf160fa5e31da01793fc16568e710b4b89e2827753244983c",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "600",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "warm.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099568,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1590089544
+        },
+        {
+          "name": "steady-1",
+          "samples": 10000,
+          "fps": 227.26450184729106,
+          "problems": [],
+          "delivery": {
+            "p50": 4.4155,
+            "p95": 5.2907,
+            "p99": 5.8236,
+            "worst": 9.5353
+          },
+          "cpu": {
+            "p50": 4.301,
+            "p95": 5.1429,
+            "p99": 5.596,
+            "worst": 9.3718
+          },
+          "graphics": {
+            "p50": 4.443136,
+            "p95": 5.062656,
+            "p99": 5.291008,
+            "worst": 10.477568
+          },
+          "outliers": [],
+          "firstPresentMs": 968.4357,
+          "peakWorkingSet": 633118720,
+          "peakLocalUsage": 705064960,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "652cae302ba5d3fefc3bf33ca640fbfb62e085ed8da27835b83a26de74ba0521",
+          "rawRecord": "539f2c9d17d4779169419a742f87e8da2296ab8528b7436b92896ab8c9702ba7",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-1.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8100000,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22639655664
+        },
+        {
+          "name": "steady-2",
+          "samples": 10000,
+          "fps": 231.0273976661547,
+          "problems": [],
+          "delivery": {
+            "p50": 4.341,
+            "p95": 5.1312,
+            "p99": 5.592,
+            "worst": 8.2405
+          },
+          "cpu": {
+            "p50": 4.2232,
+            "p95": 5.0108,
+            "p99": 5.4182,
+            "worst": 7.8436
+          },
+          "graphics": {
+            "p50": 4.36224,
+            "p95": 4.975616,
+            "p99": 5.215232,
+            "worst": 5.837824
+          },
+          "outliers": [],
+          "firstPresentMs": 940.7807,
+          "peakWorkingSet": 635232256,
+          "peakLocalUsage": 705196032,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "3a4be8173f33f643d5de6f0fd50b67c345db4ffc4faf1a843b922f14cb946f0d",
+          "rawRecord": "e7f85cc4d6f0823da179916b3ac8fdb726fef4f7c67dfa94783cf8efd9f5f5c0",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-2.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099856,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22639844304
+        },
+        {
+          "name": "steady-3",
+          "samples": 10000,
+          "fps": 231.1767963503387,
+          "problems": [],
+          "delivery": {
+            "p50": 4.3306,
+            "p95": 5.0849,
+            "p99": 5.5132,
+            "worst": 10.8174
+          },
+          "cpu": {
+            "p50": 4.2043,
+            "p95": 4.9507,
+            "p99": 5.3444,
+            "worst": 10.6441
+          },
+          "graphics": {
+            "p50": 4.343808,
+            "p95": 4.993024,
+            "p99": 5.252096,
+            "worst": 5.961728
+          },
+          "outliers": [],
+          "firstPresentMs": 1014.2765,
+          "peakWorkingSet": 635777024,
+          "peakLocalUsage": 705064960,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "b26f1302d58c0b1d390bd48d29cb56622fbc9146354752a316555310444a8a0e",
+          "rawRecord": "8b522021d00a7ec7f2b55c18bff959b4dd4342d5608fe0c4c4aaad2c9dff9541",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-3.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099640,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22637487672
+        },
+        {
+          "name": "steady-4",
+          "samples": 10000,
+          "fps": 213.4743060724162,
+          "problems": [],
+          "delivery": {
+            "p50": 4.7029,
+            "p95": 5.6757,
+            "p99": 6.1636,
+            "worst": 9.3132
+          },
+          "cpu": {
+            "p50": 4.5652,
+            "p95": 5.4928,
+            "p99": 5.9744,
+            "worst": 9.183
+          },
+          "graphics": {
+            "p50": 4.74624,
+            "p95": 5.409792,
+            "p99": 5.630976,
+            "worst": 6.880256
+          },
+          "outliers": [],
+          "firstPresentMs": 1055.3549,
+          "peakWorkingSet": 633729024,
+          "peakLocalUsage": 705064960,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "a47a5f0e6757a403f24b379136f3112c0162623db11c24a6880ac1301184fc59",
+          "rawRecord": "18541720e29b557dc1d045f8ee5639a0a6c061c6ebdd264ccf2d8b559185d598",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-4.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099640,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22648373136
+        },
+        {
+          "name": "steady-5",
+          "samples": 10000,
+          "fps": 223.4894331335358,
+          "problems": [],
+          "delivery": {
+            "p50": 4.481,
+            "p95": 5.3689,
+            "p99": 5.8679,
+            "worst": 8.3137
+          },
+          "cpu": {
+            "p50": 4.3601,
+            "p95": 5.2071,
+            "p99": 5.6635,
+            "worst": 8.0454
+          },
+          "graphics": {
+            "p50": 4.506624,
+            "p95": 5.20704,
+            "p99": 5.475328,
+            "worst": 6.147072
+          },
+          "outliers": [],
+          "firstPresentMs": 962.4404,
+          "peakWorkingSet": 634208256,
+          "peakLocalUsage": 705064960,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "5856167ec02abd64a6cc754f11caf469cf86378e1a6f0fec3aecdbac40c4129f",
+          "rawRecord": "2ae685cdd41a5b5d40343f7fd6cce575b8f1df21125619abf5ae09451de88a1c",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-5.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099856,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22644049392
+        },
+        {
+          "name": "tour",
+          "samples": 5371,
+          "fps": 265.6889734564602,
+          "problems": [],
+          "delivery": {
+            "p50": 3.734,
+            "p95": 4.9207,
+            "p99": 5.3523,
+            "worst": 9.3415
+          },
+          "cpu": {
+            "p50": 3.6145,
+            "p95": 4.774,
+            "p99": 5.1694,
+            "worst": 8.8798
+          },
+          "graphics": {
+            "p50": 3.738624,
+            "p95": 4.873216,
+            "p99": 5.252096,
+            "worst": 6.33344
+          },
+          "outliers": [],
+          "firstPresentMs": 1391.7827,
+          "peakWorkingSet": 672444416,
+          "peakLocalUsage": 1024880640,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 9,
+          "trace": "ed1adb4a2fac20b29e764dc6e1749bcf1962082b339450585c622700237a1158",
+          "rawRecord": "0bf2b0e8babe678222979c334e5932a97ad8c84f11c5290d377b313e0945a882",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "5371",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "tour.json",
+            "--camera-route",
+            "--scene",
+            "review.scene.json"
+          ],
+          "peakUpdateBytes": 8099784,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1664677080,
+          "preparedCuts": 1,
+          "coldCuts": 0
+        },
+        {
+          "name": "paced",
+          "samples": 600,
+          "fps": 169.99915538752938,
+          "problems": [],
+          "delivery": {
+            "p50": 5.8832,
+            "p95": 5.9889,
+            "p99": 6.0252,
+            "worst": 6.0765
+          },
+          "cpu": {
+            "p50": 0.7823,
+            "p95": 1.4005,
+            "p99": 1.5757,
+            "worst": 3.9873
+          },
+          "graphics": {
+            "p50": 5.871616,
+            "p95": 5.967872,
+            "p99": 6.011904,
+            "worst": 6.099968
+          },
+          "outliers": [],
+          "firstPresentMs": 941.04,
+          "peakWorkingSet": 623489024,
+          "peakLocalUsage": 704323584,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "8a3f60b76971083c9227576e3ab8ef5e391d0525fc4fc6edfc21dc7b67f272bc",
+          "rawRecord": "bf8e2f6b2d6d09731cf210e428fad18fffd6760bceb20642e8c62c26ec1d3203",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "600",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "paced.json",
+            "--expedition",
+            "--paced"
+          ],
+          "peakUpdateBytes": 8098560,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1590089544
+        },
+        {
+          "name": "indexed",
+          "samples": 1200,
+          "fps": 225.58851249153176,
+          "problems": [],
+          "delivery": {
+            "p50": 4.4506,
+            "p95": 5.3664,
+            "p99": 5.9103,
+            "worst": 7.3055
+          },
+          "cpu": {
+            "p50": 4.3223,
+            "p95": 5.2188,
+            "p99": 5.7104,
+            "worst": 7.1972
+          },
+          "graphics": {
+            "p50": 4.483072,
+            "p95": 5.10464,
+            "p99": 5.408768,
+            "worst": 6.183936
+          },
+          "outliers": [],
+          "firstPresentMs": 958.2311,
+          "peakWorkingSet": 633405440,
+          "peakLocalUsage": 705064960,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "cd1f3464ebe280ad4f48cf6e9ce6fe1dd566614094f7deb766519f0cb214d492",
+          "rawRecord": "6068a8195e41033829b8e46ed70f33bb055324b5bcd98f6056f4de78c6dfeb35",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "indexed.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099640,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 2930014080
+        },
+        {
+          "name": "unculled",
+          "samples": 1200,
+          "fps": 183.4074154094052,
+          "problems": [],
+          "delivery": {
+            "p50": 5.4443,
+            "p95": 6.4447,
+            "p99": 7.0066,
+            "worst": 10.9394
+          },
+          "cpu": {
+            "p50": 5.3159,
+            "p95": 6.2633,
+            "p99": 6.7945,
+            "worst": 10.8011
+          },
+          "graphics": {
+            "p50": 5.450752,
+            "p95": 6.119424,
+            "p99": 6.469632,
+            "worst": 7.083008
+          },
+          "outliers": [],
+          "firstPresentMs": 1038.1613,
+          "peakWorkingSet": 633065472,
+          "peakLocalUsage": 705064960,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "2aedbcbc0bb61fe172707803f69ca04a65d0cc7c8aea7a60aaade3e8d917137d",
+          "rawRecord": "48b6580fe758540826811f85aa5a95932042314a38ad093c4c2e39f47747523f",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "unculled.json",
+            "--expedition",
+            "--no-cull"
+          ],
+          "peakUpdateBytes": 8099640,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 2932592400
+        },
+        {
+          "name": "mesh",
+          "samples": 1200,
+          "fps": 198.70800058022718,
+          "problems": [],
+          "delivery": {
+            "p50": 5.0404,
+            "p95": 5.8443,
+            "p99": 6.3428,
+            "worst": 18.4278
+          },
+          "cpu": {
+            "p50": 4.919,
+            "p95": 5.6988,
+            "p99": 6.1334,
+            "worst": 18.2276
+          },
+          "graphics": {
+            "p50": 5.050368,
+            "p95": 5.665792,
+            "p99": 5.95968,
+            "worst": 7.044096
+          },
+          "outliers": [],
+          "firstPresentMs": 1038.6513,
+          "peakWorkingSet": 806715392,
+          "peakLocalUsage": 705261568,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "5858f1edcb5e8ef2aeecd39c32c82cd00afd59371cae1c8182d4ebe0104da058",
+          "rawRecord": "8fa50666e7704fcf1ff9b87bb3a06803ee5d091e77983d4d8925913296ed24f4",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "mesh.json",
+            "--expedition",
+            "--mesh"
+          ],
+          "peakUpdateBytes": 8099208,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 2932121160
+        },
+        {
+          "name": "serial-tour",
+          "samples": 5371,
+          "fps": 266.3586487516151,
+          "problems": [],
+          "delivery": {
+            "p50": 3.7093,
+            "p95": 4.9074,
+            "p99": 5.4029,
+            "worst": 8.9576
+          },
+          "cpu": {
+            "p50": 3.5989,
+            "p95": 4.7768,
+            "p99": 5.2366,
+            "worst": 8.8182
+          },
+          "graphics": {
+            "p50": 3.729408,
+            "p95": 4.89984,
+            "p99": 5.352448,
+            "worst": 5.920768
+          },
+          "outliers": [],
+          "firstPresentMs": 1449.5485,
+          "peakWorkingSet": 672145408,
+          "peakLocalUsage": 1024880640,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 9,
+          "trace": "4ffa8478dc2fd864e599991f4573b9e4beae7a5511efc85aeba654da98c61a61",
+          "rawRecord": "f30f2e0a49e75526f753f83d19be8931a5644611c956b4151f80cc4f7df64cb3",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "5371",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "serial-tour.json",
+            "--camera-route",
+            "--scene",
+            "review.scene.json",
+            "--serial-stream"
+          ],
+          "peakUpdateBytes": 6642216,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1658554200,
+          "preparedCuts": 1,
+          "coldCuts": 0
+        },
+        {
+          "name": "live",
+          "samples": 1200,
+          "fps": 204.4727633163184,
+          "problems": [],
+          "delivery": {
+            "p50": 4.8842,
+            "p95": 5.6194,
+            "p99": 6.1336,
+            "worst": 9.3701
+          },
+          "cpu": {
+            "p50": 4.7405,
+            "p95": 5.4287,
+            "p99": 5.7958,
+            "worst": 9.2432
+          },
+          "graphics": {
+            "p50": 4.909056,
+            "p95": 5.446656,
+            "p99": 5.85728,
+            "worst": 6.660096
+          },
+          "outliers": [],
+          "firstPresentMs": 1045.1889,
+          "peakWorkingSet": 588922880,
+          "peakLocalUsage": 704888832,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 0,
+          "trace": "a6b2373b35e46b4cc330f121d4793d7b24ac626a568639502ff98aa68405c46b",
+          "rawRecord": "90c61525e6d8c1c5d67caed2bed0467d4ef0a112e33a57d629dd982a562615d5",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "live.json",
+            "--stationary"
+          ],
+          "peakUpdateBytes": 0,
+          "peakPending": 0,
+          "misses": 0,
+          "uploadedBytes": 180452304
+        },
+        {
+          "name": "frozen",
+          "samples": 1200,
+          "fps": 213.72089575556723,
+          "problems": [],
+          "delivery": {
+            "p50": 4.6867,
+            "p95": 5.3325,
+            "p99": 5.5443,
+            "worst": 8.6989
+          },
+          "cpu": {
+            "p50": 4.5701,
+            "p95": 5.2001,
+            "p99": 5.4108,
+            "worst": 8.5607
+          },
+          "graphics": {
+            "p50": 4.732928,
+            "p95": 5.23264,
+            "p99": 5.383168,
+            "worst": 5.556224
+          },
+          "outliers": [],
+          "firstPresentMs": 966.2536,
+          "peakWorkingSet": 585781248,
+          "peakLocalUsage": 704888832,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 0,
+          "trace": "a064da124772a1262867fdd2c2855bd00816c59df7ab3caa86b11a107d0ddab9",
+          "rawRecord": "d7e186230d2ce74589643f57a8788f904cd9ca95f51fcf95b548b40bb0412078",
+          "command": [
+            "--d3d12",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "frozen.json",
+            "--stationary",
+            "--freeze-stream"
+          ],
+          "peakUpdateBytes": 0,
+          "peakPending": 0,
+          "misses": 0,
+          "uploadedBytes": 180452304
+        }
+      ]
+    },
+    "vulkan": {
+      "meanFps": 240.54633364552726,
+      "stddevFps": 1.6941300621509712,
+      "passes": {
+        "Upload camera": {
+          "samples": 50000,
+          "peakUs": 316.736,
+          "meanUs": 3.0208
+        },
+        "Bin lanterns": {
+          "samples": 50000,
+          "peakUs": 514.208,
+          "meanUs": 4.6438
+        },
+        "Distant sun shadows": {
+          "samples": 50000,
+          "peakUs": 8025.536,
+          "meanUs": 358.0788
+        },
+        "Local sun shadows": {
+          "samples": 50000,
+          "peakUs": 4630.592,
+          "meanUs": 215.4572
+        },
+        "Grove": {
+          "samples": 50000,
+          "peakUs": 28992.8,
+          "meanUs": 2571.2951
+        },
+        "Sky and sprites": {
+          "samples": 50000,
+          "peakUs": 616.896,
+          "meanUs": 10.591
+        },
+        "Water reflections": {
+          "samples": 50000,
+          "peakUs": 1177.408,
+          "meanUs": 68.2257
+        },
+        "Temporal resolve": {
+          "samples": 50000,
+          "peakUs": 1311.2,
+          "meanUs": 171.8278
+        },
+        "Bloom prefilter": {
+          "samples": 50000,
+          "peakUs": 933.6,
+          "meanUs": 53.2702
+        },
+        "Bloom vertical": {
+          "samples": 50000,
+          "peakUs": 858.848,
+          "meanUs": 6.3571
+        },
+        "Display transform": {
+          "samples": 50000,
+          "peakUs": 1249.024,
+          "meanUs": 117.6741
+        },
+        "Present": {
+          "samples": 50000,
+          "peakUs": 0.544,
+          "meanUs": 0.0574
+        },
+        "Cull triangle clusters": {
+          "samples": 50000,
+          "peakUs": 46.432,
+          "meanUs": 3.1949
+        },
+        "Compact visible clusters": {
+          "samples": 50000,
+          "peakUs": 66.944,
+          "meanUs": 8.8577
+        },
+        "Forest page upload": {
+          "samples": 24125,
+          "peakUs": 1775.488,
+          "meanUs": 252.4789
+        }
+      },
+      "runs": [
+        {
+          "name": "cold",
+          "samples": 600,
+          "fps": 244.28013981292395,
+          "problems": [],
+          "delivery": {
+            "p50": 4.0951,
+            "p95": 4.9849,
+            "p99": 5.5103,
+            "worst": 8.6689
+          },
+          "cpu": {
+            "p50": 0.4373,
+            "p95": 1.2543,
+            "p99": 1.8645,
+            "worst": 6.4726
+          },
+          "graphics": {
+            "p50": 4.073504,
+            "p95": 4.837728,
+            "p99": 5.125792,
+            "worst": 5.281472
+          },
+          "outliers": [],
+          "firstPresentMs": 813.0255,
+          "peakWorkingSet": 453758976,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "b06c08f3e18277064d9964ca3f2aa658f58caf5ec24e83377742178f90b3f573",
+          "rawRecord": "a5d6b77df125af7491d005d7eeb7084e308a480f86a2995a78b9e6787cf1bbc2",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "600",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "cold.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099640,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1590089544
+        },
+        {
+          "name": "warm",
+          "samples": 600,
+          "fps": 243.45668566751434,
+          "problems": [],
+          "delivery": {
+            "p50": 4.1209,
+            "p95": 4.9592,
+            "p99": 5.5003,
+            "worst": 6.7146
+          },
+          "cpu": {
+            "p50": 0.4649,
+            "p95": 1.1311,
+            "p99": 1.6455,
+            "worst": 2.8347
+          },
+          "graphics": {
+            "p50": 4.11824,
+            "p95": 4.86224,
+            "p99": 5.080576,
+            "worst": 5.45232
+          },
+          "outliers": [],
+          "firstPresentMs": 881.6186,
+          "peakWorkingSet": 449806336,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 9,
+          "trace": "8315dfc2723024e40f20aebd3929459776827a4c6d8f07408715368d4c80444f",
+          "rawRecord": "561a8c7b55a01bfd50480959ee22fc0829e91003382992d2f1ba7f396fabedcc",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "600",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "warm.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099784,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1589626944
+        },
+        {
+          "name": "steady-1",
+          "samples": 10000,
+          "fps": 239.05478064846133,
+          "problems": [
+            "review frames above 33.3 ms"
+          ],
+          "delivery": {
+            "p50": 4.1548,
+            "p95": 4.9502,
+            "p99": 5.5288,
+            "worst": 41.7355
+          },
+          "cpu": {
+            "p50": 0.4704,
+            "p95": 1.0904,
+            "p99": 1.7209,
+            "worst": 10.8562
+          },
+          "graphics": {
+            "p50": 4.137632,
+            "p95": 4.87376,
+            "p99": 5.229632,
+            "worst": 41.896416
+          },
+          "outliers": [
+            {
+              "frame": 1888,
+              "ms": 40.0004,
+              "largestHostInterval": "poll/acquire",
+              "sample": "1888",
+              "pollAcquireNs": "38667200",
+              "updateSubmitNs": "1113200",
+              "presentNs": "220000",
+              "graphicsSpanNs": "41013376"
+            },
+            {
+              "frame": 1889,
+              "ms": 41.7355,
+              "largestHostInterval": "poll/acquire",
+              "sample": "1889",
+              "pollAcquireNs": "40767200",
+              "updateSubmitNs": "760400",
+              "presentNs": "207900",
+              "graphicsSpanNs": "40381280"
+            },
+            {
+              "frame": 1890,
+              "ms": 41.0924,
+              "largestHostInterval": "poll/acquire",
+              "sample": "1890",
+              "pollAcquireNs": "40244400",
+              "updateSubmitNs": "641400",
+              "presentNs": "206600",
+              "graphicsSpanNs": "25901408"
+            },
+            {
+              "frame": 1891,
+              "ms": 40.5523,
+              "largestHostInterval": "poll/acquire",
+              "sample": "1891",
+              "pollAcquireNs": "39732900",
+              "updateSubmitNs": "589700",
+              "presentNs": "229700",
+              "graphicsSpanNs": "5823648"
+            }
+          ],
+          "firstPresentMs": 977.2038,
+          "peakWorkingSet": 460320768,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "cfda8bc5a9b5fc3d8a694e28a158f9b46471d1d7fd286a6e4c1c02f6a3a8cd1f",
+          "rawRecord": "637cf523fa88be6e4b90d853eb03a6fba6280c22ee142bbf2c96518b92988024",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-1.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8100000,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22637501496
+        },
+        {
+          "name": "steady-2",
+          "samples": 10000,
+          "fps": 239.00941210699486,
+          "problems": [],
+          "delivery": {
+            "p50": 4.1756,
+            "p95": 5.0113,
+            "p99": 5.4652,
+            "worst": 7.0553
+          },
+          "cpu": {
+            "p50": 0.4619,
+            "p95": 1.0739,
+            "p99": 1.6785,
+            "worst": 3.0801
+          },
+          "graphics": {
+            "p50": 4.161376,
+            "p95": 4.894528,
+            "p99": 5.221664,
+            "worst": 6.295808
+          },
+          "outliers": [],
+          "firstPresentMs": 821.281,
+          "peakWorkingSet": 463282176,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "11af4f8dd4163984a97afce52a9cd973ffb4dbf7feabfb7ec2b0a3d76245abe4",
+          "rawRecord": "80ae0dc5d3610aef2a708c22a16b57d432aad850656e4f50a9394037c15dc278",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-2.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099856,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22637560320
+        },
+        {
+          "name": "steady-3",
+          "samples": 10000,
+          "fps": 242.833584495705,
+          "problems": [],
+          "delivery": {
+            "p50": 4.1036,
+            "p95": 4.877,
+            "p99": 5.3057,
+            "worst": 7.3958
+          },
+          "cpu": {
+            "p50": 0.4608,
+            "p95": 1.0484,
+            "p99": 1.4786,
+            "worst": 2.6577
+          },
+          "graphics": {
+            "p50": 4.090528,
+            "p95": 4.789696,
+            "p99": 5.105472,
+            "worst": 6.313696
+          },
+          "outliers": [],
+          "firstPresentMs": 820.9668,
+          "peakWorkingSet": 471650304,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "e96f25fd69401353c24b912d09e36c94b4e9b1933667a9093b07bc2f22d262d9",
+          "rawRecord": "387f9e11ab559e24546c90342f549fd9e9ce159fde7d96862d61ab2d4737f9bf",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-3.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8099856,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22624512480
+        },
+        {
+          "name": "steady-4",
+          "samples": 10000,
+          "fps": 239.45795569197372,
+          "problems": [],
+          "delivery": {
+            "p50": 4.1687,
+            "p95": 5.0817,
+            "p99": 5.569,
+            "worst": 12.1035
+          },
+          "cpu": {
+            "p50": 0.5386,
+            "p95": 1.417,
+            "p99": 1.8659,
+            "worst": 2.8579
+          },
+          "graphics": {
+            "p50": 4.149888,
+            "p95": 4.903392,
+            "p99": 5.241184,
+            "worst": 6.408896
+          },
+          "outliers": [],
+          "firstPresentMs": 795.9263,
+          "peakWorkingSet": 458956800,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "91eb13cc6aef786cf65d7c37e65a931a2860754cc4b4370c5805da9cd3de8695",
+          "rawRecord": "574b4ae9166d689055c1c4331a0fd8e562323700e2cf6a42f21ccb595988072b",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-4.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8100000,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22638011184
+        },
+        {
+          "name": "steady-5",
+          "samples": 10000,
+          "fps": 242.37593528450142,
+          "problems": [],
+          "delivery": {
+            "p50": 4.1047,
+            "p95": 4.9977,
+            "p99": 5.5501,
+            "worst": 7.392
+          },
+          "cpu": {
+            "p50": 0.5292,
+            "p95": 1.3231,
+            "p99": 1.8822,
+            "worst": 3.0453
+          },
+          "graphics": {
+            "p50": 4.094656,
+            "p95": 4.84032,
+            "p99": 5.177888,
+            "worst": 6.531872
+          },
+          "outliers": [],
+          "firstPresentMs": 793.159,
+          "peakWorkingSet": 472625152,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "09bf57b9533308983ec06b890497a53b60d78dc7df8035734f53f3ee8fecb3fd",
+          "rawRecord": "d5ec371e4740aaf0bd5a9e80fa2aea2e26c206eeffbf269f9e83fa5996b7ba3e",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "10000",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "steady-5.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8100000,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 22637501496
+        },
+        {
+          "name": "tour",
+          "samples": 5371,
+          "fps": 285.46001772902866,
+          "problems": [],
+          "delivery": {
+            "p50": 3.4521,
+            "p95": 4.5343,
+            "p99": 4.8726,
+            "worst": 12.5739
+          },
+          "cpu": {
+            "p50": 0.3303,
+            "p95": 0.6702,
+            "p99": 0.9588,
+            "worst": 8.7898
+          },
+          "graphics": {
+            "p50": 3.428864,
+            "p95": 4.502592,
+            "p99": 4.810336,
+            "worst": 8.330816
+          },
+          "outliers": [],
+          "firstPresentMs": 1213.5313,
+          "peakWorkingSet": 475324416,
+          "peakLocalUsage": 1062215680,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 9,
+          "trace": "9872bbe90c3b36597e8f5563d816a101572a90e7004a0055f13018a10f448cab",
+          "rawRecord": "c6f273d56c925b6e4873e4ec4d27a9877dc1fb89d33d67df498bd1f06ce0ba07",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "5371",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "tour.json",
+            "--camera-route",
+            "--scene",
+            "review.scene.json"
+          ],
+          "peakUpdateBytes": 8099064,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1664677080,
+          "preparedCuts": 1,
+          "coldCuts": 0
+        },
+        {
+          "name": "paced",
+          "samples": 600,
+          "fps": 170.0234683393349,
+          "problems": [],
+          "delivery": {
+            "p50": 5.8768,
+            "p95": 6.5472,
+            "p99": 7.0841,
+            "worst": 9.6537
+          },
+          "cpu": {
+            "p50": 0.6374,
+            "p95": 1.4809,
+            "p99": 1.9641,
+            "worst": 3.655
+          },
+          "graphics": {
+            "p50": 3.991168,
+            "p95": 4.537952,
+            "p99": 4.836992,
+            "worst": 5.223392
+          },
+          "outliers": [],
+          "firstPresentMs": 1053.1189,
+          "peakWorkingSet": 640778240,
+          "peakLocalUsage": 784506880,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "77f86745350327af6a6ddf0988f1fde750de10f865c78efb9fb14c38ed42383e",
+          "rawRecord": "cf3b878a0da5be91a2b33b6fa4031bf16fe3fba75338350a433f5a8000d634da",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "600",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "paced.json",
+            "--expedition",
+            "--paced"
+          ],
+          "peakUpdateBytes": 8097624,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1590089544
+        },
+        {
+          "name": "indexed",
+          "samples": 1200,
+          "fps": 226.0920258981632,
+          "problems": [],
+          "delivery": {
+            "p50": 4.4073,
+            "p95": 5.5596,
+            "p99": 6.2046,
+            "worst": 13.5454
+          },
+          "cpu": {
+            "p50": 0.7044,
+            "p95": 1.7566,
+            "p99": 2.103,
+            "worst": 2.5243
+          },
+          "graphics": {
+            "p50": 4.441472,
+            "p95": 5.220448,
+            "p99": 5.727104,
+            "worst": 6.536672
+          },
+          "outliers": [],
+          "firstPresentMs": 890.1574,
+          "peakWorkingSet": 440639488,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "9ea731c2d505f9407cde09f45b94dfaee22e193c54f8e4c577e5f4b40fa76605",
+          "rawRecord": "66a791e2eb4cd6efaa8f43e6fc730a20d39c23d643fcaf0cadbf4dcc98d58c56",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "indexed.json",
+            "--expedition"
+          ],
+          "peakUpdateBytes": 8100000,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 2932592400
+        },
+        {
+          "name": "unculled",
+          "samples": 1200,
+          "fps": 183.370969970238,
+          "problems": [],
+          "delivery": {
+            "p50": 5.4438,
+            "p95": 6.5178,
+            "p99": 7.0061,
+            "worst": 9.1219
+          },
+          "cpu": {
+            "p50": 0.796,
+            "p95": 1.8276,
+            "p99": 2.346,
+            "worst": 4.5521
+          },
+          "graphics": {
+            "p50": 5.438464,
+            "p95": 6.201472,
+            "p99": 6.527712,
+            "worst": 7.26944
+          },
+          "outliers": [],
+          "firstPresentMs": 799.5787,
+          "peakWorkingSet": 453656576,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "a1734b4d6ce07e3af2f0535041142c55cdefe73d80a0fb7d62d19377b866138c",
+          "rawRecord": "4087ed42556f0a37345f0332480fab2cc4f4713651e32e5abc1538c99f2c8155",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "unculled.json",
+            "--expedition",
+            "--no-cull"
+          ],
+          "peakUpdateBytes": 8099640,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 2934245520
+        },
+        {
+          "name": "mesh",
+          "samples": 1200,
+          "fps": 204.4622662842948,
+          "problems": [],
+          "delivery": {
+            "p50": 4.9029,
+            "p95": 5.6904,
+            "p99": 6.189,
+            "worst": 6.971
+          },
+          "cpu": {
+            "p50": 0.6091,
+            "p95": 1.368,
+            "p99": 1.9864,
+            "worst": 2.3847
+          },
+          "graphics": {
+            "p50": 4.91504,
+            "p95": 5.516928,
+            "p99": 5.81264,
+            "worst": 6.201024
+          },
+          "outliers": [],
+          "firstPresentMs": 875.0291,
+          "peakWorkingSet": 494710784,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 10,
+          "trace": "f417b5dab73dca88ea9ff902196d6c265b0e4406533ab9e8a3b7913c9d68e8dc",
+          "rawRecord": "6f831a7094d78d509f4d4a2bfff381c254eb690b1b7f5af32c7db10faedeba62",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "mesh.json",
+            "--expedition",
+            "--mesh"
+          ],
+          "peakUpdateBytes": 8099064,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 2932592400
+        },
+        {
+          "name": "serial-tour",
+          "samples": 5371,
+          "fps": 268.1825764611203,
+          "problems": [
+            "review frames above 33.3 ms"
+          ],
+          "delivery": {
+            "p50": 3.6246,
+            "p95": 4.8465,
+            "p99": 5.2965,
+            "worst": 89.0574
+          },
+          "cpu": {
+            "p50": 0.4147,
+            "p95": 0.7443,
+            "p99": 0.9587,
+            "worst": 2.7829
+          },
+          "graphics": {
+            "p50": 3.626496,
+            "p95": 4.79296,
+            "p99": 5.18016,
+            "worst": 89.500928
+          },
+          "outliers": [
+            {
+              "frame": 313,
+              "ms": 75.5726,
+              "largestHostInterval": "poll/acquire",
+              "sample": "313",
+              "pollAcquireNs": "74470600",
+              "updateSubmitNs": "716100",
+              "presentNs": "385900",
+              "graphicsSpanNs": "5100416"
+            },
+            {
+              "frame": 314,
+              "ms": 89.0574,
+              "largestHostInterval": "poll/acquire",
+              "sample": "314",
+              "pollAcquireNs": "88435000",
+              "updateSubmitNs": "435200",
+              "presentNs": "187200",
+              "graphicsSpanNs": "7636832"
+            }
+          ],
+          "firstPresentMs": 1212.144,
+          "peakWorkingSet": 473378816,
+          "peakLocalUsage": 1062215680,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 9,
+          "trace": "49d6505e44043ac4bb8b494dc54d02fbe14bbe16aa8b80769228f031eea5a47c",
+          "rawRecord": "0752a3c9c243e05e14c50d4e259fc205b3d9f69504e4c79476a1a4a4af20722b",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "5371",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "serial-tour.json",
+            "--camera-route",
+            "--scene",
+            "review.scene.json",
+            "--serial-stream"
+          ],
+          "peakUpdateBytes": 6808824,
+          "peakPending": 24,
+          "misses": 0,
+          "uploadedBytes": 1658516904,
+          "preparedCuts": 1,
+          "coldCuts": 0
+        },
+        {
+          "name": "live",
+          "samples": 1200,
+          "fps": 225.43367097974513,
+          "problems": [],
+          "delivery": {
+            "p50": 4.4036,
+            "p95": 5.0763,
+            "p99": 5.4042,
+            "worst": 10.5639
+          },
+          "cpu": {
+            "p50": 0.3597,
+            "p95": 0.61,
+            "p99": 0.8611,
+            "worst": 2.4295
+          },
+          "graphics": {
+            "p50": 4.399424,
+            "p95": 4.962048,
+            "p99": 5.415136,
+            "worst": 6.514496
+          },
+          "outliers": [],
+          "firstPresentMs": 852.0815,
+          "peakWorkingSet": 405258240,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 0,
+          "trace": "acb53b2a8f4b6bda24536d78e4a6e902a566b57ef910de6d24f4f91501e76eb0",
+          "rawRecord": "e1041e37ea115ad94a85980dd9e26cbc673ebcde03e42c08c6b36c51c1f6366a",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "live.json",
+            "--stationary"
+          ],
+          "peakUpdateBytes": 0,
+          "peakPending": 0,
+          "misses": 0,
+          "uploadedBytes": 180452304
+        },
+        {
+          "name": "frozen",
+          "samples": 1200,
+          "fps": 225.06559677483983,
+          "problems": [],
+          "delivery": {
+            "p50": 4.4181,
+            "p95": 5.0547,
+            "p99": 5.7045,
+            "worst": 6.3994
+          },
+          "cpu": {
+            "p50": 0.3709,
+            "p95": 0.6234,
+            "p99": 0.8182,
+            "worst": 2.4792
+          },
+          "graphics": {
+            "p50": 4.404448,
+            "p95": 4.983968,
+            "p99": 5.204096,
+            "worst": 6.35344
+          },
+          "outliers": [],
+          "firstPresentMs": 850.8841,
+          "peakWorkingSet": 405508096,
+          "peakLocalUsage": 742400000,
+          "minimumBudget": 16022241280,
+          "maxRequestFrames": 0,
+          "trace": "4497ba6e11286b9ba26075ada5fc013cd8aca9c38598c31b8555b92fcd6f39e2",
+          "rawRecord": "729ebcfa6ca08e4f187959a064ab40c4af22880beeb7d4c808a08c03a596a020",
+          "command": [
+            "--vulkan",
+            "--taa",
+            "--width",
+            "2560",
+            "--height",
+            "1440",
+            "--benchmark",
+            "1200",
+            "--trace",
+            "--gpu-timings",
+            "--record",
+            "frozen.json",
+            "--stationary",
+            "--freeze-stream"
+          ],
+          "peakUpdateBytes": 0,
+          "peakPending": 0,
+          "misses": 0,
+          "uploadedBytes": 180452304
+        }
+      ]
+    }
+  },
+  "packageSoak": {
+    "seconds": 60.0296,
+    "samples": 58,
+    "frames": 959,
+    "reversals": 19,
+    "gpuUsage": {
+      "peak": 461459456,
+      "firstMinuteMedian": 461459456.0,
+      "lastMinuteMedian": 461459456.0,
+      "drained": 461459456
+    },
+    "workingSet": {
+      "peak": 631246848,
+      "firstMinuteMedian": 408987648.0,
+      "lastMinuteMedian": 408987648.0,
+      "drained": 408903680
+    },
+    "pending": {
+      "peak": 24,
+      "firstMinuteMedian": 6.0,
+      "lastMinuteMedian": 6.0,
+      "drained": 0
+    },
+    "peakUpload": {
+      "peak": 8095104,
+      "firstMinuteMedian": 8095104.0,
+      "lastMinuteMedian": 8095104.0,
+      "drained": 8095104
+    }
+  },
+  "serialFollowup": {
+    "name": "serial-tour",
+    "samples": 5371,
+    "fps": 274.6913444337987,
+    "problems": [
+      "review frames above 33.3 ms"
+    ],
+    "delivery": {
+      "p50": 3.5422,
+      "p95": 4.765,
+      "p99": 5.2732,
+      "worst": 46.2894
+    },
+    "cpu": {
+      "p50": 0.386,
+      "p95": 0.7593,
+      "p99": 0.9986,
+      "worst": 2.9571
+    },
+    "graphics": {
+      "p50": 3.524992,
+      "p95": 4.673472,
+      "p99": 5.145376,
+      "worst": 46.467712
+    },
+    "outliers": [
+      {
+        "frame": 3459,
+        "ms": 46.2894,
+        "largestHostInterval": "poll/acquire",
+        "sample": "3459",
+        "pollAcquireNs": "45673100",
+        "updateSubmitNs": "402600",
+        "presentNs": "213700",
+        "graphicsSpanNs": "44306080"
+      },
+      {
+        "frame": 3460,
+        "ms": 44.1921,
+        "largestHostInterval": "poll/acquire",
+        "sample": "3460",
+        "pollAcquireNs": "43641800",
+        "updateSubmitNs": "377400",
+        "presentNs": "172900",
+        "graphicsSpanNs": "44201024"
+      },
+      {
+        "frame": 3461,
+        "ms": 45.1156,
+        "largestHostInterval": "poll/acquire",
+        "sample": "3461",
+        "pollAcquireNs": "43956100",
+        "updateSubmitNs": "841700",
+        "presentNs": "317800",
+        "graphicsSpanNs": "4531904"
+      },
+      {
+        "frame": 3462,
+        "ms": 43.9037,
+        "largestHostInterval": "poll/acquire",
+        "sample": "3462",
+        "pollAcquireNs": "43078400",
+        "updateSubmitNs": "562500",
+        "presentNs": "262800",
+        "graphicsSpanNs": "4451584"
+      }
+    ],
+    "firstPresentMs": 1301.8796,
+    "peakWorkingSet": 473903104,
+    "peakLocalUsage": 1062215680,
+    "minimumBudget": 16022241280,
+    "maxRequestFrames": 9,
+    "passes": [
+      {
+        "pass": "Upload camera",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 3.0188076708248,
+        "peakUs": 15.936
+      },
+      {
+        "pass": "Bin lanterns",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 4.817039657419475,
+        "peakUs": 524.32
+      },
+      {
+        "pass": "Distant sun shadows",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 363.0686695215044,
+        "peakUs": 9086.464
+      },
+      {
+        "pass": "Local sun shadows",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 239.27589797058278,
+        "peakUs": 5130.752
+      },
+      {
+        "pass": "Grove",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 2131.260598026438,
+        "peakUs": 27248.544
+      },
+      {
+        "pass": "Sky and sprites",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 58.99362353379259,
+        "peakUs": 2731.968
+      },
+      {
+        "pass": "Water reflections",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 50.63722062930553,
+        "peakUs": 666.016
+      },
+      {
+        "pass": "Temporal resolve",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 143.77367641035187,
+        "peakUs": 1803.552
+      },
+      {
+        "pass": "Bloom prefilter",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 50.0975043753491,
+        "peakUs": 554.496
+      },
+      {
+        "pass": "Bloom vertical",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 6.380142245391919,
+        "peakUs": 571.232
+      },
+      {
+        "pass": "Display transform",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 116.27208638987153,
+        "peakUs": 4228.864
+      },
+      {
+        "pass": "Present",
+        "queue": 0,
+        "samples": 5371,
+        "meanUs": 0.06004393967603798,
+        "peakUs": 0.16
+      },
+      {
+        "pass": "Cull triangle clusters",
+        "queue": 1,
+        "samples": 5371,
+        "meanUs": 3.2651022156023086,
+        "peakUs": 40.192
+      },
+      {
+        "pass": "Compact visible clusters",
+        "queue": 1,
+        "samples": 5371,
+        "meanUs": 11.715473468627815,
+        "peakUs": 68.032
+      },
+      {
+        "pass": "Forest page upload",
+        "queue": 0,
+        "samples": 562,
+        "meanUs": 150.64478291814947,
+        "peakUs": 1116.128
+      }
+    ],
+    "stream": {
+      "arenaBytes": 350288400,
+      "preparedBytes": 321323976,
+      "preparedCuts": 1,
+      "coldCuts": 0,
+      "peakCells": 169,
+      "peakUpdateBytes": 6738552,
+      "totalUploadedBytes": 1658516904,
+      "staleJobs": 5,
+      "innerCellMisses": 0,
+      "activeCells": 153,
+      "refinedCells": 49,
+      "activeTrees": 1989,
+      "activeClumps": 61327,
+      "candidateTriangles": 2488840
+    }
+  }
+}

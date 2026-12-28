@@ -96,6 +96,8 @@ def check(path, api, name, count, flags):
         issues.append("unexpected camera cut or missing preload")
     if record["peakPending"] > 24 or stream["peakUpdateBytes"] > 8100000:
         issues.append("streaming limits")
+    if stats["outliers"]:
+        issues.append("review frames above 33.3 ms")
     if name.startswith("steady-"):
         if stats["delivery"]["p95"] > 16.67 or stats["delivery"]["p99"] > 20:
             issues.append("delivery")
@@ -103,8 +105,6 @@ def check(path, api, name, count, flags):
             issues.append("CPU")
         if stats["graphics"]["p95"] > 14.5:
             issues.append("graphics")
-        if stats["outliers"]:
-            issues.append("review frames above 33.3 ms")
         if not record["peakWorkingSetBytes"] or record["peakWorkingSetBytes"] > (6 << 30):
             issues.append("working set")
         if (not record["peakLocalUsageBytes"] or not record["minimumBudgetBytes"] or
