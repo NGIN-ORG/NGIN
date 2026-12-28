@@ -1,0 +1,126 @@
+{
+  "date": "2026-12-28",
+  "source": "443b9485ecf2e623cfcabcd58144e306234928a3",
+  "machine": {
+    "system": "Windows 11 Pro 10.0.26300",
+    "cpu": "Intel Core i7-13700KF",
+    "gpu": "NVIDIA GeForce RTX 4080",
+    "driver": "617.42",
+    "compiler": "clang-cl 22.1.8",
+    "build": "Release",
+    "cmake": "3.31.4",
+    "python": "3.11.9",
+    "validation": true,
+    "khronosLayer": "1.4.372",
+    "excludedLayer": "VK_LAYER_OWE_EXTMEM"
+  },
+  "tests": {
+    "editorPassed": 37,
+    "editorTotal": 37,
+    "packagePassedIncludingCook": 3,
+    "packageTotalIncludingCook": 3,
+    "registeredCommandsIncludingLocal": 132
+  },
+  "inspector": {
+    "scene": "build/m51-record/review/grove.scene.json",
+    "width": 1408,
+    "height": 832,
+    "warmupEdits": 8,
+    "samplesPerRun": 100,
+    "metric": "inspector commit through successful Present",
+    "units": "ms",
+    "runs": [
+      {
+        "api": "vulkan",
+        "run": 1,
+        "p50": 5.818,
+        "p95": 6.72,
+        "p99": 7.857,
+        "max": 9.533,
+        "log": "build/m51-record/review/vulkan-1.log",
+        "sha256": "78d6f9b4a97c7719e45c98ca0c6c46f0ce360267bda5edde8486a7cceb0e53da"
+      },
+      {
+        "api": "d3d12",
+        "run": 1,
+        "p50": 5.858,
+        "p95": 6.003,
+        "p99": 6.017,
+        "max": 6.022,
+        "log": "build/m51-record/review/d3d12-1.log",
+        "sha256": "68ce9b4fe9591aa73b1e2b0226d8dec8c82addcf204cb0f9b9206a17b416b7a8"
+      },
+      {
+        "api": "vulkan",
+        "run": 2,
+        "p50": 5.846,
+        "p95": 6.495,
+        "p99": 8.16,
+        "max": 8.258,
+        "log": "build/m51-record/review/vulkan-2.log",
+        "sha256": "e4a0eae7a221ee194ca5e85a591bf3ffb3cb49d5469ca6b2269a301abd03853b"
+      },
+      {
+        "api": "d3d12",
+        "run": 2,
+        "p50": 5.863,
+        "p95": 5.95,
+        "p99": 6.006,
+        "max": 6.021,
+        "log": "build/m51-record/review/d3d12-2.log",
+        "sha256": "cce23e52abb8ead06d839185858c24c6e916f7c55b7faa921ffe625b51ccb585"
+      },
+      {
+        "api": "vulkan",
+        "run": 3,
+        "p50": 5.859,
+        "p95": 6.688,
+        "p99": 7.074,
+        "max": 7.485,
+        "log": "build/m51-record/review/vulkan-3.log",
+        "sha256": "4e0e567348bf9a88eb82ed2619ac0e8e44a0a4b20eba842eacb23a879df40946"
+      },
+      {
+        "api": "d3d12",
+        "run": 3,
+        "p50": 5.864,
+        "p95": 5.971,
+        "p99": 6.273,
+        "max": 6.38,
+        "log": "build/m51-record/review/d3d12-3.log",
+        "sha256": "3c2dd82ac342eda084c1bb7d6fa5b37480dd43e11a16b52a6906db52d41ade0a"
+      }
+    ]
+  },
+  "briarOffscreen": {
+    "api": "d3d12",
+    "samplesPerView": 60,
+    "litP95Ms": [11.0942, 7.9884, 8.5254],
+    "meshP95Ms": [5.4957, 5.5014, 5.1325],
+    "pixelsChangedCamera": 580129,
+    "pixelsChangedF8": 579321,
+    "pixelsChangedPlay": 8241,
+    "ticks": 30,
+    "identicalAfterStop": true
+  },
+  "sha256": {
+    "build/editor-win/NGIN.Editor.exe": "3b50d6e297d40bd0c63a29716d8121fe3475858ac557589e91456949e00698ab",
+    "build/editor/app/stage/bin/NGIN.Editor.exe": "9423421cb7a3c9a6abae0ff34511656cc4547943d5ed5005c7beeb575b52f509",
+    "build/editor-win/content.ngap": "3e937f01ce8738bf52b764b052a8d4b8a544c60973d6b431802944faffa7a944",
+    "build/editor/briar/briar.ngap": "0420a1acac916e6b388dc81f7f22e4cc93d14b54318a3198cabca366a4b5d53c",
+    "build/editor/provider/stage/plugins/Briar.Preview.dll": "99647f02f499f635687971f7a80b30e7bcc15e43bee3333be77ba0cabe1dcdf9",
+    "build/m51-record/review/grove.scene.json": "04f30b37096b869347e5436076aba62755c802ba52c4b1b4652155210a0c94f2",
+    "build/m51-record/grove.scene.json": "ed2cb7da3120bf58957c4a982dad31fe2e742c0892dc6427d1a9323c7d94106a",
+    "build/m51-before.ppm": "a045b0a0ef55fb85c4d0ccc3a481ebf3af559c1e7c46ea9fa9462148743c6b71",
+    "build/m51-after.ppm": "54c6de2dede76d60b8fdfe1757ff9acf37365a6c5b59562e8ef98d5a8bd6f76f",
+    "build/m51-latest.ppm": "b2ca3a0d89fb9486e35320436fc933ab3764f7935dfe62df73ae921a025e4cab",
+    "build/m51-final.log": "bf885dcf98938edd09d28c441ef60064836a790b4878b485d9b70313fb5259c9",
+    "build/m51-final-verify.log": "2810e98d02970109de2dca7fbaf78c7099f533b77d70db2a0e4423beb6bb95cd",
+    "build/m51-final-verify-2.log": "d86476499afb37359e46c3406a8e83f0752c67003a35be2caf29b0707f47af18",
+    "build/m51-final-verify-3.log": "32c9fc943bf2c0be9b5bab0e2cd83f5d6c7b7875dd9b0e1b250f5fef9d6cf9d1",
+    "Tools/NGIN.Editor/mcp.py": "907b3301ad857ffee48c85832db57be3fff3468d0345160e3adde080ce50296c",
+    "docs/journal/m51-palette.png": "f617973d59f796d65dea87db6d125a3758418bcc32994e4c90816ecf576c08ba",
+    "docs/journal/m51-before.png": "a827cdf3ca9c31f9fec77c48420f2d2717929d3bf6c7f6f0510e8c04304fb32e",
+    "docs/journal/m51-after.png": "e068cb00916ea3fe8c202a1a9835d1d5fc19a882234528c440ab63f5b941d422"
+  }
+}

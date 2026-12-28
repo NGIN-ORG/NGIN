@@ -1,8 +1,10 @@
 # NGIN editor commands and authoring
 
 Design notes for the [engine roadmap](ngin-engine-forest.md). Proposed operations
-below illustrate behavior. The [scene session](../guides/ngin-editor-commands.md)
-and [CLI editor protocol](../reference/editor-protocol.md) describe what works today.
+below illustrate behavior. See the [M5.1 review](measurements/m51-review.md)
+for tested coverage and gaps. The [editor automation guide](../guides/ngin-editor-automation.md),
+[scene session](../guides/ngin-editor-commands.md) and [CLI editor protocol](../reference/editor-protocol.md)
+describe what works today.
 
 ## One operation for every editor action
 
@@ -11,9 +13,9 @@ open editor, approve it, undo it with Ctrl+Z and continue by hand. The agent
 should be able to find the tree and check its result without reading pixels.
 A plugin adding an erosion brush should get the same behavior.
 
-Start with these seams.
+Keep these responsibilities separate as new tools join the registry.
 
-| Current owner | Keep here | Change first |
+| Current owner | Keep here | Design criteria |
 | --- | --- | --- |
 | [Session](../../Packages/NGIN.Editor/include/NGIN/Editor/Session.hpp) | Windowless editing, validation, history, save and recovery | Wrap existing operations in typed handlers. Introduce a revision check for the entire editable state. A hierarchy revision alone misses transforms. |
 | [Native controller](../../Tools/NGIN.Editor/src/Controller.hpp) | Input routing, hit tests, presentation and focus | List every action, shortcut, gesture, context menu and direct mutation. Bind each to a registered operation. Keep transient pointer samples local to the gesture. |

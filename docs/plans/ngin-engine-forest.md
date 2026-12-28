@@ -1,16 +1,17 @@
 # NGIN engine roadmap
 
-**Next up is M5.1, a command-driven editor.** A human and an agent should
-be able to take turns editing the same scene, inspect each other's changes
-and undo them. Start the realistic art trial alongside that work. The next
-playable release is a new landscape project with its own gameplay and rendering
-pipeline. Keep Briar and Mosslight playable as independent, stylized examples.
+**M5.1 is ready for Windows review.** Try the [command palette and local MCP
+adapter](../guides/ngin-editor-automation.md). The [first offline tree
+trial](../journal/m51-trees/README.md) found a wind attribute conversion
+problem before runtime import. Next is M6, a realistic meadow with its own
+gameplay and rendering pipeline. Keep Briar and Mosslight playable as
+independent, stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M5 Windows review and reproduction](measurements/m5-review.md) |
+| What can I test today? | [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What should we implement next? | [Delivery milestones](#delivery-milestones) and [first changes](#m51-editor-commands-and-mcp) |
+| What should we implement next? | [Delivery milestones](#delivery-milestones) and [M6 meadow and tools](#m6-second-production-project) |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -44,7 +45,7 @@ to an exact player, editor, content revision and machine.
 
 ## Delivery milestones
 
-This is the single sequence for new work. M5.1 onward is proposed. Each row
+This is the single sequence for new work. M6 onward is proposed. Each row
 ends with a reviewable build and a decision about what can safely become a
 shared contract. A failed gate stays open even when later experiments start.
 
@@ -60,10 +61,15 @@ shared contract. A failed gate stays open even when later experiments start.
 
 ### M5.1 Editor commands and MCP
 
-Start with the existing [windowless session](../guides/ngin-editor-commands.md)
-and [native workspace](../guides/ngin-editor-workspace.md). The editor has
-undoable scene operations today. Its native action routing and project tools
-still need a common discovery and execution path.
+The [Windows review](measurements/m51-review.md) and [journal](../journal/m51.md)
+record the build and its limits. The [windowless session](../guides/ngin-editor-commands.md)
+and [native workspace](../guides/ngin-editor-workspace.md) now share command
+discovery and undo. Two protocol clients and simulated native input passed
+the live handoff. The tests cover the action enum. Audit new direct UI
+writes separately. Real assistant applications and a physical operator
+review are still outstanding.
+
+Keep the following criteria for every editor extension.
 
 1. Inventory all actions and direct writes. Register read operations for
    documents, objects, assets, views, properties, commands and jobs. Add
@@ -82,9 +88,9 @@ still need a common discovery and execution path.
    approvals, dirty files and undo. Verify the player links no editor or MCP
    code.
 
-In parallel, collect redistribution records, test a seeded tree through
-Blender and establish a calibrated outdoor reference. An offline art trial
-can start before the editor integration is complete.
+The [seeded oak and hazel experiment](../journal/m51-trees/README.md)
+includes the licence, source recipes, offline renders and a float control.
+Carry those controls into the M6 artist-edit and import tests.
 
 ### M6 Second production project
 
