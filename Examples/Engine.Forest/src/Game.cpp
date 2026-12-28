@@ -18,7 +18,7 @@ namespace Forest
         constexpr Lookout Lookouts[]{
             {"KINGFISHER BEND", 202, -120.9f, -1.02f, -.12f, .29f},
             {"COPPER HOLLOW", 142, -255, -.35f, -.075f, 0},
-            {"FERN RIDGE", -135, 250, -.92f, -.12f, .18f},
+            {"FERN RIDGE", -140, 249, -.89f, -.11f, .32f},
             {"BIRCHWOOD", 144, -109, 1.57f, -.07f, 0},
             {"CROW FLIGHT", -291, 74, 1.31f, -.204f, 14.15f}
         };

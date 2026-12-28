@@ -11,8 +11,11 @@ Surface ShadeVertex(uint id)
     v.material &= 127;
     float3 rest = Position(v);
     o.position = Project(cam, o.world);
-    // Use spare interpolator channels. Keep the 16-location varying limit.
-    float4 probe = Indirect(rest, cam.temporal.w);
+    // Let incoming columns settle outside the transition. A page tag can
+    // change there without changing lighting in the far representation.
+    float reach = 1 - smoothstep(59,76,length(rest.xz-cam.eyeTime.xz));
+    float4 probe = OpenSky;
+    [branch] if (reach > 0) probe = lerp(OpenSky, Indirect(rest, cam.temporal.w),reach);
     o.light = float4(ProjectLight(cam, o.world, false).xyz, probe.x);
     o.localLight = float4(LightUV(cam, o.world, true), probe.yz);
     o.normal = FaceNormal(v);

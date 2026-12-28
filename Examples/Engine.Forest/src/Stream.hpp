@@ -17,7 +17,9 @@ namespace Forest
         static constexpr unsigned FarSide = 13, NearSide = 7, HorizonSide = 25;
         static constexpr unsigned FarPages = FarSide * FarSide, NearPages = NearSide * NearSide;
         static constexpr unsigned HorizonPages = HorizonSide * HorizonSide, Pages = FarPages + NearPages + HorizonPages;
-        static constexpr unsigned FarCapacity = 3 * 10400, NearCapacity = 3 * 35600, HorizonCapacity = 3 * 920;
+        // The wet, double-density birch stress scene peaks at 35,514 near
+        // triangles. Leave room for placement and slope changes under edits.
+        static constexpr unsigned FarCapacity = 3 * 10400, NearCapacity = 3 * 37500, HorizonCapacity = 3 * 920;
         static constexpr unsigned HorizonVertices = HorizonCapacity * HorizonPages, FarVertices = FarCapacity * FarPages;
         static constexpr unsigned NearVertices = NearCapacity * NearPages, Vertices = HorizonVertices + FarVertices + NearVertices;
         static_assert(std::max({HorizonVertices, FarVertices, NearVertices}) * sizeof(PackedVertex) < 128 * 1024 * 1024);

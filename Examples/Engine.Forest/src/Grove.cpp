@@ -1164,23 +1164,31 @@ namespace Forest
             const auto spring = Mix(Color(0x438645), Color(0xc9d243), sun * .58f + patchColor * .42f);
             const auto fall = Mix(Color(0x975427), Color(0xedbc41), patchColor);
             const auto tint = Mix(spring,fall,std::clamp((biome(base) - .5f) * 3, 0.f, 1.f)) * rng.Next(.72f, 1.16f);
-            const float size = rng.Next(.18f,.49f) * (.91f + damp*.53f) * (.52f+patchColor) * (1 - slope);
+            const float size = rng.Next(.21f,.49f) * (.91f + damp*.53f) * (.64f+.89f*patchColor) * (1 - slope*.73f);
             const auto blades = brush.cover > 1 && Random{Hash(~seed + patch)}.Next() < brush.cover - 1 ? 5 : 4;
             for (int blade = 0; blade < blades; ++blade)
             {
                 const auto dir = Radial(rng.Next(0, Tau));
-                const auto foot = base + dir * .121f;
+                const auto foot = base + dir * (.049f + .024f*blade);
                 const auto width = Cross(dir, Up) * rng.Next(.047f, .089f);
                 const auto tip = foot + (Up * rng.Next(.55f, 1.22f) + dir * rng.Next(.27f, 1.16f)) * size;
                 const auto plant = model.DetailAt(base);
                 if (blade >= 2)
                 {
-                    plant.Tri(foot - width, tip, foot + width, tint, Blade, {0, 1, 0});
+                    // Fan the fine blades along the actual slope. A level
+                    // card either floats or sinks on hummocks and stream banks.
+                    const auto fan = width * (1.61f + .56f*patchColor);
+                    const auto at = [&](Vec3 p) {
+                        const float dx = (heights[j][i+1] - heights[j][i])*2;
+                        const float dz = (heights[j+1][i] - heights[j][i])*2;
+                        return p + Up * (dx*(p.x-x) + dz*(p.z-z));
+                    };
+                    plant.Tri(at(foot-fan), tip + Up*(size*.17f), at(foot+fan), tint, Blade, {0, 1, 0});
                     continue;
                 }
                 // A grass ribbon bends over a raised knee. Darken the foot
                 // where the surrounding tuft screens out the sky.
-                const auto knee = Mix(foot,tip,.59f) + (Up*.33f - dir*.134f)*size;
+                const auto knee = Mix(foot,tip,.59f) + (Up*.224f - dir*.087f)*size;
                 const auto edge = width*.146f;
                 const auto deep = tint * (.74f + .11f*sun);
                 plant.Tri(foot-width*.227f, knee-edge, foot+width*.227f, deep, Grass, {0,.53f,0});

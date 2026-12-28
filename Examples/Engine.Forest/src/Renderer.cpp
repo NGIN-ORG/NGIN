@@ -267,7 +267,8 @@ namespace Forest
                 for (unsigned i = 0; i < solidCount; i += 3)
                 {
                     const auto material = data.vertices[data.indices[i]].material;
-                    if (material == 2 || material == 3 || material == 5 || material == 12 || material == 13) continue;
+                    if (material == 2 || material == 3 || material == 5 || material == 12 || material == 13 ||
+                        material == 16 || material == 17 || (material & Detail)) continue;
                     for (unsigned j = 0; j < 3; ++j) opaque.PushBack(data.indices[i + j]);
                 }
                 blockerCount = unsigned(opaque.Size());
