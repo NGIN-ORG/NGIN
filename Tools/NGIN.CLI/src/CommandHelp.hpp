@@ -31,6 +31,7 @@ namespace NGIN::CLI
     }
 
     inline constexpr CommandHelp Commands[] = {
+        {"cook", [](const auto &p, const auto &a) { return ExecuteProjectActions(p, a, "cook"); }, 0, 0, "[--output DIR]", "Run the product's generators and their prerequisites.", "cook --configuration Release", "--lock --output --output-root", true},
         {"run", RunProject, 0, 0, "[--run NAME] [-- ARGS...]", "Build, stage and run an application.", "run --project App.nginproj -- \"two words\"", "--output --output-root --lock --launch-plan --no-stage", true},
         {"build", BuildProject, 0, 0, "[--output DIR]", "Build the selected product.", "build --configuration Release", "--output --output-root --lock --configure-preset --build-preset --target", true},
         {"test", TestProject, 0, 1, "[NAME] [-- ARGS...]", "Run all registrations or one named test.", "test smoke", "--output --output-root --lock --launch-plan --no-stage --test-preset --test-name --configure-preset", true},

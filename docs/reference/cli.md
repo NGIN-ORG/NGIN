@@ -140,6 +140,7 @@ configured state.
 ngin context [--output-root <dir> | --output <dir>]
 ngin doctor build|debug [--format json] [--configure-preset NAME] [--debugger PATH]
 ngin configure [--output <dir>]
+ngin cook [--output <dir>]
 ngin build [--output <dir>]
 ngin stage [--output <dir>]
 ngin run [--output <dir>] [-- process arguments]
@@ -169,6 +170,12 @@ Only explicitly selected actions of the requested kind execute. Selection of a
 Generator, Analyzer, Formatter, or Validator introduces its package, action
 export, and backing Tool in host context. Package presence alone never runs an
 action. Normal builds execute selected Generate actions only.
+
+`ngin cook` runs the same Generate targets for the product and its target
+project dependencies, including the required host tools. It stops before
+building or staging the player. Use the same selection and output directory
+for a subsequent build to reuse up-to-date outputs. A project with no
+selected generators reports an error.
 
 ## Packages and reproducibility
 

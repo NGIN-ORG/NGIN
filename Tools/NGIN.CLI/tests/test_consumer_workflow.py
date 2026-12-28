@@ -177,10 +177,17 @@ def check(cli, root):
     with_generator = authored.replace("</Executable>", '<Generate Using="Lint/Generate" Version="1.0.0" /></Executable>')
     write("App/App.nginproj", with_generator)
     ngin("graph")
+    write("Tools/driver.cpp", '#include <fstream>\nint main() { std::ofstream("generated.cpp") << "// cooked"; }\n')
+    write("App/src/broken.cpp", "#error cook compiled the player\n")
+    ngin("cook", "--output", "cooked")
+    assert (root / "cooked/actions/generated.cpp").read_text() == "// cooked"
+    (root / "App/src/broken.cpp").unlink()
+    write("Tools/driver.cpp", '#include <cstdio>\nint main() { std::puts("ANALYZED"); }\n')
     write("App/App.nginproj", with_generator.replace('Using="Lint/Generate" Version="1.0.0"',
                                                       'Using="Lint/Generate" Version="99.0.0"'))
     ngin("graph", expect=1)
     write("App/App.nginproj", authored)
+    ngin("cook", expect=1, diagnostic="project selects no cook Actions")
     ngin("package", "add", "Lint", "--exact", "1.0.0")
     ngin("package", "update", "Lint", "--export", "Tool:Driver")
     assert 'Exact="1.0.0"' in app_path.read_text(encoding="utf-8")

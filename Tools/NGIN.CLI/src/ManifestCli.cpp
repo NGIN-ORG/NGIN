@@ -287,7 +287,7 @@ namespace NGIN::CLI
             if (command == "benchmark") return {DependencyContext::Target, DependencyContext::Benchmark};
             if (command == "publish") return {DependencyContext::Target, DependencyContext::Publish};
             if (command == "configure" || command == "build" || command == "stage" || command == "run" ||
-                command == "analyze" || command == "format")
+                command == "analyze" || command == "format" || command == "cook")
                 return {DependencyContext::Target};
             return {DependencyContext::Target, DependencyContext::Test, DependencyContext::Benchmark,
                     DependencyContext::Publish};
@@ -298,7 +298,7 @@ namespace NGIN::CLI
             if (command == "analyze") return {ActionKind::Analyze};
             if (command == "format") return {ActionKind::Format};
             if (command == "configure" || command == "build" || command == "stage" || command == "run" ||
-                command == "test" || command == "benchmark" || command == "publish")
+                command == "test" || command == "benchmark" || command == "publish" || command == "cook")
                 return {ActionKind::Generate};
             return {ActionKind::Generate, ActionKind::Analyze, ActionKind::Format, ActionKind::Validate,
                     ActionKind::Custom};
@@ -2814,7 +2814,7 @@ namespace NGIN::CLI
     auto ExecuteProjectActions(const fs::path &root, const CliArguments &arguments, const std::string_view command)
         -> int
     {
-        if (command != "analyze" && command != "format")
+        if (command != "analyze" && command != "format" && command != "cook")
             throw std::runtime_error("unsupported Action command '" + std::string(command) + "'");
         if (arguments.format.has_value() && *arguments.format != "json")
             throw std::runtime_error("Action commands support only --format json");
