@@ -11,8 +11,9 @@ namespace
         std::array<unsigned, 4> counts;
         Row strengths, jitter;
         std::array<LocalLight, 4> lights;
+        std::array<unsigned, 4> reuse;
     };
-    static_assert(sizeof(CacheConstants) == 336);
+    static_assert(sizeof(CacheConstants) == 352);
 
     struct RayRegion
     {
@@ -100,8 +101,9 @@ namespace
         G::Device& gpu;
         Storage arena;
         G::Pipeline stone{}, clear{}, keys{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
-        bool scratchUsed{}, reference{};
-        G::Buffer owners{};
+        G::Pipeline updateHits{};
+        bool scratchUsed{}, reference{}, regionChanged{}, haveHits{};
+        G::Buffer owners{}, hits{}, winners{}, proposals{};
         std::array<G::Buffer, 2> history{};
         unsigned capacity{}, frame{}, generation{};
         bool hardware{};
@@ -127,8 +129,10 @@ namespace
             };
             constexpr BindingLayout params{0, BindingType::ReadBuffer, sizeof(CacheConstants)};
             constexpr BindingLayout depth{1, BindingType::SampledTexture}, surface{2, BindingType::SampledTexture};
-            constexpr BindingLayout writable{0, BindingType::WriteBuffer, 4};
+            constexpr std::array writable{BindingLayout{0, BindingType::WriteBuffer, 4},
+                                          BindingLayout{1, BindingType::WriteBuffer, 4}};
             constexpr unsigned stride = 96;
+            constexpr unsigned hitStride = 48;
             const std::array placement{params, depth, surface, BindingLayout{3, BindingType::WriteBuffer, 4}};
             const std::array tracing{params,
                                      depth,
@@ -138,7 +142,10 @@ namespace
                                      BindingLayout{5, BindingType::WriteBuffer, stride},
                                      BindingLayout{6, BindingType::ReadBuffer, sizeof(RayTriangle)},
                                      hardware ? BindingLayout{7, BindingType::AccelerationStructure}
-                                              : BindingLayout{7, BindingType::ReadBuffer, sizeof(RayNode)}};
+                                              : BindingLayout{7, BindingType::ReadBuffer, sizeof(RayNode)},
+                                     BindingLayout{8, BindingType::ReadBuffer, hitStride},
+                                     BindingLayout{9, BindingType::WriteBuffer, 4},
+                                     BindingLayout{10, BindingType::WriteBuffer, hitStride}};
             const std::array lookup{params, depth, surface, BindingLayout{3, BindingType::ReadBuffer, stride},
                                     BindingLayout{4, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
             const std::array combine{params,
@@ -154,8 +161,7 @@ namespace
                               .label = "GI surfaces",
                               .depth = G::DepthMode::GreaterEqual,
                               .additionalColors = ReceiverTargets});
-            clear = pipeline(
-                {.compute = code("CacheClear.cs"), .bindings = std::span(&writable, 1), .label = "Clear patch table"});
+            clear = pipeline({.compute = code("CacheClear.cs"), .bindings = writable, .label = "Clear patch table"});
             keys = pipeline({.compute = code("CacheKeys.cs"), .bindings = placement, .label = "Index surface patches"});
             place = pipeline(
                 {.compute = code("CachePlace.cs"), .bindings = placement, .label = "Allocate surface patches"});
@@ -168,9 +174,22 @@ namespace
                     {.compute = code("Reference.ray.cs"), .bindings = referenceInputs, .label = "Reference bounce"});
             }
             else
+            {
                 estimate = pipeline({.compute = code(hardware ? "Bounce.ray.cs" : "Bounce.cs"),
                                      .bindings = tracing,
                                      .label = "Surface bounce"});
+                const std::array indirect{params, BindingLayout{3, BindingType::ReadBuffer, 4},
+                                          BindingLayout{4, BindingType::ReadBuffer, hitStride},
+                                          BindingLayout{5, BindingType::WriteBuffer, hitStride}};
+                updateHits =
+                    pipeline({.compute = code("CacheHits.cs"), .bindings = indirect, .label = "Secondary irradiance"});
+                hits = arena.Keep(gpu.CreateBuffer({capacity / 2 * hitStride, Memory::Device, "Secondary irradiance"}));
+                proposals = arena.Keep(gpu.CreateBuffer({capacity * hitStride, Memory::Device, "Bounce candidates"}));
+                winners = arena.Keep(gpu.CreateBuffer({capacity / 2 * 4, Memory::Device, "Bounce owners"}));
+                owners = arena.Keep(gpu.CreateBuffer({capacity * 8, Memory::Device, "Patch keys and winners"}));
+                for (auto& h : history)
+                    h = arena.Keep(gpu.CreateBuffer({capacity * stride, Memory::Device, "SH history"}));
+            }
             gather = pipeline({.compute = code("CacheGather.cs"), .bindings = lookup, .label = "Gather irradiance"});
             const std::array blur{params, depth, surface, Color, lookup.back()};
             filter = pipeline({.compute = code("CacheFilter.cs"), .bindings = blur, .label = "Patch filter"});
@@ -180,9 +199,6 @@ namespace
                                 .bindings = combine,
                                 .colorFormat = Format::RGBA16Float,
                                 .label = "Resolve surface light"});
-            owners = arena.Keep(gpu.CreateBuffer({capacity * 8, Memory::Device, "Patch keys and winners"}));
-            for (auto& h : history)
-                h = arena.Keep(gpu.CreateBuffer({capacity * stride, Memory::Device, "SH history"}));
         }
 
         void Prepare(const RayScene& architecture, const StreamSettings* world, const Frame& f, unsigned w, unsigned h)
@@ -207,12 +223,14 @@ namespace
                     if (!rays || std::abs(rays->cell[0] - cell[0]) > 1 || std::abs(rays->cell[1] - cell[1]) > 1)
                         generation = 0;
                     rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
+                    regionChanged = true;
                 }
             }
             if (!rays || (f.settle && cell != rays->cell))
             {
                 auto data = PrepareRays(architecture, cell, world != nullptr, stress, chapel, hardware);
                 rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
+                regionChanged = true;
             }
             if (cell != rays->cell && !pending.valid())
             {
@@ -264,9 +282,9 @@ namespace
             for (unsigned i = 0; i < 3; ++i)
                 turn = std::max(turn, std::abs(camera.sun[i] - previous.sun[i]));
             bool valid = !still && !s.first && turn < .035f && camera.sun[3] == previous.sun[3] &&
-                         camera.weather == previous.weather &&
-                         config.lamps == prior.lamps && config.emission == prior.emission &&
-                         config.sphereEmitters == prior.sphereEmitters &&
+                         camera.weather == previous.weather && config.lamps == prior.lamps &&
+                         config.emission == prior.emission && config.sphereEmitters == prior.sphereEmitters &&
+                         config.bounceCache == prior.bounceCache && config.stochasticGather == prior.stochasticGather &&
                          config.bounces == prior.bounces && config.lights == prior.lights && config.view == prior.view;
             for (unsigned i = 0; i < 3; i++)
                 valid &= std::abs(camera.eye[i] - previous.eye[i]) < 6 &&
@@ -278,11 +296,17 @@ namespace
             previous = camera;
             prior = config;
             const auto paths = still ? config.StillPaths(hardware) : config.rays;
+            const bool reuse = config.bounceCache && !still && config.bounces > 1 &&
+                               (config.view == LightingView::Surface || config.view == LightingView::Indirect);
             const CacheConstants data{camera,
                                       {capacity, generation++, paths, config.bounces},
                                       {config.lamps, config.emission, float(config.view), float(rays->nodes)},
                                       jitter,
-                                      config.lights};
+                                      config.lights,
+                                      {reuse ? capacity / 2 : 0u, unsigned(config.stochasticGather),
+                                       unsigned(!haveHits || regionChanged || turn > 0), 0}};
+            regionChanged = false;
+            haveHits = reuse;
             slot.illumination.Update(slot.arena, cmd, std::as_bytes(std::span(&data, 1)), sizeof(data));
             auto uniforms = slot.illumination.gpu;
             Check(cmd.Barrier(uniforms, Access::VertexRead, Access::ComputeRead));
@@ -304,8 +328,13 @@ namespace
                     Check(cmd.Barrier(old, Access::Undefined, Access::ComputeRead));
                 Check(cmd.Barrier(next, frame ? Access::ComputeRead : Access::Undefined, Access::ComputeWrite));
                 Check(cmd.Barrier(owners, frame ? Access::ComputeRead : Access::Undefined, Access::ComputeWrite));
-                Check(cmd.Bind(clear, std::array{Binding{owners}}));
+                if (!frame)
+                    Check(cmd.Barrier(hits, Access::Undefined, Access::ComputeRead));
+                Check(cmd.Barrier(proposals, frame ? Access::ComputeRead : Access::Undefined, Access::ComputeWrite));
+                Check(cmd.Barrier(winners, frame ? Access::ComputeRead : Access::Undefined, Access::ComputeWrite));
+                Check(cmd.Bind(clear, std::array{Binding{owners}, Binding{winners}}));
                 Check(cmd.Dispatch(capacity / 64));
+                Check(cmd.Barrier(winners, Access::ComputeWrite, Access::ComputeWrite));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeWrite));
                 const auto x = (s.width + 15) / 16, y = (s.height + 15) / 16;
                 Check(cmd.Bind(keys, std::array{args, depth, normal, Binding{owners}}));
@@ -315,9 +344,19 @@ namespace
                 Check(cmd.Dispatch(x, y));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeRead));
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{owners}, Binding{old}, Binding{next},
-                                                    Binding{rays->hits}, Binding{rays->trace}}));
+                                                    Binding{rays->hits}, Binding{rays->trace}, Binding{hits},
+                                                    Binding{winners}, Binding{proposals}}));
                 Check(cmd.Dispatch(capacity / 64));
                 Check(cmd.Barrier(next, Access::ComputeWrite, Access::ComputeRead));
+                Check(cmd.Barrier(proposals, Access::ComputeWrite, Access::ComputeRead));
+                Check(cmd.Barrier(winners, Access::ComputeWrite, Access::ComputeRead));
+                if (reuse)
+                {
+                    Check(cmd.Barrier(hits, Access::ComputeRead, Access::ComputeWrite));
+                    Check(cmd.Bind(updateHits, std::array{args, Binding{winners}, Binding{proposals}, Binding{hits}}));
+                    Check(cmd.Dispatch(capacity / 128));
+                    Check(cmd.Barrier(hits, Access::ComputeWrite, Access::ComputeRead));
+                }
                 Check(cmd.Bind(gather, std::array{args, depth, normal, Binding{next}, Binding{s.irradiance}}));
                 Check(cmd.Dispatch(x, y));
                 if (config.view != LightingView::Patches)

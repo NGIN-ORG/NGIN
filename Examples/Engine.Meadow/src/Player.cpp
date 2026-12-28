@@ -49,7 +49,8 @@ namespace Meadow
             std::string_view shot;
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             unsigned sequence{};
-            float slide{};
+            float slide{}, turn{}, sunSweep{};
+            bool switchEmission{};
             float time{};
             Weather weather;
             Lighting lighting;
@@ -189,6 +190,20 @@ namespace Meadow
                 }
                 else if (flag == "--rays")
                     o.lighting.stillRays = o.lighting.rays = Number(next(), 1u, 64u);
+                else if (flag == "--bounce-cache")
+                {
+                    const std::string_view value = next();
+                    if (value != "on" && value != "off")
+                        throw std::runtime_error("Choose on or off for --bounce-cache");
+                    o.lighting.bounceCache = value == "on";
+                }
+                else if (flag == "--gather")
+                {
+                    const std::string_view value = next();
+                    if (value != "stochastic" && value != "grid")
+                        throw std::runtime_error("Choose stochastic or grid for --gather");
+                    o.lighting.stochasticGather = value == "stochastic";
+                }
                 else if (flag == "--bounces")
                     o.lighting.bounces = Number(next(), 1u, 4u);
                 else if (flag == "--patches")
@@ -226,6 +241,12 @@ namespace Meadow
                     o.sequence = Number(next(), 2u, 600u);
                 else if (flag == "--slide")
                     o.slide = Number(next(), -10.f, 10.f);
+                else if (flag == "--turn")
+                    o.turn = Number(next(), -360.f, 360.f);
+                else if (flag == "--sun-sweep")
+                    o.sunSweep = Number(next(), -360.f, 360.f);
+                else if (flag == "--switch-emission")
+                    o.switchEmission = true;
                 else if (flag == "--shot")
                     o.shot = next();
                 else if (flag == "--trace")
@@ -458,10 +479,12 @@ namespace Meadow
             if (o.filmRate && (o.capture.empty() || o.shot != "flight" || o.verify || o.progress != 0))
                 throw std::runtime_error(
                     "Use --film FPS with --shot flight and --capture, without verification or progress");
-            if ((o.slide && !o.sequence) ||
+            if (o.switchEmission && !o.stream.chapel && !(o.sponza && o.shot == "emission"))
+                throw std::runtime_error("Choose chapel or the Sponza emission camera for --switch-emission");
+            if (((o.slide || o.turn || o.sunSweep || o.switchEmission) && !o.sequence) ||
                 (o.sequence && (o.capture.empty() || o.filmRate || o.verify || o.replay || o.stream.cold ||
                                 !(o.world || o.sponza) || o.lighting.view == LightingView::Reference)))
-                throw std::runtime_error("Use --sequence N [--slide metres] with a world or demo and --capture");
+                throw std::runtime_error("Use --sequence N with a world or demo and --capture");
             o.device.presentation = o.capture.empty() && !o.verify;
             if (o.lighting.view == LightingView::Reference &&
                 (o.device.presentation || o.lighting.trace == TraceMode::Compute || o.filmRate || o.overlay ||
@@ -612,10 +635,27 @@ namespace Meadow
                                    : Shot(o, objects, pack, scene, double(i) / frames, o.time + float(i) / o.filmRate);
                     if (o.sequence)
                     {
-                        const auto yaw = o.Camera(o.progress).yaw;
-                        const auto shift = o.slide * float(i) / (frames - 1);
+                        const auto pose = o.Camera(o.progress);
+                        const auto yaw = pose.yaw;
+                        const float t = float(i) / (frames - 1);
+                        const auto shift = o.slide * t;
                         frame.eye[0] += shift * std::cos(yaw);
                         frame.eye[2] += shift * std::sin(yaw);
+                        if (o.turn)
+                        {
+                            const float angle = yaw + o.turn * .017453293f * t;
+                            frame.forward = {std::sin(angle) * std::cos(pose.pitch), std::sin(pose.pitch),
+                                             -std::cos(angle) * std::cos(pose.pitch)};
+                        }
+                        frame.weather.azimuth += o.sunSweep * t;
+                        if (o.switchEmission && i == frames / 2)
+                        {
+                            auto lighting = o.lighting;
+                            lighting.emission = lighting.emission > 0 ? 0 : 1;
+                            if (o.stream.chapel)
+                                lighting.lamps = lighting.emission;
+                            renderer.SetLighting(lighting);
+                        }
                     }
                     Write(renderer.Capture(frame, o.width, o.height), film);
                 }

@@ -2,9 +2,14 @@
 #include "RayScene.hlsli"
 
 #ifndef PIXEL_REFERENCE
+#include "Secondary.hlsli"
 StructuredBuffer<uint> owners : register(t3);
 StructuredBuffer<Patch> prior : register(t4);
 RWStructuredBuffer<Patch> cache : register(u5);
+StructuredBuffer<Secondary> hits : register(t8);
+RWStructuredBuffer<uint> winners : register(u9);
+RWStructuredBuffer<Secondary> proposals : register(u10);
+static Secondary proposal;
 #endif
 
 float3 LocalLight(float3 p,float3 n)
@@ -59,6 +64,10 @@ float Random01(inout uint seed)
 float3 Incident(float3 p,float3 d,inout uint seed)
 {
     float3 total=0,throughput=1;
+#ifndef PIXEL_REFERENCE
+    float3 hitPos=0,hitNormal=0,firstDiffuse=1,firstLight=0;
+    bool record=false;
+#endif
     [loop] for(uint bounce=0;bounce<settings[0].counts.w;++bounce)
     {
         float lengthLeft=55;
@@ -84,10 +93,51 @@ float3 Incident(float3 p,float3 d,inout uint seed)
         if(dot(n,Sun)>0 && TraceScene(p,Sun,sunDistance)==Miss)
             lighting+=saturate(dot(n,Sun))*SunlightColor()*(1-.57*Overcast());
         total+=throughput*lighting;
+#ifndef PIXEL_REFERENCE
+        if(bounce==0 && settings[0].reuse.x)
+        {
+            // Secondary surfaces have no pixel or screen-depth requirement.
+            // Factor out the first vertex to retain an independent estimate
+            // of the cosine-weighted continuation, even on black materials.
+            hitPos=p;
+            hitNormal=n;
+            firstDiffuse=throughput;
+            firstLight=total;
+            total=0;
+            throughput=1;
+            record=true;
+        }
+#endif
         // Cosine-weighted secondary directions absorb the diffuse cosine/pdf.
         float z=sqrt(Random01(seed));
         d=Direction(n,z,6.283185*Random01(seed));
     }
+#ifndef PIXEL_REFERENCE
+    if(record)
+    {
+        uint key=SecondaryKey(hitPos,hitNormal);
+        // Publish only fresh paths so cached energy cannot feed itself.
+        // One proposal per active receiver bounds memory and contention.
+        if(!proposal.key)
+        {
+            proposal.key=key;
+            proposal.pos=hitPos;
+            proposal.normal=hitNormal;
+            proposal.incoming=min(total,12);
+            proposal.age=1;
+        }
+        if(settings[0].counts.y && !settings[0].reuse.z)
+        {
+            Secondary old=hits[key & (settings[0].reuse.x-1)];
+            if(Compatible(old,key,hitPos,hitNormal))
+            {
+                float confidence=min(.8,old.age/(old.age+2.0))*(1-old.idle/25.0);
+                total=lerp(total,old.incoming,confidence);
+            }
+        }
+        total=firstLight+firstDiffuse*total;
+    }
+#endif
     return min(total,12);
 }
 
@@ -99,6 +149,20 @@ void main(uint id : SV_DispatchThreadID)
     Patch value=(Patch)0;
     if(owner==0xffffffffu)
     {
+        // Preserve briefly occluded surfaces in spare slots. Never copy a
+        // duplicate if the key moved within its bucket this frame.
+        if(settings[0].counts.y && prior[id].key && prior[id].moments.z<12)
+        {
+            Patch old=prior[id];
+            bool visible=false;
+            [unroll] for(uint j=0;j<Ways;++j)
+                visible|=owners[2*((id & ~(Ways-1))+j)]==old.key;
+            if(!visible)
+            {
+                value=old;
+                value.moments.z+=1;
+            }
+        }
         cache[id]=value;
         return;
     }
@@ -108,6 +172,7 @@ void main(uint id : SV_DispatchThreadID)
     uint seed=MixBits(s.key+frame*71933u);
     float3 p=s.pos+s.n*.014;
     uint count=settings[0].strengths.z==4 ? 0 : settings[0].counts.z;
+    proposal=(Secondary)0;
     // A shifted low-discrepancy sequence spans successive frames. Keep
     // the secondary scattering RNG independent from the primary rotation.
     uint scramble=MixBits(s.key);
@@ -122,6 +187,14 @@ void main(uint id : SV_DispatchThreadID)
         value.r+=basis*light.r;
         value.g+=basis*light.g;
         value.b+=basis*light.b;
+    }
+    if(proposal.key)
+    {
+        proposals[id]=proposal;
+        // 19 bits cover the largest legal patch pool. Reserve all-ones
+        // for an empty slot and break random rank ties by receiver index.
+        uint rank=MixBits(id+frame*71933u)&0xfff00000u;
+        InterlockedMin(winners[proposal.key & (settings[0].reuse.x-1)],rank|id);
     }
     float3 local=settings[0].strengths.z==2 && !settings[0].jitter.w ? 0 : LocalLight(p,s.n);
     value.r.x+=local.r;

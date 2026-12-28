@@ -41,6 +41,7 @@ namespace Meadow
         unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{};
         float lamps{1}, emission{1};
         bool sphereEmitters{};
+        bool bounceCache{true}, stochasticGather{true};
         std::array<LocalLight, 4> lights{};
         auto StillPaths(bool hardware) const -> unsigned { return stillRays ? stillRays : hardware ? 32u : 8u; }
     };

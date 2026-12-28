@@ -8,6 +8,7 @@ struct Settings
     float4 strengths;   // lamps, emission, display mode, node count
     float4 jitter;      // projection offset XY, temporal limit, sphere emitters
     Lamp lights[4];
+    uint4 reuse;        // secondary slots, stochastic search, reset secondary history, reserved
 };
 struct Patch
 {
@@ -15,7 +16,7 @@ struct Patch
     float3 normal;
     uint key;
     float4 r,g,b; // Irradiance coefficients, constant + linear XYZ
-    float4 moments; // Running luminance and variance, padded to a float4
+    float4 moments; // Running luminance, variance, hidden frames, reserved
 };
 
 StructuredBuffer<Settings> settings : register(t0);
