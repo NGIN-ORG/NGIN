@@ -180,6 +180,13 @@ namespace NGIN::World
         return true;
     }
 
+    auto World::LocalTransform(UInt64 id) const -> Utilities::Optional<Math::AffineMatrix3D>
+    {
+        const auto index = m_impl->Find(id);
+        if (index == NoParent) return {};
+        return m_impl->simulation.GetWorld().Get<Local>(m_impl->entries[index].entity).matrix;
+    }
+
     auto World::Reparent(UInt64 id, UInt64 parent) -> Utilities::Expected<void, std::string_view>
     {
         using Error = Utilities::Unexpected<std::string_view>;

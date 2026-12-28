@@ -51,6 +51,8 @@ Make edits between simulation calls.
 - `SetVelocity(id, metresPerSecond)` sets the rate of change of the local
   translation in parent space. It returns false for missing objects or
   non-finite velocities.
+- `LocalTransform(id)` copies the current pose relative to its parent, even
+  for transform-only nodes. Missing or destroyed IDs return an empty result.
 - `Reparent(id, parent)` preserves the current world pose and leaves the
   velocity in parent space. Use zero to detach. Missing IDs, cycles and
   non-invertible destination transforms return an error before the edit.

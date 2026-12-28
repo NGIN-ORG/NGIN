@@ -45,10 +45,13 @@ namespace
         Check(first.SetVelocity(90, Math::Vector3D{60, 0, 0}), "Move root");
         Check(first.Advance(1.0 / 30) == 2, "Two substeps");
         const auto moved = first.Extract();
+        Check(first.LocalTransform(90)->Translation().X() == 7 && first.LocalTransform(14)->Translation().X() == 3,
+              "Transform-only parent and child local poses");
         Check(moved.objects[0].previous(0, 3) == 14 && moved.objects[0].current(0, 3) == 15,
               "History must advance once per tick");
         Check(initial == second.Extract(), "Snapshot and other world changed");
         Check(first.DestroySubtree(90) && !first.DestroySubtree(90), "Delete once");
+        Check(!first.LocalTransform(90) && !first.LocalTransform(7), "Deleted pose leaked");
         Check(!first.SetVelocity(7, {}) && !first.Reparent(20, 7), "Deleted ID reused");
         first.Step();
         const auto remaining = first.Extract();

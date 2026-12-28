@@ -3,6 +3,7 @@
 #include <NGIN/Memory/SmartPointers.hpp>
 #include <NGIN/Scene/Document.hpp>
 #include <NGIN/Utilities/Expected.hpp>
+#include <NGIN/Utilities/Optional.hpp>
 #include <string_view>
 
 namespace NGIN::World
@@ -42,6 +43,8 @@ namespace NGIN::World
 
         // These edits use stable scene IDs and commit between simulation calls.
         [[nodiscard]] auto SetVelocity(UInt64 id, Math::Vector3D metresPerSecond) -> bool;
+        // A copy in parent space, including nodes with no render instance.
+        [[nodiscard]] auto LocalTransform(UInt64 id) const -> Utilities::Optional<Math::AffineMatrix3D>;
         [[nodiscard]] auto Reparent(UInt64 id, UInt64 parent) -> Utilities::Expected<void, std::string_view>;
         [[nodiscard]] auto DestroySubtree(UInt64 id) -> bool;
 
