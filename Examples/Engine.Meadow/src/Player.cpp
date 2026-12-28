@@ -3,6 +3,8 @@
 #include "Geometry.hpp"
 #include "Renderer.hpp"
 #include "Ravine.hpp"
+#include "Basin.hpp"
+#include "TileStream.hpp"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
@@ -47,6 +49,20 @@ namespace Meadow
             float time{};
             Weather weather;
             float progress{};
+            bool world{}, custom{}, configured{};
+            float x{}, z{}, altitude{1.62f}, yaw{}, pitch{-.13f};
+            unsigned overlay{};
+            StreamSettings stream{};
+            auto Large() const -> bool { return stream.size != LandscapeSize::Sector; }
+            auto Duration() const -> unsigned { return world ? 90u : FlightSeconds; }
+            auto LimitX() const -> float { return !world ? 127.f : Large() ? 1535.f : 511.f; }
+            auto LimitZ() const -> float { return !world ? 127.f : Large() ? 2559.f : 511.f; }
+            auto Camera(float at) const -> NGIN::Scene::CameraKey
+            {
+                if (custom)
+                    return {0, x, std::max(0.f, BasinHeight(x, z)) + altitude, z, yaw, pitch, 1.08f};
+                return world ? BasinCamera(shot, at, Large()) : RavineCamera(shot, at);
+            }
         };
 
         template <class T> auto Number(std::string_view text, T minimum, T maximum) -> T
@@ -97,6 +113,55 @@ namespace Meadow
                     o.filmRate = Number(next(), 1u, 120u);
                 else if (flag == "--shot")
                     o.shot = next();
+                else if (flag == "--world")
+                {
+                    o.world = true;
+                    const std::string_view mode = next();
+                    if (mode == "sector")
+                        o.stream.size = LandscapeSize::Sector;
+                    else if (mode == "reach")
+                        o.stream.size = LandscapeSize::Reach;
+                    else if (mode == "stress")
+                        o.stream.size = LandscapeSize::Stress;
+                    else
+                        throw std::runtime_error("Choose sector, reach or stress");
+                }
+                else if (flag == "--at")
+                {
+                    o.custom = true;
+                    o.x = Number(next(), -1535.f, 1535.f);
+                    o.z = Number(next(), -2559.f, 2559.f);
+                    o.altitude = Number(next(), .35f, 380.f);
+                    o.yaw = Number(next(), -360.f, 360.f) * .017453293f;
+                    o.pitch = Number(next(), -89.f, 89.f) * .017453293f;
+                }
+                else if (flag == "--crowns" || flag == "--mesh" || flag == "--budget" || flag == "--detail" ||
+                         flag == "--cold" || flag == "--tiles")
+                {
+                    o.configured = true;
+                    if (flag == "--mesh")
+                        o.stream.mesh = true;
+                    else if (flag == "--cold")
+                        o.stream.cold = true;
+                    else if (flag == "--tiles")
+                        o.overlay = Number(next(), 0u, 4u);
+                    else if (flag == "--budget")
+                        o.stream.budgetMiB = Number(next(), 64u, 3072u);
+                    else if (flag == "--detail")
+                        o.stream.detail = Number(next(), .5f, 1.7f);
+                    else
+                    {
+                        const std::string_view mode = next();
+                        if (mode == "cluster")
+                            o.stream.crowns = CrownMode::Cluster;
+                        else if (mode == "impostor")
+                            o.stream.crowns = CrownMode::Impostor;
+                        else if (mode == "voxel")
+                            o.stream.crowns = CrownMode::Voxel;
+                        else
+                            throw std::runtime_error("Choose cluster, impostor or voxel");
+                    }
+                }
                 else if (flag == "--time")
                     o.time = Number(next(), 0.f, 86400.f);
                 else if (flag == "--progress")
@@ -154,8 +219,22 @@ namespace Meadow
                 else
                     throw std::runtime_error("Unknown Alder Reach option " + std::string(flag));
             }
-            o.weather.ravine =
-                o.shot == "flight" || o.shot == "ravine" || o.shot == "ridge" || o.shot == "shade" || o.shot == "river";
+            if (!o.world && (o.configured || o.custom))
+                throw std::runtime_error("Streaming options require --world");
+            if (o.world)
+            {
+                if (o.custom && (!o.shot.empty() || std::abs(o.x) > o.LimitX() || std::abs(o.z) > o.LimitZ()))
+                    throw std::runtime_error("Use --at inside the selected world without --shot");
+                if (o.shot.empty())
+                    o.shot = "lookout";
+                if (o.shot != "flight" && o.shot != "lookout" && o.shot != "trail" && o.shot != "alpine" &&
+                    o.shot != "bank")
+                    throw std::runtime_error("Choose flight, lookout, trail, bank or alpine for --world");
+                if (o.weather.shadows != ShadowMode::Cached)
+                    throw std::runtime_error("The streamed world uses live moving shadow projections");
+            }
+            o.weather.ravine = o.world || o.shot == "flight" || o.shot == "ravine" || o.shot == "ridge" ||
+                               o.shot == "shade" || o.shot == "river";
             if (!o.shot.empty() && !o.weather.ravine && o.shot != "meadow" && o.shot != "crown" && o.shot != "marker" &&
                 o.shot != "flowers" && o.shot != "edge")
                 throw std::runtime_error(
@@ -206,13 +285,13 @@ namespace Meadow
             if (o.shot == "edge")
                 key = {0, 11.f, Ground(11.f, -1.f) + 1.55f, -1.f, 1.44f, .05f, 1.f};
             if (o.weather.ravine)
-                key = manual ? *manual : RavineCamera(o.shot, float(progress));
+                key = manual ? *manual : o.Camera(float(progress));
             const auto y = key.yaw, p = key.pitch;
             return {{key.x, key.y, key.z},
                     {std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p)},
                     std::tan(.5f * key.fov),
                     seconds * scene.wind,
-                    0,
+                    o.overlay,
                     objects,
                     &pack,
                     o.weather};
@@ -291,7 +370,7 @@ namespace Meadow
         {
             if (o.filmRate)
             {
-                const auto frames = o.filmRate * FlightSeconds;
+                const auto frames = o.filmRate * o.Duration();
                 const auto dir =
                     o.capture.has_parent_path() ? o.capture.parent_path() : std::filesystem::current_path();
                 if (std::filesystem::space(dir).available < frames * (3ull * o.width * o.height + 32))
@@ -320,6 +399,7 @@ namespace Meadow
             auto frame = game ? Follow(*game, pack, (o.time + float(steps) / 60) * scene.wind)
                               : Shot(o, objects, pack, scene, o.progress, o.time);
             frame.weather = o.weather;
+            frame.settle = o.world && !o.stream.cold;
             const auto image = renderer.Capture(frame, o.width, o.height);
             if (o.verify)
             {
@@ -350,7 +430,7 @@ namespace Meadow
             }
         }
 
-        void Timings(std::vector<double>& intervals, unsigned width, unsigned height, bool ravine)
+        void Timings(std::vector<double>& intervals, unsigned width, unsigned height, const Options& o)
         {
             double elapsed = 0;
             for (auto v : intervals)
@@ -359,11 +439,13 @@ namespace Meadow
             const auto percentile = [&](double p) {
                 return intervals[std::size_t(std::ceil(intervals.size() * p)) - 1];
             };
-            std::cout << (ravine ? "River Tarn " : "Alder Reach ") << width << "x" << height << " | " << Warmup
-                      << " warm-up frames, " << intervals.size() << " unpaced Present intervals | "
-                      << intervals.size() * 1000 / elapsed << " fps | p50 " << percentile(.50) << " ms, p95 "
-                      << percentile(.95) << " ms, p99 " << percentile(.99) << " ms, max " << intervals.back()
-                      << " ms\n";
+            std::cout << (o.world            ? "Alder Basin "
+                          : o.weather.ravine ? "River Tarn "
+                                             : "Alder Reach ")
+                      << width << "x" << height << " | " << Warmup << " warm-up frames, " << intervals.size()
+                      << " unpaced Present intervals | " << intervals.size() * 1000 / elapsed << " fps | p50 "
+                      << percentile(.50) << " ms, p95 " << percentile(.95) << " ms, p99 " << percentile(.99)
+                      << " ms, max " << intervals.back() << " ms\n";
         }
 
         void Window(G::Device& gpu, Renderer& renderer, const Options& o, const Snapshot& objects, const Pack& pack,
@@ -372,7 +454,8 @@ namespace Meadow
             P::Window::UseMonitorScale();
             P::Window window(
                 o.width, o.height,
-                o.weather.ravine
+                o.world ? "Alder Basin  |  WASD move   RMB look   G ground   Q/E altitude   Shift fast   R reset"
+                : o.weather.ravine
                     ? "River Tarn  |  WASD move   RMB look   Q/E descend / rise   G walk   Shift fast   R reset"
                     : "Alder Reach");
             const auto native = window.Native();
@@ -400,7 +483,7 @@ namespace Meadow
             std::string title, notice;
             auto last = Clock::now(), previousPresent = last, noticeEnd = last;
             double remaining = 0, seconds = o.time;
-            auto pose = RavineCamera(o.shot, o.progress);
+            auto pose = o.Camera(o.progress);
             bool walking = false, manual = o.weather.ravine && o.shot != "flight";
             while (!limit || presented < limit)
             {
@@ -453,7 +536,7 @@ namespace Meadow
                 {
                     const double duration =
                         scene.camera.Size() ? double(scene.camera[scene.camera.Size() - 1].tick) / 60 : 1;
-                    seconds = o.time + progress * (o.weather.ravine ? FlightSeconds : duration);
+                    seconds = o.time + progress * (o.weather.ravine ? o.Duration() : duration);
                 }
                 else if (!game)
                     seconds += dt;
@@ -526,17 +609,17 @@ namespace Meadow
                 }
                 if (o.weather.ravine && !o.benchmark)
                 {
-                    progress = std::fmod(o.progress + (seconds - o.time) / FlightSeconds, 2.);
+                    progress = std::fmod(o.progress + (seconds - o.time) / o.Duration(), 2.);
                     if (progress > 1)
                         progress = 2 - progress;
                     if (!manual)
-                        pose = RavineCamera(o.shot, float(progress));
+                        pose = o.Camera(float(progress));
                     if (input.focused)
                     {
                         if (input.Pressed(Key::R))
                         {
                             seconds = o.time;
-                            pose = RavineCamera(o.shot, o.progress);
+                            pose = o.Camera(o.progress);
                             manual = o.shot != "flight";
                             walking = false;
                         }
@@ -552,17 +635,21 @@ namespace Meadow
                             manual = true;
                         if (manual)
                         {
-                            const float speed = float(dt) * (input.Down(Key::Shift) ? 32.f : walking ? 3.4f : 8.f);
+                            const float speed = float(dt) * (input.Down(Key::Shift) ? (o.world ? 120.f : 32.f)
+                                                             : walking              ? 3.4f
+                                                                                    : 8.f);
                             const float mouse = input.Down(Key::MouseRight) ? .0028f : 0.f;
                             pose.yaw += input.deltaX * mouse + turn * float(dt) * 1.3f;
                             pose.pitch =
                                 std::clamp(pose.pitch - input.deltaY * mouse + tilt * float(dt), -1.54f, 1.54f);
                             pose.x = std::clamp(pose.x + speed * (x * std::cos(pose.yaw) + z * std::sin(pose.yaw)),
-                                                -127.f, 127.f);
+                                                -o.LimitX(), o.LimitX());
                             pose.z = std::clamp(pose.z + speed * (x * std::sin(pose.yaw) - z * std::cos(pose.yaw)),
-                                                -127.f, 127.f);
-                            const float ground = std::max(0.f, RavineGround(pose.x, pose.z));
-                            pose.y = walking ? ground + 1.62f : std::clamp(pose.y + y * speed, ground + .32f, 215.f);
+                                                -o.LimitZ(), o.LimitZ());
+                            const float ground =
+                                std::max(0.f, o.world ? BasinHeight(pose.x, pose.z) : RavineGround(pose.x, pose.z));
+                            pose.y = walking ? ground + 1.62f
+                                             : std::clamp(pose.y + y * speed, ground + .32f, o.world ? 550.f : 215.f);
                         }
                     }
                 }
@@ -586,7 +673,7 @@ namespace Meadow
             }
             renderer.Drain();
             if (o.benchmark)
-                Timings(intervals, width, height, o.weather.ravine);
+                Timings(intervals, width, height, o);
             if (o.replay)
                 Report(*game, presented);
         }
@@ -596,20 +683,38 @@ namespace Meadow
                const Pack& pack, const Landscape& landscape)
     {
         const auto options = Parse(argc, argv, directory);
-        const auto valley = options.weather.ravine ? RavineObjects() : Snapshot{};
+        const auto valley = options.weather.ravine && !options.world ? RavineObjects() : Snapshot{};
         const auto& objects = options.weather.ravine ? valley : snapshot;
         auto gpu = Device(options);
-        std::cout << (options.weather.ravine ? "River Tarn | " : "Alder Reach | ") << gpu->Info().adapter << " | "
-                  << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | " << objects.objects.Size()
-                  << " instances\n";
+        std::cout << (options.world            ? "Alder Basin | "
+                      : options.weather.ravine ? "River Tarn | "
+                                               : "Alder Reach | ")
+                  << gpu->Info().adapter << " | " << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | "
+                  << objects.objects.Size() << " instances\n";
         Renderer renderer(*gpu, options.shadow, options.supersample);
-        renderer.Load(options.weather.ravine ? LoadRavine(directory / "trees.bin")
-                                             : LoadGeometry(directory / "trees.bin"));
+        if (options.world)
+            renderer.OpenWorld(directory / "trees.bin", options.stream);
+        else
+            renderer.Load(options.weather.ravine ? LoadRavine(directory / "trees.bin")
+                                                 : LoadGeometry(directory / "trees.bin"));
         if (options.device.presentation)
             Window(*gpu, renderer, options, objects, pack, landscape);
         else
             Offscreen(renderer, options, objects, pack, landscape);
         const auto [nearCount, farCount] = renderer.ShadowUpdates();
+        if (options.world)
+        {
+            const auto stats = renderer.Streaming();
+            std::cout << "Area " << (options.Large() ? "3072x5120" : "1024x1024") << " m, logical stems "
+                      << stats.logical << " | resident " << stats.pages << ", selected " << stats.selected
+                      << ", visible " << stats.visible << ", submitted stems " << stats.individual << ", proxies "
+                      << stats.proxies << ", mesh groups " << stats.meshGroups << "\nStreaming bytes " << stats.resident
+                      << ", peak " << stats.peak << ", upload " << stats.uploaded << ", largest batch "
+                      << stats.peakUpload << "\nLoads " << stats.loads << ", evictions " << stats.evictions
+                      << ", stale " << stats.stale << ", denied " << stats.denied << ", pending " << stats.pending
+                      << ", peak pending " << stats.peakPending << ", parent fallback " << stats.fallback
+                      << ", peak fallback " << stats.peakFallback << ", blending " << stats.transitions << "\n";
+        }
         std::cout << "Sun shadow updates | near " << nearCount << ", distant " << farCount << '\n';
         if (nearCount)
             std::cout << "Scene triangles submitted per frame across all views | "

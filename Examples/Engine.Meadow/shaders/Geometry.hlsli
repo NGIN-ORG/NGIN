@@ -15,8 +15,10 @@ struct Instance
 };
 
 StructuredBuffer<Camera> view : register(t0);
+#ifndef WORLD_TILE
 StructuredBuffer<Vertex> vertices : register(t1);
 StructuredBuffer<Instance> instances : register(t2);
+#endif
 
 float3 Place(Vertex v, Instance m, float seconds)
 {

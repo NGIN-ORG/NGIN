@@ -1,0 +1,380 @@
+#include "TileStream.hpp"
+#include "Basin.hpp"
+
+#include <NGIN/Execution/ThreadPoolScheduler.hpp>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <exception>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+
+namespace Meadow
+{
+    namespace
+    {
+        constexpr unsigned PerRoot = 1365; // sum of 4^level, 0..5
+        constexpr unsigned Jobs = 12;
+        constexpr std::uint64_t MiB = 1024 * 1024;
+        constexpr auto UploadLimit = 12 * MiB;
+        constexpr unsigned RootLevel = 5;
+
+        auto Child(unsigned id) -> unsigned
+        {
+            const unsigned local = (id - 1) % PerRoot;
+            return id + 3 * local + 1;
+        }
+
+        auto Generate(Tile tile, unsigned id, StreamSettings settings) -> TilePayload
+        {
+            Geometry geometry;
+            BuildBasin(tile, geometry);
+            TilePayload data;
+            data.stems =
+                BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy);
+            std::size_t nv = 0, ni = 0;
+            for (const auto& model : geometry.models)
+            {
+                nv += model.vertices.size();
+                ni += model.indices.size();
+            }
+            if (!nv || !ni || nv * sizeof(TileVertex) + ni * 4 > 32 * MiB)
+                throw std::runtime_error("Invalid landscape page size");
+            data.vertices.reserve(nv);
+            data.indices.reserve(ni);
+            std::array<float, 3> lo, hi;
+            lo.fill(std::numeric_limits<float>::max());
+            hi.fill(std::numeric_limits<float>::lowest());
+            for (const auto& model : geometry.models)
+            {
+                if (model.id > 255 || model.indices.size() % 3)
+                    throw std::runtime_error("Invalid landscape material or triangle list");
+                const unsigned base = unsigned(data.vertices.size());
+                data.water |= model.id == 117 && !model.indices.empty();
+                for (auto v : model.vertices)
+                {
+                    std::array<float, 3> p{v.x, v.y, v.z};
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        if (!std::isfinite(p[i]))
+                            throw std::runtime_error("Non-finite terrain vertex");
+                        lo[i] = std::min(lo[i], p[i]);
+                        hi[i] = std::max(hi[i], p[i]);
+                    }
+                    data.vertices.push_back({v, model.id | (id << 8)});
+                }
+                for (auto index : model.indices)
+                {
+                    if (index >= model.vertices.size())
+                        throw std::runtime_error("Invalid terrain index");
+                    data.indices.push_back(base + index);
+                }
+            }
+            for (int i = 0; i < 3; ++i)
+            {
+                data.center[i] = .5f * (lo[i] + hi[i]);
+                data.half[i] = .5f * (hi[i] - lo[i]) + 2;
+            }
+            if (settings.mesh)
+                data.mesh = BuildTileMesh(data.vertices, data.indices);
+            if (data.Bytes() > 32 * MiB)
+                throw std::runtime_error("Landscape page exceeds upload capacity");
+            return data;
+        }
+
+        struct Page
+        {
+            Tile tile{};
+            std::unique_ptr<TileStorage> storage;
+            std::uint64_t bytes{};
+            unsigned request{}, lastUse{}, deniedUntil{}, stems{};
+            float error{}, mix{}, target{};
+            bool pending{}, pinned{};
+        };
+
+        struct Job
+        {
+            std::atomic<bool> ready{};
+            unsigned id{};
+            TilePayload result{};
+            std::exception_ptr failure;
+        };
+
+        struct Request
+        {
+            unsigned id;
+            float priority;
+        };
+    } // namespace
+
+    auto TilePayload::Bytes() const -> std::uint64_t
+    {
+        return vertices.size() * sizeof(TileVertex) + (indices.size() + mesh.words.size()) * sizeof(unsigned);
+    }
+
+    struct TileStream::Impl
+    {
+        StreamSettings settings;
+        unsigned roots{}, tick{};
+        StreamStats stats;
+        std::vector<Page> pages;
+        std::vector<Request> requests;
+        std::vector<unsigned> resident;
+        std::vector<TileView> draws;
+        std::array<Job, Jobs> jobs{};
+        // Destroy workers first. A completed job publishes its private result
+        // with release/acquire. Worker threads never access the resident map.
+        NGIN::Execution::ThreadPoolScheduler workers{4, Jobs};
+
+        explicit Impl(StreamSettings config) : settings(config)
+        {
+            const bool large = settings.size != LandscapeSize::Sector;
+            const int nx = large ? 3 : 1, nz = large ? 5 : 1;
+            roots = unsigned(nx * nz);
+            pages.resize(roots * PerRoot + 1);
+            for (int z = 0; z < nz; ++z)
+                for (int x = 0; x < nx; ++x)
+                {
+                    auto& root = pages[1 + (z * nx + x) * PerRoot];
+                    root.tile = {(x - nx * .5f) * 1024, (z - nz * .5f) * 1024, 1024, RootLevel};
+                    root.pinned = true;
+                }
+        }
+
+        // Screen error is estimated from the cell spacing projected at
+        // the nearest boundary, so very large cells can never hide the eye.
+        // Look up the ground once per view, not once per candidate cell.
+        void Plan(unsigned id, std::span<const StreamEye> views, float priority)
+        {
+            auto& p = pages[id];
+            p.request = tick;
+            p.target = 0;
+            if (!p.storage && !p.pending && tick >= p.deniedUntil)
+                requests.push_back({id, priority});
+            if (!p.tile.level)
+                return;
+            const auto t = p.tile;
+            p.error = 0;
+            for (auto& view : views)
+            {
+                const float dx = std::max(0.f, std::abs(view.eye[0] - t.x - t.size * .5f) - t.size * .5f);
+                const float dz = std::max(0.f, std::abs(view.eye[2] - t.z - t.size * .5f) - t.size * .5f);
+                const float dy = std::max(0.f, view.eye[1] - t.size * .42f);
+                const float d = std::sqrt(dx * dx + dz * dz + dy * dy);
+                const auto focal = std::clamp(view.pixelsPerRadian, 820.f, 1440.f);
+                const float cap = 1120.f * std::sqrt(settings.budgetMiB / 768.f);
+                p.error = std::max(p.error, std::min(settings.detail * focal, cap) * (t.size / 32) / std::max(1.f, d));
+            }
+            // Prefetch a guard band. Keep split families resident farther
+            // on retreat and make the visual weight independent of approach.
+            if (p.error < (p.mix > 0 ? 16.f : 19.f))
+                return;
+            const float a = std::clamp((p.error - 23) / 12.f, 0.f, 1.f);
+            p.target = a * a * (3 - 2 * a);
+            const auto first = Child(id);
+            const float size = t.size * .5f;
+            for (unsigned k = 0; k < 4; ++k)
+            {
+                auto& child = pages[first + k];
+                child.tile = {t.x + size * (k % 2), t.z + size * (k / 2), size, t.level - 1};
+                // Request complete families, prioritising the visible ancestors.
+                Plan(first + k, views, std::min(priority * .85f, p.error));
+            }
+        }
+
+        auto Room(std::uint64_t bytes) -> bool
+        {
+            while (stats.resident + bytes > std::uint64_t(settings.budgetMiB) * MiB)
+            {
+                auto victim = resident.end();
+                for (auto it = resident.begin(); it != resident.end(); ++it)
+                {
+                    const auto& p = pages[*it];
+                    if (p.pinned || p.lastUse + 1 >= tick || p.request == tick)
+                        continue;
+                    if (victim == resident.end() || p.lastUse < pages[*victim].lastUse)
+                        victim = it;
+                }
+                if (victim == resident.end())
+                    return false;
+                auto& p = pages[*victim];
+                stats.resident -= p.bytes;
+                p.storage.reset();
+                p.mix = 0;
+                *victim = resident.back();
+                resident.pop_back();
+                ++stats.evictions;
+            }
+            return true;
+        }
+
+        void Work(const Install& install)
+        {
+            std::uint64_t sent = 0;
+            unsigned uploads = 0;
+            for (auto& job : jobs)
+            {
+                if (!job.id || !job.ready.load(std::memory_order_acquire))
+                    continue;
+                if (job.failure)
+                    std::rethrow_exception(job.failure);
+                auto& p = pages[job.id];
+                const auto bytes = job.result.Bytes();
+                if (p.request != tick)
+                    ++stats.stale;
+                else if (uploads && (sent + bytes > UploadLimit || uploads >= 6))
+                    continue;
+                else if (Room(bytes))
+                {
+                    p.storage = install(job.result);
+                    if (!p.storage)
+                        throw std::runtime_error("Could not install landscape page");
+                    p.stems = job.result.stems;
+                    if (p.pinned)
+                        stats.logical += p.stems;
+                    p.bytes = bytes;
+                    stats.resident += bytes;
+                    stats.peak = std::max(stats.peak, stats.resident);
+                    sent += bytes;
+                    ++uploads;
+                    ++stats.loads;
+                    resident.push_back(job.id);
+                }
+                else
+                {
+                    if (p.pinned)
+                        throw std::runtime_error("Insufficient budget for landscape root coverage");
+                    p.deniedUntil = tick + 90;
+                    ++stats.denied;
+                }
+                job.result = {};
+                job.ready.store(false, std::memory_order_relaxed);
+                job.id = 0;
+                p.pending = false;
+                --stats.pending;
+            }
+            stats.uploaded += sent;
+            stats.peakUpload = std::max(stats.peakUpload, sent);
+
+            std::ranges::sort(requests, [](Request a, Request b) {
+                return a.priority != b.priority ? a.priority > b.priority : a.id < b.id;
+            });
+            unsigned next = 0;
+            for (auto& job : jobs)
+            {
+                if (next >= requests.size())
+                    break;
+                if (job.id)
+                    continue;
+                job.id = requests[next++].id;
+                auto& p = pages[job.id];
+                p.pending = true;
+                ++stats.pending;
+                stats.peakPending = std::max(stats.peakPending, stats.pending);
+                if (!workers.Execute(NGIN::Execution::WorkItem([&job, tile = p.tile, config = settings]() noexcept {
+                        try
+                        {
+                            job.result = Generate(tile, job.id, config);
+                        }
+                        catch (...)
+                        {
+                            job.failure = std::current_exception();
+                        }
+                        job.ready.store(true, std::memory_order_release);
+                    })))
+                    throw std::runtime_error("Landscape queue unavailable");
+            }
+        }
+
+        void Select(unsigned id, float lower, float upper, float delta)
+        {
+            auto& p = pages[id];
+            if (!p.storage)
+                throw std::runtime_error("Uncovered landscape cell");
+            p.lastUse = tick;
+            const unsigned first = Child(id);
+            float target = p.request == tick ? p.target : 0;
+            if (p.tile.level && (p.mix > 0 || target > 0))
+            {
+                bool full = true;
+                for (unsigned i = first; i < first + 4; ++i)
+                    full &= bool(pages[i].storage);
+                if (!full)
+                {
+                    if (target > 0)
+                        ++stats.fallback;
+                    target = 0;
+                    p.mix = 0;
+                }
+                else
+                {
+                    unsigned count = 0;
+                    for (unsigned i = first; i < first + 4; ++i)
+                        count += pages[i].stems;
+                    if (count != p.stems)
+                        throw std::runtime_error("Stem count changed at tile boundary");
+                }
+            }
+            p.mix = std::clamp(target, p.mix - delta, p.mix + delta);
+            const auto split = std::lerp(upper, lower, p.mix);
+            if (split > lower)
+            {
+                draws.push_back({p.storage.get(), id, lower, split, p.tile.level, p.error});
+                stats.levels[p.tile.level]++;
+                if (p.mix > 0)
+                    ++stats.transitions;
+            }
+            if (split < upper)
+                for (unsigned i = first; i < first + 4; ++i)
+                    Select(i, split, upper, delta);
+        }
+
+        auto Update(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool
+        {
+            ++tick;
+            requests.clear();
+            std::vector<StreamEye> eyes(views.begin(), views.end());
+            for (auto& view : eyes)
+                view.eye[1] -= std::max(0.f, BasinHeight(view.eye[0], view.eye[2]));
+            for (unsigned i = 0; i < roots; ++i)
+                Plan(1 + i * PerRoot, eyes, 1e9f);
+            Work(install);
+            draws.clear();
+            stats.fallback = stats.transitions = 0;
+            stats.levels = {};
+            stats.pages = unsigned(resident.size());
+            bool covered = true;
+            for (unsigned i = 0; i < roots; ++i)
+                covered &= bool(pages[1 + i * PerRoot].storage);
+            if (!covered)
+                return false;
+            for (unsigned i = 0; i < roots; ++i)
+                Select(1 + i * PerRoot, 0, 1, settle ? 1.f : std::clamp(dt * 3.5f, 0.f, .125f));
+            stats.selected = unsigned(draws.size());
+            stats.peakFallback = std::max(stats.fallback, stats.peakFallback);
+            return stats.pending == 0 && requests.empty();
+        }
+    };
+
+    TileStream::TileStream(StreamSettings settings) : m_impl(std::make_unique<Impl>(settings))
+    {
+    }
+    TileStream::~TileStream() = default;
+    auto TileStream::Step(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool
+    {
+        return m_impl->Update(views, dt, install, settle);
+    }
+    auto TileStream::Draws() const -> std::span<const TileView>
+    {
+        return m_impl->draws;
+    }
+    auto TileStream::Stats() const -> StreamStats
+    {
+        return m_impl->stats;
+    }
+    auto TileStream::Capacity() const -> unsigned
+    {
+        return unsigned(m_impl->pages.size());
+    }
+} // namespace Meadow

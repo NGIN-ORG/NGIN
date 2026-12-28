@@ -1,0 +1,89 @@
+#pragma once
+
+#include "Tile.hpp"
+#include "Canopy.hpp"
+#include "TileMesh.hpp"
+#include <array>
+#include <functional>
+#include <memory>
+#include <span>
+
+namespace Meadow
+{
+    enum class LandscapeSize
+    {
+        Sector,
+        Reach,
+        Stress
+    };
+
+    struct StreamSettings
+    {
+        LandscapeSize size{LandscapeSize::Sector};
+        CrownMode crowns{CrownMode::Cluster};
+        unsigned budgetMiB{768};
+        float detail{1};
+        bool mesh{}, cold{};
+    };
+
+    struct StreamEye
+    {
+        std::array<float, 3> eye;
+        float pixelsPerRadian;
+    };
+
+    struct TilePayload
+    {
+        std::vector<TileVertex> vertices;
+        std::vector<unsigned> indices;
+        TileMesh mesh;
+        std::array<float, 3> center{}, half{};
+        unsigned stems{};
+        CanopyStats canopy{};
+        bool water{};
+
+        [[nodiscard]] auto Bytes() const -> std::uint64_t;
+    };
+
+    // The stream controls residency. The graphics backend retains submitted
+    // resources through its own fences when a page leaves this set.
+    struct TileStorage
+    {
+        virtual ~TileStorage() = default;
+    };
+
+    struct TileView
+    {
+        const TileStorage* storage;
+        unsigned index;
+        float lower, upper;
+        unsigned level;
+        float error;
+    };
+
+    struct StreamStats
+    {
+        std::uint64_t resident{}, peak{}, uploaded{}, peakUpload{}, draws{}, submitted{};
+        unsigned pending{}, peakPending{}, loads{}, evictions{}, stale{}, denied{}, transitions{}, selected{},
+            logical{}, pages{}, individual{}, proxies{}, fallback{}, peakFallback{}, meshGroups{}, visible{};
+        std::array<unsigned, 6> levels{};
+    };
+
+    class TileStream
+    {
+      public:
+        using Install = std::function<std::unique_ptr<TileStorage>(const TilePayload&)>;
+        explicit TileStream(StreamSettings settings);
+        ~TileStream();
+        // Wait-free selection. A parent is always retained when children
+        // are absent. First arrival and camera cuts may settle explicitly.
+        auto Step(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool;
+        auto Draws() const -> std::span<const TileView>;
+        auto Stats() const -> StreamStats;
+        auto Capacity() const -> unsigned;
+
+      private:
+        struct Impl;
+        std::unique_ptr<Impl> m_impl;
+    };
+} // namespace Meadow

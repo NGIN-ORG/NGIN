@@ -452,6 +452,15 @@ namespace Meadow
         }
     } // namespace
 
+    auto TreeKit(const std::filesystem::path& file) -> Geometry
+    {
+        Geometry g;
+        LoadTrees(g, file);
+        auto& crown = g.models.emplace_back();
+        BakeSilhouette(crown, g);
+        return g;
+    }
+
     auto LoadGeometry(const std::filesystem::path& file) -> Geometry
     {
         Geometry g;

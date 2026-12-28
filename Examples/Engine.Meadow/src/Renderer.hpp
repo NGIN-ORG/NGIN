@@ -5,12 +5,15 @@
 #include <NGIN/World/World.hpp>
 
 #include <array>
+#include <filesystem>
 #include <memory>
 #include <vector>
 
 namespace Meadow
 {
     struct Geometry;
+    struct StreamStats;
+    struct StreamSettings;
 
     enum class ShadowMode
     {
@@ -37,6 +40,7 @@ namespace Meadow
         const NGIN::World::Snapshot& snapshot;
         const NGIN::Assets::PackView* pack{};
         Weather weather{};
+        bool settle{};
     };
 
     struct Image
@@ -51,6 +55,8 @@ namespace Meadow
         explicit Renderer(NGIN::Graphics::Device&, unsigned shadowSize = 2048, bool supersample = false);
         ~Renderer();
         void Load(const Geometry&);
+        void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings);
+        [[nodiscard]] auto Streaming() const -> StreamStats;
         void Present(const Frame&, const NGIN::Graphics::AcquiredImage&);
         void Preview(const Frame&, const NGIN::Graphics::AcquiredImage&, NGIN::Graphics::Rect region);
         [[nodiscard]] auto Capture(const Frame&, unsigned width, unsigned height) -> Image;

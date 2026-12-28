@@ -26,5 +26,6 @@ namespace Meadow
     };
 
     [[nodiscard]] auto LoadGeometry(const std::filesystem::path& file) -> Geometry;
+    [[nodiscard]] auto TreeKit(const std::filesystem::path& file) -> Geometry;
     [[nodiscard]] auto Ground(float x, float z) -> float;
 } // namespace Meadow

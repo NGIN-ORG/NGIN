@@ -10,10 +10,16 @@ Texture2D<float4> cloudMap : register(t8);
 Texture2D<float4> reflectionMap : register(t9);
 SamplerState clampLinear : register(s10);
 Texture2D<float4> skyMap : register(t11);
+#ifdef WORLD_TILE
+#include "TileMask.hlsli"
+#endif
 
 float CloudLight(float3 world)
 {
     float2 ground = world.xz - world.y * Sun.xz / max(Sun.y,0.05);
+#ifdef WORLD_TILE
+    ground -= skyView.shadow.xz;
+#endif
     float2 offset = ground / 640;
     float direct = cloudMap.SampleLevel(clampLinear,0.5+offset,0).r;
     return lerp(direct,1 - 0.65 * skyView.weather.x,smoothstep(0.39,0.5,max(abs(offset.x),abs(offset.y))));
@@ -22,7 +28,11 @@ float CloudLight(float3 world)
 float RidgeLight(float3 world, float3 normal, float side)
 {
     if (skyView.params.x < 0.5) return 1;
+#ifdef WORLD_TILE
+    float3 light=SunProjection(world+normal*300/side,Sun,float4(skyView.shadow.xyz,300),side);
+#else
     float3 light=SunProjection(world+normal*180/side,Sun,float4(0,0,0,180),side);
+#endif
     float edge=max(abs(light.x),abs(light.y));
     if(edge>=1 || light.z<0 || light.z>1) return 1;
     float2 t=(light.xy*float2(.5,-.5)+.5)*side-.5;
@@ -83,8 +93,32 @@ float3 Perturb(float3 n, float3 localNormal, float3 dx, float3 dy, float2 du, fl
 float4 main(Pixel p) : SV_Target0
 {
     skyView = FromClimate(p.climate);
+#ifdef WORLD_TILE
+    TileMask(p.position.xy,p.emissionMetal.xy);
+    uint material = uint(p.surface.x);
+    float4 textureColor = 1;
+    float3 bump = float3(0,0,1);
+    float2 tx = ddx(p.uv), ty = ddy(p.uv);
+    if (material == 114) textureColor=albedo.SampleGrad(tiled,p.uv,tx,ty);
+    if (material == 101) textureColor=relief.SampleGrad(tiled,p.uv,tx,ty);
+    if (material == 102) textureColor=leafAtlas.SampleGrad(tiled,p.uv,tx,ty);
+    if (material == 106) textureColor=bladeAtlas.SampleGrad(tiled,p.uv,tx,ty);
+    if (p.camera.w>0)
+    {
+        clip(textureColor.a-p.surface.w);
+        float level=p.emissionMetal.z;
+        float3 debug=.53+.34*cos(level*1.14+float3(0,2.1,4.2));
+        if (p.camera.w==2) debug=lerp(float3(.12,.19,.32),float3(1,.51,.07),1-(p.emissionMetal.y-p.emissionMetal.x));
+        if (p.camera.w==3) debug=saturate(p.emissionMetal.w/35).xxx;
+        if (p.camera.w==4) debug=float3(abs(p.normal.y),saturate(p.normal.x),saturate(p.normal.z));
+        return float4(debug,1);
+    }
+    float4 emissionMetal=0;
+#else
     float4 textureColor = albedo.Sample(tiled, p.uv);
     float3 bump = relief.Sample(tiled, p.uv).xyz * 2 - 1;
+    float4 emissionMetal=p.emissionMetal;
+#endif
     float3 dx = ddx(p.world), dy = ddy(p.world);
     float2 du = ddx(p.uv), dv = ddy(p.uv);
     clip(textureColor.a * p.color.a - p.surface.w);
@@ -133,6 +167,10 @@ float4 main(Pixel p) : SV_Target0
         if(model!=115)
             base *= lerp(float3(0.54,0.56,0.85),float3(0.73,0.76,0.81),path);
         base *= 0.84 + 0.28 * damp + 0.30 * mottling + 0.39 * grain + 0.56 * dust;
+#ifdef WORLD_TILE
+        base *= .83+.34*Noise(at*.87+.28*mottling);
+        base *= lerp(float3(1.11,1.04,.89),float3(.84,.98,1.19),damp);
+#endif
         float reliefHeight = grain * 0.003 + dust * 0.0007;
         normal = normalize(normal - (dx * ddx(reliefHeight) + dy * ddy(reliefHeight)) / (footprint * footprint));
     }
@@ -225,14 +263,14 @@ float4 main(Pixel p) : SV_Target0
     float a2 = rough * rough * rough * rough;
     float denom = 1 - noH * noH * (1 - a2);
     float distribution = a2 / max(0.001, denom * denom);
-    float metal = p.emissionMetal.a;
+    float metal = emissionMetal.a;
     float3 fresnel = lerp(0.035,base,metal);
     fresnel += (1 - fresnel) * pow(1 - saturate(dot(eye,halfVector)), 5);
     float3 specular = fresnel * distribution * saturate(facing) * (foliage ? 0.18 : 0.30);
     // The projected crown describes a volume, not a planar glossy surface.
     if (model==114) specular=0;
     float3 radiance = base * (1 - metal) * (hemi + direct * (diffuse + transmission));
-    radiance += direct * specular + p.emissionMetal.rgb;
+    radiance += direct * specular + emissionMetal.rgb;
     radiance += wet*AmbientSky()*(.024+.33*pow(1-saturate(dot(normal,eye)),4))*ao;
     radiance = ApplyAir(radiance,p.camera.xyz,p.world);
 

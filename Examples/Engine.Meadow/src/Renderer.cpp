@@ -1,5 +1,9 @@
 #include "Renderer.hpp"
 #include "Geometry.hpp"
+#include "Basin.hpp"
+#include "TileStream.hpp"
+#include <chrono>
+#include <thread>
 
 #include <NGIN/Assets/Mip.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
@@ -559,7 +563,7 @@ namespace Meadow
         {
             Storage arena;
             std::vector<Batches> batches;
-            Dynamic camera, farCamera, mirrorCamera;
+            Dynamic camera, farCamera, mirrorCamera, tileMasks;
             G::QueuePoint last{};
 
             Slot(G::Device& device, std::size_t count) : arena(device), batches(count) {}
@@ -571,7 +575,10 @@ namespace Meadow
                 if (distant)
                 {
                     auto wide = packet;
-                    wide.shadow = {0, 0, 0, 180};
+                    if (packet.shadow[3] > 31)
+                        wide.shadow[3] = 300;
+                    else
+                        wide.shadow = {0, 0, 0, 180};
                     farCamera.Update(arena, cmd, std::as_bytes(std::span(&wide, 1)), sizeof(Camera));
                 }
                 if (mirror)
@@ -656,6 +663,8 @@ namespace Meadow
             BindingLayout{3, BindingType::SampledTexture}, BindingLayout{4, BindingType::SampledTexture}};
     } // namespace
 
+#include "TileRenderer.inl"
+
     struct Renderer::Impl
     {
         G::Device& device;
@@ -668,6 +677,7 @@ namespace Meadow
         std::array<std::unique_ptr<Slot>, 3> slots;
         std::unique_ptr<Scene> scene;
         std::unique_ptr<Targets> targets;
+        std::unique_ptr<TileRenderer> tiles;
 
         auto Create(G::PipelineDesc desc) -> G::Pipeline
         {
@@ -742,6 +752,12 @@ namespace Meadow
         };
         void Draw(G::CommandRecorder& cmd, const Slot& slot, Pass pass, bool proxy = false)
         {
+            if (tiles)
+            {
+                triangles +=
+                    tiles->Draw(cmd, slot, *targets, pass == Pass::Direct, pass == Pass::Near, pass == Pass::Wide);
+                return;
+            }
             const bool casting = pass == Pass::Near || pass == Pass::Wide;
             const auto view = pass == Pass::Wide     ? slot.farCamera.gpu
                               : pass == Pass::Mirror ? slot.mirrorCamera.gpu
@@ -800,6 +816,8 @@ namespace Meadow
             if (region.width > 8192 / scale || region.height > 8192 / scale)
                 throw std::runtime_error("Internal Meadow render extent exceeds 8192 pixels");
             auto camera = MakeCamera(frame, region, desc);
+            if (tiles)
+                camera.shadow[3] = 42;
             camera.resolution[2] = float(scale);
             camera.resolution[3] = float(side);
             const bool mirror = frame.weather.ravine && frame.weather.reflections && frame.weather.quality != 0;
@@ -816,13 +834,17 @@ namespace Meadow
                 Check(device.Wait(slot.last));
             Check(device.Collect());
 
+            if (tiles)
+                tiles->Prepare(camera, frame);
             auto cmd = Check(device.Record(G::Queue::Graphics, "Meadow sun, foliage and atmosphere"));
+            if (tiles)
+                tiles->Update(cmd, slot);
             const auto mode = frame.weather.shadows;
             const float windTime = frame.seconds * frame.weather.wind;
             // Only the immutable valley population has a cache. Changes to
             // content, light direction, time discontinuities or mode invalidate it.
             const bool redraw =
-                target.wide && (mode != ShadowMode::Cached || target.initial == Access::Undefined ||
+                target.wide && (tiles || mode != ShadowMode::Cached || target.initial == Access::Undefined ||
                                 target.lastMode != mode || target.lastSun != camera.sun ||
                                 windTime < target.lastWindTime || windTime - target.lastWindTime >= .125f);
             slot.Prepare(cmd, frame, camera, *scene, redraw, mirror);
@@ -928,9 +950,22 @@ namespace Meadow
             slot = std::make_unique<Slot>(r.device, replacement->meshes.size());
         Drain();
         r.scene = std::move(replacement);
+        r.tiles.reset();
         r.targets.reset();
         r.frames = r.farUpdates = 0;
         r.slots = std::move(slots);
+    }
+
+    void Renderer::OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings)
+    {
+        auto next = std::make_unique<TileRenderer>(m_impl->device, kit, settings);
+        Load({});
+        m_impl->tiles = std::move(next);
+    }
+
+    auto Renderer::Streaming() const -> StreamStats
+    {
+        return m_impl->tiles ? m_impl->tiles->stats : StreamStats{};
     }
 
     auto Renderer::TriangleCount() const -> std::uint64_t

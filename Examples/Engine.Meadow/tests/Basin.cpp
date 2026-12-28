@@ -1,0 +1,224 @@
+#include "Basin.hpp"
+#include "Tile.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+
+namespace
+{
+    using namespace Meadow;
+
+    void Check(bool ok, const char* message)
+    {
+        if (!ok)
+            throw std::runtime_error(message);
+    }
+
+    auto Sample(Tile tile, std::size_t& peak) -> Geometry
+    {
+        Geometry world;
+        BuildBasin(tile, world);
+        Check(!world.models.empty() && world.models.front().id == 115, "Missing soil");
+        std::size_t count = 0;
+        for (const auto& model : world.models)
+        {
+            Check(model.worldSpace && !model.indices.empty() && model.indices.size() % 3 == 0, "Invalid triangle set");
+            count += model.vertices.size();
+            for (auto i : model.indices)
+                Check(i < model.vertices.size(), "Invalid terrain index");
+            for (const auto& v : model.vertices)
+            {
+                Check(std::isfinite(v.x + v.y + v.z + v.nx + v.ny + v.nz + v.u + v.v + v.wind + v.r + v.g + v.b),
+                      "Non-finite terrain");
+                if (model.id == 117)
+                    Check(v.y == 0 && v.r >= 0, "River level or depth drift");
+                if (model.id == 106 || model.id == 107)
+                    Check(!tile.level && v.wind >= 0 && v.wind <= 1.5f, "Invalid ground cover");
+            }
+        }
+        peak = std::max(peak, count);
+        return world;
+    }
+
+    auto Edge(const Model& m, bool alongZ, float axis) -> std::vector<Vertex>
+    {
+        std::vector<Vertex> edge;
+        for (const auto& v : m.vertices)
+            if ((alongZ ? v.x : v.z) == axis && std::abs(v.y - BasinHeight(v.x, v.z)) < .001f)
+                edge.push_back(v);
+        return edge;
+    }
+
+    void Seam(const Geometry& a, const Geometry& b, bool alongZ, float axis)
+    {
+        const auto first = Edge(a.models[0], alongZ, axis), second = Edge(b.models[0], alongZ, axis);
+        Check(first.size() >= 33 && first.size() == second.size(), "Missing bank or terrain edge");
+        for (std::size_t i = 0; i < first.size(); ++i)
+            Check(!std::memcmp(&first[i], &second[i], sizeof(Vertex)), "Mismatched adjacent terrain vertices");
+    }
+
+    // Both sides are piecewise linear. Test every break point on each side
+    // against the height interval actually covered by the opposite skirt.
+    void MixedSeam(const Geometry& a, const Geometry& b, bool alongZ, float axis)
+    {
+        struct Interval
+        {
+            float low, high;
+        };
+        auto profile = [&](const Geometry& g) {
+            std::map<float, Interval> edge;
+            for (const auto& v : g.models.front().vertices)
+                if ((alongZ ? v.x : v.z) == axis)
+                {
+                    auto& s = edge.try_emplace(alongZ ? v.z : v.x, Interval{v.y, v.y}).first->second;
+                    s.low = std::min(s.low, v.y);
+                    s.high = std::max(s.high, v.y);
+                }
+            Check(edge.size() >= 33, "Incomplete edge profile");
+            return edge;
+        };
+        auto overlaps = [](const auto& source, const auto& other) {
+            unsigned samples = 0;
+            for (const auto& [x, strip] : source)
+            {
+                if (x < other.begin()->first || x > other.rbegin()->first)
+                    continue;
+                const auto right = other.lower_bound(x);
+                const auto left = right == other.begin() ? right : std::prev(right);
+                const float f = right == left ? 0 : (x - left->first) / (right->first - left->first);
+                const float bottom = std::lerp(left->second.low, right->second.low, f);
+                const float top = std::lerp(left->second.high, right->second.high, f);
+                Check(top >= strip.low && bottom <= strip.high, "Open edge between different detail levels");
+                ++samples;
+            }
+            Check(samples >= 17, "Neighbour profiles do not meet");
+        };
+        const auto first = profile(a), second = profile(b);
+        overlaps(first, second);
+        overlaps(second, first);
+    }
+
+    void Routes()
+    {
+        for (const auto shot : {"trail", "bank", "alpine", "lookout"})
+        {
+            const auto eye = BasinCamera(shot, 0, true);
+            Check(eye.y > std::max(0.f, BasinHeight(eye.x, eye.z)) + 1.4f, "Camera below the surface");
+        }
+        for (const bool large : {false, true})
+        {
+            auto last = BasinCamera("flight", 0, large);
+            float maxSpeed = 0, maxClimb = 0, previousClimb = 0;
+            for (int i = 1; i <= 5400; ++i)
+            {
+                const auto eye = BasinCamera("flight", i / 5400.f, large);
+                Check(std::abs(eye.x) < (large ? 1500 : 500) && std::abs(eye.z) < (large ? 2500 : 500),
+                      "Flight left map");
+                Check(eye.y >= std::max(0.f, BasinHeight(eye.x, eye.z)) + 1.6f, "Ground intersection");
+                Check(std::abs(eye.yaw - last.yaw) < .02f && std::abs(eye.pitch - last.pitch) < .02f, "Camera cut");
+                maxSpeed = std::max(maxSpeed, 60 * std::hypot(eye.x - last.x, eye.z - last.z));
+                const float climb = 60 * (eye.y - last.y);
+                Check(std::abs(climb - previousClimb) < .5f, "Abrupt vertical correction");
+                previousClimb = climb;
+                maxClimb = std::max(maxClimb, std::abs(climb));
+                last = eye;
+            }
+            Check(maxSpeed < (large ? 205 : 80), "Camera discontinuity");
+            std::cout << (large ? "Reach" : "Sector") << " 5400 poses, peak horizontal / vertical speed " << maxSpeed
+                      << " / " << maxClimb << " m/s\n";
+        }
+    }
+
+    void Rebuild(Tile tile)
+    {
+        std::size_t peak{};
+        const auto a = Sample(tile, peak);
+        (void)Sample({-32, -64, 32, 0}, peak);
+        const auto b = Sample(tile, peak);
+        Check(a.models.size() == b.models.size(), "Terrain material count changed");
+        for (std::size_t i = 0; i < a.models.size(); ++i)
+        {
+            const auto& m = a.models[i];
+            const auto& n = b.models[i];
+            Check(m.id == n.id && m.indices == n.indices && m.vertices.size() == n.vertices.size(),
+                  "Rebuilt terrain topology changed");
+            Check(!std::memcmp(m.vertices.data(), n.vertices.data(), m.vertices.size() * sizeof(Vertex)),
+                  "Rebuilt terrain changed");
+        }
+    }
+} // namespace
+
+int main()
+try
+{
+    Routes();
+    Rebuild({0, 0, 32, 0});
+    Rebuild({-128, -128, 128, 2});
+    Check(BasinHeight(0, -35) < 0 && BasinWoods(0, -35) == 0, "Invalid channel");
+    Check(BasinWoods(0, 16) == 0 && BasinWoods(-72, 88) == 0, "Obstructed landing");
+    float high = -1;
+    for (int z = -2480; z <= 2480; z += 40)
+        for (int x = -1480; x <= 1480; x += 40)
+        {
+            float y;
+            const auto cover = BasinWoods(float(x), float(z), y);
+            Check(cover >= 0 && cover <= 1 && y == BasinHeight(float(x), float(z)),
+                  "Terrain disagrees with tree anchors");
+            high = std::max(high, y);
+        }
+    Check(high > 150, "Expected distant high ground");
+    std::cout << "Highest sampled ground " << high << " m\n";
+    for (unsigned level = 0; level <= 5; ++level)
+    {
+        const float side = float(32u << level);
+        std::size_t peak{};
+        for (auto anchor : std::array<std::array<float, 2>, 6>{
+                 {{0, -35}, {46, 12}, {-72, 88}, {495, 647}, {-1007, -1652}, {-1450, 1944}}})
+        {
+            const float x = std::floor((anchor[0] + 512) / side) * side - 512;
+            const float z = std::floor((anchor[1] + 512) / side) * side - 512;
+            const auto a = Sample({x, z, side, level}, peak);
+            if (x + side < 1536)
+                Seam(a, Sample({x + side, z, side, level}, peak), true, x + side);
+            if (z + side < 2560)
+                Seam(a, Sample({x, z + side, side, level}, peak), false, z + side);
+            if (level)
+            {
+                std::size_t nextPeak{};
+                for (int half : {0, 1})
+                {
+                    const float step = side * .5f;
+                    if (x + side < 1536)
+                        MixedSeam(a, Sample({x + side, z + step * half, step, level - 1}, nextPeak), true, x + side);
+                    if (z + side < 2560)
+                        MixedSeam(a, Sample({x + step * half, z + side, step, level - 1}, nextPeak), false, z + side);
+                }
+            }
+        }
+        std::cout << "L" << level << " peak terrain vertices " << peak << "\n";
+        Check(peak < (level == 0   ? 50000
+                      : level == 1 ? 16000
+                      : level == 2 ? 14000
+                                   : 4096),
+              "Unexpected tile complexity");
+    }
+    Model blades;
+    GrassMap(blades);
+    Check(blades.albedo.size() == 512 * 512 * 4, "Grass mask shape");
+    unsigned coverage = 0;
+    for (unsigned i = 3; i < blades.albedo.size(); i += 4)
+        coverage += blades.albedo[i] > 109;
+    Check(coverage > 20000 && coverage < 166000, "Grass mask coverage out of range");
+    std::cout << "Grass mask " << coverage << "/262144 covered. Basin checks passed.\n";
+    return 0;
+}
+catch (const std::exception& e)
+{
+    std::cerr << e.what() << '\n';
+    return 1;
+}

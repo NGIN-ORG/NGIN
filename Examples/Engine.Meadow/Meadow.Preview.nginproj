@@ -4,6 +4,7 @@
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Serialization" />
       <Library Name="IO" />
+      <Library Name="Execution" />
     </Package>
     <Package Name="NGIN.World" Version="0.1" />
     <Package Name="NGIN.Assets" Version="0.1" />
@@ -22,6 +23,9 @@
     <Source Include="preview/Preview.cpp" />
     <Source Include="src/Geometry.cpp" />
     <Source Include="src/Renderer.cpp" />
+    <Source Include="src/Basin.cpp" />
+    <Source Include="src/Canopy.cpp" />
+    <Source Include="src/TileStream.cpp" />
   </Build>
   <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
     <File Include="shaders/**/*.hlsl" />
