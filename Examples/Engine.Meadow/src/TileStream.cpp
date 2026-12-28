@@ -29,8 +29,11 @@ namespace Meadow
         auto Generate(Tile tile, unsigned id, StreamSettings settings) -> TilePayload
         {
             Geometry geometry;
-            BuildBasin(tile, geometry);
             TilePayload data;
+            data.area = tile;
+            if (settings.grass > 0 && tile.level <= 3)
+                data.grass = std::make_unique<GrassGrid>();
+            BuildBasin(tile, geometry, data.grass.get());
             if (id <= PerRoot * (settings.size == LandscapeSize::Sector ? 1u : 15u))
                 data.stems =
                     BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy);
@@ -111,7 +114,8 @@ namespace Meadow
 
     auto TilePayload::Bytes() const -> std::uint64_t
     {
-        return vertices.size() * sizeof(TileVertex) + (indices.size() + mesh.words.size()) * sizeof(unsigned);
+        return vertices.size() * sizeof(TileVertex) + (indices.size() + mesh.words.size()) * sizeof(unsigned) +
+               (grass ? sizeof(GrassGrid) : 0);
     }
 
     struct TileStream::Impl

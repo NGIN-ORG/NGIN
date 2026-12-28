@@ -4,7 +4,6 @@ namespace Meadow
 {
     struct Tile;
     struct Geometry;
-    struct Model;
 
     enum class CrownMode
     {
@@ -18,10 +17,6 @@ namespace Meadow
         unsigned individual{}; // Explicit stems, not instances of a group proxy.
         unsigned proxies{};    // Groups or occupied voxels, not their source population.
     };
-
-    // Bake four branched sprays from the kit. The individual leaves use
-    // a separate scan with three columns and two rows.
-    void CanopyMap(Model& leaf);
 
     // Both counts include every logical stem assigned to this half-open tile.
     // BuildCanopy returns the same total at every resolution of a region.

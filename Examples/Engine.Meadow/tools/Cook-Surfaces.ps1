@@ -63,3 +63,13 @@ for ($i = 0; $i -lt $packs.Count; ++$i) {
     } finally { $stream.Dispose() }
     Copy-Item -LiteralPath $temporary -Destination (Join-Path $Output $packs[$i])
 }
+
+$branch = Join-Path $Cache 'SprayCook.exe'
+& clang-cl /std:c++latest /O2 /EHsc "$PSScriptRoot/SprayCook.cpp" "/Fo$Cache/SprayCook.obj" "/Fe$branch" /link windowscodecs.lib ole32.lib
+if ($LASTEXITCODE) { throw 'SprayCook compilation failed' }
+$oak = Join-Path $Cache 'LeafSet016_4K-JPG/LeafSet016_4K-JPG'
+$spray = Join-Path $Cache 'spray.png'
+& $branch $spray "$($oak)_Color.jpg" "$($oak)_Opacity.jpg"
+if ($LASTEXITCODE) { throw 'Oak spray assembly failed' }
+& $Cooker (Join-Path $Output 'spray.bin') 2048 color $spray
+if ($LASTEXITCODE) { throw 'Oak spray compression failed' }

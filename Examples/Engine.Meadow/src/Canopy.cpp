@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -270,33 +269,34 @@ namespace Meadow
             }
         }
 
-        // The four quadrants of CanopyMap carry entire sprays of leaves. Start
-        // each one on the bough and roll it independently around the shoot.
+        // The four quadrants of SprayCook carry branched oak sprays.
+        // Follow a twisting limb, folding the shoots on either side of
+        // its spine. Both tiers share the same root and terminal curve.
         void Bough(Model& out, Dice& d, V base, V shoot, float width, V tint, bool curve = false)
         {
             const auto across = Unit(NGIN::Math::Cross(shoot, Up));
-            const auto roll = d.Roll(-1.35f, 1.35f);
+            const auto roll = d.Roll(-1.17f, 1.17f);
             const auto right = across * std::cos(roll) + Unit(NGIN::Math::Cross(across, shoot)) * std::sin(roll);
             const auto back = Unit(NGIN::Math::Cross(right, shoot));
             const float length = std::sqrt(NGIN::Math::Dot(shoot, shoot));
             width = std::min(.89f * width, 1.08f * length);
             const unsigned slot = unsigned(d.Roll() * 4);
-            // Fold both sides about the main twig. One half can still
-            // catch light when the other spans a grazing angle.
-            const unsigned steps = curve ? 2 : 1;
+            const auto twist = (slot % 2 ? -.65f : .65f) + .21f * roll;
+            const unsigned steps = curve ? 3 : 1;
             for (unsigned row = 0; row <= steps; ++row)
             {
                 const float t = float(row) / steps;
-                const auto arch = back * (width * .43f * t * (1 - t));
+                const auto arch = (back + Up * .44f) * (width * .39f * t * (1 - t));
+                const float c = std::cos(t * twist), s = std::sin(t * twist);
+                const auto tangent = right * c + back * s, normal = back * c - right * s;
                 for (unsigned j = 0; j < 3; ++j)
                 {
                     const float u = j * .5f;
-                    const auto edge =
-                        right * ((u - .5f) * width) - back * (std::abs(u - .5f) * width * (.28f + .24f * t));
-                    const auto n = Unit(edge + shoot * (.27f + .42f * t) + Up * (.44f * width));
+                    const auto edge = (tangent * (u - .5f) - normal * (std::abs(u - .5f) * (.34f + .28f * t))) * width;
+                    const auto n = Unit(edge + shoot * (.27f + .42f * t) + (Up * .35f + normal * .22f) * width);
                     const auto index =
-                        VertexAt(out, base + shoot * t + arch + edge, n, tint * (.36f + .34f * t),
-                                 (slot % 2) * .5f + .003f + u * .494f, (slot / 2) * .5f + .497f - t * .494f, .28f * t);
+                        VertexAt(out, base + shoot * t + arch + edge, n, tint * (.39f + .44f * t),
+                                 (slot % 2) * .5f + .004f + u * .492f, (slot / 2) * .5f + .495f - t * .491f, .28f * t);
                     if (row && j)
                         out.indices.insert(out.indices.end(),
                                            {index - 4, index - 3, index, index, index - 1, index - 4});
@@ -417,6 +417,14 @@ namespace Meadow
                     Spray(meshes.leaves, random, branch, twig, color, 4);
                     const V tip = branch + axis * (.39f * width) + twig;
                     Bough(meshes.fronds, random, elbow, tip - elbow, width, color);
+                    if (j < 2)
+                    {
+                        // Break the low silhouette with a second leaf-bearing
+                        // shoot hanging out of the plane of the folded spray.
+                        const auto lateral = axis * .24f + side * (sign * .36f) - Up * .32f;
+                        Shoot(wood, elbow, elbow + lateral, bark, .017f);
+                        Spray(meshes.leaves, random, elbow, lateral, color, 4);
+                    }
                 }
             }
 
@@ -560,87 +568,6 @@ namespace Meadow
             }
         }
     } // namespace
-
-    void CanopyMap(Model& leaf)
-    {
-        if (leaf.albedo.size() != 512 * 512 * 4)
-            throw std::runtime_error("Canopy requires the 512px RGBA oak leaf atlas");
-
-        const auto source = leaf.albedo;
-        Dice d{0x195ac64bu};
-        for (int slot = 0; slot < 4; ++slot)
-        {
-            auto pixel = [&](int x, int y) {
-                return leaf.albedo.data() + 4 * (x + (slot % 2) * 256 + (y + (slot / 2) * 256) * 512);
-            };
-            for (int y = 0; y < 256; ++y)
-                for (int x = 0; x < 256; ++x)
-                {
-                    auto p = pixel(x, y);
-                    p[0] = 87;
-                    p[1] = 115;
-                    p[2] = 48;
-                    p[3] = 0;
-                }
-
-            auto twig = [&](float x, float y, float dx, float dy) {
-                for (int j = 0; j < 256; ++j)
-                {
-                    const auto t = j / 255.f;
-                    auto p = pixel(int(x + t * dx), int(y + t * dy));
-                    p[0] = 71;
-                    p[1] = 61;
-                    p[2] = 41;
-                    p[3] = 255;
-                }
-            };
-            // Inverse rotate a leaf from the original atlas. Preserve
-            // holes and translucent edges through the mip chain.
-            auto blade = [&](float cx, float cy, float angle, float length) {
-                const int src = int(d.Roll() * 4);
-                const float brightness = d.Roll(.78f, 1.12f);
-                const float c = std::cos(angle) / length, s = std::sin(angle) / length;
-                for (int y = std::max(3, int(cy - length)); y <= std::min(252, int(cy + length)); ++y)
-                    for (int x = std::max(3, int(cx - length)); x <= std::min(252, int(cx + length)); ++x)
-                    {
-                        const float u = .5f + ((x - cx) * s - (y - cy) * c) * 1.17f;
-                        const float v = .5f + (x - cx) * c + (y - cy) * s;
-                        if (u < 0 || v < 0 || u >= 1 || v >= 1)
-                            continue;
-                        const auto a = source.data() +
-                                       4 * (int(u * 256) + 256 * (src % 2) + (int(v * 256) + 256 * (src / 2)) * 512);
-                        auto p = pixel(x, y);
-                        if (a[3] < p[3] || !a[3])
-                            continue;
-                        for (int i = 0; i < 3; ++i)
-                            p[i] = static_cast<unsigned char>(std::min(255.f, a[i] * brightness));
-                        p[3] = a[3];
-                    }
-            };
-
-            const float lean = d.Roll(-17.f, 17.f);
-            twig(128, 251, lean, -225);
-            const int branches = 14 + slot;
-            for (int i = 0; i < branches; ++i)
-            {
-                const float t = .09f + .86f * i / (branches - 1);
-                const float x = 128 + t * lean, y = 251 - 225 * t;
-                const float sign = i % 2 ? 1.f : -1.f;
-                const float span = d.Roll(71.f, 98.f) * std::sqrt(1.f - t * t);
-                const float lift = d.Roll(28.f, 82.f) * (1.f - .78f * t);
-                twig(x, y, sign * span, -lift);
-                for (int j = 0; j < 11; ++j)
-                {
-                    const float a = d.Roll(-.45f, .45f) + (j % 2 ? .68f : -.85f);
-                    const float turn = std::atan2(-lift, sign * span) + a;
-                    const float f = (j + .6f) / 11;
-                    const float length = d.Roll(11.f, 23.f);
-                    blade(x + sign * f * span + std::cos(turn) * (.39f * length),
-                          y - f * lift + std::sin(turn) * (.39f * length), turn, length);
-                }
-            }
-        }
-    }
 
     auto CountStems(const Tile& tile, bool stress) -> unsigned
     {

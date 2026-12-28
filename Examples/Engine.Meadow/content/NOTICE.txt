@@ -9,7 +9,7 @@ The other models, terrain, placements and shaders were authored for NGIN.
 Alder Basin surface scans
 
 The colour, opacity, normal and packed surface maps in sward.bin,
-outcrop.bin and wood.bin were adapted from ambientCG (Lennart Demes).
+outcrop.bin, wood.bin and spray.bin were adapted from ambientCG (Lennart Demes).
 Released under CC0 1.0, https://docs.ambientcg.com/license/
 https://creativecommons.org/publicdomain/zero/1.0/
 

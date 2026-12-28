@@ -16,62 +16,7 @@ Texture2D<float4> skyMap : register(t11);
 #include "TileMask.hlsli"
 #endif
 
-float CloudLight(float3 world)
-{
-    float2 ground = world.xz - world.y * Sun.xz / max(Sun.y,0.05);
-    if(skyView.shadow.w>31) ground -= skyView.shadow.xz;
-    float2 offset = ground / 640;
-    float direct = cloudMap.SampleLevel(clampLinear,0.5+offset,0).r;
-    return lerp(direct,1 - 0.65 * skyView.weather.x,smoothstep(0.39,0.5,max(abs(offset.x),abs(offset.y))));
-}
-
-float RidgeLight(float3 world, float3 normal, float side)
-{
-    if (skyView.params.x < 0.5) return 1;
-    float4 area=skyView.shadow.w>31 ? float4(skyView.shadow.xyz,300) : float4(0,0,0,180);
-    float3 light=SunProjection(world+normal*area.w/side,Sun,area,side);
-    float edge=max(abs(light.x),abs(light.y));
-    if(edge>=1 || light.z<0 || light.z>1) return 1;
-    float2 t=(light.xy*float2(.5,-.5)+.5)*side-.5;
-    float2 f=frac(t);
-    int2 at=clamp(int2(floor(t)),0,int(side)-2);
-    float z=light.z-.45/side;
-    float a=step(z,ridgeMap.Load(int3(at,0)));
-    float b=step(z,ridgeMap.Load(int3(at+int2(1,0),0)));
-    float c=step(z,ridgeMap.Load(int3(at+int2(0,1),0)));
-    float d=step(z,ridgeMap.Load(int3(at+1,0)));
-    return lerp(lerp(lerp(a,b,f.x),lerp(c,d,f.x),f.y),1,smoothstep(.86,1,edge));
-}
-
-float Visibility(float3 world, float3 normal)
-{
-    uint width, height;
-    shadowMap.GetDimensions(width,height);
-    float texel = 2*skyView.shadow.w / width;
-    float slope = 1 - abs(dot(normal,Sun));
-    float3 samplePoint = world + normal * texel * (0.32 + 1.05 * slope);
-    float3 light = SunProjection(samplePoint,Sun,skyView.shadow,width);
-    float edge = max(abs(light.x), abs(light.y));
-    float farLight = edge>.82 || light.z<0 || light.z>1 ? RidgeLight(world,normal,width) : 1;
-    if (edge >= 1 || light.z < 0 || light.z > 1) return farLight;
-    float2 uv = (light.xy * float2(0.5,-0.5) + 0.5) * width - 0.5;
-    float2 f = frac(uv);
-    int2 base = int2(floor(uv));
-    float z = light.z - (0.65 + slope) * texel / (5*skyView.shadow.w);
-    float visibility = 0;
-    // 3x3 tent filter, centered between texels. Linear weights across the
-    // kernel prevent the sharp nine-step bands of a nearest-depth box filter.
-    [unroll] for (int y = -1; y <= 2; ++y)
-    {
-        [unroll] for (int x = -1; x <= 2; ++x)
-        {
-            float2 weight = 2 - abs(float2(x,y) - f);
-            int2 at = clamp(base + int2(x,y), 0, int(width)-1);
-            visibility += weight.x * weight.y * step(z, shadowMap.Load(int3(at,0)));
-        }
-    }
-    return lerp(visibility / 16, farLight, smoothstep(0.82, 1, edge));
-}
+#include "SunVisibility.hlsli"
 
 float3 Perturb(float3 n, float3 localNormal, float3 dx, float3 dy, float2 du, float2 dv)
 {
@@ -101,7 +46,7 @@ float4 main(Pixel p) : SV_Target0
     float2 tx = ddx(p.uv), ty = ddy(p.uv);
     if (material == 114) textureColor=albedo.SampleGrad(tiled,p.uv,tx,ty);
     float3 properties=float3(1,p.surface.y,.5);
-    if (material==101 || material==119 || material==118)
+    if (material==101 || material==119 || material==118 || material==120)
     {
         uint map=material==101?18:material==119?21:24;
         float2 scale=material==101?float2(1,.5):float2(1,1);
@@ -109,10 +54,9 @@ float4 main(Pixel p) : SV_Target0
         textureColor=scans[NonUniformResourceIndex(map)].SampleGrad(tiled,uv,tx*scale,ty*scale);
         float2 xy=scans[NonUniformResourceIndex(map+1)].SampleGrad(tiled,uv,tx*scale,ty*scale).xy;
         properties=scans[NonUniformResourceIndex(map+2)].SampleGrad(tiled,uv,tx*scale,ty*scale).rgb;
-        bump=TangentNormal(xy,material==118?.64:.97);
+        bump=TangentNormal(xy,map==24?.64:.97);
     }
     if (material == 102) textureColor=leafAtlas.SampleGrad(tiled,p.uv,tx,ty);
-    if (material == 106) textureColor=bladeAtlas.SampleGrad(tiled,p.uv,tx,ty);
     if (p.camera.w>0)
     {
         clip(textureColor.a-p.surface.w);
@@ -207,6 +151,17 @@ float4 main(Pixel p) : SV_Target0
 #ifdef WORLD_TILE
     if (model==115 || model==116)
         BasinGround(p,dx,dy,base,normal,ao,rough);
+    if(model==121)
+    {
+        float2 at=(p.uv-.5)*2;
+        float radius=length(at+float2(.08,-.06))+.05*Noise(at*3);
+        float rings=sin(152*radius+Noise(at*9)*3);
+        float grain=Noise(at*82);
+        float angle=atan2(at.y,at.x);
+        float split=1-smoothstep(.004,.03,abs(sin(angle*3+.4+.07*grain)));
+        base*=lerp(float3(.172,.084,.032),float3(.37,.228,.117),smoothstep(.2,.82,radius));
+        base*=(.73+.16*rings+.38*grain)*(1-.82*split*smoothstep(.38,.84,radius));
+    }
 #else
     if (model==116 || (model==115 && abs(surfaceNormal.y)<.69))
         Outcrop(base,normal,local,dx,dy,footprint);
@@ -246,10 +201,8 @@ float4 main(Pixel p) : SV_Target0
     if (grass)
     {
 #ifdef WORLD_TILE
-        float h = saturate(model==106?p.uv.y:p.localWind.w);
+        float h = saturate(p.localWind.w);
         ao *= .55 + .45*sqrt(h);
-        if(model==106)
-            base*=float3(1.38,1.42,1.12);
 #else
         float h = saturate(p.localWind.w);
         ao *= 0.28 + 0.72 * sqrt(h);
@@ -301,6 +254,11 @@ float4 main(Pixel p) : SV_Target0
         hemi = AmbientSky() * .54;
         diffuse = 0.47*(0.5+0.5*dot(p.normal,Sun));
         transmission = 0;
+#ifdef WORLD_TILE
+        // Keep the baked crown's sun-facing green close to a filtered
+        // branch spray as groups take over at the tree line.
+        base*=float3(.74,.82,.95);
+#endif
     }
     float3 direct = vis * SunlightColor();
     float3 halfVector = normalize(Sun + eye + float3(0,0.0001,0));

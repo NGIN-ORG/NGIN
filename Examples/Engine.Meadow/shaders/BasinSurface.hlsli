@@ -59,7 +59,9 @@ void BasinGround(Pixel p,float3 dx,float3 dy,inout float3 base,inout float3 n,in
         // up repeating clumps without a discontinuity in derivatives.
         float2 offset=float2(Noise(pos*.32),Noise(pos*.32+31))*.29;
         soil=GroundLayer(0,pos+offset,gx,gy,n,dx,dy,.31,float2(.8,.6));
-        soil.color*=float3(.94,1.04,.81);
+        soil.color*=float3(.59,.68,.81);
+        float lush=Noise(pos*.19)+.46*Noise(pos*.8);
+        soil.color*=lerp(float3(.59,.75,.91),float3(1.08,1.03,1),smoothstep(.27,1.3,lush));
         float path=saturate(p.uv.x+(fleck*.96)*p.uv.x*(1-p.uv.x));
         float litter=saturate(p.uv.y+(.5-season+fleck)*p.uv.y*(1-p.uv.y));
         [branch] if (litter>.005 && wetBank<1)
@@ -88,15 +90,23 @@ void BasinGround(Pixel p,float3 dx,float3 dy,inout float3 base,inout float3 n,in
         float3 w=up*up;
         w*=w;
         w/=max(.001,w.x+w.y+w.z);
+        // Break up repeated joints across a whole ridge while keeping
+        // fine relief and mip selection independent of the camera.
         float scale=.235;
-        SampledSoil a=ProjectScan(15,at.zy*scale,dx.zy*scale,dy.zy*scale,n,dx,dy,1.03);
-        SampledSoil b=ProjectScan(15,at.xz*scale,dx.xz*scale,dy.xz*scale,n,dx,dy,1.03);
-        SampledSoil c=ProjectScan(15,at.xy*scale,dx.xy*scale,dy.xy*scale,n,dx,dy,1.03);
+        float strata=at.y+.17*at.x-.08*at.z;
+        float ridge=Noise(pos*.037+at.y*.016);
+        float flake=Noise(float2(dot(pos,float2(.14,.08)),strata*.53+ridge));
+        float3 shifted=at+float3(season+ridge,flake*.45+ridge*2,season-ridge);
+        SampledSoil a=ProjectScan(15,shifted.zy*scale,dx.zy*scale,dy.zy*scale,n,dx,dy,1.03);
+        SampledSoil b=ProjectScan(15,shifted.xz*scale,dx.xz*scale,dy.xz*scale,n,dx,dy,1.03);
+        SampledSoil c=ProjectScan(15,shifted.xy*scale,dx.xy*scale,dy.xy*scale,n,dx,dy,1.03);
         SampledSoil face;
         face.color=(a.color*w.x+b.color*w.y+c.color*w.z)*(.55+8*tint);
+        float vein=smoothstep(.03,.13,abs(flake-.36));
+        face.color*=lerp(float3(.55,.61,.67),float3(1.35,1.22,1.07),ridge)*(.69+.56*flake+.22*vein);
         face.normal=normalize(a.normal*w.x+b.normal*w.y+c.normal*w.z);
         face.properties=a.properties*w.x+b.properties*w.y+c.properties*w.z;
-        float moss=p.surface.x==116?p.uv.x:saturate(1-rock);
+        float moss=p.surface.x==116?p.uv.x:saturate(1-rock+.47*ridge);
         moss*=smoothstep(.17,.85,n.y)*saturate(.88+fleck*1.4);
         [branch] if(moss>.01)
         {

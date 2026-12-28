@@ -46,7 +46,9 @@ def statistics(log, world, budget, mesh):
     check(0 < jobs <= 12 and denied == pending == fallback == 0, "Stream failed to settle")
     check(bool(groups) == mesh, "Requested mesh path unavailable or unexpected mesh dispatch")
     check(shadows == (4, 4) and "Identical repeat image" in log, "Missing verification views or shadows")
-    return stems, selected, visible, triangles
+    surfaces, grass = fields(r"^Surface bytes (\d+), grass triangles (\d+)$")
+    check(0 < surfaces <= 164 * MIB and grass <= triangles, "Bad surface or field accounting")
+    return stems, selected, visible, triangles, surfaces, grass
 
 
 def compare(reference, actual, label):
@@ -100,6 +102,30 @@ def main():
                    for mode in ("cluster", "impostor", "voxel")]
         check(len({stats[0] for _, stats in samples}) == 1, "Proxy mode changed the population")
         check(len({pixels for pixels, _ in samples}) == 3, "Proxy mode had no visible effect")
+
+        # Isolate grass, surface mips and geometry selection independently.
+        # At 65 m the old grass shader had already removed every blade.
+        for height in ("1.55", "65"):
+            pose = ("--at", "0", "16", height, "0", "-47")
+            lit, state = capture("reach", "cluster", *pose)
+            bare, off = capture("reach", "cluster", *pose, "--grass", "0")
+            check(lit != bare and state[5] > 0 == off[5], f"No grass response at {height} m")
+            check(state[:3] == off[:3] and state[4] == off[4], "Grass changed other budgets")
+            if height == "1.55":
+                low, compact = capture("reach", "cluster", *pose, "--textures", "12")
+                check(0 < compact[4] <= 12 * MIB < state[4] and low != lit,
+                      "Top mip budget had no effect")
+                check(state[:4] == compact[:4] and state[5] == compact[5], "Mip cap changed geometry")
+
+        pose = ("--shot", "trail", "--textures", "24", "--grass", "0.8")
+        before, a = capture("sector", "cluster", *pose, "--profile", "ultra")
+        after, b = capture("sector", "cluster", "--profile", "ultra", *pose)
+        check(a == b and a[4] <= 24 * MIB and a[5], "Profile overrode explicit options")
+        compare(before, after, "Profile argument order")
+        for key, value in [("--textures", "7"), ("--grass", "nan"), ("--profile", "unknown")]:
+            invalid = subprocess.run([GAME, "--world", "sector", key, value, "--frames", "1"],
+                                     capture_output=True, timeout=30)
+            check(invalid.returncode != 0, f"Accepted {key} {value}")
     print(f"Alder Basin streaming, culling and mesh checks passed on {args.api}")
 
 

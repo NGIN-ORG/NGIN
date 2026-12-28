@@ -37,13 +37,13 @@ Pixel ProjectTile(uint index)
     float2 xy=float2(dot(c.rightAspect.xyz,delta)/c.rightAspect.w,dot(c.upDebug.xyz,delta));
     Pixel o;
     o.position=float4(xy/c.forwardTan.w,.045,dot(c.forwardTan.xyz,delta));
-    if(c.params.y>0 && (model==117 || model==106 || model==107)) o.position=float4(0,0,-1,1);
+    if(c.params.y>0 && (model==117 || model==107)) o.position=float4(0,0,-1,1);
     o.world=world;
     o.normal=float3(v.nx,v.ny,v.nz);
     o.uv=float2(v.u,v.v);
     o.color=float4(v.r,v.g,v.b,1);
     o.camera=float4(c.eyeTime.xyz,c.upDebug.w);
-    bool masked=model==114 || model==102 || model==106 || model==118;
+    bool masked=model==114 || model==102 || model==118 || model==120;
     o.surface=float4(model,masked?.68:.84,0,masked?.43:.001);
     o.emissionMetal=tileDraws[6+(tv.material>>8)];
     o.localWind=float4(v.x,v.y,v.z,v.wind);

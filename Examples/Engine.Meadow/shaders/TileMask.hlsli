@@ -1,5 +1,4 @@
 Texture2D<float4> leafAtlas : register(t12);
-Texture2D<float4> bladeAtlas : register(t13);
 
 // Each family partitions [0,1) recursively. A sample belongs to exactly
 // one representation, including during simultaneous nested transitions.

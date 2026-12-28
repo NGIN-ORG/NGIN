@@ -3,6 +3,7 @@
 #include "Tile.hpp"
 #include "Canopy.hpp"
 #include "TileMesh.hpp"
+#include "Basin.hpp"
 #include <array>
 #include <functional>
 #include <memory>
@@ -25,7 +26,7 @@ namespace Meadow
         float detail{1};
         bool mesh{}, cold{};
         bool authored{}, temporal{true};
-        unsigned textureMiB{160};
+        unsigned textureMiB{164};
         float grass{1.f};
     };
 
@@ -40,6 +41,8 @@ namespace Meadow
         std::vector<TileVertex> vertices;
         std::vector<unsigned> indices;
         TileMesh mesh;
+        std::unique_ptr<GrassGrid> grass;
+        Tile area{};
         std::array<float, 3> center{}, half{};
         unsigned stems{};
         CanopyStats canopy{};

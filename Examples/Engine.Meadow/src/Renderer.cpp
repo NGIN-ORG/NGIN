@@ -12,6 +12,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <numbers>
@@ -566,7 +567,7 @@ namespace Meadow
         {
             Storage arena;
             std::vector<Batches> batches;
-            Dynamic camera, farCamera, mirrorCamera, tileMasks;
+            Dynamic camera, farCamera, mirrorCamera, tileMasks, field;
             G::QueuePoint last{};
 
             Slot(G::Device& device, std::size_t count) : arena(device), batches(count) {}

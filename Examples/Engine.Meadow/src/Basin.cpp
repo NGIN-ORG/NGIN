@@ -219,6 +219,38 @@ namespace Meadow
             }
         };
 
+        // A river triangle with extra edge samples can lie below the regular
+        // grass grid. At each end of its edges and where they cross the grid
+        // diagonal, compare both planes. A linear difference peaks at one
+        // of these points. Leave the unsupported cell bare.
+        void CheckSupport(GrassGrid& grid, int x, float origin, float step, const Vertex& a, const Vertex& b,
+                          const Vertex& c)
+        {
+            const float za = (a.z - origin) / step, zb = (b.z - origin) / step, zc = (c.z - origin) / step;
+            if (za == std::floor(za) && zb == std::floor(zb) && zc == std::floor(zc))
+                return;
+            const int z = std::clamp(int((za + zb + zc) / 3), 0, 31);
+            auto& row = grid.samples[z];
+            auto& next = grid.samples[z + 1];
+            const float h0 = row[x].height, h1 = row[x + 1].height, h2 = next[x + 1].height, h3 = next[x].height;
+            // a and b are on the left and right columns respectively.
+            const V p{0, a.y, za - z}, q{1, b.y, zb - z}, r{c.x == a.x ? 0.f : 1.f, c.y, zc - z};
+            auto detached = [&](V u, V v) {
+                if (TriangleHeight(h0, h1, h2, h3, u.X(), u.Z()) > u.Y() + .06f)
+                    return true;
+                const float f = u.Z() - u.X(), g = v.Z() - v.X();
+                if (f * g >= 0)
+                    return false;
+                const float t = f / (f - g);
+                return std::lerp(h0, h2, std::lerp(u.X(), v.X(), t)) > std::lerp(u.Y(), v.Y(), t) + .06f;
+            };
+            if (detached(p, q) || detached(q, r) || detached(r, p))
+            {
+                row[x].density = row[x + 1].density = 0;
+                next[x].density = next[x + 1].density = 0;
+            }
+        }
+
         // Triangle strips along the river. Keep the two banks and cliff lip
         // sampled on the wide grids too, where one cell could bridge the stream.
         // Share normals along every tile edge, regardless of spacing.
@@ -316,6 +348,9 @@ namespace Meadow
                     };
                     auto tri = [&](Sample& a, Sample& b, Sample& c) {
                         soil.indices.insert(soil.indices.end(), {a.land, b.land, c.land});
+                        if (step >= 2 && (count > 33 || last > 33))
+                            CheckSupport(plot.grid, i - 1, tile.z, step, soil.vertices[a.land], soil.vertices[b.land],
+                                         soil.vertices[c.land]);
                         if (std::min({soil.vertices[a.land].y, soil.vertices[b.land].y, soil.vertices[c.land].y}) <=
                             .3f)
                             water.indices.insert(water.indices.end(), {wet(a), wet(b), wet(c)});
@@ -376,6 +411,51 @@ namespace Meadow
             }
         }
 
+        // The river cuts through inclined beds. Unlike the loose stones below,
+        // a bed has a continuous strike, angular joints and a worn lower lip.
+        void Fracture(Model& rock, Dice& rng, V at, V size, float tilt, float light, float moss)
+        {
+            const float dip = .21f * Noise(at.X() * .047f, at.Y() * .085f) - .09f;
+            const float fault = rng.Next(-.57f, .45f);
+            const float slip = rng.Next(-.36f, .42f);
+            const V tint = V{.207f, .192f, .17f} * light;
+            const unsigned k = Put(rock, at - Up * size.Y(), Up * (-1.f), tint * .29f);
+            for (unsigned i = 0; i < 5; ++i)
+            {
+                const float f = float(i) * .5f - 1;
+                const float u = f + (std::abs(f) < 1 ? rng.Next(-.16f, .16f) : 0);
+                const float chip = rng.Next(-.16f, .16f);
+                const float x = u * size.X();
+                const float h = size.Y() * (1 + chip);
+                const float top = at.Y() + dip * x;
+                const float face = size.Z() * (.81f + fault * u - .43f * u * u + chip);
+                const float reach = at.Z() + tilt * x + face;
+                const float turn = std::clamp((.88f * u - fault) * size.Z() / size.X() - tilt, -2.f, 2.f);
+                const V wall = Normal(V{turn, -.05f + chip, 1});
+                const V ledge = Normal(V{-dip, 1, .24f});
+                const float value = .94f + .68f * chip;
+                const float lichen = moss * std::clamp(.81f + .45f * u + chip, 0.f, 1.f);
+                const unsigned p =
+                    Put(rock, V{at.X() + x - slip * h, top - 1.28f * h, reach - .24f * size.Z()}, wall, tint * .31f);
+                Put(rock, V{at.X() + x - .63f * slip * h, top - .64f * h, reach + chip}, wall, tint * (.75f * value));
+                Put(rock, V{at.X() + x + .84f * slip * h, top + .73f * h, reach - slip * h}, wall, tint * value,
+                    .27f * lichen);
+                Put(rock, V{at.X() + x + slip * h, top + .96f * h, reach - slip * h - .13f * size.Z()}, ledge,
+                    tint * 1.14f, lichen);
+                Put(rock, V{at.X() + x, top + 1.03f * h, at.Z() + tilt * x - .44f * size.Z()}, ledge, tint * .81f,
+                    lichen);
+                if (i)
+                {
+                    for (unsigned j = 0; j < 4; ++j)
+                        Quad(rock, p + j - 5, p + j, p + j + 1, p + j - 4);
+                    rock.indices.insert(rock.indices.end(), {k, p, p - 5, k, p - 1, p + 4});
+                }
+                if (!i || i == 4)
+                    for (unsigned j = 0; j < 4; ++j)
+                        rock.indices.insert(rock.indices.end(), {k, p + j, p + j + 1});
+            }
+        }
+
         void Scree(const Tile& tile, Model& rock)
         {
             if (tile.level > 2)
@@ -395,15 +475,15 @@ namespace Meadow
                 const float low = channel.Height(z + 3);
                 for (float y = low; y < high;)
                 {
-                    const float h = std::min(high - y, .49f + 4.1f * std::pow(rng.Next(), 2.13f));
+                    const float h = std::min(high - y, .58f + 4.92f * std::pow(rng.Next(), 2.16f));
                     if (h < .2f)
                         break;
                     const float bed = Noise(.078f * x, .27f * y + .07f * x);
                     const float ledge = reach + bed * 1.24f + rng.Next(-.81f, .81f);
                     const float drift = .16f * (y - .52f * high) + rng.Next(-.83f, .83f);
-                    const V size{rng.Next(.92f, 3.54f), h * .65f, rng.Next(1.5f, 3.17f)};
+                    const V size{rng.Next(1.51f, 4.95f), h * .69f, rng.Next(1.5f, 3.15f)};
                     const float light = (.93f + .26f * bed + rng.Next(-.22f, .13f)) * (.48f + .52f * Smooth(1, 11, y));
-                    if (rng.Next() < .78f)
+                    if (rng.Next() < .71f)
                     {
                         // Keep the bottom of every overhang embedded, even when
                         // the lip turns away from this column or erodes into a gully.
@@ -417,7 +497,7 @@ namespace Meadow
                         {
                             const float tilt = (Valley(bank.x + 1).river - Valley(bank.x - 1).river) * .5f;
                             const float moss = Smooth(-.05f, .79f, bed + .3f * slope);
-                            Stone(rock, rng, V{bank.x, y + .46f * h, anchor}, size, tilt, light, moss);
+                            Fracture(rock, rng, V{bank.x, y + .46f * h, anchor}, size, tilt, light, moss);
                         }
                     }
                     y += h;
@@ -459,15 +539,17 @@ namespace Meadow
 
         // A bark tube with splintered, lighter ends. The same geometry
         // persists into the parent tile for fallen trunks and branch stubs.
-        void Limb(Model& wood, V start, V end, float radius, float taper, unsigned sides, float phase)
+        void Limb(Model& wood, V start, V end, float radius, float taper, unsigned sides, float phase,
+                  Model* section = nullptr)
         {
             const V delta = end - start, axis = Normal(delta);
             const V right = Normal(NGIN::Math::Cross(Up, axis)), top = NGIN::Math::Cross(axis, right);
             const V bark{.74f, .64f, .52f};
-            const V heart{1.9f, 1.42f, .98f};
+            auto& cap = section ? *section : wood;
+            const V heart = section ? V{1.f, .94f, .86f} : V{1.9f, 1.42f, .98f};
             const float length = std::sqrt(NGIN::Math::Dot(delta, delta));
-            const auto k = Put(wood, start, axis * (-1.f), heart, .43f, .28f);
-            Put(wood, end, axis, heart, .43f, .28f);
+            const auto k = Put(cap, start, axis * (-1.f), heart, .5f, .5f);
+            Put(cap, end, axis, heart, .5f, .5f);
             for (unsigned j = 0; j <= sides; ++j)
             {
                 const float u = float(j) / sides, a = Tau * u + phase;
@@ -476,17 +558,27 @@ namespace Meadow
                 const V rim = n * (radius * (1 + .1f * ridge));
                 const float green = Smooth(.24f, .94f, n.Y()) * (.53f + .39f * ridge);
                 const V tone = (bark + V{-.29f, .07f, -.21f} * green) * (.71f + .33f * n.Y() + .08f * ridge);
-                const auto p = Put(wood, start + rim + axis * (.17f * radius * ridge), n, tone, u, 0);
-                Put(wood, end + rim * taper - axis * (.36f * radius * ridge), n, tone, u, length * .64f);
+                const V a0 = start + rim + axis * (.17f * radius * ridge);
+                const V a1 = end + rim * taper - axis * (.36f * radius * ridge);
+                const auto p = Put(wood, a0, n, tone, u, 0);
+                Put(wood, a1, n, tone, u, length * .64f);
+                unsigned edge = p;
+                if (section)
+                {
+                    // A planar chart isolates growth rings from the bark seam.
+                    const float x = .5f + .49f * std::cos(a), y = .5f + .49f * std::sin(a);
+                    edge = Put(cap, a0, axis * (-1.f), heart * .77f, x, y);
+                    Put(cap, a1, axis, heart * .72f, x, y);
+                }
                 if (j)
                 {
                     Quad(wood, p - 2, p, p + 1, p - 1);
-                    wood.indices.insert(wood.indices.end(), {k, p, p - 2, k + 1, p - 1, p + 1});
+                    cap.indices.insert(cap.indices.end(), {k, edge, edge - 2, k + 1, edge - 1, edge + 1});
                 }
             }
         }
 
-        void Deadwood(Model& wood, float x, float z, float angle, float span, float r)
+        void Deadwood(Model& wood, Model& section, float x, float z, float angle, float span, float r)
         {
             const V along{std::cos(angle), 0, std::sin(angle)};
             const V side{-along.Z(), 0, along.X()};
@@ -503,7 +595,7 @@ namespace Meadow
             if (std::abs(a.Y() - b.Y()) > .52f * span || std::min(a.Y(), b.Y()) < .18f ||
                 Footfall(a.X(), a.Z()) > .05f || Footfall(b.X(), b.Z()) > .05f)
                 return;
-            Limb(wood, a, b, r, .62f, 9, angle);
+            Limb(wood, a, b, r, .62f, 9, angle, &section);
             for (int j = 0; j < 3; ++j)
             {
                 const float lean = j % 2 ? -1.f : 1.f;
@@ -516,7 +608,7 @@ namespace Meadow
         // One seeded patch per eight-metre cell, shared across tile levels.
         // Place stone clusters along a common fracture, with the loose
         // fragments retained only at walking distance.
-        void Patches(const Tile& tile, Model& rock, Model& wood)
+        void Patches(const Tile& tile, Model& rock, Model& wood, Model& section)
         {
             for (int i = 0; i < int(tile.size); i += 8)
                 for (int j = 0; j < int(tile.size); j += 8)
@@ -533,7 +625,7 @@ namespace Meadow
                     if (rng.Next() < .32f * woodiness)
                     {
                         const float span = rng.Next(1.7f, 4.4f);
-                        Deadwood(wood, x, z, angle, span, rng.Next(.12f, .29f));
+                        Deadwood(wood, section, x, z, angle, span, rng.Next(.12f, .29f));
                         continue;
                     }
                     if (rng.Next() > .21f + .23f * woodiness + .35f * ridge + .19f * bed)
@@ -557,10 +649,28 @@ namespace Meadow
             // The trail turns between a fallen alder and a mossy boulder.
             if (tile.x <= -66 && tile.x + tile.size > -66 && tile.z <= 84 && tile.z + tile.size > 84)
             {
-                Deadwood(wood, -66, 84, -.23f, 4.6f, .37f);
+                Deadwood(wood, section, -66, 84, -.23f, 4.6f, .37f);
                 Dice rng{170819};
                 Stone(rock, rng, V{-67, BasinHeight(-67, 89.6f) - .15f, 89.6f}, V{.88f, .76f, .74f}, -.24f, .89f, .94f);
             }
+        }
+
+        // Keep a narrow gutter around each 3 x 2 leaf scan. Subdivide along
+        // the midrib so leaves curl without shearing their texture.
+        template <class Draw> void OakLeaf(Model& out, unsigned cell, Draw draw)
+        {
+            const unsigned k = unsigned(out.vertices.size());
+            for (unsigned j = 0; j < 3; ++j)
+                for (unsigned i = 0; i < 3; ++i)
+                {
+                    const float along = j * .5f, across = i * .5f;
+                    const float u = (cell % 3 + .014f + .972f * across) / 3,
+                                v = (cell / 3 + .939f - .924f * along) * .5f;
+                    draw(along, 2 * across - 1, u, v);
+                    const unsigned q = k + 3 * j + i;
+                    if (i && j)
+                        Quad(out, q - 4, q - 3, q, q - 1);
+                }
         }
 
         // Gravel collects at the edges of the worn trail. Put crumpled leaves
@@ -599,21 +709,16 @@ namespace Meadow
                         const float dx = std::cos(a) * length, dz = std::sin(a) * length;
                         const float ox = u + rng.Next(-.36f, .36f), oz = v + rng.Next(-.36f, .36f);
                         const float age = rng.Next();
-                        const V color = V{.21f, .071f, .015f} + V{.16f, .18f, .038f} * age;
-                        auto leaf = [&](float along, float across, float curl, float tint) {
+                        const V color = V{.38f, .085f, .097f} + V{.47f, .18f, .17f} * age;
+                        const unsigned cell = unsigned(a * 6 / Tau) % 6;
+                        OakLeaf(fallen, cell, [&](float t, float side, float s, float v) {
+                            const float along = 2 * t - 1, across = .69f * side;
                             const float du = along * dx - across * dz, dv = along * dz + across * dx;
+                            const float curl = .005f + length * (.11f * std::abs(side) + .19f * t * t * age);
                             const V p{tile.x + ox + du, plot.GroundAt(ox + du, oz + dv) + curl, tile.z + oz + dv};
-                            return Put(fallen, p, Up, color * tint);
-                        };
-                        const auto c = leaf(0, 0, .009f, .58f);
-                        leaf(1, .07f, .012f + .024f * age, .94f);
-                        leaf(.16f, .37f, .015f, 1.09f);
-                        leaf(-.42f, .48f, .023f, .86f);
-                        leaf(-.91f, 0, .004f, .69f);
-                        leaf(-.48f, -.39f, .011f, .72f);
-                        leaf(.26f, -.31f, .021f, .92f);
-                        for (unsigned j = 0; j < 6; ++j)
-                            fallen.indices.insert(fallen.indices.end(), {c, c + j + 1, c + (j + 1) % 6 + 1});
+                            const V n = Normal(Up + V{dz, 0, -dx} * (side * .27f / length));
+                            Put(fallen, p, n, color * (.63f + .24f * t + .11f * side), s, v);
+                        });
                     }
                 }
         }
@@ -629,8 +734,8 @@ namespace Meadow
             const V axis{std::sin(angle), 0, std::cos(angle)};
             const V green{.096f, .15f, .018f};
             const V top = Up * h + axis * rng.Next(-.14f, .14f);
-            const unsigned k = Plant(flowers, root, axis * .005f, Up, green, 0);
-            Plant(flowers, root, axis * (-.005f), Up, green, 0);
+            const unsigned k = Plant(flowers, root, axis * .0035f, Up, green, 0);
+            Plant(flowers, root, axis * (-.0035f), Up, green, 0);
             Plant(flowers, root, top - axis * .003f, Up, green, h);
             Plant(flowers, root, top + axis * .003f, Up, green, h);
             Quad(flowers, k, k + 1, k + 2, k + 3);
@@ -639,37 +744,38 @@ namespace Meadow
             const V tone = rng.Next() < .29f ? V{.88f, .84f, .71f} : V{.84f, .41f, .026f};
             const float radius = rng.Next(.022f, .049f);
             const unsigned centre = Plant(flowers, root, top, light, V{.49f, .193f, .012f}, h);
-            for (unsigned j = 0; j < 7; ++j)
+            for (unsigned j = 0; j < 5; ++j)
             {
-                const float a = Tau * j / 7;
+                const float a = angle + Tau * j / 5;
                 const V stem = (axis - Up * .54f) * std::cos(a) + side * std::sin(a);
                 const V across = side * std::cos(a) - (axis - Up * .54f) * std::sin(a);
                 const float curl = rng.Next();
                 const V tip = top + stem * (radius * (.78f + .31f * curl)) + light * (.003f + .019f * curl);
-                const unsigned p = Plant(flowers, root, tip - across * (radius * .31f), light, tone, h);
-                Plant(flowers, root, tip + across * (radius * .29f), light, tone * .85f, h);
-                flowers.indices.insert(flowers.indices.end(), {centre, p, p + 1});
+                const unsigned p = Plant(flowers, root, tip - across * (radius * .39f), light, tone, h);
+                Plant(flowers, root, tip + stem * (.21f * radius), Normal(light - stem * .21f), tone * 1.04f, h);
+                Plant(flowers, root, tip + across * (radius * .37f), light, tone * .85f, h);
+                Quad(flowers, centre, p, p + 1, p + 2);
             }
         }
 
-        void Rosette(Model& flowers, Dice& rng, V root, float angle)
+        void Rosette(Model& leaves, Dice& rng, V root, float angle)
         {
-            const float size = rng.Next(.11f, .38f);
-            for (int j = 0; j < 6; ++j)
+            const float size = rng.Next(.09f, .29f);
+            for (int j = 0; j < 5; ++j)
             {
                 const float a = angle + j * 2.39996f;
-                const V d{std::sin(a), 0, std::cos(a)}, s{d.Z(), 0, -d.X()};
-                const V n = Normal(Up - d * .31f);
-                const V tone = V{.043f, .15f, .024f} * rng.Next(.53f, 1.21f);
-                const float span = size * rng.Next(.82f, 1.2f);
-                const V centre = d * (span * .65f) + Up * (size * .88f);
-                const auto k = Plant(flowers, root, V{0, 0, 0}, n, tone * .34f, 0);
-                Plant(flowers, root, centre - s * (span * .18f), Normal(n - s * .34f), tone * .9f, size * .46f);
-                Plant(flowers, root, centre + Up * .02f, n, tone * 1.14f, size * .46f);
-                Plant(flowers, root, centre + s * (span * .18f), Normal(n + s * .34f), tone * .78f, size * .46f);
-                Plant(flowers, root, d * span + Up * (size * .61f), Normal(n + d * .49f), tone, size * .71f);
-                flowers.indices.insert(flowers.indices.end(),
-                                       {k, k + 1, k + 2, k, k + 2, k + 3, k + 1, k + 4, k + 2, k + 2, k + 4, k + 3});
+                const V d{std::sin(a), 0, std::cos(a)}, side{d.Z(), 0, -d.X()};
+                const V tone = V{.21f, .31f, .29f} * rng.Next(.51f, 1.21f);
+                const float span = size * rng.Next(.78f, 1.31f);
+                const float lift = rng.Next(.54f, 1.13f);
+                const auto cell = unsigned(rng.Next() * 6);
+                OakLeaf(leaves, cell, [&](float t, float across, float u, float v) {
+                    const float fold = .092f * std::abs(across);
+                    const V p = d * (span * t) + side * (span * .34f * across) +
+                                Up * (span * (t * (lift + 1.12f * (1 - t)) + fold));
+                    const V n = Normal(Up + d * (2.24f * t - lift - 1.12f) - side * (.29f * across));
+                    Put(leaves, root + p, n, tone * (.43f + .59f * t), u, v, span * t * .42f);
+                });
             }
         }
 
@@ -700,7 +806,7 @@ namespace Meadow
             }
         }
 
-        void Cover(const Tile& tile, const Plot& plot, Model& flowers)
+        void Cover(const Tile& tile, const Plot& plot, Model& flowers, Model& leaves)
         {
             flowers.vertices.reserve(5600);
             flowers.indices.reserve(10100);
@@ -724,10 +830,10 @@ namespace Meadow
                     const float damp = std::max(1 - Smooth(0, 4, y), shade);
                     const float h = rng.Next(.36f, .71f) * (1 - .61f * path);
                     const V root{x, y - .017f, z};
-                    if (rng.Next() < .32f * Smooth(-.21f, .54f, patch) * (1 - .87f * damp))
+                    if (rng.Next() < .58f * Smooth(-.31f, .54f, patch) * (1 - .87f * damp))
                     {
                         Blossom(flowers, rng, root, h);
-                        if (patch > .4f)
+                        if (patch > .17f)
                         {
                             const float a = u + rng.Next(-.29f, .29f), b = v + rng.Next(-.29f, .29f);
                             Blossom(flowers, rng, V{a + tile.x, plot.GroundAt(a, b) - .017f, b + tile.z}, h * .76f);
@@ -739,7 +845,7 @@ namespace Meadow
                         if (patch < -.21f && damp > .27f)
                             Fern(flowers, root, angle, h + .14f);
                         else
-                            Rosette(flowers, rng, root, angle);
+                            Rosette(leaves, rng, root, angle);
                     }
                 }
         }
@@ -816,7 +922,7 @@ namespace Meadow
     {
         // Do not share PRNG state between jobs. A tile rebuilt after eviction
         // must agree with the original regardless of its neighbours' order.
-        geometry.models.reserve(geometry.models.size() + 5);
+        geometry.models.reserve(geometry.models.size() + 7);
         auto layer = [&](unsigned id) -> Model& {
             auto& m = geometry.models.emplace_back();
             m.id = id;
@@ -836,12 +942,16 @@ namespace Meadow
         if (tile.level <= 1)
         {
             auto& wood = layer(101);
-            Patches(tile, rock, wood);
+            auto& section = layer(121);
+            Patches(tile, rock, wood, section);
             if (!tile.level)
             {
                 auto& flowers = layer(107);
-                Cover(tile, plot, flowers);
-                Litter(tile, plot, rock, wood, flowers);
+                auto& leaves = layer(120);
+                leaves.vertices.reserve(4700);
+                leaves.indices.reserve(12500);
+                Cover(tile, plot, flowers, leaves);
+                Litter(tile, plot, rock, wood, leaves);
             }
         }
         auto& models = geometry.models;

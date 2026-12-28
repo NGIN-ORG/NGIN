@@ -23,41 +23,6 @@ namespace
             throw std::runtime_error(message);
     }
 
-    void CheckCanopyMap()
-    {
-        Model kit;
-        kit.albedo.resize(512 * 512 * 4);
-        for (int y = 0; y < 512; ++y)
-            for (int x = 0; x < 512; ++x)
-            {
-                const int dx = x % 256 - 128, dy = y % 256 - 128;
-                auto p = kit.albedo.data() + 4 * (y * 512 + x);
-                p[0] = 114;
-                p[1] = 131;
-                p[2] = 72;
-                p[3] = (dx * dx + dy * dy < 104 * 104) ? 255 : 0;
-            }
-        auto a = kit, b = kit;
-        CanopyMap(a);
-        CanopyMap(b);
-        Check(a.albedo == b.albedo, "Canopy sprays depend on invocation order");
-        for (int slot = 0; slot < 4; ++slot)
-        {
-            unsigned count{};
-            for (int y = 0; y < 256; ++y)
-                for (int x = 0; x < 256; ++x)
-                {
-                    const auto i = 4 * (x + slot % 2 * 256 + (y + slot / 2 * 256) * 512) + 3;
-                    if (a.albedo[i] >= 110)
-                    {
-                        Check(x > 1 && x < 254 && y > 1 && y < 254, "Spray escaped its atlas cell");
-                        ++count;
-                    }
-                }
-            Check(count > 12500 && count < 40000, "Spray alpha coverage outside expected range");
-        }
-    }
-
     auto CheckTile(Tile tile, CrownMode mode, bool stress) -> unsigned
     {
         static_assert(std::is_trivially_copyable_v<Vertex> && sizeof(Vertex) == 12 * sizeof(float));
@@ -118,6 +83,8 @@ namespace
         using Point = std::array<float, 3>;
         std::vector<Point> wood, attachments;
         std::array<unsigned, 6> leaves{};
+        std::array<unsigned, 4> sprays{};
+        unsigned curvedRows{};
         bool smooth = false, rough = false;
         auto collect = [&](Tile tile, std::vector<Anchor>& anchors) {
             Geometry geometry;
@@ -127,7 +94,15 @@ namespace
                 if (model.id == 102)
                 {
                     for (const auto& v : model.vertices)
+                    {
                         anchors.push_back({v.x, v.y, v.z, v.u, v.v, v.wind});
+                        const float u = v.u * 2, t = v.v * 2;
+                        Check(u > 0 && u < 2 && t > 0 && t < 2 && std::abs(u - 1) > .006f && std::abs(t - 1) > .006f,
+                              "Spray crossed an atlas gutter");
+                        ++sprays[int(u) + 2 * int(t)];
+                        if (v.wind > 0 && v.wind < .28f)
+                            ++curvedRows;
+                    }
                     if (tile.level)
                         for (std::size_t i = 1; i < model.vertices.size(); i += 6)
                         {
@@ -171,6 +146,7 @@ namespace
             return count;
         };
         const auto count = collect({-128, 64, 64, 1}, medium);
+        Check(curvedRows == 0, "Medium trees retained close spray geometry");
         unsigned sum = 0;
         for (unsigned j = 0; j < 4; ++j)
             sum += collect({-128.f + float(j % 2) * 32, 64.f + float(j / 2) * 32, 32, 0}, close);
@@ -180,6 +156,9 @@ namespace
             Check(std::ranges::binary_search(wood, base), "Detached branch at medium distance");
         for (auto uses : leaves)
             Check(uses > 0, "Unused leaf scan");
+        for (auto uses : sprays)
+            Check(uses > 0, "Unused branch scan");
+        Check(curvedRows >= count * 6 * 3 * 6, "Close branches lost curved spray geometry");
         std::ranges::sort(medium);
         std::ranges::sort(close);
         Check(!medium.empty() && std::ranges::includes(close, medium), "A branch anchor moved on refinement");
@@ -256,7 +235,6 @@ try
 {
     using namespace Meadow;
     Check(argc == 1 || (argc == 2 && std::string_view(argv[1]) == "--profile"), "Use Population [--profile]");
-    CheckCanopyMap();
     CheckBranches();
     unsigned sector{}, total{}, load{};
     for (int z = -2; z <= 2; ++z)

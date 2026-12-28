@@ -16,6 +16,7 @@ namespace Meadow
 
     // Row-major [z][x] at tile.size / 32 m intervals, including both edges.
     // Use the terrain diagonal (0,0) to (1,1) for sub-cell interpolation.
+    // Cells over unsupported river ledges have zero density on coarse tiles.
     struct GrassGrid
     {
         GrassSample samples[33][33];

@@ -9,10 +9,12 @@ namespace
         unsigned count{}, groups{};
         Vec center, half;
         CanopyStats canopy;
+        Tile area;
+        std::unique_ptr<GrassGrid> grass;
 
         LandscapePage(G::Device& device, G::CommandRecorder& cmd, const TilePayload& src)
             : storage(device), count(unsigned(src.indices.size())), center(src.center), half(src.half),
-              canopy(src.canopy)
+              canopy(src.canopy), area(src.area), grass(src.grass ? std::make_unique<GrassGrid>(*src.grass) : nullptr)
         {
             vertices =
                 storage.Upload(cmd, std::as_bytes(std::span(src.vertices)), Access::VertexRead, "Landscape vertices");
@@ -133,6 +135,8 @@ namespace
         }
     };
 
+#include "Field.inl"
+
     struct TileRenderer
     {
         G::Device& device;
@@ -141,6 +145,7 @@ namespace
         std::unique_ptr<TemporalView> history;
         Chain crown, leaf, grass;
         Surfaces surfaces;
+        Field field;
         StreamSettings settings;
         TileStream stream;
         StreamStats stats;
@@ -162,8 +167,7 @@ namespace
             constexpr BindingLayout vertices{1, BindingType::ReadBuffer, sizeof(TileVertex)};
             constexpr BindingLayout fades{2, BindingType::ReadBuffer, sizeof(Row)};
             constexpr BindingLayout leaves{12, BindingType::SampledTexture};
-            constexpr BindingLayout blades{13, BindingType::SampledTexture};
-            constexpr std::array shadow{View, vertices, fades, Color, CastBindings[4], LitBindings[5], leaves, blades};
+            constexpr std::array shadow{View, vertices, fades, Color, CastBindings[4], LitBindings[5], leaves};
             constexpr std::array color{View,
                                        vertices,
                                        fades,
@@ -176,7 +180,6 @@ namespace
                                        LitBindings[10],
                                        LitBindings[11],
                                        leaves,
-                                       blades,
                                        BindingLayout{15, BindingType::SampledTexture, 0, Surfaces::Count},
                                        BindingLayout{42, BindingType::ReadBuffer, 4}};
             auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
@@ -193,7 +196,7 @@ namespace
                                .maskedDepth = true});
             direct = pipeline({.vertex = code("Tile.vs"),
                                .fragment = code("Tile.ps"),
-                               .bindings = std::span(color).first(14),
+                               .bindings = std::span(color).first(color.size() - 1),
                                .colorFormat = Format::RGBA16Float,
                                .label = "Landscape indexed",
                                .depth = G::DepthMode::GreaterEqual});
@@ -209,7 +212,7 @@ namespace
                 const std::array extra{G::ColorTarget{Format::RGBA16Float}};
                 motion = pipeline({.vertex = code("Tile.vs"),
                                    .fragment = code("TileMotion.ps"),
-                                   .bindings = std::span(color).first(14),
+                                   .bindings = std::span(color).first(color.size() - 1),
                                    .colorFormat = Format::RGBA16Float,
                                    .label = "Landscape indexed motion",
                                    .depth = G::DepthMode::GreaterEqual,
@@ -232,15 +235,15 @@ namespace
                                    .label = "Basin history rejection"});
             }
             auto trees = TreeKit(kit);
-            CanopyMap(trees.models[1]);
             Model bladesMap;
             GrassMap(bladesMap);
             auto cmd = Check(device.Record(G::Queue::Graphics, "Landscape material kit"));
-            leaf = Texture(arena, cmd, trees.models[1].albedo, false, true);
+            field.Init(arena, cmd, code, pipeline, settings.grass);
             crown = Texture(arena, cmd, trees.models.back().albedo, false, true);
             grass = Texture(arena, cmd, bladesMap.albedo, false, true);
             Check(device.Wait(Check(device.Submit(Check(cmd.Close())))));
             surfaces.Load(arena, kit.parent_path(), settings.textureMiB);
+            leaf = std::move(surfaces.textures.back());
         }
 
         void Prepare(const Camera& view, const Frame& frame)
@@ -304,6 +307,7 @@ namespace
                     [&](const TilePayload& src) { return std::make_unique<LandscapePage>(device, cmd, src); }, false);
             stats = stream.Stats();
             stats.surfaceBytes = surfaces.bytes;
+            field.Prepare(cmd, slot, camera, stream.Draws());
             masks[0] = camera.eye;
             for (const auto& selected : stream.Draws())
                 masks[6 + selected.index] = {selected.lower, selected.upper, float(selected.level), selected.error};
@@ -331,8 +335,7 @@ namespace
                                                Binding{.mipChain = crown},
                                                repeat,
                                                Binding{.mipChain = surfaces.maps[Surfaces::OakLeaf]},
-                                               Binding{.mipChain = leaf},
-                                               Binding{.mipChain = grass}};
+                                               Binding{.mipChain = leaf}};
                     Check(cmd.Bind(caster, resources));
                 }
                 else
@@ -349,13 +352,12 @@ namespace
                                                Binding{.filter = G::Filter::Linear},
                                                Binding{target.clouds},
                                                Binding{.mipChain = leaf},
-                                               Binding{.mipChain = grass},
                                                Binding{.mipChains = surfaces.maps},
                                                Binding{page.mesh}};
                     const bool clustered = main && page.groups;
                     const auto pipeline =
                         history && main ? (clustered ? meshMotion : motion) : (clustered ? mesh : direct);
-                    Check(cmd.Bind(pipeline, std::span(resources).first(clustered ? 15 : 14)));
+                    Check(cmd.Bind(pipeline, std::span(resources).first(resources.size() - (clustered ? 0u : 1u))));
                 }
                 if (main)
                 {
@@ -375,6 +377,8 @@ namespace
                 ++stats.draws;
                 triangles += page.count / 3;
             }
+            if (main || nearSun)
+                triangles += field.Draw(cmd, slot, target, grass, nearSun, bool(history), stats);
             return triangles;
         }
     };

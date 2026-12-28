@@ -81,9 +81,30 @@ namespace
                     Check(!tile.level && v.wind >= 0 && v.wind <= 1.5f, "Invalid ground cover");
                 if (model.id == 101)
                     Check(tile.level <= 1 && v.wind == 0, "Fallen branches must stay still");
+                if (model.id == 121)
+                    Check(tile.level <= 1 && v.wind == 0 && std::hypot(v.u - .5f, v.v - .5f) < .501f,
+                          "Invalid trunk section UV");
             }
             if (model.id == 116 && tile.level)
                 RockContact(model);
+            if (model.id == 120)
+            {
+                Check(!tile.level && model.vertices.size() % 9 == 0, "Broken leaf patch");
+                for (std::size_t k = 0; k < model.vertices.size(); k += 9)
+                {
+                    const auto* p = model.vertices.data() + k;
+                    const auto u = int(p->u * 3), v = int(p->v * 2);
+                    for (unsigned j = 0; j < 9; ++j)
+                    {
+                        Check(p[j].u > 0 && p[j].u < 1 && p[j].v > 0 && p[j].v < 1 && int(p[j].u * 3) == u &&
+                                  int(p[j].v * 2) == v,
+                              "Leaf crossed atlas cell");
+                        if (j >= 3)
+                            Check(p[j].v < p[j - 3].v, "Leaf points toward root");
+                    }
+                    Check(p->wind == 0 && p[4].wind >= 0 && p[8].wind >= p[4].wind, "Instability at leaf anchor");
+                }
+            }
         }
         peak = std::max(peak, count);
         return world;
@@ -117,12 +138,34 @@ namespace
                         }
                     Check(hi && lo, "Grass sample beyond terrain");
                     const float t = lo == hi ? 0 : (pz - lo->z) / (hi->z - lo->z);
-                    Check(std::abs(sample.height - std::lerp(lo->y, hi->y, t)) < .0001f &&
-                              std::abs(sample.density + std::lerp(lo->wind, hi->wind, t)) < .0001f,
+                    Check(std::abs(sample.height - std::lerp(lo->y, hi->y, t)) < .0001f,
                           "Grass sample detached from terrain triangle");
+                    const float density = -std::lerp(lo->wind, hi->wind, t);
+                    Check(std::abs(sample.density - density) < .0001f || (tile.level && sample.density == 0),
+                          "Invalid supported density");
                     if (!tile.level)
                         Check(std::abs(sample.density - GrassDensity(px, pz)) < .0001f, "Grass density mismatch");
                 }
+            const auto& m = world.models.front();
+            for (unsigned k = 0; k < m.indices.size(); k += 3)
+            {
+                const auto& a = m.vertices[m.indices[k]];
+                const auto& b = m.vertices[m.indices[k + 1]];
+                const auto& c = m.vertices[m.indices[k + 2]];
+                if ((a.x == b.x && a.x == c.x) || (a.z == b.z && a.z == c.z))
+                    continue;
+                const float x = ((a.x + b.x + c.x) / 3 - tile.x) / step, z = ((a.z + b.z + c.z) / 3 - tile.z) / step;
+                const int i = std::clamp(int(x), 0, 31), j = std::clamp(int(z), 0, 31);
+                auto at = [&](float GrassSample::* field) {
+                    const auto& s = grid.samples;
+                    const float p = s[j][i].*field, q = s[j][i + 1].*field, r = s[j + 1][i + 1].*field,
+                                t = s[j + 1][i].*field;
+                    const float u = x - i, v = z - j;
+                    return p + (u > v ? u * (q - p) + v * (r - q) : u * (r - t) + v * (t - p));
+                };
+                Check(at(&GrassSample::density) == 0 || at(&GrassSample::height) <= (a.y + b.y + c.y) / 3 + .12f,
+                      "Grass above unsupported river ledge");
+            }
         }
     }
 
@@ -140,21 +183,22 @@ namespace
                 {
                     const auto child = Sample({anchor[0] + dx, anchor[1] + dz, 32, 0}, peak);
                     for (const auto& model : child.models)
-                        if (model.id == 116 || model.id == 101)
+                        if (model.id == 116 || model.id == 101 || model.id == 121)
                             for (const auto& v : model.vertices)
                                 children.insert({float(model.id), v.x, v.y, v.z});
                 }
-            bool wood = false, moss = false;
+            bool wood = false, moss = false, cap = false;
             for (const auto& model : parent.models)
-                if (model.id == 116 || model.id == 101)
+                if (model.id == 116 || model.id == 101 || model.id == 121)
                     for (const auto& v : model.vertices)
                     {
                         Check(children.contains({float(model.id), v.x, v.y, v.z}),
                               "Rock or deadwood moved on refinement");
                         wood |= model.id == 101;
+                        cap |= model.id == 121;
                         moss |= model.id == 116 && v.u > .5f;
                     }
-            Check(moss && (wood || anchor[1] < 0), "Missing moss or trail deadwood");
+            Check(moss && ((wood && cap) || anchor[1] < 0), "Missing moss or trail deadwood");
         }
     }
 

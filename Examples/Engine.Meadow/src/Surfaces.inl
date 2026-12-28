@@ -1,12 +1,13 @@
 // Private player and preview resources. See tools/Cook-Surfaces.ps1 for
-// channel order and source hashes. Each file contains three complete sets.
+// channel order and source hashes. Three packs of three materials each,
+// followed by the single masked branch atlas.
 namespace
 {
     struct Surfaces
     {
         static constexpr unsigned Count = 27;
         static constexpr unsigned OakLeaf = 24;
-        std::array<Chain, Count> textures;
+        std::array<Chain, Count + 1> textures;
         std::array<std::span<const G::Texture>, Count> maps;
         std::uint64_t bytes{};
 
@@ -21,8 +22,8 @@ namespace
             // Evict the largest top mip first. Ties prefer keeping colour
             // and normals over scalar detail. The two tiny tails each use
             // one complete block. Never read or upload a discarded level.
-            std::array<unsigned, Count> sizes{};
-            for (unsigned i = 0; i < Count; ++i)
+            std::array<unsigned, Count + 1> sizes{};
+            for (unsigned i = 0; i < sizes.size(); ++i)
             {
                 sizes[i] = i == 0 || i == 15 || i == OakLeaf ? 4096 : i % 3 == 2 ? 1024 : 2048;
                 for (auto side = sizes[i]; side; side >>= 1)
@@ -40,7 +41,7 @@ namespace
 
             auto& device = arena.device;
             unsigned i = 0;
-            for (auto name : {"sward.bin", "outcrop.bin", "wood.bin"})
+            for (auto name : {"sward.bin", "outcrop.bin", "wood.bin", "spray.bin"})
             {
                 auto fail = [&]() {
                     throw std::runtime_error(std::string("Invalid or missing Basin surfaces in ") + name);
@@ -49,7 +50,7 @@ namespace
                 if (!file)
                     fail();
                 auto cmd = Check(device.Record(G::Queue::Graphics, "Basin material upload"));
-                for (unsigned j = 0; j < 9; ++j, ++i)
+                for (unsigned j = 0; j < 9 && i < sizes.size(); ++j, ++i)
                 {
                     constexpr Format formats[]{Format::BC7Srgb, Format::BC5, Format::BC7};
                     unsigned side = selected[i];
@@ -58,7 +59,8 @@ namespace
                     auto& chain = textures[i];
                     chain = Check(device.CreateTextureSet({side, side, formats[j % 3], name}, std::bit_width(side)));
                     arena.handles.insert(arena.handles.end(), chain.begin(), chain.end());
-                    maps[i] = chain;
+                    if (i < maps.size())
+                        maps[i] = chain;
                     for (const auto texture : chain)
                     {
                         const unsigned rows = (side + 3) / 4, stride = rows * 16;
