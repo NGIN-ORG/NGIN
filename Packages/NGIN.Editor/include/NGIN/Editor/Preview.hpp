@@ -27,11 +27,12 @@ namespace NGIN::Editor
         bool streamed{};
         bool secondView{};
         std::array<double,3> secondEye{};
+        PreviewLighting lighting{}; // Independent of the tile inspection overlay.
     };
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 5;
+        static constexpr std::uint32_t Version = 6;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -49,6 +50,7 @@ namespace NGIN::Editor
         const char* streamScene{};
         float (*streamGround)(float x, float z, const Scene::Landscape&) noexcept{};
         std::array<float,2> streamExtent{};
+        bool supportsStreamLighting{};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

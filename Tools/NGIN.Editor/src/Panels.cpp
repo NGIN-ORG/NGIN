@@ -754,7 +754,8 @@ namespace NGIN::Editor
                     if (app.previewLit)
                     {
                         constexpr std::string_view views[]{"Lit", "Normals", "Materials", "Distance", "LOD"};
-                        constexpr std::string_view streaming[]{"Lit", "LOD", "Blend", "Error", "Normals"};
+                        constexpr std::string_view lighting[]{"Lit", "GI", "Indirect", "Patches", "Direct"};
+                        const std::string_view streaming[]{lighting[unsigned(app.previewLighting)], "LOD", "Blend", "Error", "Normals"};
                         const auto chosen = c.id == UInt64(app.previewView);
                         if (chosen) Box(x,y,a,b,Selected,2);
                         caption(app.Streaming() ? streaming[c.id] : views[c.id], chosen ? accent : ink, 12);

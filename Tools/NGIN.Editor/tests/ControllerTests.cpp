@@ -79,6 +79,16 @@ namespace
         Check(!app.Pick(corner) && !app.previewHit.tree, "Stale provider object accepted");
         app.Invoke(Action::Overlay, UInt64(PreviewView::Materials));
         Check(app.previewLit && app.previewView == PreviewView::Materials, "Provider inspection switched pipelines");
+        Check(!app.commands.Run(app, "view.gi.surface"), "Enabled GI on an ordinary preview");
+        app.streamExtent = {512, 512};
+        Check(!app.commands.Run(app, "view.gi.surface"), "Enabled GI without provider support");
+        app.supportsStreamLighting = true;
+        Check(app.commands.Run(app, "view.gi.surface") && app.previewLighting == PreviewLighting::Surface &&
+              app.previewView == PreviewView::Lit && !doc.Dirty(), "GI mode did not reveal the lit image");
+        Check(app.commands.Run(app, "view.gi.ambient") && app.previewLighting == PreviewLighting::Ambient,
+              "Ambient preview was not restored");
+        app.supportsStreamLighting = false;
+        app.streamExtent = {};
         key(Key::F8);
         Check(!app.previewLit && !app.previewContext && !app.previewPick, "Preview shortcut");
         move(Math::Vector2D{600,430});

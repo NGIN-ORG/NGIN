@@ -23,6 +23,7 @@ namespace
         std::string status;
         std::array<std::uint64_t, 14> faces{};
         std::uint64_t bytes{};
+        PreviewLighting lighting{};
         bool loaded{}, lift{}, jump{};
 
         Preview(G::Device& device, G::Format target) : renderer(device), format(target) {}
@@ -53,6 +54,21 @@ namespace
                     }
                 }
                 loaded = true;
+            }
+            if (source.streamed && source.lighting != lighting)
+            {
+                using View = Meadow::LightingView;
+                Meadow::Lighting settings;
+                switch (source.lighting)
+                {
+                case PreviewLighting::Ambient: settings.view = View::Ambient; break;
+                case PreviewLighting::Surface: settings.view = View::Surface; break;
+                case PreviewLighting::Indirect: settings.view = View::Indirect; break;
+                case PreviewLighting::Patches: settings.view = View::Patches; break;
+                case PreviewLighting::Direct: settings.view = View::Direct; break;
+                }
+                renderer.SetLighting(settings);
+                lighting = source.lighting;
             }
             auto vector = [](auto v) { return std::array<float, 3>{float(v[0]), float(v[1]), float(v[2])}; };
             Meadow::Frame frame{vector(source.eye),
@@ -209,6 +225,7 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         true,
         "Alder Basin",
         [](float x, float z, const NGIN::Scene::Landscape&) noexcept { return Meadow::BasinHeight(x, z); },
-        {1536.f, 2560.f}};
+        {1536.f, 2560.f},
+        true};
     return &provider;
 }

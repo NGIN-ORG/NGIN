@@ -52,6 +52,12 @@ def exercise(client):
     for mode in (1, 2, 3, 4, 0):
         client.write("view.overlay", {"index": mode})
         check(stream()["overlay"] == mode, "Streaming overlay did not update")
+    check(client.call("view.gi")["result"]["mode"] == "ambient", "Unexpected initial GI mode")
+    client.write("view.overlay", {"index": 2})
+    for mode in ("surface", "indirect", "patches", "direct", "ambient"):
+        changed = client.write(f"view.gi.{mode}")["result"]
+        check(changed == {"mode": mode} == client.call("view.gi")["result"], changed)
+        check(stream()["overlay"] == 0, "Tile overlay obscured the lighting view")
     client.write("view.nextKey")
     check(client.call("scene.camera.list")["result"]["tick"] == 720, "Next saved key was skipped")
     client.write("timeline.seek", {"tick": 0})
@@ -83,4 +89,4 @@ with tempfile.TemporaryDirectory(prefix="NGIN Basin ") as folder:
     saved = json.loads(source.read_text())
     check(any(o["id"] == 8001 and o["name"] == "Beacon" for o in saved["objects"]), "Prop edit lost")
     check(any(k["tick"] == 900 for k in saved["landscape"]["camera"]), "Camera edit lost")
-    print(f"Alder Basin {api} streaming, teleport, pinned view, overlays and saved edits passed")
+    print(f"Alder Basin {api} streaming, teleport, pinned view, overlays, GI and saved edits passed")

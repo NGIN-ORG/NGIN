@@ -361,6 +361,30 @@ namespace NGIN::Editor
             if (!app.Streaming()) return "Requires a streamed preview";
             return app.Playing() ? "Stop play first" : "";
         };
+        const auto lightingDisabled = [=](const Controller& app) -> std::string {
+            if (const auto reason = streamDisabled(app); !reason.empty()) return reason;
+            return app.supportsStreamLighting ? "" : "This preview has no GI controls";
+        };
+        static constexpr std::string_view modes[]{"ambient", "surface", "indirect", "patches", "direct"};
+        const auto lightingState = [](const Controller& app) {
+            return std::format(R"({{"mode":{}}})", Quote(modes[unsigned(app.previewLighting)]));
+        };
+        add({.id="view.gi", .label="Inspect GI mode",
+             .run=[=](Controller& app,const Arguments&) {return lightingState(app);},
+             .disabled=lightingDisabled});
+        const auto lighting = [&](PreviewLighting mode, std::string label) {
+            add({.id="view.gi." + std::string(modes[unsigned(mode)]), .label="GI / " + label, .access=Access::Edit,
+                 .run=[=](Controller& app,const Arguments&) {
+                     app.previewLighting = mode;
+                     app.previewView = PreviewView::Lit;
+                     return lightingState(app);
+                 }, .disabled=lightingDisabled});
+        };
+        lighting(PreviewLighting::Ambient, "Ambient sky");
+        lighting(PreviewLighting::Surface, "Surface cache");
+        lighting(PreviewLighting::Indirect, "Indirect light only");
+        lighting(PreviewLighting::Patches, "Inspect surface patches");
+        lighting(PreviewLighting::Direct, "Direct light only");
         const auto pinnedDisabled = [=](const Controller& app) -> std::string {
             if (const auto reason = streamDisabled(app); !reason.empty()) return reason;
             return app.pinnedView ? "" : "Pin a view first";

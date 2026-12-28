@@ -46,6 +46,7 @@ namespace NGIN::Editor
     {
         m_app.previewPick = nullptr;
         m_app.supportsWeather = false;
+        m_app.supportsStreamLighting = false;
         m_app.previewPlay = nullptr;
         m_app.previewContext = nullptr;
         m_app.previewHit = {};
@@ -142,12 +143,13 @@ namespace NGIN::Editor
             {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,
             inspect ? m_app.previewView : PreviewView::Lit, inspect ? &m_app.previewStats : nullptr,
             &m_app.Scene().pack, &m_module, m_app.previewWeather, m_app.Streaming(), pinned,
-            {second.X(), second.Y(), second.Z()}};
+            {second.X(), second.Y(), second.Z()}, m_app.previewLighting};
         if (auto error = m_provider->draw(m_context, frame)) return Failed(error);
         m_app.previewContext = m_context;
         m_app.previewPick = m_provider->pick;
         m_app.previewPlay = m_app.Streaming() ? nullptr : m_provider->play;
         m_app.supportsWeather = m_provider->supportsWeather;
+        m_app.supportsStreamLighting = m_app.Streaming() && m_provider->supportsStreamLighting;
         return true;
     }
 }

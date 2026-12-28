@@ -11,6 +11,7 @@ namespace NGIN::World { struct Snapshot; }
 namespace NGIN::Editor
 {
     enum class PreviewView : unsigned { Lit, Normals, Materials, Distance, Levels };
+    enum class PreviewLighting : unsigned { Ambient, Surface, Indirect, Patches, Direct };
 
     // Transient view settings, in degrees and linear multipliers. Providers
     // opt in explicitly. The scene and its undo history remain unchanged.
