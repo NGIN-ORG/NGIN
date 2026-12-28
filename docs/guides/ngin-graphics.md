@@ -27,7 +27,7 @@ through the existing project model.
 | [NGIN.Graphics.Backend.OpenGL](../../Packages/NGIN.Graphics.Backend.OpenGL/) | OpenGL 4.6 core, GLX and XCB. Supports WSLg through Mesa D3D12. |
 | [NGIN.Graphics.Backend.Vulkan](../../Packages/NGIN.Graphics.Backend.Vulkan/) | Vulkan 1.3, synchronization2, timeline semaphores, dynamic rendering and Win32, XCB or Wayland surfaces. |
 | [NGIN.Graphics.Backend.D3D12](../../Packages/NGIN.Graphics.Backend.D3D12/) | Direct3D 12, enhanced barriers, direct queues with independent fences, DXGI flip presentation and DRED diagnostics. |
-| [NGIN.RenderGraph](../../Packages/NGIN.RenderGraph/include/NGIN/RenderGraph/RenderGraph.hpp) | Pass liveness, dependencies, temporary textures, access transitions and recording on caller-selected workers. |
+| [NGIN.RenderGraph](../../Packages/NGIN.RenderGraph/README.md) | Pass liveness, dependencies, temporary buffers and textures, copy ranges, access transitions and recording on caller-selected workers. |
 | [NGIN.ShaderCompiler](../../Packages/NGIN.ShaderCompiler/) | Offline HLSL compilation through DXC, reflected descriptor layouts and embedded SPIR-V, DXIL or optional GLSL 4.60. |
 | [NGIN.UI.Renderer.Graphics](../../Packages/NGIN.UI.Renderer.Graphics/) | UI draw packets, textures and glyph coverage recorded onto an engine-owned target. The host retains the window and presents once. |
 
@@ -225,11 +225,19 @@ and main views.
 
 Import each external buffer or texture with its current access and, when
 needed, a producer queue point from an earlier frame. Use
-`Graph::CreateTexture` for graph-local targets. Declare one access per
-resource per pass. A write replaces the previous contents unless its
+`Graph::CreateTexture` for graph-local targets and `Graph::CreateBuffer`
+for temporary device buffers. Declare one access per resource per pass.
+A write replaces the previous contents of its declared region unless its
 `preserve` field is true. Set this flag for accumulation, load operations
 and counters initialized by another pass. A read needs an initialized import
 or a previous writer.
+
+Use `Graph::ImportBuffer` with the actual byte capacity for partial copies.
+The [copy range guide](../../Packages/NGIN.RenderGraph/README.md#copy-ranges)
+shows how to let an independent read and write proceed on separate queues.
+The compiler rejects reads across uninitialized bytes. The recorder checks
+the actual transfer against each declared interval, including padded rows
+in texture copies.
 
 `Compile(outputs)` follows the last writers of exported imports and passes
 marked `sideEffect`. It removes unneeded passes and orders surviving uses,
@@ -237,14 +245,14 @@ including read-before-overwrite hazards and explicit `after` dependencies.
 Inspect `Plan::Passes()` for barriers, consumer scopes and waits. Scheduled pass names label native
 command lists in D3D12 and Vulkan validation runs. A callback
 may bind pipelines and use only its declared resources. The graph supplies
-transitions. Resolve a logical texture through `resources[texture]` in the
+transitions. Resolve a logical texture or buffer through `resources[handle]` in the
 callback. The public recorder rejects undeclared references and extra
 barriers in a graph pass.
 
-The graph reuses a physical texture only when format and extent match and
+The graph reuses a physical allocation only when the descriptors match and
 the previous last use precedes the new first use on a queue or through a
 chain of waits. Its previous layout carries over. Unordered work keeps
-separate allocations. Inspect `PhysicalTextureCount()` or compare with
+separate allocations. Inspect `PhysicalTextureCount()` and `PhysicalBufferCount()` or compare with
 `Compile(outputs, false)` to disable reuse. The
 [reuse test](../../Examples/Hello.Graphics/src/Transients.cpp) checks
 both plans against the same reference pixels.
@@ -254,8 +262,8 @@ Use `Plan::Execute` for sequential recording. For parallel recording, call
 for each scheduled pass. Join workers and pass the lists to `Submit` in
 plan order. The frame allocation object can be dropped after recording.
 The device must outlive it. Reimport changed external states for the next
-frame. The graph currently tracks whole handles and conservatively orders
-readers across queues.
+frame. The graph conservatively orders overlapping intervals and uses
+whole-resource declarations for shader, index and indirect accesses.
 
 ## Measure GPU passes
 
