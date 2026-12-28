@@ -83,7 +83,10 @@ Active repository implementation plans live under [`docs/plans`](plans/). Git
 history preserves superseded designs. Release and migration material is kept
 when it defines a supported or in-progress repository transition.
 
-- [Engine, runtime, editor and forest demo plan](plans/ngin-engine-forest.md)
+- [Engine roadmap and milestones](plans/ngin-engine-forest.md)
+  - [Editor commands, MCP, authoring and networking](plans/ngin-authoring.md)
+  - [Realistic landscapes and rendering research](plans/ngin-rendering-research.md)
+  - [Engine foundations and M0–M5 record](plans/ngin-engine-foundations.md)
 - [Native graphics architecture proposal](plans/ngin-graphics-proposal.md)
 - [NGIN.Base stabilization and completion plan](plans/ngin-base-stabilization.md)
 - [Async coroutine API and propagation redesign (draft)](plans/async-coroutine-redesign.md)

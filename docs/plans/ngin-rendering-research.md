@@ -24,6 +24,7 @@ scale or throughput.
 | Ravine overlook | Keep the near slope open. Frame the right side with a mature asymmetric crown. Layer a shaded stratified rock wall, narrow river, irregular treeline and increasingly pale ridges. | Stretched cliff textures, flat cutouts, a fog wall, rock without contact shadows, every gap filled with props |
 | Under the crown | Walk from deep shade into backlight past a trunk, litter, exposed roots and a fallen branch. Pause and turn back into the shadows. | Waxy highlights, black undersides, green light bleeding through rock, exposure pumping, sliding shadows |
 | Unbroken ascent and return | Leave the flowers, skim the crown, cross tiles, climb over the ravine, reverse rapidly and land at a second unprepared spot. Repeat with low sun and a gust. | Density rings, shrinking crowns, popping shadows, history trails, streaming holes or hidden cuts |
+| Harbor at dusk | Contrast the landscape with a wet quay, warm workshop, moving lamp and cool sky reflected in the water. Open and close the door while crossing the threshold. | Glowing corners, vanishing reflections, lagging light, glass halos or a crushed interior |
 
 Lock cameras, weather, field of view, output transform and exposure for the
 technical comparison. Record a separate eye-adaptation run. Review at normal
@@ -151,7 +152,9 @@ individual GPU instances, selected proxies, submitted geometry, visible
 crowns, covered pixels and overdraw. Keep proxy coverage separate from the
 count of individually drawn trees.
 
-Scale in steps of 32 m, 256 m, 1 km² and 15 km². At each step compare costs
+Scale the authored landscape from 32 × 32 m to 256 × 256 m, then 1 km² and
+finally a proposed 15 km². Give it its own species mix, age distribution
+and open areas. At each step compare costs
 at fixed viewport, density and speed. Hold the visible scene constant while
 increasing world extent to expose global scans and unbounded allocation.
 Then increase local density, species diversity and unique mesh count separately

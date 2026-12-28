@@ -1,7 +1,7 @@
 # Cook and read an asset pack
 
 [NGIN.Assets](../../Packages/NGIN.Assets/) is the first offline cooking
-fixture for [engine change 03](../plans/ngin-engine-forest.md#first-six-changes).
+fixture for [engine change 03](../plans/ngin-engine-foundations.md#first-six-changes).
 It puts two indexed meshes and two textures in one portable pack. A player
 can look them up by persistent ID without parsing source files.
 
