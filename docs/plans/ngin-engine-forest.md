@@ -12,6 +12,16 @@ Start with [the first six changes](#first-six-changes). The
 what evidence closes each stage. Names, scene sizes, hardware budgets and
 quality thresholds below are proposals. No performance result is implied.
 
+## M4.6 Windows review
+
+The [forest, renderer and editor review](measurements/m46-review.md)
+includes the 176 m horizon, three streaming grids, world lighting,
+screen-space reflections and the two cold crossing comparisons. It also
+covers the material and texture contracts, the forward/deferred experiment,
+live shaders, frame inspection and editor authoring changes. The test
+scope is Windows with Vulkan and D3D12 on one RTX 4080. Physical display
+and cross-vendor qualification, distribution and recovery remain open.
+
 ## M4.5 development checkpoint
 
 The [forest and editor review](measurements/m45-review.md) records the

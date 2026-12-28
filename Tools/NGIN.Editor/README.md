@@ -66,6 +66,8 @@ field to replace a binding. Dropping it in the scene places a new instance.
 
 ## Paint and preview the route
 
+![Terrain workspace with the lit Bell Crossing scene and a camera track](docs/landscape-46.png)
+
 Open **Window → Landscape** (Ctrl+7) in a 3D scene. Ctrl+8 gives the scene
 and map their own layout. White marks show mesh origins, the amber path
 connects camera keys and blue lines mark the eye and field of view. North is

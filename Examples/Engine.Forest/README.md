@@ -7,7 +7,7 @@ plugins, camera, shaders and GPU visibility pass.
 
 ![The Bell Crossing in the lit forest, rendered on Vulkan.](docs/bell-gate.jpg)
 
-For the [M4.5 measurements and review route](../../docs/plans/measurements/m45-review.md),
+For the [M4.6 measurements and review route](../../docs/plans/measurements/m46-review.md),
 start at **3** for the river, **4** for copper-coloured woods or **7** for
 the view above the canopy. **R** returns to the trail. Watch for
 [butterflies](docs/wildlife.md) near flower patches. **M** toggles the
@@ -325,19 +325,20 @@ restart on the main trail. Use `--lookout 3` through `--lookout 7` at
 launch or in a capture. The additional eight-second river camera crosses
 the 192 m cell boundary just above the water.
 
-![Kingfisher Bend, a river through the streamed woodland](docs/kingfisher.jpg)
+![Kingfisher Bend with reflected trees and ripples on the water](docs/bend-46.jpg)
 
 ```sh
 ./build/forest/ForestStreamTests --survey
+./build/forest/ForestStreamTests --dense
 ./build/forest/Engine.Forest --expedition --benchmark 600 --record expedition.json
 ./build/forest/Engine.Forest --expedition --capture canopy.ppm --trail-step 195
 ./build/forest/Engine.Forest --scene Examples/Engine.Forest/content/kingfisher.scene.json --camera-route --taa
 ```
 
-The CPU survey builds every wilderness cell at **both** levels of detail.
-It checks page capacities for the base and additional geometry separately.
+The CPU survey builds every wilderness cell at three levels of detail.
+It checks page capacities for distant, permanent and additional geometry.
 On the Windows Release build the survey generated 53,040 canopy trees,
-5,493,226 grass and fern clumps and 100,031,992 detailed triangles.
+5,493,226 grass and fern clumps and 145,528,278 detailed triangles.
 The count excludes the central route, saplings and flowers from the
 population totals. The triangles include all wilderness geometry.
 Population depends on climate, slope, soil
@@ -346,28 +347,36 @@ moving subset. `--expedition` flies a 900 m transect at a simulated 90 m/s
 above the canopy, reversing after 600 frames. It disables the HUD, amber
 and trail particles, so it has its own benchmark name in JSON.
 
-The [streamer](src/Stream.cpp) uses two rolling grids. The outer grid
-holds 11 × 11 cells, with one guard ring. Terrain, trunks, roots and main
-branches persist in place. A 5 × 5 inner grid adds small foliage and
-secondary branches. Each plant contracts to its own root between 16 and
-28 m, with staggered thresholds. The [same deformation](shaders/Inputs.hlsli)
+The [streamer](src/Stream.cpp) uses three rolling grids with a guard ring.
+Each terrain cell is 16 m square. The 25 × 25 grid carries the horizon
+on a two-metre lattice. It reuses the same tree placement, heights,
+pigments and lean as the 13 × 13 canopy grid. The canopy grid preserves
+the half-metre collision lattice, trunks, roots, main branches and
+lighting probes. Both representations overlap from 53 to 84 m. A 7 × 7
+inner grid adds flowers, dogwood colonies, grass ribbons, ferns, seed
+heads and secondary branches. Each plant contracts to its own root
+starting between 23 and 28 m and finishing between 37 and 41 m.
+The [same deformation](shaders/Inputs.hlsli)
 applies to motion, color and both shadow passes. A cold crossing test
 renders independent populations 0.2 mm apart across a cell boundary.
-Two Base workers share at most six outstanding jobs. Each frame publishes
-up to four pages (3,542,400 bytes) on the graphics
+Three Base workers share at most 16 outstanding jobs. Each frame publishes
+up to 12 pages (8,100,000 bytes including probe transfers) on the graphics
 queue. Startup and cuts across multiple cells fill the new view synchronously.
 The trail keeps a fixed outer ring so restarting does not trigger a cold load.
 The [geometry clipmap technique](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry)
-informed the rolling cache. Here only vegetation changes resolution.
+informed the rolling cache. Run `--dense` on ForestStreamTests for an
+exhaustive page budget check with maximum planting and brush density.
 
 The `wilderness` object records the fixed vertex and index allocation
-(120,775,200 bytes), peak ordinary update bytes, total geometry uploads,
+(350,288,400 bytes), peak ordinary update bytes, total stream uploads,
 stale jobs and any missing inner cells. It also reports the final active
 tree and clump counts and triangle candidates *before* camera culling.
 It excludes the static trail and temporary staging. A benchmark fails
 on a missing cell inside the guard ring. Normal playback has no visibility
 readback. Captures print counts of camera-frustum draws, including whole
-wilderness cells. A draw can still be fully occluded.
+wilderness cells. A draw can still be fully occluded. Active cells and
+trees count the canopy grid once. Triangle candidates also include
+the overlapping horizon and understory.
 
 In the earlier M4 expedition runs, one per geometry path and API,
 the final active set held 1,573 trees and 12,517 ground-cover clumps.
@@ -377,7 +386,7 @@ startup. The final set contained 440,581 wilderness triangle candidates.
 The authored route contributed a separate 271,416 triangles in 4,241
 core clusters. These counts predate the change to additive detail.
 The current frame's cull rejects distant geometry beyond
-the 72 m reversed-depth horizon.
+the 176 m reversed-depth horizon.
 
 ### Earlier woodland baseline
 
@@ -449,7 +458,7 @@ from the same mesh IDs and ECS world poses. Editing transforms requires no
 recook. Keep the terrain reference at the origin. Its shape and the river
 channel are procedural. The bridge deck supplies a walkable surface for
 the camera, particles and projectiles. Lanterns follow parent transforms
-and this scene supports three lantern lights. All meshes and colors are
+and this scene supports up to 32 visible lantern lights. All meshes and colors are
 original to this repository.
 
 Landmark `tint` uses four linear RGBA multipliers. Each lantern's RGB
@@ -464,8 +473,8 @@ and does not recolor the procedural landscape through its terrain reference.
 
 ### Play a camera track
 
-The scene's `landscape` member stores wind, terrain brush strokes and
-camera keys. Its ten authored keys run from the birch at the trailhead
+The scene's `landscape` member stores wind, terrain and biome strokes,
+planted trees and camera keys. Its ten authored keys run from the birch at the trailhead
 through the lantern gate and across the bridge, ending beneath the
 chimes after 10.5 seconds. Use `--camera-route` to play it without pickups,
 particles or HUD. Press R to restart. The camera holds on the final key.
@@ -487,7 +496,9 @@ per present. `--sequence` writes PPM files at three-tick intervals
 Sculpting changes the shared terrain lattice and collision height.
 Exclusion strokes suppress procedural trees and ground cover while
 retaining authored landmarks. Lower cover thins the undergrowth.
-Higher cover fills out grass clusters. The streamer uses an immutable
+Higher cover fills out grass clusters. Biome paint blends spruce, birch,
+meadow and autumn habitats. Hand-placed trees survive a procedural
+exclusion. The streamer uses an immutable
 copy of the same strokes, filtering to each tile plus a halo for roots.
 The voxel field is independent. A saved wind multiplier in [0, 2]
 controls vegetation motion in the player. G toggles it on and off.
@@ -528,8 +539,16 @@ controls vegetation motion in the player. G toggles it on and off.
   and [bark, mineral relief and fallen leaves](src/SurfaceTile.hpp). The
   mask filter adjusts the threshold distribution at each level to retain
   coverage. See [Computing Alpha Mipmaps](https://the-witness.net/news/2010/09/computing-alpha-mipmaps/).
-  Water uses an approximate sky and treeline reflection. Distant mountain
-  silhouettes belong to the sky and sit outside the playable terrain.
+- [Water reflections](shaders/Water.ps.hlsl) trace up to 22 samples against
+  the current depth image and refine visible hits before temporal filtering.
+  At screen edges, disocclusions and beyond 55 m, water uses the approximate
+  sky and treeline. The riverbed and foam are procedural. Mountain
+  silhouettes belong to the sky outside the playable terrain.
+- [Clustered lighting](shaders/Lights.cs.hlsl) assigns lanterns to 32 × 18
+  screen tiles and 16 logarithmic depth slices. The first row of the
+  32 × 289 RGBA32F grid stores the 32 lights. Each remaining texel stores
+  a mask in four byte lanes. Both geometry paths read the same grid.
+  The player rejects a 33rd visible lantern during scene load.
 - [Material shading](shaders/Forest.ps.hlsl) uses filtered detail normals,
   a GGX sun reflection with correlated Smith visibility, and a diffuse
   lobe weighted by the remaining light. See [Filament's shading equations](https://google.github.io/filament/Filament.md.html).
