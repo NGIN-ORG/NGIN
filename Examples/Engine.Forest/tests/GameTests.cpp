@@ -1,6 +1,7 @@
 #include "../src/Benchmark.hpp"
 #include "../src/Game.hpp"
 #include "../src/Mesh.hpp"
+#include "../src/Selection.hpp"
 
 #include <iostream>
 
@@ -82,6 +83,16 @@ namespace
         Check(std::abs(route.Floor(-2.16f, -7, -1) - .48f) < .001f, "Bridge origin did not support the player");
         Check(route.Floor(0.f, -7, -1) == -1, "Deck extends beyond the handrail");
         Game game(false, &route);
+        const auto picked = Select(game.World(),route,lamp.position+Vec3{0,0,1},{0,0,-1});
+        Check(picked.object == 11 && !picked.tree, "Preview lost authored ID on a nested lantern");
+        NGIN::Scene::Landscape land;
+        land.trees.PushBack({702,152,-104,NGIN::Scene::Tree::Birch,1});
+        land.strokes.PushBack({152,-104,12,0,1,true});
+        const auto planted = NGIN::Memory::MakeScoped<Grove>(land);
+        const auto h = planted->Ground(152,-104);
+        const auto branch = Select(*planted,route,{152,h+1,-102},{0,0,-1});
+        Check(!branch.object && branch.tree == 702, "Planted tree could not be selected");
+        Check(!Select(*planted,route,{152,h-1,-104},{0,1,0}).tree, "Selection crossed opaque terrain");
         for (auto k : {K::Digit3,K::Digit4,K::Digit5,K::Digit6,K::Digit7})
         {
             Check(!Tap(game,k), "Viewpoint change rebuilt the world");

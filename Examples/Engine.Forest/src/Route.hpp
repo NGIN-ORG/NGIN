@@ -17,7 +17,9 @@ namespace Forest
     public:
         explicit Route(const char* path);
         Route(const NGIN::World::Snapshot& snapshot, const NGIN::Scene::Landscape& landscape);
-        void Build(const Grove& grove, TriangleSink sink, void* context, bool includeWoodland = true) const;
+        // When supplied, source receives the owning object ID before each batch.
+        void Build(const Grove& grove, TriangleSink sink, void* context, bool includeWoodland = true,
+                   NGIN::UInt64* source = nullptr) const;
         static void BuildSite(Site site, const Grove& grove, TriangleSink sink, void* context);
         [[nodiscard]] auto Floor(float x, float z, float terrain) const -> float;
         [[nodiscard]] auto Lights() const -> const std::array<LanternLight, 3>& { return m_lights; }

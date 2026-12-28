@@ -1,6 +1,7 @@
 #include <NGIN/Editor/Preview.hpp>
 #include "../src/Mesh.hpp"
 #include "../src/Renderer.hpp"
+#include "../src/Selection.hpp"
 #include <algorithm>
 #include <cstdio>
 
@@ -13,13 +14,26 @@ namespace
     struct Preview
     {
         Renderer renderer;
+        G::Device& gpu;
         G::Format format;
         NGIN::World::Snapshot snapshot;
         NGIN::Scene::Landscape landscape;
         std::array<LanternLight, 3> lights{};
         NGIN::Memory::Scoped<Grove> grove;
 
-        Preview(G::Device& device, G::Format output) : renderer(device, 2048), format(output) {}
+        Preview(G::Device& device, G::Format output) : renderer(device, 2048), gpu(device), format(output) {}
+
+        static auto Vector(auto v) -> Vec3 { return {float(v[0]), float(v[1]), float(v[2])}; }
+
+        auto Pick(const NGIN::Editor::PreviewRay& ray, NGIN::Editor::PreviewHit& hit) const -> bool
+        {
+            if (!grove) return false;
+            const auto eye = Vector(ray.origin), direction = Vector(ray.direction);
+            const auto at = Select(*grove, Route(snapshot, landscape), eye, direction);
+            const auto p = eye + direction * at.distance;
+            hit = {at.object, {p.x,p.y,p.z}, at.tree};
+            return true;
+        }
 
         void Draw(const PreviewFrame& source)
         {
@@ -27,7 +41,8 @@ namespace
             const auto same = [](const NGIN::World::Instance& a, const NGIN::World::Instance& b) {
                 return a.id == b.id && a.mesh == b.mesh && a.current == b.current && a.tint == b.tint;
             };
-            const bool terrain = !grove || !std::ranges::equal(landscape.strokes, source.landscape.strokes);
+            const bool terrain = !grove || !std::ranges::equal(landscape.strokes, source.landscape.strokes) ||
+                                 !std::ranges::equal(landscape.trees, source.landscape.trees);
             if (terrain || !std::ranges::equal(snapshot.objects, source.snapshot.objects, same))
             {
                 const Route route(source.snapshot, source.landscape);
@@ -43,12 +58,36 @@ namespace
                 landscape = source.landscape;
                 lights = route.Lights();
             }
-            const auto vector = [](auto a) { return Vec3{float(a[0]), float(a[1]), float(a[2])}; };
-            Frame frame{vector(source.eye), vector(source.forward), float(source.seconds),
+            Frame frame{Vector(source.eye), Vector(source.forward), float(source.seconds),
                         1.f, source.landscape.wind, float(source.tanHalfFov), true, {}, {}, {}};
             frame.lamps = lights;
+            frame.debug = unsigned(source.view);
+            const bool timed = source.diagnostics && gpu.Info().gpuTimestamps && bool(gpu.SetGpuTiming(true));
+            struct TimingScope
+            {
+                G::Device& gpu;
+                bool enabled;
+                ~TimingScope() { if (enabled) (void)gpu.SetGpuTiming(false); }
+            } timing{gpu, timed};
             renderer.Preview(frame, {source.target, {source.width, source.height, format}, G::Access::ColorAttachment},
                              {source.left, source.top, source.viewWidth, source.viewHeight});
+            if (source.diagnostics)
+            {
+                const auto stats = renderer.Resident();
+                double us = -1;
+                if (timed)
+                {
+                    const auto samples = gpu.DrainGpuTimings();
+                    if (samples && !samples->empty())
+                    {
+                        us = 0;
+                        for (const auto& sample : *samples)
+                            if (sample.point == samples->back().point) us += sample.nanoseconds * .001;
+                    }
+                }
+                *source.diagnostics = {stats.active,stats.refined,stats.trees,stats.triangles,
+                                       stats.arenaBytes,stats.uploaded,stats.missed,us};
+            }
         }
     };
 
@@ -79,6 +118,12 @@ namespace
         return Guard([&] { static_cast<Preview*>(context)->Draw(frame); });
     }
 
+    auto Pick(void* context, const NGIN::Editor::PreviewRay& ray, NGIN::Editor::PreviewHit& hit) noexcept -> bool
+    {
+        try { return context && static_cast<Preview*>(context)->Pick(ray,hit); }
+        catch (...) { return false; }
+    }
+
     void Destroy(void* context) noexcept
     {
         auto* preview = static_cast<Preview*>(context);
@@ -95,6 +140,6 @@ extern "C" __attribute__((visibility("default")))
 const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
 {
     using Provider = NGIN::Editor::PreviewProvider;
-    static constexpr Provider provider{Provider::Version, Create, Draw, Destroy, Forest::Height};
+    static constexpr Provider provider{Provider::Version, Create, Draw, Destroy, Forest::Height, Pick};
     return &provider;
 }

@@ -379,7 +379,8 @@ namespace Forest
         }
     }
 
-    void Route::Build(const Grove& grove, TriangleSink sink, void* context, bool includeWoodland) const
+    void Route::Build(const Grove& grove, TriangleSink sink, void* context, bool includeWoodland,
+                      NGIN::UInt64* source) const
     {
         struct Placement
         {
@@ -390,6 +391,7 @@ namespace Forest
         };
         for (const auto& site : m_sites.objects)
         {
+            if (source) *source = site.id;
             if (site.mesh.value == Woodland)
             {
                 if (includeWoodland) grove.BuildGrove(false, sink, context);
