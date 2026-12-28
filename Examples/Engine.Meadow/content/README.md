@@ -43,3 +43,48 @@ use signed 16-bit integers scaled by 2048 and 1024 respectively. Normals
 use three signed bytes scaled by 127. RGB uses three bytes scaled by 128.
 The last four bytes hold wind. SHA-256 of the supplied file is
 `cfdaabf8f7a7375722d20c25cd93c29c40dd876c9faab96c5b6267319d885f6d`.
+
+## Alder Basin surfaces
+
+The two Basin renderers read the same four private BC files beside
+`trees.bin`. The [notice](NOTICE.txt) lists the original ambientCG sources
+and CC0 terms. The [recipe](../tools/Cook-Surfaces.ps1) pins archive
+SHA-256 hashes. The committed files work offline. To reproduce them
+outside the source tree, run in a Windows developer PowerShell with
+clang-cl, the Windows SDK and Python for the optional test.
+
+```powershell
+.\Examples\Engine.Meadow\tools\Cook-Surfaces.ps1 -Cache build/surface-cache -Output build/recooked-basin
+python -I Examples/Engine.Meadow/tools/test-surface-cook.py build/surface-cache/SurfaceCook.exe
+Get-FileHash build/recooked-basin/*.bin
+```
+
+By default the script caches downloads in `build/surface-cache` and
+replaces the four files under `content`. The first run needs network
+access. It checks each downloaded archive before extraction. Investigate
+any changed upstream revision before updating a hash.
+
+| File | Material order | 4096² colour |
+| --- | --- | --- |
+| sward.bin | Grass001, Ground023, Ground036 | grass |
+| outcrop.bin | Ground058, Moss001, Rock014 | rock |
+| wood.bin | Bark001, Bark010, LeafSet016 | oak leaves |
+| spray.bin | Four procedural shoots grown from LeafSet016 | none |
+
+Each of the first three files contains three sets. Each set stores BC7
+sRGB colour with opacity (2048² unless listed above), BC5 XY normals
+(2048², OpenGL convention) and linear BC7 ambient occlusion, roughness
+and height in RGB (1024²). Missing occlusion is white. Bark001 keeps the
+physical aspect of its original rectangular scan through UV scaling.
+The branch file contains one 2048² BC7 sRGB cutout. There are no headers.
+The [loader](../src/Surfaces.inl) knows the exact dimensions and checks
+length. Each map runs from the largest mip down through 1×1 in 16-byte
+blocks, with at least one 4×4 block per level and no row padding on disk.
+The compressed set takes 169,171,008 bytes before a profile limits mips.
+
+[SurfaceCook](../tools/SurfaceCook.cpp) decodes through Windows Imaging
+Component. It filters colour in linear light and renormalises normals.
+At each masked mip it preserves area at the colour and shadow threshold
+of 0.43. [SprayCook](../tools/SprayCook.cpp) grows the branch atlas offline.
+The terrain uses height for blending layers. Leaves use it as an
+approximation of thickness. No measured transmission map is implied.

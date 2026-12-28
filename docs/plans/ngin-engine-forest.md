@@ -1,7 +1,7 @@
 # NGIN engine roadmap
 
-**M8 is ready for Windows review.** Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
-or watch the [90-second flight](../journal/m8/basin.mp4).
+**M8.5 is ready for Windows review.** Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
+or watch the [90-second flight](../journal/m85/basin.mp4).
 Open the native editor with `-Scene Basin` to pin a viewpoint, visit
 another ridge and inspect the active level transitions. Review silhouettes,
 shadows and density on the approach and landing before accepting the art.
@@ -13,9 +13,9 @@ Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What should we implement next? | [M8 review items](#m8-large-worlds) and [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds) |
+| What should we implement next? | [M8.5 visual review](#m85-alder-basin-at-walking-height) and [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds) |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -192,6 +192,21 @@ distinct meshes and materials, arbitrary teleports, low-memory reversal,
 two editor views and held-out locations. Review the whole map for diversity
 and visible LOD changes. Publish a clean player, editable project, benchmark
 routes, image captures, content provenance and reproduction steps.
+
+### M8.5 Alder Basin at walking height
+
+The [journal](../journal/m85.md) compares five matched cameras before
+and after the material, tree and grass work. The [Windows measurements](measurements/m85-review.md)
+cover native 1440p High, Scalable and Ultra, the synthetic population,
+low-memory cuts and the editor. The player and editor share the same
+[CC0 surface cook](../../Examples/Engine.Meadow/content/README.md#alder-basin-surfaces).
+The texture budget is independent of page residency. Initial load chooses
+the mip range for each scan. Demand-driven texture streaming remains open.
+
+Review the blade-to-tuft handoff while walking down the hill, the motion
+of individual leaves against the sky, distant crown silhouettes and ridge
+detail. Keep visual approval separate from timing and coverage checks.
+Resolve these observations before starting the first M9 authoring zones.
 
 ### M9 through M11
 

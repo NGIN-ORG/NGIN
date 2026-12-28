@@ -1,6 +1,6 @@
 # Alder Basin, River Tarn and Alder Reach
 
-Start with [Alder Basin](#alder-basin) for the M8 large-world flight or
+Start with [Alder Basin](#alder-basin) for the M8.5 large-world flight or
 [River Tarn](#river-tarn) for the M7 lighting flight. Launch without a
 shot for the playable M6 course.
 
@@ -49,10 +49,12 @@ flag starts the character at the entry with that gate state.
 ## Alder Basin
 
 After [staging on Windows](#run-on-windows), start here. See the
-[illustrated journal](../../docs/journal/m8.md) for a recorded tour.
+[illustrated journal](../../docs/journal/m85.md) for matched cameras and a recorded tour.
 
 ```powershell
 & $game --d3d12 --world reach --shot flight --width 2560 --height 1440
+& $game --d3d12 --world reach --shot trail --profile ultra
+& $game --d3d12 --world reach --at 0 15 .72 38 -18
 & $game --vulkan --world reach --shot alpine --mesh
 & $game --d3d12 --world reach --shot bank --quality 2
 & $game --d3d12 --world reach --shot flight --progress .155 --time 14 --elevation 13 --azimuth 104 --wetness .26 --exposure 1.33 --quality 2
@@ -76,6 +78,33 @@ is derived from fixed world coordinates. Near cells generate tree meshes.
 Farther cells group crowns. The number of logical stems differs from
 the number of individual trees submitted to the GPU.
 
+### Quality profiles
+
+| `--profile` | Page MiB | Scan MiB | Grass density | Detail | Shadow side |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `scalable` | 448 | 48 | 0.55 | 0.8 | 1536 |
+| `high` (default) | 768 | 164 | 1 | 1 | 2048 |
+| `ultra` | 1536 | 164 | 1.5 | 1.4 | 4096 |
+
+The Basin player and preview load the same [scanned materials](content/README.md#alder-basin-surfaces)
+from the staged folder. A BC5/BC7 capable GPU is required. The preview
+uses the default Basin settings and its own viewport shadow configuration.
+The player accepts independent overrides before or after a profile.
+
+- Use `--textures 8` through `--textures 1024` to cap the uploaded scan mip
+  payload in MiB. The highest available resolution is 4K. A smaller cap
+  drops the largest top levels first. The cap excludes driver allocation
+  padding, upload scratch and the small generated crown and grass masks.
+- Use `--grass 0` to isolate the terrain. Values up to 2 scale the number
+  of roots per patch. They leave the field distances and large plants alone.
+  At High, curved blades reach 22 m, medium tufts 70 m and broad patches
+  165 m where terrain samples are available. The ground material persists.
+  Very small page budgets can force coarser terrain without blade placement.
+- Change `--shadow`, `--budget` or `--detail` separately. The existing
+  `--quality` switch controls the lighting path and remains independent.
+  A benchmark CSV includes `surface_bytes` and `grass_triangles`. The latter
+  counts submitted templates in the main view before shader rejection.
+
 ### Views and diagnostics
 
 - Choose `--shot lookout` (default), `bank`, `trail`, `alpine` or `flight`.
@@ -88,7 +117,7 @@ the number of individual trees submitted to the GPU.
 - Indexed draws are the default. `--mesh` requests native mesh shading
   for the main view on capable devices. A zero mesh group count means
   indexed draws. `--no-cull` disables the CPU page visibility check.
-- `--budget` sets the resident geometry cap in MiB (64–3072, default
+- `--budget` sets the resident geometry and placement grid cap in MiB (64–3072, default
   768). The cap excludes pending CPU jobs, GPU retirement, material
   textures and render targets. `--detail` scales projected error (0.5–1.7)
   within that budget. Small budgets drop the finest levels. `--cold`
@@ -113,9 +142,9 @@ covers jumping to saved cameras, pinning and swapping a second view.
 The [command guide](../../docs/guides/ngin-editor-automation.md) covers
 automation. The player command loads authored props alongside procedural
 tiles and uses the player's own camera route. Both this view and the
-editor preview omit temporal filtering. The procedural world uses the
-[tree kit](content/README.md) for bark, leaf textures and crown masks.
-It generates the terrain, vegetation meshes and ground cover locally.
+editor preview omit temporal filtering. The older tree kit still supplies
+the distant crown mask. Terrain, vegetation meshes and grass placement
+are generated locally.
 
 ### Repeat the checks
 
@@ -128,8 +157,11 @@ the raw 1280 × 720, 24 fps flight before encoding.
 .\Examples\Engine.Meadow\tests\Check-Basin.ps1
 python -I Examples/Engine.Meadow/tests/Streaming.py d3d12
 python -I Examples/Engine.Meadow/tests/Streaming.py vulkan
+python -I Examples/Engine.Meadow/tests/Grass.py d3d12
+python -I Examples/Engine.Meadow/tests/Grass.py vulkan
 python -I Tools/NGIN.Editor/tests/Basin.py d3d12
 python -I Examples/Engine.Meadow/tests/Traversal.py build/my-basin-run --case reverse --case cuts
+python -I Examples/Engine.Meadow/tests/Traversal.py build/my-quality-run --case scalable --case high --case ultra --case bare
 ```
 
 The image comparisons require mesh-shader support and validation layers.
