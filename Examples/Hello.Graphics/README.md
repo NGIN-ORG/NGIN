@@ -36,7 +36,8 @@ the feature checks. Each failed comparison exits with a nonzero status.
 | Run | Evidence |
 | --- | --- |
 | Default | The [six-pass graph](src/main.cpp) uploads boxes, culls on compute, issues a counted indexed indirect draw into RGBA16F and reversed D32 depth, samples both targets, copies the results and makes readback visible to the host. A separate worker records each pass. |
-| `--timings` | Measure the same graph with [GPU timestamps](../../docs/guides/ngin-graphics.md#measure-gpu-passes) on Vulkan or D3D12. Check all six intervals and report each in microseconds. Use this flag separately from materials, transients and presentation. |
+| `--timings` | Measure the default graph with [GPU timestamps](../../docs/guides/ngin-graphics.md#measure-gpu-passes) on Vulkan or D3D12. Print pass dependencies, transient lifetimes, memory and the six GPU intervals. Combine with `--lighting` for the lighting benchmark. |
+| `--lighting` | [Compare two lighting paths](src/Lighting.cpp) over full 2560 × 1440 images in both sparse and dense groves. Check coverage exactly and every color channel within one UNORM step. |
 | `--meshlets` | [Compare a conifer meshlet](src/Meshlets.cpp) on counted indexed, direct mesh, counted mesh and task-amplified paths. Unsupported stages fall back to indexed drawing. |
 | `--depth` | [Reduce a 9 × 7 reversed depth view](src/Depth.cpp) to 5 × 4 tiles on the compute queue. Sample mip 1 in layer 1, check odd edges and verify ranged uploads and readbacks on two sibling views. |
 | `--materials` | [Stream 4,096 textures](src/Materials.cpp) through a non-uniform array. Replace alternating pages while three versions are in flight. Compare every texel in all three outputs. This test requires a 4,096-entry sampled texture table. |
@@ -50,6 +51,42 @@ It checks the indirect arguments, count buffer and sorted visible IDs exactly.
 Each occupied 4×4 cell must have a green center pixel. Empty centers must be
 black. A mismatch between depth and HDR color resolves to magenta. The
 readbacks and CPU waits are deliberate correctness checks.
+
+### Compare forward and deferred frames
+
+```sh
+build/graphics-win/Hello.Graphics.exe --vulkan --lighting --timings
+build/graphics-win/Hello.Graphics.exe --d3d12 --lighting --timings
+```
+
+Both graphs draw the same 8,192 [indexed conifers](src/Grove.hpp) into
+reversed D32 depth. The [lighting model](shaders/Lighting.hlsli) uses a
+directional light and four local lights per tile. The forward pass shades
+geometry directly. The deferred path stores two RGBA8 targets for material
+and normal, then samples them and depth in a fullscreen pass. Both paths
+use matching material precision, RGBA16F radiance and the same tone mapper.
+
+One Windows Release run on an RTX 4080 with NVIDIA 617.42, validation off,
+gave the following median and p95 GPU intervals in microseconds. Each pair
+of graphs alternated order for four warmup and 32 measured rounds. The
+sum includes all graphics passes through display conversion. It excludes
+geometry upload, CPU work, gaps between submissions and verification copies.
+The command also reports CPU allocation, recording and submission time
+before the host waits on each frame.
+
+| API | Coverage | Forward median / p95 | Deferred median / p95 |
+| --- | ---: | ---: | ---: |
+| Vulkan | 23.8% | 79.2 / 79.8 | 114.2 / 114.9 |
+| Vulkan | 91.6% | 134.3 / 145.8 | 184.0 / 197.9 |
+| D3D12 | 23.8% | 101.4 / 101.4 | 163.8 / 166.9 |
+| D3D12 | 91.6% | 180.2 / 181.2 | 260.1 / 262.1 |
+
+Each pair matched coverage and differed by at most one RGB8 step across
+3,686,400 pixels. Forward used 56.25 MiB of transient payload and deferred
+used 70.31 MiB after reusing the material slot for display. Keep forward
+as the default on this evidence. This fixture isolates opaque geometry and
+lighting. It omits shadow maps, alpha masking, temporal filtering and
+presentation from the interactive forest.
 
 The [indirect compute check](../../docs/guides/ngin-graphics.md#dispatch-a-gpu-generated-compute-grid)
 uses a [producer shader](shaders/PrepareGrid.cs.hlsl) to write a 1 × 1 × 1

@@ -467,6 +467,10 @@ The [desktop test](../../Examples/Hello.Graphics/tests/Hdr.cpp) verifies
 unclamped offscreen values and presents on a hidden window. Optical output
 still requires an active HDR monitor and a calibrated comparison.
 
+See the [full-frame lighting comparison](../../Examples/Hello.Graphics/README.md#compare-forward-and-deferred-frames)
+for an example of using the same view data and tone mapper across two graph
+layouts. The check compares every output pixel before measuring the paths.
+
 ## Qualification boundary
 
 The current surface has single-sample 2D views over individual mips and layers,

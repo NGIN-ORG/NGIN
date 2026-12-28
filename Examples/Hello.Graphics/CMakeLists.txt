@@ -14,7 +14,7 @@ add_subdirectory("${packages}/NGIN.Graphics" graphics)
 add_subdirectory("${packages}/NGIN.RenderGraph" graph)
 add_subdirectory("${packages}/NGIN.ShaderCompiler" shaders)
 add_executable(Hello.Graphics src/main.cpp src/Materials.cpp src/Transients.cpp src/Meshlets.cpp src/Depth.cpp
-    src/Streaming.cpp)
+    src/Streaming.cpp src/Lighting.cpp)
 target_link_libraries(Hello.Graphics PRIVATE NGIN::RenderGraph)
 if(NGIN_GRAPHICS_EXAMPLE_OPENGL)
     set(shader_options OPENGL)
@@ -23,6 +23,8 @@ ngin_compile_shaders(Hello.Graphics ${shader_options} shaders/Cull.cs.hlsl shade
     shaders/PrepareGrid.cs.hlsl shaders/VisitGrid.cs.hlsl
     shaders/Resolve.ps.hlsl shaders/Fullscreen.vs.hlsl shaders/Materials.ps.hlsl
     shaders/Streaming.vs.hlsl shaders/Streaming.ps.hlsl
+    shaders/Lighting.vs.hlsl shaders/Forward.ps.hlsl shaders/GBuffer.ps.hlsl
+    shaders/Deferred.ps.hlsl shaders/Tone.ps.hlsl
     shaders/Grove.vs.hlsl shaders/Grove.ps.hlsl shaders/GroveCull.cs.hlsl shaders/Grove.as.hlsl
     shaders/Grove.ms.hlsl shaders/GroveWide.ms.hlsl shaders/GroveAmplified.ms.hlsl shaders/Depth.cs.hlsl)
 set(flags)
@@ -125,11 +127,13 @@ foreach(api IN ITEMS Vulkan D3D12 OpenGL)
         string(TOLOWER "${api}" lower)
         add_test(NAME "Graphics.${api}.Depth" COMMAND Hello.Graphics --${lower} --depth ${flags})
         add_test(NAME "Graphics.${api}.Streaming" COMMAND Hello.Graphics --${lower} --streaming ${flags})
+        add_test(NAME "Graphics.${api}.Lighting" COMMAND Hello.Graphics --${lower} --lighting ${flags})
         set_tests_properties("Graphics.${api}.Camera" "Graphics.${api}.Depth" "Graphics.${api}.Texture"
-            "Graphics.${api}.Streaming" PROPERTIES
+            "Graphics.${api}.Streaming" "Graphics.${api}.Lighting" PROPERTIES
             FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|OpenGL validation error" TIMEOUT 90)
         if(api STREQUAL "OpenGL" AND EXISTS "/dev/dxg" AND NOT DEFINED ENV{GALLIUM_DRIVER})
             set_property(TEST Graphics.OpenGL.Camera Graphics.OpenGL.Depth Graphics.OpenGL.Texture Graphics.OpenGL.Streaming
+                Graphics.OpenGL.Lighting
                 PROPERTY ENVIRONMENT "GALLIUM_DRIVER=d3d12")
         endif()
     endif()
