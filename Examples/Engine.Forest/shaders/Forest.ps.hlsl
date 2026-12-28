@@ -2,6 +2,7 @@
 #include "Coverage.hlsli"
 Texture2D<float> shadowMap : register(t2);
 Texture2D<float> contactMap : register(t3);
+Texture2D<float4> surfaceMap : register(t8);
 
 float Visibility(Texture2D<float> depthMap, float3 light, float bias, float size)
 {
@@ -20,22 +21,7 @@ float Visibility(Texture2D<float> depthMap, float3 light, float bias, float size
     return v * .25;
 }
 
-// Four lattice corners in one vector. The coarser layer breaks up patches,
-// the finer one adds flecks of grit, lichen or torn bark on static geometry.
-float Grain(float2 uv)
-{
-    // Bit-cast the signed coordinates. A float-to-uint conversion would
-    // collapse negative cells to zero on some SPIR-V targets.
-    uint2 cell = asuint(int2(floor(uv)));
-    uint4 corners = cell.x + uint4(0,1,0,1) + (cell.y + uint4(0,0,1,1)) * 21701u;
-    corners = (corners ^ (corners >> 16)) * 0x7feb352du;
-    corners = (corners ^ (corners >> 15)) * 0x846ca68bu;
-    float4 values = (corners >> 16) / 65536.0;
-    float2 t = frac(uv);
-    t = t * t * (3 - 2 * t);
-    float2 row = lerp(values.xz, values.yw, t.x);
-    return lerp(row.x, row.y, t.y);
-}
+#include "Weather.hlsli"
 
 float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, float distance, float footprint)
 {
@@ -78,7 +64,7 @@ float3 Albedo(float3 base, float3 p, float2 canopy, float3 n, uint material, flo
     return lerp(base, c, saturate(2 - distance * .1));
 }
 
-float3 Relief(float3 n, float3 p, uint material, float footprint)
+float3 Relief(float3 n, float3 p, uint material, float footprint, inout float3 albedo, inout float rough)
 {
     bool bark = material == 1;
     bool ground = material == 0 || material == 6;
@@ -86,14 +72,51 @@ float3 Relief(float3 n, float3 p, uint material, float footprint)
     float3 axis = abs(n.y) < .86 ? float3(0,1,0) : float3(0,0,1);
     float3 tangent = normalize(cross(n, axis));
     float3 bitangent = cross(tangent,n);
-    float2 uv = float2(dot(p,tangent), dot(p,bitangent));
-    float2 grain = bark ? float2(22,2.2) : material == 9 ? float2(3.2,31) : ground ? 18 : 8;
-    uv *= grain;
-    float base = Grain(uv);
-    float2 slope = float2(Grain(uv + float2(.33,0)), Grain(uv + float2(0,.33))) - base;
-    slope *= grain / max(grain.x,grain.y);
-    float filtered = saturate(1.45 - footprint * max(grain.x,grain.y));
-    return normalize(n - (slope.x * tangent + slope.y * bitangent) * filtered * (bark ? 1.1 : .68));
+    // Bark grain follows the trunk. Project soil onto the horizontal
+    // plane so the decomposing leaves span terrain triangle boundaries.
+    bool birch = bark && albedo.g > .37;
+    float2 mapped = float2(dot(p,tangent),dot(p,bitangent));
+    float2 uv = ground ? p.xz * .46 : mapped * .72;
+    if (bark) uv = birch ? mapped.yx * float2(.56,1.43) : mapped * float2(.85,.51);
+    if (material == 9) uv = mapped.yx * float2(.98,.35);
+    float mip = max(0, log2(max(footprint,.0001) * (ground ? 103 : 168)));
+    float4 sample0 = surfaceMap.SampleLevel(leafSampler,uv,mip);
+    bool timber = material == 9 || bark;
+    float height = timber ? sample0.r : sample0.g;
+    float weight = 1 - smoothstep(.032,.084,footprint);
+    float2 offset = float2(exp2(mip)/512,0);
+    float2 sx = surfaceMap.SampleLevel(leafSampler,uv+offset.xy,mip).rg;
+    float2 sy = surfaceMap.SampleLevel(leafSampler,uv+offset.yx,mip).rg;
+    float2 slope = timber ? float2(sx.x,sy.x) : float2(sx.y,sy.y);
+    slope -= height;
+    if (birch || material == 9) slope = slope.yx;
+    if (ground)
+    {
+        float litter = sample0.a * (.19 + .81 * smoothstep(.26,.65,Grain(p.xz*.82)));
+        float pigment = saturate(sample0.b / max(.035,sample0.a));
+        float3 copper = lerp(float3(.092,.034,.014),float3(.88,.47,.085),pigment*pigment);
+        if (material == 6) litter *= .28;
+        albedo = lerp(albedo, lerp(albedo * (.24 + 1.55 * height),copper,litter),weight);
+        rough = lerp(rough,.49,weight * smoothstep(.48,.82,height));
+    }
+    else if (timber)
+    {
+        float grain = smoothstep(.18,.72,height);
+        albedo *= lerp(1, .41 + .92 * grain, weight * (birch ? .49 : 1));
+        if (bark)
+        {
+            float damp = Grain(mapped * float2(2.71,1.26) + sample0.g * .86);
+            float lichen = smoothstep(.79,.98,damp) * weight * (.37+.6*sample0.g);
+            albedo = lerp(albedo,float3(.17,.21,.076) * (height+.42),lichen);
+        }
+        rough = lerp(rough,.52,grain*weight*.6);
+    }
+    else
+    {
+        albedo *= lerp(1,.21 + 1.59*height,weight);
+        rough = lerp(rough,.44,weight*smoothstep(.45,.78,height));
+    }
+    return normalize(n - (slope.x*tangent + slope.y*bitangent) * weight * (bark ? 1.72 : 1.17));
 }
 
 // GGX reflection with height-correlated Smith visibility. Sunlight is
@@ -159,15 +182,15 @@ float4 main(Surface i) : SV_Target0
             visible = lerp(nearVis, visible, smoothstep(.76, .974, edge));
         }
     }
-    n = Relief(n, i.world, i.material, footprint);
+    float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy, n, i.material, distance, footprint) * veins;
+    float rough = i.material == 10 ? .33 : leaf ? .59 : i.material == 9 ? .57 : i.material == 6 ? .73 : .84;
+    n = Relief(n, i.world, i.material, footprint, albedo, rough);
     float3 sky = lerp(float3(.17,.21,.46), float3(.29,.44,.61), day);
     float3 ambient = lerp(float3(.06,.064,.043), sky, saturate(.5 + .5*n.y));
     if (leaf) ambient = lerp(ambient, sky, .46);
     float glow = pow(saturate(dot(-v,sun)), 6);
     float3 sunlight = lerp(float3(2.04,.52,.15), float3(3.35,2.17,.92), day);
-    float3 albedo = Albedo(i.tint.rgb, i.world, i.canopy, n, i.material, distance, footprint) * veins;
     if (wing) albedo = WingScales(albedo, i.canopy, footprint);
-    float rough = i.material == 10 ? .33 : leaf ? .59 : i.material == 9 ? .57 : i.material == 6 ? .73 : .84;
     float metal = i.material == 10 ? .83 : 0;
     float3 direct = Direct(n, v, sun, albedo, rough, metal);
     if (leaf)
@@ -197,13 +220,27 @@ float4 main(Surface i) : SV_Target0
     if (i.material == 11) c = i.tint.rgb * float3(7,4.6,2.7) * (.8 + .17*sin(i.world.y*7 + i.seconds*3));
     if (i.material == 12)
     {
-        float2 uv = i.world.xz * float2(3.1, 15) + float2(-1.3, .46) * i.seconds;
-        float ripple = Grain(uv) + Grain(uv.yx * 1.87 + i.seconds * .8) * .44;
-        float3 waterNormal = normalize(float3((Grain(uv * .7) - .5) * .26, 1, (ripple - .72) * .51));
-        float fresnel = .035 + .965 * pow(1 - saturate(dot(waterNormal,v)), 5);
-        float glint = pow(saturate(dot(reflect(-v, waterNormal), sun)), 125);
-        c = lerp(float3(.012,.13,.115) * (.44 + visible), sky * 1.5, fresnel);
-        c += sunlight * visible * glint * 4 + float3(.17,.48,.41) * smoothstep(1.09,1.31,ripple);
+        float2 current = i.world.xz + float2(-.42,.037) * i.seconds;
+        float2 uv = current * float2(3.4,8.5);
+        float fine = 1 - smoothstep(.019,.12,footprint);
+        float swell = Grain(uv*.36 + Grain(uv.yx*.64));
+        float ripple = Grain(uv + swell) + (Grain(uv.yx * 2.37 + i.seconds * .8) - .5) * .56 * fine;
+        float3 waterNormal = normalize(float3((swell - .5) * .24, 1, (ripple - .5) * (.105 + .18*fine)));
+        float fresnel = .035 + .94 * pow(1 - saturate(dot(waterNormal,v)), 4.2);
+        float3 reflected = reflect(-v, waterNormal);
+        float glint = pow(saturate(dot(reflected, sun)), 172);
+        float3 reflection = SkyColor(reflected, sun, day) * 1.57;
+        // Disturb the reflected treeline with the same wave normals that
+        // carry the solar glint. Shoals below it stay fixed in world space.
+        float2 bank = i.world.xz + reflected.xz * (4 / max(.19,reflected.y));
+        float foliage = Grain(bank*.48) + (Grain(bank*1.63)-.5)*.51;
+        float canopy = smoothstep(.23,.48,foliage - .56*reflected.y);
+        reflection = lerp(reflection, float3(.063,.161,.089) * (.6 + foliage), canopy*.86);
+        float sand = Grain(i.world.xz*1.41 + waterNormal.xz*.87);
+        float3 bed = lerp(float3(.012,.077,.081),float3(.118,.226,.14),sand*sand);
+        float crest = smoothstep(.92,1.21,ripple) * smoothstep(.38,.93,swell);
+        c = lerp(bed * (.48 + visible), reflection, fresnel);
+        c += sunlight * visible * glint * 1.43 + float3(.36,.57,.53) * crest;
         // Water shades a procedural reflection in place of its base albedo.
         // Recover the authored multiplier relative to the brook's rest color.
         const float3 water = float3(63,145,142) / 255;
@@ -231,11 +268,12 @@ float4 main(Surface i) : SV_Target0
             scatter += shadowMap.Load(int3(clamp(at,0,int(w)-1),0)) >= samplePoint.z ? 1.0 / steps : 0;
         }
     }
-    float fog = 1 - exp(-.00066*distance*distance);
-    float3 mist = lerp(float3(.20,.15,.37),float3(.22,.51,.63),day);
+    float fog = 1 - exp(-.00065*distance*distance);
+    fog = lerp(fog, 1, smoothstep(48, 70, distance));
+    float3 mist = Mist(day, -v, sun);
     c = lerp(c, mist, fog);
     // Preserve the shaft contribution separately for filtering at display
     // time. Opaque sprites write alpha one, naturally occluding the shafts.
     float shaft = lerp(.5, 1, day) * (.009 + glow * .43) * scatter * (1 - exp(-.145*distance));
-    return float4(c, 1 - shaft);
+    return float4(c, 1 - shaft * (1-smoothstep(42,69,distance)));
 }

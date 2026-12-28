@@ -1,5 +1,6 @@
 #include "../src/Stream.hpp"
 #include "../src/Foliage.hpp"
+#include "../src/SurfaceTile.hpp"
 #include "../src/Butterfly.hpp"
 #include <bit>
 #include <chrono>
@@ -19,6 +20,10 @@ namespace
     void Foliage()
     {
         const FoliageTile tile;
+        const SurfaceTile surface;
+        const auto average = surface[FoliageTile::Levels-1][0];
+        Check(average[0] > 80 && average[1] > 80 && average[3] > 5 && average[3] < 130,
+              "Incorrect bark or forest floor mip tail");
         for (auto mask : {1, 3})
         {
             double base = 0;

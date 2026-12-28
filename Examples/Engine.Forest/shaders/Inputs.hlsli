@@ -51,7 +51,7 @@ float3 Wind(Vertex v, Camera cam)
         origin = root + 16 * round((p - root) / 16);
         float scatter = frac(dot(packedRoot.xz, float2(.1397, .6471)));
         float distanceXZ = length(cam.eyeTime.xz - origin.xz);
-        amount = 1 - smoothstep(13 + scatter * 4, 23 + scatter * 3, distanceXZ);
+        amount = 1 - smoothstep(16 + scatter * 3, 26 + scatter * 2, distanceXZ);
         v.material &= 127;
         [branch] if (v.material >= 18)
             return origin + Flight(p - origin, scatter, v.material, cam.eyeTime.w) * amount;

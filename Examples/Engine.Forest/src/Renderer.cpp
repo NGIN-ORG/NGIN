@@ -1,6 +1,6 @@
 #include "Renderer.hpp"
 #include "Mesh.hpp"
-#include "Foliage.hpp"
+#include "SurfaceTile.hpp"
 #include "Probes.hpp"
 #include "Stream.hpp"
 
@@ -145,7 +145,7 @@ namespace Forest
         Device &device;
         Storage owned, targets, scene;
         Buffer mesh, indices, blockers, probes;
-        std::array<Texture, FoliageTile::Levels> leaves;
+        std::array<Texture, FoliageTile::Levels> leaves, materialsTile;
         bool useProbes{};
         std::uint64_t probeBakeNs{};
         NGIN::Memory::Scoped<Stream> stream;
@@ -334,20 +334,19 @@ namespace Forest
             }
         }
 
-        void LoadFoliage()
+        void LoadTile(auto& tile, const auto& masks, const char* name)
         {
             constexpr auto side = FoliageTile::Side;
-            const auto levels = Require(device.CreateTextureSet({side, side, Format::RGBA8, "Woodland cutouts"},
+            const auto levels = Require(device.CreateTextureSet({side, side, Format::RGBA8, name},
                                                                  FoliageTile::Levels));
-            auto cmd = Require(device.Record(Queue::Graphics, "Leaf mask upload"));
-            const FoliageTile masks;
+            auto cmd = Require(device.Record(Queue::Graphics, name));
             for (unsigned i = 0; i < levels.size(); ++i)
             {
-                const auto texture = leaves[i] = levels[i];
+                const auto texture = tile[i] = levels[i];
                 owned.handles.PushBack(texture);
                 const auto length = side >> i;
                 const auto pitch = (length * 4 + 255) & ~255u;
-                const auto staging = Require(device.CreateBuffer({pitch * length, Memory::Upload, "Foliage mip"}));
+                const auto staging = Require(device.CreateBuffer({pitch * length, Memory::Upload, name}));
                 const auto bytes = std::as_bytes(std::span(masks[i]));
                 if (pitch == length * 4) Require(device.Write(staging, 0, bytes));
                 else
@@ -374,7 +373,8 @@ namespace Forest
                 frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, Memory::Device, "Impostors"}));
                 frame.hud = owned.Keep(device.CreateBuffer({HudBytes, Memory::Device, "HUD instances"}));
             }
-            LoadFoliage();
+            LoadTile(leaves, FoliageTile{}, "Woodland cutouts");
+            LoadTile(materialsTile, SurfaceTile{}, "Bark, moss and litter");
             const std::array cullLayout{geometry[0], BindingLayout{1, BindingType::ReadBuffer, sizeof(Group)},
                                         BindingLayout{2, BindingType::WriteBuffer, 4},
                                         BindingLayout{3, BindingType::WriteBuffer, 4},
@@ -402,9 +402,10 @@ namespace Forest
                                      .colorFormat = Format::NoColor,
                                      .label = i ? "Local sun depth" : "Distant sun depth",
                                      .depth = DepthMode::LessEqual, .maskedDepth = true});
+            constexpr BindingLayout surface{8, BindingType::SampledTexture};
             const std::array materials{geometry[0], geometry[1], shadowRead,
                                        BindingLayout{3, BindingType::SampledTexture},
-                                       BindingLayout{5, BindingType::ReadBuffer, sizeof(Probe)}, mask, foliageSampler};
+                                       BindingLayout{5, BindingType::ReadBuffer, sizeof(Probe)}, mask, foliageSampler, surface};
             lit = Create({.vertex = Shader("Forest.vs"),
                           .fragment = Shader("Forest.ps"),
                           .bindings = materials,
@@ -418,7 +419,7 @@ namespace Forest
                 meshCull = Create({.compute = Shader(hiz ? "DepthMeshCull.cs" : "MeshCull.cs"),
                                    .bindings = cullBindings, .label = "Meshlet expansion"});
                 const std::array layout{materials[0], materials[1], materials[2], materials[3],
-                                        BindingLayout{4, BindingType::ReadBuffer, 4}, materials[4], mask, foliageSampler};
+                                        BindingLayout{4, BindingType::ReadBuffer, 4}, materials[4], mask, foliageSampler, surface};
                 meshLit = Create({.fragment = Shader("Forest.ps"),
                                   .bindings = layout,
                                   .colorFormat = Format::RGBA16Float,
@@ -675,11 +676,15 @@ namespace Forest
             graph.Add(std::move(visibility));
 
             for (const auto texture : leaves) Require(graph.Import(texture, Access::FragmentRead));
+            for (const auto texture : materialsTile) Require(graph.Import(texture, Access::FragmentRead));
+            const Binding detail{.mipChain = materialsTile};
             const Binding mask{.mipChain = leaves};
             const Binding sampler{.filter = Filter::Linear,
                                   .sampling = {std::min(4u, device.Info().maxAnisotropy), true}};
             const std::array covered{vertexBindings[0], vertexBindings[1], mask, sampler};
-            const auto addMasked = [&](RG::Pass pass) {
+            const auto addMasked = [&](RG::Pass pass, bool shade = false) {
+                if (shade)
+                    for (auto texture : materialsTile) pass.uses.push_back({texture, Access::FragmentRead});
                 for (auto texture : leaves) pass.uses.push_back({texture, Access::FragmentRead});
                 graph.Add(std::move(pass));
             };
@@ -773,13 +778,13 @@ namespace Forest
                         {slot.count, Access::IndirectRead}},
                        [&](CommandRecorder &cmd, const RG::Resources &) {
                            const std::array shaded{vertexBindings[0], vertexBindings[1], Binding{shadowMaps[0]},
-                                                   Binding{shadowMaps[1]}, Binding{probes}, mask, sampler};
+                                                   Binding{shadowMaps[1]}, Binding{probes}, mask, sampler, detail};
                            Require(cmd.BeginRendering(radiance, {.clearDepth = 0}, depth));
                            Require(cmd.SetIndexBuffer(indices));
                            if (meshPath && frame.culling)
                            {
                                const std::array packets{shaded[0], shaded[1], shaded[2], shaded[3],
-                                                        Binding{slot.arguments}, shaded[4], mask, sampler};
+                                                        Binding{slot.arguments}, shaded[4], mask, sampler, detail};
                                Require(cmd.Bind(meshLit, packets));
                                // X also serves as the count. Both native APIs cap it
                                // at one command, so an empty visible list dispatches none.
@@ -801,7 +806,7 @@ namespace Forest
                                Require(cmd.DrawIndexed({6, unsigned(frame.sprites.size()), solidCount + 3, 0, 0}));
                            }
                            return cmd.EndRendering();
-                       }});
+                       }}, true);
             if (taa)
                 graph.Add({"Temporal resolve",
                            Queue::Graphics,

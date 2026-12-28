@@ -20,7 +20,7 @@ namespace Forest
             {"COPPER HOLLOW", 142, -255, -.35f, -.075f, 0},
             {"FERN RIDGE", -136, 254, -.83f, -.07f, 0},
             {"BIRCHWOOD", 144, -109, 1.57f, -.07f, 0},
-            {"CROW FLIGHT", -291, 74, 1.31f, -.42f, 17.35f}
+            {"CROW FLIGHT", -291, 74, 1.31f, -.204f, 14.15f}
         };
         auto ToEngine(Vec3 v) -> E::Vec3
         {

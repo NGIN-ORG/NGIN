@@ -1013,9 +1013,9 @@ namespace Forest
             for (int blade = 0; blade < blades; ++blade)
             {
                 const auto dir = Radial(rng.Next(0, Tau));
-                const auto foot = base + dir * .113f;
-                const auto width = Cross(dir, Up) * rng.Next(.033f, .071f);
-                const auto tip = foot + (Up * rng.Next(.65f, 1.2f) + dir * rng.Next(.18f, .93f)) * size;
+                const auto foot = base + dir * .121f;
+                const auto width = Cross(dir, Up) * rng.Next(.047f, .089f);
+                const auto tip = foot + (Up * rng.Next(.55f, 1.22f) + dir * rng.Next(.27f, 1.16f)) * size;
                 model.DetailAt(base).Tri(foot - width, tip, foot + width, tint, Blade, {0, 1, 0});
             }
         }
