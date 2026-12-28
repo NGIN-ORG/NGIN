@@ -113,6 +113,7 @@ namespace NGIN::Editor
         next.m_document = std::move(*document);
         next.m_path = std::move(*absolute);
         next.m_savedBytes = std::move(*text);
+        next.m_revision = m_revision + 1;
         next.m_structureRevision = m_structureRevision + 1;
         if (auto result = next.Index(); !result) return result;
         next.m_issued.Reserve(next.m_document.objects.Size());
@@ -341,6 +342,7 @@ namespace NGIN::Editor
     auto Session::Preview(const Math::AffineMatrix3D& local) -> Result
     {
         if (!Editing()) return Error("Begin an edit before previewing");
+        if (m_edit.explicitTargets) return Error("Commit or cancel the pending poses");
         if (m_group.Size()) return Error("A group edit requires a world delta");
         if (auto result = Apply(m_selected, local); !result) return result;
         m_edit.poses[0].after = local;
@@ -350,6 +352,7 @@ namespace NGIN::Editor
     auto Session::PreviewTint(Scene::Tint tint) -> Result
     {
         if (!Editing()) return Error("Begin an edit before previewing");
+        if (m_edit.explicitTargets) return Error("Commit or cancel the pending poses");
         if (m_group.Size()) return Error("A group edit requires a world delta");
         if (!tint.Valid()) return Error("Color channels must be in [0, 1]");
         m_document.objects[m_indices.Get(m_selected)].tint = tint;
@@ -360,6 +363,7 @@ namespace NGIN::Editor
     auto Session::PreviewGroup(std::span<const UInt64> roots, const Math::AffineMatrix3D& worldDelta) -> Result
     {
         if (!Editing()) return Error("Begin an edit before previewing");
+        if (m_edit.explicitTargets) return Error("Commit or cancel the pending poses");
         if (roots.empty()) return Error("Select at least one group member");
         Containers::Vector<UInt64> members;
         for (const auto id : roots) members.PushBack(id);
@@ -409,6 +413,31 @@ namespace NGIN::Editor
         }
         m_group = std::move(members);
         m_edit.poses = std::move(poses);
+        return {};
+    }
+
+    auto Session::PreviewPoses(std::span<const TargetPose> poses) -> Result
+    {
+        if (Editing()) return Error("An edit is already active");
+        if (poses.empty()) return Error("Expected at least one target pose");
+        Change change;
+        change.explicitTargets = true;
+        Containers::FlatHashMap<UInt64, bool> seen;
+        for (const auto& target : poses)
+        {
+            const auto* object = Find(target.id);
+            if (!object) return Error("Unknown scene object");
+            if (seen.Contains(target.id)) return Error("Duplicate pose target");
+            if (!target.tint.Valid()) return Error("Color channels must be in [0, 1]");
+            seen.Insert(target.id, true);
+            change.poses.PushBack({target.id, object->local, target.local, object->tint, target.tint});
+        }
+        if (auto result = Replay(change, true); !result)
+        {
+            (void)Replay(change, false);
+            return result;
+        }
+        m_edit = std::move(change);
         return {};
     }
 

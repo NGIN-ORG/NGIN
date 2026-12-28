@@ -16,6 +16,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Document() const noexcept -> const Scene::Document& { return m_document; }
         [[nodiscard]] auto Path() const noexcept -> const IO::Path& { return m_path; }
         [[nodiscard]] auto Selected() const noexcept -> UInt64 { return m_selected; }
+        [[nodiscard]] auto Revision() const noexcept -> UInt64 { return m_revision; }
         [[nodiscard]] auto StructureRevision() const noexcept -> UInt64 { return m_structureRevision; }
         [[nodiscard]] auto Find(UInt64 id) const -> const Scene::Object*;
         [[nodiscard]] auto WorldTransform(UInt64 id) const -> Utilities::Expected<Math::AffineMatrix3D, Text::String>;
@@ -57,6 +58,14 @@ namespace NGIN::Editor
         [[nodiscard]] auto Preview(const Math::AffineMatrix3D& local) -> Result;
         [[nodiscard]] auto PreviewTint(Scene::Tint tint) -> Result;
         [[nodiscard]] auto PreviewGroup(std::span<const UInt64> roots, const Math::AffineMatrix3D& worldDelta) -> Result;
+        struct TargetPose
+        {
+            UInt64 id{};
+            Math::AffineMatrix3D local;
+            Scene::Tint tint;
+        };
+        // Starts a single transaction with explicit targets, independent of selection.
+        [[nodiscard]] auto PreviewPoses(std::span<const TargetPose> poses) -> Result;
         [[nodiscard]] auto Commit() -> Result;
         [[nodiscard]] auto Cancel() -> Result;
         [[nodiscard]] auto SetLocal(const Math::AffineMatrix3D& local) -> Result;
@@ -92,6 +101,7 @@ namespace NGIN::Editor
         struct Change
         {
             Containers::Vector<Pose> poses;
+            bool explicitTargets{};
             Containers::Vector<Slot> removed, inserted;
             UInt64 selectionBefore{}, selectionAfter{};
             std::unique_ptr<Scene::Landscape> landscape;

@@ -46,6 +46,21 @@ namespace NGIN::Editor
         }
         if (change.poses.Size())
         {
+            // Explicit targets may include both a parent and a child. Install
+            // their local values together before checking any world matrix.
+            if (change.explicitTargets && change.poses.Size() > 1)
+            {
+                for (const auto& pose : change.poses)
+                {
+                    auto& object = m_document.objects[m_indices.Get(pose.id)];
+                    object.local = forward ? pose.after : pose.before;
+                    object.tint = forward ? pose.nextTint : pose.priorTint;
+                }
+                for (const auto& object : m_document.objects)
+                    if (!object.parent)
+                        if (auto result = Propagate(object.id); !result) return result;
+                return {};
+            }
             for (const auto& pose : change.poses)
             {
                 if (pose.before != pose.after)

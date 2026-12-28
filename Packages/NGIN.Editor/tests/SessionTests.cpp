@@ -553,6 +553,50 @@ namespace
         Check(!session.PrefabRoot(11), "Cannot recover a malformed link");
     }
 
+    void ExplicitPoses(Scratch& scratch, const Assets::PackView& pack)
+    {
+        using Pose = Editor::Session::TargetPose;
+        Editor::Session session;
+        const auto path = scratch.Write("poses.json", Source);
+        Require(session.Open(path, pack));
+        const auto revision = session.Revision();
+        const auto hierarchy = session.StructureRevision();
+        const auto original = session.WorldTransform(UINT64_MAX).value();
+        auto parent = session.Find(1)->local;
+        auto child = session.Find(3)->local;
+        parent(0,0) = 1e308;
+        child(0,0) = child(0,3) = .01;
+        const Scene::Tint color{{1,.25f,.75f,1}};
+        const std::array targets{Pose{1, parent, color}, Pose{3, child, {}}};
+        Check(!session.PreviewPoses({}) && !session.PreviewPoses(std::array{targets[0], targets[0]}) &&
+              !session.PreviewPoses(std::array{targets[0], Pose{3, child, {{1,1,1,2}}}}), "Invalid target list accepted");
+        Check(!session.PreviewPoses(std::array{targets[0], Pose{4}}) && !session.Editing() &&
+              session.WorldTransform(UINT64_MAX).value() == original && session.Find(1)->tint == Scene::Tint{} &&
+              !session.CanUndo() && !session.Dirty(), "Invalid descendant left partial edits");
+        Require(session.PreviewPoses(targets));
+        Check(session.Editing() && !session.Selected() && session.Dirty() && !session.CanUndo() &&
+              session.WorldTransform(UINT64_MAX)->Translation().X() > 3e306 && session.Find(1)->tint == color &&
+              !session.PreviewTint({}) && !session.Preview({}) && !session.PreviewPoses(targets),
+              "Unexpected preview state");
+        Require(session.Cancel());
+        Check(!session.Dirty() && session.Revision() == revision && session.WorldTransform(UINT64_MAX).value() == original,
+              "Cancel changed committed state");
+        Require(session.Select(4));
+        Require(session.PreviewPoses(targets));
+        Require(session.Commit());
+        Check(session.Selected() == 4 && session.Revision() == revision + 1 && session.StructureRevision() == hierarchy,
+              "Explicit poses changed selection or tracked revisions incorrectly");
+        Require(session.Undo());
+        Check(session.Revision() == revision + 2 && !session.CanUndo() && !session.Dirty() &&
+              session.WorldTransform(UINT64_MAX).value() == original, "One undo must restore the whole batch");
+        Require(session.Redo());
+        Require(session.PreviewPoses(targets));
+        Require(session.Commit());
+        Check(session.Revision() == revision + 3 && session.Find(1)->tint == color, "Identical pose recorded after redo");
+        Require(session.Open(path, pack, true));
+        Check(session.Revision() == revision + 4, "Open reused an old revision");
+    }
+
     void Tint(Scratch& scratch, const Assets::PackView& pack)
     {
         Editor::Session session;
@@ -591,6 +635,7 @@ try
     Failures(scratch, *pack);
     Structure(scratch, *pack);
     ReparentAndGroup(scratch, *pack);
+    ExplicitPoses(scratch, *pack);
     Tint(scratch, *pack);
     Prefabs(scratch, *pack);
     ExternalAndNested(scratch, *pack);

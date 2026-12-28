@@ -66,6 +66,18 @@ each root back into its parent's local space. If an inverse fails or any
 result overflows, the last successful preview remains intact. `Cancel()`
 restores every initial pose. One undo reverses the entire committed drag.
 
+For an explicit set of final local transforms and tints, call
+`PreviewPoses(targets)` on an idle session. Each `Session::TargetPose`
+contains a unique object ID, local matrix and tint. The session validates
+the combined world transforms even when both parent and child change.
+Invalid targets leave selection, history and the document intact. Finish
+the staged preview with `Commit()` or `Cancel()`. Selection stays unchanged.
+
+`Revision()` advances on a successful open, each recorded change, undo and
+redo. Selection, preview, cancellation and save leave it unchanged. Scope
+this number to the session instance. A replacement session can reuse
+an earlier number.
+
 While `Editing()` is true, finish the drag before changing the selection,
 editing the hierarchy, opening, saving or navigating history. Transform
 undo and redo target the original objects by ID and leave the current
