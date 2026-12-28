@@ -15,6 +15,24 @@ namespace Forest
         unsigned tint;
     };
 
+    // Keep the 1 km world's coordinates at float precision. Packing only the
+    // flat normal saves a quarter of the arena and preserves the 128 MiB
+    // storage-buffer profile used by software Vulkan.
+    struct PackedVertex
+    {
+        Vec3 position;
+        unsigned material, normal, tint;
+
+        explicit PackedVertex(const Vertex& v) : position(v.position), material(v.material), tint(v.tint)
+        {
+            const auto component = [](float x) {
+                return unsigned(int(std::round(std::clamp(x, -1.f, 1.f) * 511))) & 1023u;
+            };
+            normal = component(v.normal.x) | component(v.normal.y) << 10 | component(v.normal.z) << 20;
+        }
+    };
+    static_assert(sizeof(PackedVertex) == 24);
+
     struct Group
     {
         Vec3 center;

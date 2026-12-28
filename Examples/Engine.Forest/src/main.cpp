@@ -307,6 +307,25 @@ namespace Forest
             auto full = game.Extract(o.width, o.height);
             full.culling = false;
             const auto cullError = Changed(initial, reference(full));
+            if (!game.Voxel() && !o.taa && !o.hiz && !o.mesh)
+            {
+                // Force two independent cold populations, so the second view
+                // cannot pass merely because its replacement jobs are late.
+                auto edge = game.Extract(o.width, o.height);
+                edge.wind = 0;
+                edge.eye = {143.9999f, game.World().Ground(144, -109) + 1.65f, -109};
+                edge.forward = Unit({1, -.07f, 0});
+                edge.sprites = {};
+                edge.hud = {};
+                const auto left = reference(edge);
+                render();
+                edge.eye.x = 144.0001f;
+                const auto right = reference(edge);
+                const auto delta = Changed(left, right);
+                std::cout << "Cold 0.2 mm cell crossing changed " << delta << " pixels\n";
+                if (!left.visibleGroups || !right.visibleGroups || delta > o.width * o.height / 100)
+                    throw std::runtime_error("Abrupt foliage transition across a stream boundary");
+            }
             press(P::Key::C);
             const auto shadow = Changed(initial, render());
             press(P::Key::C);

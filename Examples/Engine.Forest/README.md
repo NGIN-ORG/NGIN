@@ -309,27 +309,29 @@ generator covers the other 4,080 cells. Two standalone checks exercise it.
 ```
 
 The CPU survey builds every wilderness cell at **both** levels of detail.
-On the Windows Release build it generated 53,040 trees, 5,677,444 ground
-cover clumps and 55,809,402 detailed triangles. The peak cell contained
-14,835 detailed triangles. Population depends on climate, slope, soil
+It checks page capacities for the base and additional geometry separately.
+Population depends on climate, slope, soil
 and proximity to trees. These are whole-map counts. The GPU sees a small
 moving subset. `--expedition` flies a 900 m transect at a simulated 90 m/s
 above the canopy, reversing after 600 frames. It disables the HUD, amber
 and trail particles, so it has its own benchmark name in JSON.
 
 The [streamer](src/Stream.cpp) uses two rolling grids. The outer grid
-holds 11 × 11 cells, with one guard ring. A 3 × 3 inner grid adds foliage,
-roots and denser branches. Both representations use the same half-metre
-terrain lattice and tree positions. The simpler cell remains available
-while a replacement is generated. Two Base workers share at most six
-outstanding jobs. Each frame publishes up to four pages (3,456,000 bytes) on the graphics
+holds 11 × 11 cells, with one guard ring. Terrain, trunks, roots and main
+branches persist in place. A 5 × 5 inner grid adds small foliage and
+secondary branches. Each plant contracts to its own root between 13 and
+26 m, with staggered thresholds. The [same deformation](shaders/Inputs.hlsli)
+applies to motion, color and both shadow passes. A cold crossing test
+renders independent populations 0.2 mm apart across a cell boundary.
+Two Base workers share at most six outstanding jobs. Each frame publishes
+up to four pages (3,542,400 bytes) on the graphics
 queue. Startup and cuts across multiple cells fill the new view synchronously.
 The trail keeps a fixed outer ring so restarting does not trigger a cold load.
 The [geometry clipmap technique](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry)
 informed the rolling cache. Here only vegetation changes resolution.
 
 The `wilderness` object records the fixed vertex and index allocation
-(59,313,600 bytes), peak ordinary update bytes, total geometry uploads,
+(120,775,200 bytes), peak ordinary update bytes, total geometry uploads,
 stale jobs and any missing inner cells. It also reports the final active
 tree and clump counts and triangle candidates *before* camera culling.
 It excludes the static trail and temporary staging. A benchmark fails
@@ -337,13 +339,14 @@ on a missing cell inside the guard ring. Normal playback has no visibility
 readback. Captures print counts of camera-frustum draws, including whole
 wilderness cells. A draw can still be fully occluded.
 
-In the four recorded expedition runs, one per geometry path and API,
+In the earlier M4 expedition runs, one per geometry path and API,
 the final active set held 1,573 trees and 12,517 ground-cover clumps.
 There were no missing inner cells. Peak ordinary update size stayed below
 3.25 MB. Each run uploaded roughly 492 MB over the whole flight, including
 startup. The final set contained 440,581 wilderness triangle candidates.
 The authored route contributed a separate 271,416 triangles in 4,241
-core clusters. The current frame's cull rejects distant geometry beyond
+core clusters. These counts predate the change to additive detail.
+The current frame's cull rejects distant geometry beyond
 the 72 m reversed-depth horizon.
 
 ### Earlier woodland baseline

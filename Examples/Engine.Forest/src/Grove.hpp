@@ -50,6 +50,16 @@ namespace Forest
         unsigned trees{}, clumps{};
     };
 
+    // High bits of an additive detail material encode its shared root on
+    // a 1/16 m lattice. Every vertex must be within 8 m of that root.
+    constexpr unsigned Detail = 0x80;
+    constexpr unsigned SurfaceMask = Detail - 1;
+    inline auto DetailRoot(Vec3 p) -> unsigned
+    {
+        const auto axis = [](float v) { return unsigned(int(std::round(v * 16))) & 255; };
+        return Detail | axis(p.x) << 8 | axis(p.y) << 16 | axis(p.z) << 24;
+    }
+
     struct Residency
     {
         unsigned active{}, refined{}, trees{}, clumps{}, triangles{}, pending{}, stale{}, uploaded{};

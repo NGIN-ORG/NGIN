@@ -1,17 +1,34 @@
 #include "Camera.hlsli"
 struct Vertex
 {
-    float3 position;
+    float2 xy;
+    float z;
     uint material;
-    float3 normal;
+    uint normal;
     uint tint;
 };
 StructuredBuffer<Camera> view : register(t0);
 StructuredBuffer<Vertex> mesh : register(t1);
 
+float3 Position(Vertex v) { return float3(v.xy, v.z); }
+
 float3 Wind(Vertex v, Camera cam)
 {
-    float3 p = v.position;
+    float3 p = Position(v);
+    float3 origin = p;
+    float amount = 1;
+    if (v.material & 128u)
+    {
+        // Unwrap the root into the nearest 16 m period. The same transform
+        // applies to every corner, in shadow, color and both motion samples.
+        float3 packedRoot = float3((v.material >> 8) & 255, (v.material >> 16) & 255, v.material >> 24);
+        float3 root = packedRoot / 16;
+        origin = root + 16 * round((p - root) / 16);
+        float scatter = frac(dot(packedRoot.xz, float2(.1397, .6471)));
+        float distanceXZ = length(cam.eyeTime.xz - origin.xz);
+        amount = 1 - smoothstep(13 + scatter * 4, 23 + scatter * 3, distanceXZ);
+        v.material &= 127;
+    }
     if (v.material == 2 || v.material == 3 || v.material == 5 || v.material == 13)
     {
         float t = cam.eyeTime.w;
@@ -42,5 +59,5 @@ float3 Wind(Vertex v, Camera cam)
         // Must stay inside Mesh.hpp MotionMargin for every gust and overlap.
         p += clamp(offset * cam.viewport.w, float3(-.42,-.21,-.37), float3(.42,.21,.37));
     }
-    return p;
+    return origin + (p - origin) * amount;
 }

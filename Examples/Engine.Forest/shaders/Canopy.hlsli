@@ -7,12 +7,16 @@ Surface ShadeVertex(uint id)
     Vertex v = mesh[id];
     Surface o;
     o.world = Wind(v, cam);
+    v.material &= 127;
+    float3 rest = Position(v);
     o.position = Project(cam, o.world);
     // Use spare interpolator channels. Keep the 16-location varying limit.
-    float4 probe = Indirect(v.position, cam.temporal.w);
+    float4 probe = Indirect(rest, cam.temporal.w);
     o.light = float4(ProjectLight(cam, o.world, false).xyz, probe.x);
     o.localLight = float4(LightUV(cam, o.world, true), probe.yz);
-    o.normal = v.normal;
+    int3 signedNormal = int3(v.normal << 22, v.normal << 12, v.normal << 2) >> 22;
+    float3 normal = float3(signedNormal);
+    o.normal = normal * rsqrt(max(dot(normal, normal), 1));
     float3 color = float3(v.tint & 255, (v.tint >> 8) & 255, (v.tint >> 16) & 255) / 255.0;
     o.tint = float4(color * color, probe.w);
     if (v.material == 3)
@@ -29,7 +33,7 @@ Surface ShadeVertex(uint id)
     o.seconds = cam.eyeTime.w;
     // Project on the widest plane of each leaf in its rest pose so the
     // markings follow the branch without stretching along steep needles.
-    float3 n = abs(v.normal);
-    o.canopy = n.y >= max(n.x,n.z) ? v.position.xz : n.x > n.z ? v.position.zy : v.position.xy;
+    float3 n = abs(o.normal);
+    o.canopy = n.y >= max(n.x,n.z) ? rest.xz : n.x > n.z ? rest.zy : rest.xy;
     return o;
 }

@@ -1,4 +1,5 @@
 #include "../src/Stream.hpp"
+#include <bit>
 #include <chrono>
 #include <cstdio>
 #include <stdexcept>
@@ -57,10 +58,47 @@ namespace
             Check(!Grow(cell, true, Terrain::Visit, &fine).trees, "Cell overwrote the route or left the world");
     }
 
+    void StableLayers()
+    {
+        struct Signature
+        {
+            unsigned hash{2166136261u}, detail{};
+        };
+        const auto inspect = [](void* data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned surface, Vec3 weights) {
+            auto& out = *static_cast<Signature*>(data);
+            if (surface & Detail)
+            {
+                ++out.detail;
+                const auto unwrap = [](unsigned packed, float v) {
+                    const auto root = float(packed & 255) / 16;
+                    return root + 16 * std::round((v - root) / 16);
+                };
+                for (auto v : {b, c})
+                    Check(unwrap(surface >> 8, a.x) == unwrap(surface >> 8, v.x) &&
+                          unwrap(surface >> 16, a.y) == unwrap(surface >> 16, v.y) &&
+                          unwrap(surface >> 24, a.z) == unwrap(surface >> 24, v.z),
+                          "A primitive crossed its morph origin period");
+                return;
+            }
+            out.hash = (out.hash ^ surface) * 16777619u;
+            for (auto v : {a, b, c, rgb, weights})
+                for (const float channel : {v.x, v.y, v.z})
+                    out.hash = (out.hash ^ std::bit_cast<unsigned>(channel)) * 16777619u;
+        };
+        for (Cell cell : {Cell{-32, 31}, Cell{9, -7}, Cell{-9, 15}, Cell{-2, 2}, Cell{30, -32}})
+        {
+            Signature coarse, fine;
+            Grow(cell, false, inspect, &coarse);
+            Grow(cell, true, inspect, &fine);
+            Check(coarse.hash == fine.hash && !coarse.detail && fine.detail > 5000,
+                  "Refinement changed a permanent surface or tree silhouette");
+        }
+    }
+
     void Streaming()
     {
         Stream stream(123);
-        const auto upload = [](void*, unsigned first, std::span<const Vertex> vertices) {
+        const auto upload = [](void*, unsigned first, std::span<const PackedVertex> vertices) {
             Check(first >= 123 && first + vertices.size() <= 123 + Stream::Vertices, "Page crossed arena boundary");
         };
         Vec3 eye{141, 2, -110};
@@ -151,14 +189,14 @@ namespace
                 ++cells;
                 trees += population.trees;
                 clumps += population.clumps;
-                peak = std::max(peak, fine);
+                peak = std::max(peak, fine - distant);
                 coarsePeak = std::max(coarsePeak, distant);
                 triangles += fine;
             }
         std::printf("%d m square, %u wilderness cells, %u trees, %u clumps, %llu detailed triangles, "
-                    "peak %u detailed and %u fallback triangles/cell, %zu arena bytes, %.3f seconds\n",
+                    "peak %u additive and %u fallback triangles/cell, %zu arena bytes, %.3f seconds\n",
                     2 * Cell::Side * Cell::Radius, cells, trees, clumps, static_cast<unsigned long long>(triangles),
-                    peak, coarsePeak, Stream::Vertices * (sizeof(Vertex) + sizeof(unsigned)),
+                    peak, coarsePeak, Stream::Vertices * (sizeof(PackedVertex) + sizeof(unsigned)),
                     std::chrono::duration<double>(Clock::now() - start).count());
         Check(cells == 4080 && trees >= 50000 && clumps >= 5000000, "World population target missed");
         Check(3 * peak <= Stream::NearCapacity && 3 * coarsePeak <= Stream::FarCapacity, "Arena slot too small");
@@ -170,6 +208,7 @@ int main(int argc, char** argv)
     try
     {
         Borders();
+        StableLayers();
         Strokes();
         Streaming();
         if (argc == 2 && std::string_view(argv[1]) == "--survey") Survey();

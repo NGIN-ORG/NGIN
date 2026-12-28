@@ -23,12 +23,17 @@ namespace Forest
             return std::max(std::abs(a.x - b.x), std::abs(a.z - b.z));
         }
 
+        auto At(Vec3 eye) -> Cell
+        {
+            return {int(std::floor(eye.x / Cell::Side)), int(std::floor(eye.z / Cell::Side))};
+        }
+
         auto Focus(Vec3 eye) -> Cell
         {
             // The complete route already has permanent high-detail geometry.
             // Keep its surrounding ring stable, including on a trail restart.
             if (std::abs(eye.x) < 12 && eye.z > -25 && eye.z < 12) return {0, -1};
-            return {int(std::floor(eye.x / Cell::Side)), int(std::floor(eye.z / Cell::Side))};
+            return At(eye);
         }
     }
 
@@ -39,12 +44,14 @@ namespace Forest
         vertices.Reserve(detailed ? NearCapacity : FarCapacity);
         struct Writer
         {
-            NGIN::Containers::Vector<Vertex>& vertices;
+            NGIN::Containers::Vector<PackedVertex>& vertices;
+            bool detail;
             unsigned capacity;
             Vec3 low{1024, 1024, 1024}, high{-1024, -1024, -1024};
-        } writer{vertices, detailed ? NearCapacity : FarCapacity};
+        } writer{vertices, detailed, detailed ? NearCapacity : FarCapacity};
         const auto emit = [](void* data, Vec3 a, Vec3 b, Vec3 c, Vec3 rgb, unsigned material, Vec3 growth) {
             auto& out = *static_cast<Writer*>(data);
+            if (bool(material & Detail) != out.detail) return;
             if (out.vertices.Size() + 3 > out.capacity)
                 throw std::runtime_error("Forest cell exceeds its geometry page");
             const auto normal = Unit(Cross(b - a, c - a));
@@ -54,11 +61,16 @@ namespace Forest
             {
                 out.low = {std::min(out.low.x, p.x), std::min(out.low.y, p.y), std::min(out.low.z, p.z)};
                 out.high = {std::max(out.high.x, p.x), std::max(out.high.y, p.y), std::max(out.high.z, p.z)};
-                out.vertices.PushBack({p, material, normal, tint | (weights << 24)});
+                out.vertices.PushBack(PackedVertex({p, material, normal, tint | (weights << 24)}));
                 weights >>= 8;
             }
         };
         result.population = Grow(result.cell, detailed, emit, &writer, landscape);
+        if (!vertices.Size())
+        {
+            result.group = {};
+            return;
+        }
         result.group = {(writer.low + writer.high) * .5f, Offset(page),
                         (writer.high - writer.low) * .5f + MotionMargin, unsigned(vertices.Size())};
     }
@@ -70,18 +82,20 @@ namespace Forest
 
     auto Stream::Update(Vec3 eye, Upload upload, void* context) -> bool
     {
-        const auto focus = Focus(eye);
+        const auto focus = Focus(eye), detail = At(eye);
         constexpr int outer = FarSide / 2, inner = NearSide / 2;
         bool dirty = m_startup || focus != m_focus;
+        const bool moved = m_detail != detail;
         m_focus = focus;
+        m_detail = detail;
         m_stats.uploaded = 0;
-        if (!dirty && !m_stats.pending) return false;
+        if (!dirty && !moved && !m_stats.pending) return false;
         const auto publish = [&](Job& job) {
             auto& result = job.result;
             result.group.first += m_offset;
-            upload(context, result.group.first, {job.vertices.data(), job.vertices.Size()});
+            if (result.group.count) upload(context, result.group.first, {job.vertices.data(), job.vertices.Size()});
             m_resident[job.page] = result;
-            m_stats.uploaded += unsigned(job.vertices.Size() * sizeof(Vertex));
+            m_stats.uploaded += unsigned(job.vertices.Size() * sizeof(PackedVertex));
             dirty = true;
         };
 
@@ -92,9 +106,9 @@ namespace Forest
             if (job.failure) std::rethrow_exception(job.failure);
             // Pages depend only on (cell, detail). A rapid reversal can reuse
             // an in-flight result only when that exact pair is still wanted.
-            if (Range(job.result.cell, focus) <= (job.page < FarPages ? outer : inner))
+            if (job.page < FarPages ? Range(job.result.cell, focus) <= outer : Range(job.result.cell, detail) <= inner)
             {
-                if (m_stats.uploaded + job.vertices.Size() * sizeof(Vertex) > ByteLimit) continue;
+                if (m_stats.uploaded + job.vertices.Size() * sizeof(PackedVertex) > ByteLimit) continue;
                 publish(job);
                 --budget;
             }
@@ -136,12 +150,11 @@ namespace Forest
                 for (int x = -r; x <= r; ++x)
                 {
                     if (std::max(std::abs(x), std::abs(z)) != r) continue;
-                    const Cell cell{focus.x + x, focus.z + z};
-                    if (!cell.Wild()) continue;
-                    request(cell, false);
-                    if (r <= inner) request(cell, true);
+                    const Cell cell{focus.x + x, focus.z + z}, close{detail.x + x, detail.z + z};
+                    if (cell.Wild()) request(cell, false);
+                    if (r <= inner && close.Wild()) request(close, true);
                 }
-        if (!dirty) return false;
+        if (!dirty && !moved) return false;
         m_batches.fill({});
         m_stats.active = m_stats.refined = m_stats.trees = m_stats.clumps = m_stats.triangles = 0;
         for (int z = -outer; z <= outer; ++z)
@@ -150,8 +163,8 @@ namespace Forest
                 const Cell cell{focus.x + x, focus.z + z};
                 if (!cell.Wild()) continue;
                 const auto coarse = Page(cell, false), fine = Page(cell, true);
-                const bool refined = Range(cell, focus) <= inner && m_resident[fine].cell == cell;
-                const auto& page = m_resident[refined ? fine : coarse];
+                const bool refined = Range(cell, detail) <= inner && m_resident[fine].cell == cell;
+                const auto& page = m_resident[coarse];
                 if (page.cell != cell)
                 {
                     if (Range(cell, focus) < outer) ++m_stats.missed;
@@ -161,13 +174,19 @@ namespace Forest
                 ++m_stats.active;
                 m_stats.refined += refined;
                 m_stats.trees += page.population.trees;
-                m_stats.clumps += page.population.clumps;
+                if (refined)
+                {
+                    const auto& layer = m_resident[fine];
+                    m_batches[fine] = layer.group;
+                    m_stats.clumps += layer.population.clumps;
+                    m_stats.triangles += layer.group.count / 3;
+                }
                 m_stats.triangles += page.group.count / 3;
             }
         m_stats.peakActive = std::max(m_stats.peakActive, m_stats.active);
         m_stats.totalBytes += m_stats.uploaded;
         if (!m_startup) m_stats.peakUpload = std::max(m_stats.peakUpload, m_stats.uploaded);
         m_startup = false;
-        return true;
+        return dirty;
     }
 }

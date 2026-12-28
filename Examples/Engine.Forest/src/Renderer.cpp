@@ -37,7 +37,7 @@ namespace Forest
         constexpr unsigned CameraBytes = 2 * sizeof(View);
         constexpr unsigned SpriteCapacity = 320, HudCapacity = 1024;
         constexpr unsigned SpriteBytes = SpriteCapacity * sizeof(Sprite), HudBytes = HudCapacity * sizeof(Glyph);
-        constexpr unsigned CellBytes = Stream::FarPages * sizeof(Group);
+        constexpr unsigned CellBytes = Stream::Pages * sizeof(Group);
 
         auto Continuous(const View& a, const View& b) -> bool
         {
@@ -133,7 +133,8 @@ namespace Forest
 
         constexpr Binding Linear{.filter = Filter::Linear};
         constexpr std::array geometry{BindingLayout{0, BindingType::ReadBuffer, sizeof(View)},
-                                      BindingLayout{1, BindingType::ReadBuffer, sizeof(Vertex)}};
+                                      BindingLayout{1, BindingType::ReadBuffer, sizeof(PackedVertex)}};
+        constexpr std::array quads{geometry[0], BindingLayout{1, BindingType::ReadBuffer, sizeof(Sprite)}};
         constexpr BindingLayout shadowRead{2, BindingType::SampledTexture};
     }
 
@@ -154,8 +155,7 @@ namespace Forest
         unsigned blockerCount{};
         std::uint32_t width{}, height{}, pitch{};
         bool rendered = false;
-        // A still-air camera can stay within one stabilized shadow volume for
-        // multiple frames. Animated foliage also depends on the viewer's feet.
+        // Detail morphing depends on horizontal camera position, even in still air.
         struct ShadowKey
         {
             std::array<float, 4> centers;
@@ -202,7 +202,7 @@ namespace Forest
 
         void Load(const Mesh &data, bool bake)
         {
-            const auto total = data.groups.Size() + (data.wilderness ? Stream::FarPages : 0u);
+            const auto total = data.groups.Size() + (data.wilderness ? Stream::Pages : 0u);
             if (!data.groups.Size() || total > device.Info().maxDrawCount)
                 throw std::runtime_error("Mesh exceeds the device's indirect draw capacity");
             previousShadow.reset();
@@ -260,8 +260,11 @@ namespace Forest
                 if (!blockerCount) throw std::runtime_error("No opaque depth seed available");
                 blockers = Upload(cmd, std::as_bytes(std::span(opaque)), Access::IndexRead, "Static occluders");
             }
-            mesh = Upload(cmd, std::as_bytes(std::span(data.vertices)), Access::VertexRead, "Scene geometry",
-                          data.wilderness ? (Stream::Vertices + 9) * sizeof(Vertex) : 0);
+            NGIN::Containers::Vector<PackedVertex> compact;
+            compact.Reserve(data.vertices.Size());
+            for (const auto& vertex : data.vertices) compact.PushBack(PackedVertex(vertex));
+            mesh = Upload(cmd, std::as_bytes(std::span(compact)), Access::VertexRead, "Scene geometry",
+                          data.wilderness ? (Stream::Vertices + 9) * sizeof(PackedVertex) : 0);
             stream = {};
             if (data.wilderness)
             {
@@ -304,7 +307,7 @@ namespace Forest
                 Impl& renderer;
                 std::optional<CommandRecorder> recording;
             } transfer{*this};
-            const auto copy = [](void* data, unsigned first, std::span<const Vertex> vertices) {
+            const auto copy = [](void* data, unsigned first, std::span<const PackedVertex> vertices) {
                 auto& transfer = *static_cast<Transfer*>(data);
                 auto& renderer = transfer.renderer;
                 auto& device = renderer.device;
@@ -316,7 +319,7 @@ namespace Forest
                 const auto bytes = std::as_bytes(vertices);
                 auto upload = Require(device.CreateBuffer({bytes.size(), Memory::Upload, "Forest page"}));
                 Require(device.Write(upload, 0, bytes));
-                Require(transfer.recording->CopyBuffer(upload, 0, renderer.mesh, first * sizeof(Vertex), bytes.size()));
+                Require(transfer.recording->CopyBuffer(upload, 0, renderer.mesh, first * sizeof(PackedVertex), bytes.size()));
                 Require(device.Destroy(upload));
             };
             if (stream->Update(eye, copy, &transfer)) previousShadow.reset();
@@ -425,7 +428,7 @@ namespace Forest
                           .depth = DepthMode::GreaterEqual});
             sprite = Create({.vertex = Shader("Sprite.vs"),
                              .fragment = Shader("Sprite.ps"),
-                             .bindings = geometry,
+                             .bindings = quads,
                              .colorFormat = Format::RGBA16Float,
                              .premultipliedAlpha = true,
                              .label = "Fireflies and projectiles",
@@ -453,7 +456,7 @@ namespace Forest
                 const bool scRgb = output == Format::RGBA16Float;
                 hud = Create({.vertex = Shader(scRgb ? "HudHdr.vs" : "Hud.vs"),
                               .fragment = Shader("Hud.ps"),
-                              .bindings = geometry,
+                              .bindings = quads,
                               .colorFormat = output,
                               .premultipliedAlpha = true,
                               .label = "Field guide"});
@@ -572,7 +575,7 @@ namespace Forest
                            Require(cmd.CopyBuffer(slot.upload, 0, slot.view, 0, CameraBytes));
                            if (stream)
                                Require(cmd.CopyBuffer(slot.upload, cellsAt, slot.bounds,
-                                                      (groupCount - Stream::FarPages) * sizeof(Group), CellBytes));
+                                                      (groupCount - Stream::Pages) * sizeof(Group), CellBytes));
                            if (!frame.sprites.empty())
                                Require(
                                    cmd.CopyBuffer(slot.upload, spritesAt, slot.sprites, 0, frame.sprites.size_bytes()));
@@ -633,8 +636,7 @@ namespace Forest
                     for (const auto& cell : stream->Batches())
                         if (cell.count) Require(cmd.DrawIndexed({cell.count, 1, cell.first, 0, 0}));
             };
-            const ShadowKey key{packet.shadowCenters, {std::floor(frame.eye.x / 8), std::floor(frame.eye.y / 8),
-                                                       std::floor(frame.eye.z / 8)},
+            const ShadowKey key{packet.shadowCenters, {frame.eye.x, std::floor(frame.eye.y / 8), frame.eye.z},
                                 frame.sunlight, frame.shadows, frame.culling, bool(frame.wind)};
             const bool refresh = !rendered || previousShadow != key || (frame.shadows && frame.wind);
             for (int i = 0; i < 2; ++i)
