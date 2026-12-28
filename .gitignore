@@ -11,6 +11,7 @@ package-lock.json
 !Documentation/package-lock.json
 .ngin/workspace.overrides.json
 .ngin-editor-layout
+.*.ngin-recovery
 .ngin/build/
 Tools/ThirdParty/BuildTools/downloads/
 Tools/ThirdParty/BuildTools/cmake/*/

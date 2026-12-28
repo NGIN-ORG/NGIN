@@ -62,6 +62,61 @@ namespace
         }
     };
 
+    void Recovery(Scratch& scratch, const Assets::PackView& pack)
+    {
+        using State = Editor::Session::Recovery;
+        const auto source = scratch.Write("recovery.json", Source);
+        const auto copy = scratch.directory.Join("recovered.scene.json");
+        Editor::Session session;
+        Require(session.Open(source, pack));
+        Check(session.ProbeRecovery(pack).value() == State::None, "Unexpected initial recovery file");
+        Require(session.Select(3));
+        Require(session.BeginEdit());
+        Check(!session.Checkpoint(), "Uncommitted edits checkpointed");
+        Require(session.Cancel());
+        Require(session.Rename("First edit"));
+        Require(session.Checkpoint());
+        const auto file = session.RecoveryPath();
+        const auto first = scratch.Read(file);
+        Require(session.Rename("Last edit"));
+        Require(session.Checkpoint());
+        Check(scratch.Read(file) != first && scratch.Read(source) == Source, "Checkpoint modified source or missed edit");
+        Editor::Session restart;
+        Require(restart.Open(source, pack));
+        Check(restart.ProbeRecovery(pack).value() == State::Available && restart.Find(3)->Name().empty() &&
+              !restart.Dirty(), "Recovery auto-loaded edits");
+        Check(!restart.RecoverAs(source, pack) && !restart.Checkpoint(), "Recovery replaced the original");
+        const auto changed = R"({"version":1,"objects":[{"id":42}]})";
+        scratch.Write("recovery.json", changed);
+        Require(restart.Open(source, pack));
+        Check(restart.ProbeRecovery(pack).value() == State::Conflict, "Changed original was undetected");
+        auto collision = scratch.Write("collision.scene.json", Source);
+        Check(!restart.RecoverAs(collision, pack) && scratch.Read(collision) == Source, "Overwrote recovery destination");
+        Require(restart.RecoverAs(copy, pack));
+        Require(restart.DiscardRecovery());
+        Require(restart.Open(copy, pack));
+        Check(restart.Find(3)->Name() == "Last edit" && scratch.Read(source) == changed, "Recovered copy contents");
+        Require(restart.Select(3));
+        Require(restart.Rename("New name"));
+        Require(restart.Checkpoint());
+        Require(restart.Undo());
+        Require(restart.Checkpoint());
+        Check(!scratch.files.GetInfo(restart.RecoveryPath())->exists, "Undo to clean kept a stale checkpoint");
+        Require(restart.Redo());
+        Require(restart.Checkpoint());
+        Require(restart.Save());
+        Require(restart.Open(copy, pack));
+        Check(restart.ProbeRecovery(pack).value() == State::None, "Already saved edit prompted again");
+        Require(restart.DiscardRecovery());
+        scratch.Write(file.Filename(), "corrupt");
+        Require(restart.Open(source, pack));
+        Check(!restart.ProbeRecovery(pack), "Malformed draft accepted");
+        Require(restart.Select(42));
+        Require(restart.Rename("New work"));
+        Check(!restart.Checkpoint() && scratch.Read(file) == "corrupt", "Unknown file overwritten");
+        Check(!session.DiscardRecovery() && scratch.Read(file) == "corrupt", "Foreign draft removed");
+    }
+
     void Tiles(Scratch& scratch, const Assets::PackView& pack)
     {
         Editor::Session session;
@@ -541,6 +596,7 @@ try
     ExternalAndNested(scratch, *pack);
     Landscape(scratch, *pack);
     Tiles(scratch, *pack);
+    Recovery(scratch, *pack);
     return 0;
 }
 catch (const std::exception& error)

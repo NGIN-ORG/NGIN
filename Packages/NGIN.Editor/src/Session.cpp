@@ -2,6 +2,8 @@
 
 #include <NGIN/IO/FileSystemUtilities.hpp>
 #include <NGIN/IO/LocalFileSystem.hpp>
+#include <NGIN/Serialization/JSON/JsonParser.hpp>
+#include <NGIN/Serialization/JSON/JsonWriter.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -68,6 +70,27 @@ namespace NGIN::Editor
             }
             cleanup.published = true;
             return {};
+        }
+
+        namespace JSON = Serialization::JSON;
+        struct Draft
+        {
+            Text::String original, edited;
+        };
+
+        auto DecodeDraft(std::string_view bytes, const IO::Path& source, const Assets::PackView& pack)
+            -> Utilities::Expected<Draft, Text::String>
+        {
+            auto json = JSON::Parse(bytes);
+            if (!json || !json->Root().IsObject()) return Error("Invalid recovery file");
+            const auto fields = *json->Root().TryObject();
+            const auto file = fields.Find("source"), saved = fields.Find("original"), edit = fields.Find("edited");
+            if (fields.Size() != 3 || !file || !saved || !edit || file->TryString() != source.Filename() ||
+                !saved->TryString() || !edit->TryString()) return Error("Unrecognized recovery file");
+            const auto document = Scene::Parse(*edit->TryString());
+            if (!document) return Error(document.error());
+            if (auto result = Scene::Validate(*document, &pack); !result) return Error(result.error());
+            return Draft{Text::String(*saved->TryString()), Text::String(*edit->TryString())};
         }
     }
 
@@ -147,9 +170,100 @@ namespace NGIN::Editor
         if (!text) return Error(std::move(text.error()));
         const auto* expected = absolute->View() == m_path.View() ? &m_savedBytes : nullptr;
         if (auto saved = Publish(files, *absolute, text->View(), expected); !saved) return saved;
+        if (!expected)
+        {
+            // A new document must never claim ownership of a different sidecar.
+            m_checkpoint = {};
+            m_offered = false;
+        }
         m_path = std::move(*absolute);
         m_savedBytes = std::move(*text);
         m_savepoint = m_cursor;
+        return {};
+    }
+
+    auto Session::RecoveryPath() const -> IO::Path
+    {
+        return m_path.Parent().Join(std::format(".{}.ngin-recovery", m_path.Filename()));
+    }
+
+    auto Session::ProbeRecovery(const Assets::PackView& pack) -> Utilities::Expected<Recovery, Text::String>
+    {
+        if (m_path.IsEmpty() || Editing() || Dirty()) return Error("Inspect recovery after opening a saved scene");
+        IO::LocalFileSystem files;
+        const auto path = RecoveryPath();
+        const auto info = files.GetInfo(path);
+        if (!info) return Failure(path, info.error());
+        if (!info->exists) return Recovery::None;
+        auto bytes = ReadScene(files, path);
+        if (!bytes) return Error(bytes.error());
+        const auto draft = DecodeDraft(bytes->View(), m_path, pack);
+        if (!draft) return Error(draft.error());
+        m_checkpoint = std::move(*bytes);
+        // A crash between publishing the scene and retiring its checkpoint
+        // leaves an identical draft. It needs no recovery prompt.
+        m_offered = draft->edited.View() != m_savedBytes.View();
+        if (!m_offered) return Recovery::None;
+        return draft->original.View() == m_savedBytes.View() ? Recovery::Available : Recovery::Conflict;
+    }
+
+    auto Session::Checkpoint() -> Result
+    {
+        if (m_path.IsEmpty() || Editing()) return Error("Checkpoint only committed scene edits");
+        if (m_offered) return Error("A previous recovery is still pending");
+        if (!Dirty()) return DiscardRecovery();
+        if (m_checkpoint.Size() && m_checkpointRevision == m_revision) return {};
+        const auto edited = Scene::Serialize(m_document);
+        if (!edited) return Error(edited.error());
+        const auto name = JSON::Writer::EscapeString(m_path.Filename());
+        const auto original = JSON::Writer::EscapeString(m_savedBytes.View());
+        const auto replacement = JSON::Writer::EscapeString(edited->View());
+        if (!name || !original || !replacement) return Error("Cannot encode recovery file");
+        Text::String bytes("{\"source\":");
+        bytes += *name;
+        bytes += ",\"original\":";
+        bytes += *original;
+        bytes += ",\"edited\":";
+        bytes += *replacement;
+        bytes += '}';
+        IO::LocalFileSystem files;
+        const auto* expected = m_checkpoint.Size() ? &m_checkpoint : nullptr;
+        if (auto result = Publish(files, RecoveryPath(), bytes.View(), expected); !result) return result;
+        m_checkpoint = std::move(bytes);
+        m_checkpointRevision = m_revision;
+        return {};
+    }
+
+    auto Session::RecoverAs(const IO::Path& destination, const Assets::PackView& pack) const -> Result
+    {
+        if (!m_offered || Editing() || Dirty()) return Error("No pending recovery for this saved scene");
+        if (destination.IsEmpty() || destination.View().contains('\0')) return Error("Invalid recovery destination");
+        IO::LocalFileSystem files;
+        auto absolute = files.Absolute(destination);
+        if (!absolute) return Failure(destination, absolute.error());
+        if (absolute->View() == m_path.View()) return Error("Recovery requires a new file");
+        const auto bytes = ReadScene(files, RecoveryPath());
+        if (!bytes || bytes->View() != m_checkpoint.View()) return Error("Recovery file changed. Reload the scene.");
+        const auto draft = DecodeDraft(bytes->View(), m_path, pack);
+        if (!draft) return Error(draft.error());
+        return Publish(files, *absolute, draft->edited.View(), nullptr);
+    }
+
+    auto Session::DiscardRecovery() -> Result
+    {
+        if (!m_checkpoint.Size()) return {};
+        IO::LocalFileSystem files;
+        const auto path = RecoveryPath();
+        const auto info = files.GetInfo(path);
+        if (!info) return Failure(path, info.error());
+        if (info->exists)
+        {
+            const auto current = ReadScene(files, path);
+            if (!current || current->View() != m_checkpoint.View()) return Error("Recovery file changed. Kept it intact.");
+            if (auto removed = files.RemoveFile(path); !removed) return Failure(path, removed.error());
+        }
+        m_checkpoint = {};
+        m_offered = false;
         return {};
     }
 
@@ -305,6 +419,7 @@ namespace NGIN::Editor
         while (m_history.Size() > m_cursor) m_history.PopBack();
         m_history.PushBack(std::move(change));
         ++m_cursor;
+        ++m_revision;
     }
 
     auto Session::Commit() -> Result
@@ -342,6 +457,7 @@ namespace NGIN::Editor
         if (!CanUndo()) return Error("Undo is unavailable");
         if (auto result = Replay(m_history[m_cursor - 1], false); !result) return result;
         --m_cursor;
+        ++m_revision;
         return {};
     }
 
@@ -350,6 +466,7 @@ namespace NGIN::Editor
         if (!CanRedo()) return Error("Redo is unavailable");
         if (auto result = Replay(m_history[m_cursor], true); !result) return result;
         ++m_cursor;
+        ++m_revision;
         return {};
     }
 }

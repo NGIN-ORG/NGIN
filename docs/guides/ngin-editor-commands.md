@@ -202,6 +202,30 @@ previous file, active path, history and unsaved changes. To intentionally
 discard edits, pass `true` for `discardChanges` to `Open` after the user
 has confirmed the action.
 
+### Recover committed edits
+
+The host can opt into checkpoints without changing the saved scene. After
+`Open`, call `ProbeRecovery(pack)` before enabling writes. It reports
+`None`, `Available`, or `Conflict` if the original changed since the draft
+was created. Invalid data fails validation and stays on disk. A draft
+identical to the saved scene needs no intervention.
+
+Call `Checkpoint()` after successful commits, undo, redo and save. It
+skips unchanged revisions and rejects in-progress previews. The hidden
+sibling `.<scene filename>.ngin-recovery` contains the original filename,
+exact saved bytes and the serialized edit. Treat it as sensitive project
+data. The session publishes through a sibling temporary file and checks
+the previous bytes before updating or removing its own checkpoint.
+Returning to a clean revision retires it. As with ordinary saves, the
+comparison and rename are separate filesystem operations.
+
+Never automatically accept a pending draft. After consent, call
+`RecoverAs(newPath, pack)` to validate it again and publish a new file.
+It refuses to overwrite any existing destination. Open the copy before
+calling `DiscardRecovery()` on the previous session. Hosts can also offer
+explicit discard. Declining leaves the old file untouched and blocks new
+checkpoints for that document until the host resolves the offer.
+
 ## Run the focused tests
 
 ```sh

@@ -67,6 +67,13 @@ namespace NGIN::Editor
         [[nodiscard]] auto Save() -> Result;
         [[nodiscard]] auto SaveAs(const IO::Path& path) -> Result;
 
+        enum class Recovery { None, Available, Conflict };
+        [[nodiscard]] auto RecoveryPath() const -> IO::Path;
+        [[nodiscard]] auto ProbeRecovery(const Assets::PackView& pack) -> Utilities::Expected<Recovery, Text::String>;
+        [[nodiscard]] auto Checkpoint() -> Result;
+        [[nodiscard]] auto RecoverAs(const IO::Path& destination, const Assets::PackView& pack) const -> Result;
+        [[nodiscard]] auto DiscardRecovery() -> Result;
+
     private:
         struct Pose
         {
@@ -115,6 +122,9 @@ namespace NGIN::Editor
         Scene::Document m_document;
         IO::Path m_path;
         Text::String m_savedBytes;
+        Text::String m_checkpoint;
+        UInt64 m_revision{}, m_checkpointRevision{};
+        bool m_offered{};
         Containers::FlatHashMap<UInt64, UIntSize> m_indices;
         Containers::FlatHashMap<UInt64, bool> m_issued;
         Containers::Vector<Node> m_nodes;
