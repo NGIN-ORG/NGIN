@@ -85,8 +85,10 @@ player demos.
 | `--gi` | `ambient`, `surface`, `indirect`, `patches`, `direct` or the still-only `reference`. The false colors identify spatial patches. Black can indicate missing slots or the distance cutoff. |
 | `--tracer` | `auto` prefers inline ray queries. Force `hardware` or `compute` for comparison. Start with `--rays 1 --bounces 1` on slower hardware. |
 | `--patches` | A power of two from 16384 to 524288. Default 131072. |
-| `--rays` | 1–64 paths per winning patch. Default 4 live, 32 for hardware stills and 8 for compute stills. |
+| `--rays` | Fix the budget at 1–64 paths per winning patch. By default live hardware tracing uses 8 paths for a patch's first two updates, then 4. Live compute uses 4 throughout. Stills use 32 on hardware and 8 on compute. |
 | `--bounces` | 1–4 path segments, default 2. |
+| `--bounce-cache` | `on` (default) or `off`. Reuse indirect light from secondary hits, including off-screen surfaces, in live multi-segment surface and indirect views. Disabling reuse keeps the same buffer allocation. |
+| `--gather` | `stochastic` (default) rotates eight neighbor taps around each receiver. `grid` uses regular spacing as a control. |
 
 Use the same camera and resolution for the three controls. Reference mode
 traces 128 samples per receiving pixel and requires hardware queries, no
@@ -108,16 +110,22 @@ python -I Examples/Engine.Meadow/tests/Lighting.py vulkan
 Use `--sequence 64` to capture successive live frames with the scene clock
 held fixed. This preserves sampling variation, jitter and history. The
 optional `--slide` specifies total lateral travel in metres, from −10 to
-10. Output is a stream of 2–600 concatenated P6 images. A 64-frame
+10. Use `--turn` for camera yaw and `--sun-sweep` for sun azimuth. Both
+take a total change from −360 to 360 degrees. `--switch-emission` toggles
+the Sponza emission gallery or the chapel's lanterns halfway through.
+Output is a stream of 2–600 concatenated P6 images. A 64-frame
 640 × 360 capture occupies about 42 MiB. Use with a world or demo,
 separately from `--film`, `--verify`, `--cold` and the still-only reference.
 
 ```powershell
 & $game --d3d12 --demo sponza --shot arcade --width 640 --height 360 --sequence 64 --capture build/arcade.ppm
 & $game --d3d12 --demo sponza --at -10 3.9 1.53 80 -2 --width 640 --height 360 --sequence 64 --slide 0.6 --capture build/aisle.ppm
+& $game --d3d12 --demo sponza --shot emission --width 640 --height 360 --sequence 64 --switch-emission --capture build/lights.ppm
+& $game --d3d12 --world reach --shot trail --gi surface --width 640 --height 360 --sequence 64 --turn 12 --capture build/canopy.ppm
 ```
 
-See the [motion comparison and measurements](../../docs/journal/m86-stability.md).
+See the [original stability tests](../../docs/journal/m86-stability.md)
+and [first-frame and motion comparisons](../../docs/journal/m86-refinements.md).
 
 ## Alder Basin
 

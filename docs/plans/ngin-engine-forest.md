@@ -4,7 +4,8 @@
 [woodland chapel and Sponza](../../Examples/Engine.Meadow/README.md#surface-cache-lighting).
 Move the doors, turn off the lanterns and compare the arcade with the
 [per-pixel reference](../journal/m86.md). Review the [live stability fixes
-and colored emission](../journal/m86-stability.md). Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
+and colored emission](../journal/m86-stability.md) and [the first two frames](../journal/m86-refinements.md).
+Fly [Alder Basin](../../Examples/Engine.Meadow/README.md#alder-basin)
 or watch the [90-second flight](../journal/m85/basin.mp4).
 Open the native editor with `-Scene Basin` to pin a viewpoint, visit
 another ridge and inspect the active level transitions. Review silhouettes,
@@ -233,6 +234,12 @@ The [M8.6.3 follow-up](../journal/m86-stability.md) adds a colored-emission
 gallery and a live sequence test. Use it alongside the still reference
 for future changes. Inspect the receding arcade floor, the color on stone
 when toggling emission and the time it takes the vault to settle.
+
+The [next review](../journal/m86-refinements.md) covers off-screen
+secondary hits, extra paths on newly visible surfaces and sky through
+leaves. Compare the default hardware budget with `--rays 4` during turns.
+Check the moving shadow edge with `--sun-sweep 24` and the response to
+switching the lamps off before accepting this lighting profile.
 
 **Deferred.** M8.6.4 would compare experimental Radiance Cascades with
 the surface cache under equal time and ray budgets. M8.6.5 would decide

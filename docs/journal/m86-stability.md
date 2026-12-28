@@ -164,3 +164,5 @@ lag when lighting changes, finite bucket capacity and shimmering foliage.
 The next review should test rapid turns, window edges and changes of
 lighting during travel. How much history can we retain without leaving a
 trail behind a moving shadow?
+
+[Next experiment · The first two frames](m86-refinements.md)

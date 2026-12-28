@@ -1,0 +1,794 @@
+{
+  "revision": "22e88f52907a37d0f0a290ce5ff3010489ab603d",
+  "before": "live4 from 3cdc2a3. ref0 from 6edc318 with just the sequence movement controls from 67f51cf. Same prior renderer.",
+  "device": "Windows 11 x64, Core i7-13700KF, NVIDIA RTX 4080, 617.42, clang-cl Release",
+  "executableSha256": "788A270155D08AFE1BE9A375E28B9ECDA309989552CF0312C9299E109A176852",
+  "archiveSha256": "985E36F3A799896AF320699666C35827FD855703366772E3A3048DCA3D0998D9",
+  "controls": "ref4 after. ref4ab has one extra option per control. Mean change of 8-bit display luma over 31 differences of frames 33 through 64. RGB error uses the final pose even for moving shots and emission changes. Frame numbers start at 1. Files under build/rim on the test machine.",
+  "common": "--d3d12 --width 640 --height 360 --sequence 64 --capture build/rim/NAME.seq",
+  "poses": {
+    "turn": "--demo sponza --at -10 3.9 1.53 80 -2 --turn -65",
+    "sweep": "--demo sponza --shot arcade --sun-sweep 24",
+    "switch": "--demo sponza --shot emission --switch-emission",
+    "leaves": "--world reach --shot trail --gi surface --turn 12",
+    "door": "--demo chapel --shot door --slide 1.2 --azimuth 10 --elevation 24 --cloud 0.1",
+    "hall": "--demo sponza --at -10 3.9 1.53 80 -2",
+    "court": "--demo sponza --shot arcade",
+    "slide": "--demo sponza --at -10 3.9 1.53 80 -2 --slide 0.6",
+    "church": "--demo chapel",
+    "basin": "--world reach --shot trail --gi surface",
+    "lights": "--demo sponza --shot emission",
+    "cross": "--world reach --at -0.3 16 1.65 0 -7 --slide 0.6 --gi surface"
+  },
+  "ref4ab": {
+    "fixed": "--rays 4",
+    "grid": "--gather grid",
+    "no": "--bounce-cache off"
+  },
+  "references": [
+    {
+      "name": "refTrail",
+      "arguments": "--d3d12 --width 640 --height 360 --world reach --shot trail --gi reference --capture build/rim/refTrail.ppm",
+      "sha256": "86F2D3CA20D594690F7153D259F14FB16C2B4FB24890B2AD769B41827DEE73EC"
+    },
+    {
+      "name": "refCross",
+      "arguments": "--d3d12 --width 640 --height 360 --world reach --at 0.3 16 1.65 0 -7 --gi reference --capture build/rim/refCross.ppm",
+      "sha256": "3DD840091B77F4B506D95184A893149086C805DAD200141ED9ADEB7E9D3BA65C"
+    },
+    {
+      "name": "refTurn",
+      "arguments": "--d3d12 --width 640 --height 360 --demo sponza --at -10 3.9 1.53 15 -2 --gi reference --capture build/rim/refTurn.ppm",
+      "sha256": "DA40A9E5E0BF479623C0ED50988C1D3ED0CE659C85AB94AD53C5077A95B27080"
+    },
+    {
+      "name": "refSweep",
+      "arguments": "--d3d12 --width 640 --height 360 --demo sponza --shot arcade --azimuth 102 --gi reference --capture build/rim/refSweep.ppm",
+      "sha256": "B99A9553C528B926BE3027C8DE56880E0671FCC8C542FD46576197C380838CC2"
+    },
+    {
+      "name": "refOff",
+      "arguments": "--d3d12 --width 640 --height 360 --demo sponza --shot emission --emission 0 --gi reference --capture build/rim/refOff.ppm",
+      "sha256": "83FE8948D663FD2720D7B0F7C62F2EA93046CE5C56A769F294B867D3F00662E4"
+    },
+    {
+      "name": "refCourt",
+      "arguments": "--d3d12 --width 640 --height 360 --demo sponza --shot arcade --gi reference --capture build/rim/refCourt.ppm",
+      "sha256": "B7222B0B29B860B19A90A6BBCD8E40F84878223D8315B91113DAFD1F81130F28"
+    },
+    {
+      "name": "refHall",
+      "arguments": "--d3d12 --width 640 --height 360 --demo sponza --at -10 3.9 1.53 80 -2 --gi reference --capture build/rim/refHall.ppm",
+      "sha256": "4D1E2A2762810469678D891C5A05F90E8E9B519AF61BCE91A397C03EEF72DA33"
+    },
+    {
+      "name": "refChapel",
+      "arguments": "--d3d12 --width 640 --height 360 --demo chapel --gi reference --capture build/rim/refChapel.ppm",
+      "sha256": "11CD317174293090480104C4156E5B6E18149570700704A1E703F4BB0D761774"
+    }
+  ],
+  "sequences": [
+    {
+      "name": "live4-basin",
+      "sha256": "919372D19C7F493E325498FC6ABAEDC8D5C66028846B53AF440B4BE5CF57C162",
+      "measured": {
+        "meanLuma": 49.54669,
+        "meanAbsDelta": 2.53309,
+        "p95AbsDelta": 9.925,
+        "p99AbsDelta": 22.9374,
+        "percentAbove8": 6.88525,
+        "meanRgbMAEframes33to64": 4.98944,
+        "reference": "refTrail",
+        "rgbMAEtoEndPose": {
+          "1": 3.7509,
+          "8": 5.25795,
+          "33": 4.66598,
+          "64": 5.38292
+        }
+      }
+    },
+    {
+      "name": "live4-church",
+      "sha256": "6A2E6B6A5F40EFF625A9497F4013B2756960ED48ADAA93FCE35663E73077804F",
+      "measured": {
+        "meanLuma": 47.53373,
+        "meanAbsDelta": 0.58261,
+        "p95AbsDelta": 2.353,
+        "p99AbsDelta": 9.0642,
+        "percentAbove8": 1.20044,
+        "meanRgbMAEframes33to64": 4.42837,
+        "reference": "refChapel",
+        "rgbMAEtoEndPose": {
+          "1": 4.95343,
+          "8": 4.84901,
+          "33": 4.42216,
+          "64": 4.48482
+        }
+      }
+    },
+    {
+      "name": "live4-court",
+      "sha256": "0B59DF52148B51322F027F6654842281F08B66FF7DAC649770575FC679BC0418",
+      "measured": {
+        "meanLuma": 58.52311,
+        "meanAbsDelta": 0.19425,
+        "p95AbsDelta": 0.9278,
+        "p99AbsDelta": 2.1404,
+        "percentAbove8": 0.07541,
+        "meanRgbMAEframes33to64": 3.30539,
+        "reference": "refCourt",
+        "rgbMAEtoEndPose": {
+          "1": 6.31225,
+          "8": 3.64349,
+          "33": 3.35545,
+          "64": 3.27735
+        }
+      }
+    },
+    {
+      "name": "live4-cross",
+      "sha256": "60F37E1D272ADB2104A3D5284826210FC5D9289EFE824B42AA8B65124934E119",
+      "measured": {
+        "meanLuma": 86.25281,
+        "meanAbsDelta": 3.49615,
+        "p95AbsDelta": 15.4224,
+        "p99AbsDelta": 30.489,
+        "percentAbove8": 12.74257,
+        "reference": "refCross",
+        "rgbMAEtoEndPose": {
+          "1": 11.04657,
+          "8": 10.30676,
+          "33": 9.78691,
+          "64": 9.17743
+        }
+      }
+    },
+    {
+      "name": "live4-hall",
+      "sha256": "CC8F1B98CD621458F93A589F62F67CE8C321718230F82381C5E11DFB39A1C927",
+      "measured": {
+        "meanLuma": 11.76556,
+        "meanAbsDelta": 0.08896,
+        "p95AbsDelta": 0.7152,
+        "p99AbsDelta": 1.2126,
+        "percentAbove8": 0.05098,
+        "meanRgbMAEframes33to64": 1.63246,
+        "reference": "refHall",
+        "rgbMAEtoEndPose": {
+          "1": 2.67301,
+          "8": 1.78122,
+          "33": 1.64669,
+          "64": 1.61747
+        }
+      }
+    },
+    {
+      "name": "live4-lights",
+      "sha256": "2C096F93284978B35A5A68C1F8AB762A3B26D7477172B6BB36E187E1261664FA",
+      "measured": {
+        "meanLuma": 34.12944,
+        "meanAbsDelta": 0.05018,
+        "p95AbsDelta": 0.2126,
+        "p99AbsDelta": 0.9278,
+        "percentAbove8": 0.01354
+      }
+    },
+    {
+      "name": "live4-slide",
+      "sha256": "0CEA9665803F963CCED9B49093246527FCF1008FCB950F1DEF35AEFB06DE6875",
+      "measured": {
+        "meanLuma": 12.26594,
+        "meanAbsDelta": 0.54681,
+        "p95AbsDelta": 1.8556,
+        "p99AbsDelta": 6.7112,
+        "percentAbove8": 0.82873
+      }
+    },
+    {
+      "name": "ref0-door",
+      "sha256": "2CA6AC1FD157951C309FB76759913517E941A94CEEEE27A85FA55A4C04001A20",
+      "measured": {
+        "meanLuma": 33.87907,
+        "meanAbsDelta": 3.41063,
+        "p95AbsDelta": 15.0642,
+        "p99AbsDelta": 35.91979,
+        "percentAbove8": 9.53936
+      }
+    },
+    {
+      "name": "ref0-leaves",
+      "sha256": "F0D62D87AC8DB5F33A1F8EBD17A6890F73732C7FBD673C4A6EAA3165B376D599",
+      "measured": {
+        "meanLuma": 52.53576,
+        "meanAbsDelta": 9.77879,
+        "p95AbsDelta": 38.63979,
+        "p99AbsDelta": 80.783,
+        "percentAbove8": 33.46112
+      }
+    },
+    {
+      "name": "ref0-sweep",
+      "sha256": "12DBBDE2D2CABC2E5ED6FBD4B2C3F261A7308A8E782AC164A2EF68F0F359AA42",
+      "measured": {
+        "meanLuma": 62.22206,
+        "meanAbsDelta": 0.7369,
+        "p95AbsDelta": 2.0,
+        "p99AbsDelta": 6.004,
+        "percentAbove8": 0.73564,
+        "reference": "refSweep",
+        "rgbMAEtoEndPose": {
+          "1": 21.55886,
+          "8": 18.23914,
+          "33": 12.21817,
+          "64": 3.77037
+        }
+      }
+    },
+    {
+      "name": "ref0-switch",
+      "sha256": "8B0ADB6B5231417E0936918AC99277A5E0FAEA3782885F2F7A007EB8349B2EC2",
+      "measured": {
+        "meanLuma": 4.38019,
+        "meanAbsDelta": 0.093,
+        "p95AbsDelta": 0.7152,
+        "p99AbsDelta": 1.1404,
+        "percentAbove8": 0.00144,
+        "meanRgbMAEframes33to64": 0.60616,
+        "reference": "refOff",
+        "rgbMAEtoEndPose": {
+          "1": 35.13263,
+          "8": 35.04972,
+          "33": 0.9079,
+          "64": 0.56053
+        }
+      }
+    },
+    {
+      "name": "ref0-turn",
+      "sha256": "3B95C266ED7A1D75D19CE731D45750E4F393122BF7231A95DE9D51EC6DC5C788",
+      "measured": {
+        "meanLuma": 13.37518,
+        "meanAbsDelta": 3.66826,
+        "p95AbsDelta": 15.051,
+        "p99AbsDelta": 53.5192,
+        "percentAbove8": 7.82902,
+        "reference": "refTurn",
+        "rgbMAEtoEndPose": {
+          "1": 12.81151,
+          "8": 13.19874,
+          "33": 13.49103,
+          "64": 1.52892
+        }
+      }
+    },
+    {
+      "name": "ref4-basin",
+      "sha256": "D04979B5DE4C2E4C996ABC20B739672285A0C49D122551AEFA8A115FF804B13B",
+      "measured": {
+        "meanLuma": 48.48973,
+        "meanAbsDelta": 2.15348,
+        "p95AbsDelta": 8.7846,
+        "p99AbsDelta": 19.06419,
+        "percentAbove8": 5.77509,
+        "meanRgbMAEframes33to64": 4.42383,
+        "reference": "refTrail",
+        "rgbMAEtoEndPose": {
+          "1": 3.76536,
+          "8": 4.49896,
+          "33": 4.12748,
+          "64": 4.73062
+        }
+      }
+    },
+    {
+      "name": "ref4-church",
+      "sha256": "9FF6BE1D954BFAD507A15C734614223C780B9347CA80C656277DC854E9278BC3",
+      "measured": {
+        "meanLuma": 47.22393,
+        "meanAbsDelta": 0.44291,
+        "p95AbsDelta": 1.8556,
+        "p99AbsDelta": 7.004,
+        "percentAbove8": 0.81894,
+        "meanRgbMAEframes33to64": 4.27009,
+        "reference": "refChapel",
+        "rgbMAEtoEndPose": {
+          "1": 5.39575,
+          "8": 4.65641,
+          "33": 4.28208,
+          "64": 4.28845
+        }
+      }
+    },
+    {
+      "name": "ref4-court",
+      "sha256": "B3A3F6A3E97FADA777E571850CFFF12437F8E002BF5AEC0F7E7123C851291041",
+      "measured": {
+        "meanLuma": 58.47663,
+        "meanAbsDelta": 0.16055,
+        "p95AbsDelta": 0.9278,
+        "p99AbsDelta": 1.21261,
+        "percentAbove8": 0.02652,
+        "meanRgbMAEframes33to64": 3.29314,
+        "reference": "refCourt",
+        "rgbMAEtoEndPose": {
+          "1": 4.69642,
+          "8": 3.63032,
+          "33": 3.33074,
+          "64": 3.27624
+        }
+      }
+    },
+    {
+      "name": "ref4-cross",
+      "sha256": "50056C110848453D81D0CC60376522EDF9223196B7C085F3F871BCBEB93C6A56",
+      "measured": {
+        "meanLuma": 86.21479,
+        "meanAbsDelta": 2.6077,
+        "p95AbsDelta": 10.937,
+        "p99AbsDelta": 19.42879,
+        "percentAbove8": 8.92448,
+        "reference": "refCross",
+        "rgbMAEtoEndPose": {
+          "1": 11.04505,
+          "8": 10.13575,
+          "33": 9.50557,
+          "64": 8.97025
+        }
+      }
+    },
+    {
+      "name": "ref4-door",
+      "sha256": "7C25036DEECBC4566AB50D9B8B2BBC9072D02D2A0762385968707CF93FD43882",
+      "measured": {
+        "meanLuma": 33.49232,
+        "meanAbsDelta": 2.78707,
+        "p95AbsDelta": 11.85959,
+        "p99AbsDelta": 29.2058,
+        "percentAbove8": 7.61885
+      }
+    },
+    {
+      "name": "ref4-hall",
+      "sha256": "C944E5394DB2A70F0665CDBD759D3E478C8B3CE2C13D6FFE1A72DA94411604CA",
+      "measured": {
+        "meanLuma": 11.82492,
+        "meanAbsDelta": 0.06806,
+        "p95AbsDelta": 0.7152,
+        "p99AbsDelta": 1.0,
+        "percentAbove8": 0.01173,
+        "meanRgbMAEframes33to64": 1.63019,
+        "reference": "refHall",
+        "rgbMAEtoEndPose": {
+          "1": 2.08793,
+          "8": 1.75446,
+          "33": 1.65017,
+          "64": 1.6245
+        }
+      }
+    },
+    {
+      "name": "ref4-leaves",
+      "sha256": "8A16EDD509DE856BC0E12F7F0D70E592597E69F9372D265867FF0EBA42920558",
+      "measured": {
+        "meanLuma": 53.17068,
+        "meanAbsDelta": 7.80934,
+        "p95AbsDelta": 28.98682,
+        "p99AbsDelta": 52.21939,
+        "percentAbove8": 30.0619
+      }
+    },
+    {
+      "name": "ref4-lights",
+      "sha256": "5CF6A8B8B4BA117F76AEC1FEC29FA150630DC415119BAFF009E1DB8A190F5D7B",
+      "measured": {
+        "meanLuma": 34.10563,
+        "meanAbsDelta": 0.04223,
+        "p95AbsDelta": 0.2126,
+        "p99AbsDelta": 0.7874,
+        "percentAbove8": 0.0103
+      }
+    },
+    {
+      "name": "ref4-slide",
+      "sha256": "67D4E6C9896ED6F014473E19FE4358B4D31505E347D3E84429D42833FFCEB795",
+      "measured": {
+        "meanLuma": 12.32796,
+        "meanAbsDelta": 0.49109,
+        "p95AbsDelta": 1.2126,
+        "p99AbsDelta": 5.6338,
+        "percentAbove8": 0.71734
+      }
+    },
+    {
+      "name": "ref4-sweep",
+      "sha256": "1792366E45B97DD7BDDA1F5B0163675A298BBB6A81B7389409E6DB6DB651950C",
+      "measured": {
+        "meanLuma": 62.19746,
+        "meanAbsDelta": 0.7162,
+        "p95AbsDelta": 1.9278,
+        "p99AbsDelta": 5.576,
+        "percentAbove8": 0.69457,
+        "reference": "refSweep",
+        "rgbMAEtoEndPose": {
+          "1": 20.53181,
+          "8": 18.23271,
+          "33": 12.2104,
+          "64": 3.76355
+        }
+      }
+    },
+    {
+      "name": "ref4-switch",
+      "sha256": "F9B22C8E0070ACB9ABBA7D4C5A2A7F201917EB64FFD15A11BD8C63A9076134BC",
+      "measured": {
+        "meanLuma": 4.38598,
+        "meanAbsDelta": 0.0756,
+        "p95AbsDelta": 0.7152,
+        "p99AbsDelta": 1.0,
+        "percentAbove8": 0.0,
+        "meanRgbMAEframes33to64": 0.58857,
+        "reference": "refOff",
+        "rgbMAEtoEndPose": {
+          "1": 35.03931,
+          "8": 35.02883,
+          "33": 0.7664,
+          "64": 0.5602
+        }
+      }
+    },
+    {
+      "name": "ref4-turn",
+      "sha256": "90711392925546123CC13E81031919FEFB86688CA026E84EBEF0ACE9F0DCA482",
+      "measured": {
+        "meanLuma": 13.41481,
+        "meanAbsDelta": 3.58314,
+        "p95AbsDelta": 14.345,
+        "p99AbsDelta": 52.6674,
+        "percentAbove8": 7.61744,
+        "reference": "refTurn",
+        "rgbMAEtoEndPose": {
+          "1": 12.95285,
+          "8": 13.28118,
+          "33": 13.46019,
+          "64": 1.48856
+        }
+      }
+    },
+    {
+      "name": "ref4ab-fixed-court",
+      "sha256": "2BF7C5FE8F07BD0134345B272EBD738AE679059CC7F580BFF45ACEDC66E6F970",
+      "measured": {
+        "meanLuma": 58.4907,
+        "meanAbsDelta": 0.1743,
+        "p95AbsDelta": 0.9278,
+        "p99AbsDelta": 1.9278,
+        "percentAbove8": 0.05571,
+        "meanRgbMAEframes33to64": 3.29164,
+        "reference": "refCourt",
+        "rgbMAEtoEndPose": {
+          "1": 6.27352,
+          "8": 3.61258,
+          "33": 3.33076,
+          "64": 3.27846
+        }
+      }
+    },
+    {
+      "name": "ref4ab-fixed-hall",
+      "sha256": "2653F5D7C6F078D7870DACD497354DEE1D6C9EDE160A11E98D1E67E46D0626EC",
+      "measured": {
+        "meanLuma": 11.80926,
+        "meanAbsDelta": 0.07217,
+        "p95AbsDelta": 0.7152,
+        "p99AbsDelta": 1.1404,
+        "percentAbove8": 0.01492,
+        "meanRgbMAEframes33to64": 1.63324,
+        "reference": "refHall",
+        "rgbMAEtoEndPose": {
+          "1": 2.55965,
+          "8": 1.77264,
+          "33": 1.65135,
+          "64": 1.6197
+        }
+      }
+    },
+    {
+      "name": "ref4ab-fixed-turn",
+      "sha256": "01405951CBFE8E60F8CA07CD26566DF42230EB9E0B071ED783E47FF46D67373A",
+      "measured": {
+        "meanLuma": 13.42371,
+        "meanAbsDelta": 3.60757,
+        "p95AbsDelta": 14.9146,
+        "p99AbsDelta": 53.02519,
+        "percentAbove8": 7.70469,
+        "reference": "refTurn",
+        "rgbMAEtoEndPose": {
+          "1": 12.7734,
+          "8": 13.21248,
+          "33": 13.46708,
+          "64": 1.49664
+        }
+      }
+    },
+    {
+      "name": "ref4ab-grid-court",
+      "sha256": "DFEF4D4749130BFA820C1F19594BFD75947740F0E5F779753A83AE8DAE02C2F6",
+      "measured": {
+        "meanLuma": 58.49518,
+        "meanAbsDelta": 0.16642,
+        "p95AbsDelta": 0.9278,
+        "p99AbsDelta": 1.7152,
+        "percentAbove8": 0.03012,
+        "meanRgbMAEframes33to64": 3.30501,
+        "reference": "refCourt",
+        "rgbMAEtoEndPose": {
+          "1": 4.71559,
+          "8": 3.64149,
+          "33": 3.3448,
+          "64": 3.28555
+        }
+      }
+    },
+    {
+      "name": "ref4ab-grid-hall",
+      "sha256": "4B85B84A081C2526EEFB2A4A8CBB3C7CBC6E16F416081E30DFE9FBE36FD079CE",
+      "measured": {
+        "meanLuma": 11.81374,
+        "meanAbsDelta": 0.07142,
+        "p95AbsDelta": 0.7152,
+        "p99AbsDelta": 1.1404,
+        "percentAbove8": 0.01534,
+        "meanRgbMAEframes33to64": 1.63168,
+        "reference": "refHall",
+        "rgbMAEtoEndPose": {
+          "1": 2.12324,
+          "8": 1.75635,
+          "33": 1.64995,
+          "64": 1.62715
+        }
+      }
+    },
+    {
+      "name": "ref4ab-grid-turn",
+      "sha256": "1AD3E88759701CCB29F4B4242E54EF8177F31518351AB26A93A52285BD2879A7",
+      "measured": {
+        "meanLuma": 13.40473,
+        "meanAbsDelta": 3.5867,
+        "p95AbsDelta": 14.408,
+        "p99AbsDelta": 52.6086,
+        "percentAbove8": 7.62797,
+        "reference": "refTurn",
+        "rgbMAEtoEndPose": {
+          "1": 12.90823,
+          "8": 13.26771,
+          "33": 13.44607,
+          "64": 1.50072
+        }
+      }
+    },
+    {
+      "name": "ref4ab-no-court",
+      "sha256": "4D092EF03A6BDDAA34A30E50AC53BE2D110803FD774C14C53957E64D91B94F19",
+      "measured": {
+        "meanLuma": 58.50454,
+        "meanAbsDelta": 0.16372,
+        "p95AbsDelta": 0.9278,
+        "p99AbsDelta": 1.353,
+        "percentAbove8": 0.02909,
+        "meanRgbMAEframes33to64": 3.2935,
+        "reference": "refCourt",
+        "rgbMAEtoEndPose": {
+          "1": 4.69642,
+          "8": 3.64657,
+          "33": 3.34412,
+          "64": 3.26411
+        }
+      }
+    },
+    {
+      "name": "ref4ab-no-hall",
+      "sha256": "B66C8582C0665892A0E158F7C4AD26EE52165DB919B980B8BC4179E88F17B5A2",
+      "measured": {
+        "meanLuma": 11.79485,
+        "meanAbsDelta": 0.07622,
+        "p95AbsDelta": 0.7152,
+        "p99AbsDelta": 1.1404,
+        "percentAbove8": 0.01177,
+        "meanRgbMAEframes33to64": 1.62911,
+        "reference": "refHall",
+        "rgbMAEtoEndPose": {
+          "1": 2.08793,
+          "8": 1.75432,
+          "33": 1.6512,
+          "64": 1.62177
+        }
+      }
+    },
+    {
+      "name": "ref4ab-no-turn",
+      "sha256": "84D9B7AEDB90C56DF0A9912CD7A468FAC7167FA176B6AF60D664C46FBF9ECC90",
+      "measured": {
+        "meanLuma": 13.427,
+        "meanAbsDelta": 3.6235,
+        "p95AbsDelta": 14.34499,
+        "p99AbsDelta": 52.70719,
+        "percentAbove8": 7.64525,
+        "reference": "refTurn",
+        "rgbMAEtoEndPose": {
+          "1": 12.95285,
+          "8": 13.27523,
+          "33": 13.47497,
+          "64": 1.49638
+        }
+      }
+    }
+  ],
+  "lanterns": [
+    {
+      "name": "lamp4-flip",
+      "arguments": "--demo chapel --sequence 16 --switch-emission",
+      "sha256": "C6AEB48B66865A9C2E2BC5618835ED756CBBD35B02F15A600CDE9DFA886FAE4A"
+    },
+    {
+      "name": "lamp4-dark",
+      "arguments": "--demo chapel --sequence 16 --lamps 0 --emission 0",
+      "sha256": "8F550FB1902FF448229E897B51B995DA433A51924FA4A00082CEF0AA0EF20490"
+    }
+  ],
+  "media": [
+    {
+      "file": "cold-before.png",
+      "sha256": "D8E5B69AD4CFBD2DB9930B2370111F5D0F0018C8FFA41341E2EAE6290163DCEB"
+    },
+    {
+      "file": "cold-after.png",
+      "sha256": "65064555136349C5BF7E57AE9BA46671F8FCAEF1D8C925DF291876733C1BE771"
+    },
+    {
+      "file": "lanterns-on.png",
+      "sha256": "2FBB08A6276E01C112E145AB84F9ECE48FF7631F56A30378CFE83495E3EC84D4"
+    },
+    {
+      "file": "lanterns-off.png",
+      "sha256": "FAFB24A1615FC2650292B133372C02BB5BC5B4A77420AB6A3ABD1C24E7F238A4"
+    },
+    {
+      "file": "turn-after.png",
+      "sha256": "D32A96389DA38D7340C250AE98ED047F14496F6CEFB0DCE2833DE297E55754E7"
+    },
+    {
+      "file": "turn-before.png",
+      "sha256": "2B4EEE79305CA5E3B8029D9B5F7573B82EE5E50A5E018A923F7F2F3FA2F93405"
+    },
+    {
+      "file": "refinements.mp4",
+      "sha256": "650CEA970582FE4833534F586AA8672748CC2FCDAFA39BB9FD9907E72AFA1035"
+    }
+  ],
+  "benchmarks": [
+    {
+      "run": "sponza",
+      "arguments": "--demo sponza --shot arcade --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 25 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on",
+        "Sponza 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 289.415 fps | p50 3.4667 ms, p95 4.0914 ms, p99 4.5218 ms, max 4.6824 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.5831 ms, p95 2.49856 ms",
+        "Sun shadow updates | near 248, distant 120",
+        "Scene triangles submitted per frame across all views | 645324"
+      ]
+    },
+    {
+      "run": "chapel",
+      "arguments": "--demo chapel --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Chapel | NVIDIA GeForce RTX 4080 | D3D12 | 6 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on",
+        "Chapel 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 79.1342 fps | p50 12.5988 ms, p95 13.3388 ms, p99 14.0508 ms, max 14.7999 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.81453 ms, p95 2.23539 ms",
+        "Surface bytes 169171008, grass triangles 1501536",
+        "Area 1024x1024 m, logical stems 36523 | resident 193, selected 144, visible 63, submitted stems 2142, proxies 16005, mesh groups 0",
+        "Streaming bytes 362843240, peak 362843240, upload 362843240, largest batch 12396432",
+        "Loads 193, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 24, blending 18",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 9254872"
+      ]
+    },
+    {
+      "run": "trail",
+      "arguments": "--world reach --shot trail --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 111.978 fps | p50 8.8893 ms, p95 9.7188 ms, p99 10.469 ms, max 13.7849 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.61178 ms, p95 2.15552 ms",
+        "Surface bytes 169171008, grass triangles 1624390",
+        "Area 3072x5120 m, logical stems 474244 | resident 351, selected 218, visible 88, submitted stems 2365, proxies 28861, mesh groups 0",
+        "Streaming bytes 584857116, peak 584857116, upload 584857116, largest batch 12573828",
+        "Loads 351, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 31, blending 15",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 11989055"
+      ]
+    },
+    {
+      "run": "flight",
+      "arguments": "--world reach --shot flight --gi surface --d3d12 --trace build/rim/perfRef4-flight.csv --width 2560 --height 1440 --gpu-timings --benchmark 2000",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 2000 unpaced Present intervals | 112.264 fps | p50 8.9241 ms, p95 14.9426 ms, p99 15.9404 ms, max 23.1155 ms",
+        "GI dispatch and composite GPU | samples 661, p50 0.39424 ms, p95 1.97939 ms",
+        "Surface bytes 169171008, grass triangles 1623814",
+        "Area 3072x5120 m, logical stems 474244 | resident 400, selected 218, visible 87, submitted stems 2365, proxies 28170, mesh groups 0",
+        "Streaming bytes 805257112, peak 805306124, upload 3963448660, largest batch 12580512",
+        "Loads 1942, evictions 1542, stale 30, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 40, blending 15",
+        "Sun shadow updates | near 2008, distant 2008",
+        "Scene triangles submitted per frame across all views | 7664947"
+      ]
+    },
+    {
+      "run": "colors",
+      "arguments": "--demo sponza --shot emission --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 27 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on",
+        "Sponza 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 280.419 fps | p50 3.5691 ms, p95 4.3204 ms, p99 4.6203 ms, max 4.7711 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.72851 ms, p95 2.89485 ms",
+        "Sun shadow updates | near 248, distant 120",
+        "Scene triangles submitted per frame across all views | 673019"
+      ]
+    }
+  ],
+  "flightTrace": "922EB42268BBF6690B27E0C5E19A21012957401E08F28E91E22D87735F3D1E1A",
+  "over16ms67": 8,
+  "validation": {
+    "d3d12": [
+      "Live arcade mean frame delta 0.167",
+      "Cold arcade error, adaptive 4.696, fixed 6.274",
+      "Live trail mean frame delta 1.906",
+      "--at -10 3.9 1.53 80 -2 --turn -65 final RGB error 1.326",
+      "--shot arcade --sun-sweep 24 final RGB error 3.719",
+      "--demo sponza --shot arcade mean absolute RGB error, ambient 26.022, cache 3.549",
+      "--demo chapel mean absolute RGB error, ambient 32.547, cache 4.093",
+      "--world reach --shot trail mean absolute RGB error, ambient 8.102, cache 1.158",
+      "Two traversal methods, mean absolute RGB difference 0.000",
+      "Lighting checks passed on d3d12"
+    ],
+    "vulkan": [
+      "Live arcade mean frame delta 0.166",
+      "Cold arcade error, adaptive 4.711, fixed 6.238",
+      "Live trail mean frame delta 1.868",
+      "--at -10 3.9 1.53 80 -2 --turn -65 final RGB error 1.331",
+      "--shot arcade --sun-sweep 24 final RGB error 3.725",
+      "--demo sponza --shot arcade mean absolute RGB error, ambient 26.049, cache 3.552",
+      "--demo chapel mean absolute RGB error, ambient 32.549, cache 4.063",
+      "--world reach --shot trail mean absolute RGB error, ambient 8.099, cache 1.161",
+      "Two traversal methods, mean absolute RGB difference 0.000",
+      "Lighting checks passed on vulkan"
+    ],
+    "editor": [
+      "Alder Basin d3d12 streaming, teleport, pinned view, overlays, GI and saved edits passed",
+      "Alder Basin vulkan streaming, teleport, pinned view, overlays, GI and saved edits passed"
+    ],
+    "compute": [
+      "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 25 instances",
+      "Surface cache | compute | patches 131072, rays 4, bounces 2, gather stochastic, bounce cache on",
+      "8 live PPM frames at fixed scene time",
+      "Sun shadow updates | near 8, distant 1",
+      "Scene triangles submitted per frame across all views | 551204",
+      "Vulkan validation warning: Layer \"VK_LAYER_OWE_EXTMEM\" forced disabled because name matches filter of env var 'VK_LOADER_LAYERS_DISABLE'.",
+      "Sponza | NVIDIA GeForce RTX 4080 | Vulkan | 25 instances",
+      "Surface cache | compute | patches 131072, rays 4, bounces 2, gather stochastic, bounce cache on",
+      "8 live PPM frames at fixed scene time",
+      "Sun shadow updates | near 8, distant 1",
+      "Scene triangles submitted per frame across all views | 551204"
+    ],
+    "archive": [
+      "Vulkan validation warning: Layer \"VK_LAYER_OWE_EXTMEM\" forced disabled because name matches filter of env var 'VK_LOADER_LAYERS_DISABLE'.",
+      "Sponza | NVIDIA GeForce RTX 4080 | Vulkan | 27 instances",
+      "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on",
+      "Sun shadow updates | near 36, distant 3",
+      "Scene triangles submitted per frame across all views | 562280"
+    ]
+  }
+}
