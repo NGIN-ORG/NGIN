@@ -662,6 +662,17 @@ namespace NGIN::Editor
                           std::string(Name(app.Document().Selected())), White, 16, true);
                     break;
                 }
+                case Action::SourceObject:
+                    Box(x-14,y-7,a+28,1,Line);
+                    Label(x,cy-10,a-6,app.Scene().prefabSource ?
+                          std::format("Linked to   {}", Name(app.Scene().prefabSource)) : "Missing prefab source",
+                          c.enabled ? Gold : Dim,13,true);
+                    break;
+                case Action::RefreshLink: case Action::RevertLink: case Action::Unlink:
+                    Box(x,y,a,b,over ? Hover : Rail,2);
+                    caption(c.action == Action::RefreshLink ? "Refresh" : c.action == Action::RevertLink ?
+                            "Revert" : "Unlink", ink, 12);
+                    break;
                 case Action::Parent:
                 {
                     const auto parent = app.Document().Find(app.Document().Selected())->parent;
@@ -732,6 +743,10 @@ namespace NGIN::Editor
                 case Action::Save: tip = "Save to the source scene   Ctrl S"; break;
                 case Action::Reload: tip = "Reload scene from disk"; break;
                 case Action::Duplicate: tip = "Duplicate selected subtree   Ctrl D"; break;
+                case Action::SourceObject: tip = "Select the original prefab root"; break;
+                case Action::RefreshLink: tip = "Inherit source properties and keep edited properties"; break;
+                case Action::RevertLink: tip = "Reset overrides and keep root placement"; break;
+                case Action::Unlink: tip = "Keep the current objects as an independent copy"; break;
                 case Action::Delete: tip = "Delete selected subtree   Delete"; break;
                 case Action::Create: tip = "Create a root object   Ctrl N"; break;
                 case Action::Asset: tip = "Drag into the scene to place a mesh or select one to assign it"; break;
@@ -805,6 +820,7 @@ namespace NGIN::Editor
                     case Action::Create: name = "New object"; key = "Ctrl N"; break;
                     case Action::Rename: name = "Rename"; key = "F2"; break;
                     case Action::Duplicate: name = "Duplicate"; key = "Ctrl D"; break;
+                    case Action::Instantiate: name = "Linked copy"; key = "Ctrl ⇧ D"; break;
                     case Action::Delete: name = "Delete"; key = "Del"; break;
                     case Action::Parent: name = "Detach from parent"; break;
                     case Action::Reload: name = "Reload scene"; break;

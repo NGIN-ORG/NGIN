@@ -35,7 +35,7 @@ namespace NGIN::Editor
         Containers::Vector<Row> rows;
         World::Snapshot edit;
         Containers::Vector<UInt64> meshes;
-        UInt64 structure{};
+        UInt64 structure{}, prefabRoot{}, prefabSource{};
         void Refresh();
         void ReloadAssets(const Source& source);
         void Rebuild();
@@ -47,6 +47,7 @@ namespace NGIN::Editor
         Reset, Close, SaveFirst, Discard, Cancel,
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, SaveLayout, RecallLayout, Arrange, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
+        Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle
     };
@@ -135,6 +136,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Ground(F32 x, F32 z) const -> F32;
         [[nodiscard]] auto SurfacePreview() const -> const Scene::Landscape&;
         [[nodiscard]] auto TrackLength() const -> F64;
+        void Seek(F64 tick);
 
         Containers::Vector<Source> sources;
         UIntSize active{}, scroll{}, projectScroll{};
@@ -160,7 +162,6 @@ namespace NGIN::Editor
         void LandscapeControls();
         void LandscapeCommand(Action action, UInt64 id);
         void Stamp(Math::Vector2D point);
-        void Seek(F64 tick);
         void PaintLandscape(bool finish, bool cancel);
         void Select(UInt64 id, bool extend);
         auto Interact(const Platform::InputFrame& input) -> bool;

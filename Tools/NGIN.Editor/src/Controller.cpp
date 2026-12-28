@@ -99,6 +99,7 @@ namespace NGIN::Editor
     {
         rows = Hierarchy(session.Document());
         structure = session.StructureRevision();
+        prefabRoot = prefabSource = 0;
         edit.objects.Clear();
         // Transform commands never change membership or draw order.
         for (const auto& object : session.Document().objects)
@@ -108,6 +109,12 @@ namespace NGIN::Editor
 
     void OpenScene::Refresh()
     {
+        const auto root = session.PrefabRoot(session.Selected());
+        if (root != prefabRoot)
+        {
+            prefabRoot = root;
+            prefabSource = root ? session.PrefabSource(root) : 0;
+        }
         for (auto& instance : edit.objects)
         {
             instance.previous = instance.current = session.WorldTransform(instance.id).value();

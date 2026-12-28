@@ -331,6 +331,22 @@ namespace
         Check(!app.Document().Dirty(), "Undo did not return to the saved revision");
 
         const auto saved = app.Snapshot();
+        click(Action::Select, 2);
+        click(Action::EditMenu);
+        click(Action::Instantiate);
+        const auto linked = app.Document().Selected();
+        Check(linked && linked != 2 && app.Scene().prefabRoot == linked && app.Scene().prefabSource == 2,
+              "Prefab commands did not populate inspector");
+        click(Action::SourceObject);
+        Check(app.Document().Selected() == 2 && !app.Scene().prefabRoot, "Follow original source");
+        click(Action::Select, linked);
+        click(Action::RefreshLink);
+        click(Action::Unlink);
+        Check(!app.Scene().prefabRoot && app.Document().Find(linked), "Unlink removed object");
+        click(Action::Undo);
+        Check(app.Scene().prefabRoot == linked, "Undo unlink did not restore inspector");
+        click(Action::Undo);
+        Check(!app.Document().Dirty() && app.Snapshot() == saved && !app.Scene().prefabRoot, "Undo linked copy");
         click(Action::Create);
         const auto created = app.Document().Selected();
         key(Key::F2);

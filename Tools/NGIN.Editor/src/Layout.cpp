@@ -138,7 +138,8 @@ namespace NGIN::Editor
             const auto fields = Properties();
             const auto rows = fields.matrix ? 4u : 3u;
             const auto material = doc.Find(doc.Selected())->mesh.value != 0;
-            inspectorLimit = std::max(0.f, (material ? 295.f : 230.f) + rows * 65 - p.h);
+            inspectorLimit = std::max(0.f, (material ? 295.f : 230.f) + rows * 65 +
+                                           (m_scene->prefabRoot ? 81.f : 0.f) - p.h);
             inspectorOffset = std::clamp(inspectorOffset, 0.f, inspectorLimit);
             const auto x = p.x + 14, y = p.y - inspectorOffset;
             const auto field = [&](Action action, float a, float b, float w, float h, bool enabled, UInt64 id = 0) {
@@ -160,6 +161,15 @@ namespace NGIN::Editor
                 const auto width = (p.w - 24) / 4;
                 for (unsigned i = 0; i < 4; ++i)
                     field(Action::Field, x + i * width, base + 82, width - 4, 30, edit, 12 + i);
+            }
+            if (m_scene->prefabRoot)
+            {
+                const auto top = base + (material ? 132 : 67);
+                const auto enable = edit && m_scene->prefabSource;
+                field(Action::SourceObject, x, top, p.w-28, 27, enable);
+                field(Action::RefreshLink, x, top+30, stride-4, 29, enable);
+                field(Action::RevertLink, x+stride, top+30, stride-4, 29, enable);
+                field(Action::Unlink, x+stride*2, top+30, stride-4, 29, edit);
             }
         }
         if (menu != Action::None && menuHost == host) MenuControls();
@@ -216,6 +226,7 @@ namespace NGIN::Editor
             append(Action::Create, edit);
             append(Action::Rename, selected);
             append(Action::Duplicate, selected);
+            append(Action::Instantiate, selected && !m_scene->prefabRoot);
             append(Action::Delete, selected);
             append(Action::Parent, selected && Document().Find(Document().Selected())->parent);
             append(Action::Reload, edit);

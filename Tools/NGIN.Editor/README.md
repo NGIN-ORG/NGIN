@@ -36,7 +36,9 @@ builds the forest's preview pack in `build/editor/briar`. Launch it again with
 `-NoBuild -Scene Briar`. Once cooked, it is listed with the other projects.
 Saving writes `Examples/Engine.Forest/content/briar.scene.json`. The shipped
 game generates its detailed vegetation and lighting around the authored
-landmarks. The editor uses a lighter cooked preview of the same geometry.
+landmarks. The editor can switch between a lightweight cooked view and a
+[live scene preview](docs/scene-preview.md) when a provider is available.
+Use **Lit** in the Scene toolbar or press F8.
 
 ## Paint and preview the route
 
@@ -125,6 +127,7 @@ to start with the terrain layout and ignore saved preferences.
 | --- | --- |
 | Click a hierarchy row or mesh | Select by stable object ID. Ctrl-click adds or removes a member. Empty space clears selection. |
 | Ctrl+N, F2, Ctrl+D, Delete | Create, rename, duplicate or remove an object and its descendants. |
+| Ctrl+Shift+D | Make a linked prefab copy of the current selection and its descendants. |
 | Drag a hierarchy row | Drop on a parent or on empty hierarchy space to keep world pose while changing parent. |
 | W, E, R | Move, rotate or scale the selection about the active pivot in world axes. |
 | X | Toggle 0.25 m, 15 degree and 10 percent snapping for the gizmo. |
@@ -147,6 +150,19 @@ Rotation uses degrees and the local rotation matrix `Rz × Ry × Rx`. Sheared
 or singular transforms fall back to matrix fields. A singular parent prevents
 world-axis drags. Picking tests the indexed triangles in painter order for
 2D and by depth for 3D. Transparent texture pixels still count as geometry.
+
+## Reuse a prefab
+
+Select an object in the hierarchy and choose **Edit → Linked copy**. Move
+the new instance away from its source with W. Change its tint, then click
+**Linked to** in the inspector to select the original. Rename the original,
+select the copy and click **Refresh**. The name updates and the copy keeps
+its own tint. **Revert** resets overrides but leaves the root where you put
+it. **Unlink** makes the copy independent. These operations support undo.
+
+The original is an object in this scene. The link survives a save and
+reopen. The engine can read the scene without editor software. Keep the
+source hierarchy intact while linked. See [inheritance and recovery](../../docs/guides/ngin-editor-commands.md#linked-scene-prefabs).
 
 ## Inspect a frame
 

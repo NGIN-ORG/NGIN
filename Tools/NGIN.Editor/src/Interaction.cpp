@@ -105,6 +105,13 @@ namespace NGIN::Editor
             break;
         case Action::Create: Apply(doc.Create()); break;
         case Action::Duplicate: if (doc.Selected()) Apply(doc.Duplicate()); break;
+        case Action::Instantiate:
+            if (Apply(doc.InstantiatePrefab())) message = "Linked copy created at the original position. Move it with W.";
+            break;
+        case Action::SourceObject: if (m_scene->prefabSource) Select(m_scene->prefabSource, false); break;
+        case Action::RefreshLink: Apply(doc.RefreshPrefab()); break;
+        case Action::RevertLink: Apply(doc.RefreshPrefab(true)); break;
+        case Action::Unlink: Apply(doc.UnlinkPrefab()); break;
         case Action::Delete: if (doc.Selected()) Apply(doc.Delete()); break;
         case Action::Parent: if (doc.Selected()) Apply(doc.Reparent(0)); break;
         case Action::Rename:
@@ -280,7 +287,11 @@ namespace NGIN::Editor
         {
             if (!ctrl && pressed(Key::B) && !camera.orthographic) { Invoke(Action::TerrainMode); return true; }
             if (pressed(Key::Escape) && PaintInScene()) { land.paintScene = false; return true; }
-            if (ctrl && pressed(Key::D)) { Invoke(Action::Duplicate); return true; }
+            if (ctrl && pressed(Key::D))
+            {
+                Invoke(input.Down(Key::Shift) ? Action::Instantiate : Action::Duplicate);
+                return true;
+            }
             if (ctrl && pressed(Key::N)) { Invoke(Action::Create); return true; }
             if (pressed(Key::Delete)) { Invoke(Action::Delete); return true; }
             if (pressed(Key::F2)) { Invoke(Action::Rename); return true; }

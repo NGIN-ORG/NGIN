@@ -76,3 +76,11 @@ change. Markers and playback move independently. Perspective hits march
 the view ray for up to 2,048 m and refine the first detected crossing.
 This can miss narrow features at a grazing angle. The map provides direct
 access to those positions and to slopes hidden from the camera.
+
+## Reusable groups
+
+[Unity's instance overrides](https://docs.unity3d.com/6000.0/Documentation/Manual/PrefabInstanceOverrides.html)
+keep local placement while propagating other source properties. Here the
+inspector shows link actions only on an instance. A deliberate refresh
+updates inherited properties. Revert and unlink each have a separate undo
+step, and a missing source leaves the last working copy intact.
