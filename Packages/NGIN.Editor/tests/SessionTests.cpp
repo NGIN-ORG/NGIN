@@ -364,6 +364,58 @@ namespace
         Check(session.WorldTransform(4)->Translation().X() == 11, "Cancel group");
     }
 
+    void ExternalAndNested(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session forest, scene;
+        const auto source = scratch.Write("source-prefab.json", R"({"version":1,"objects":[
+            {"id":1,"name":"Branch","mesh":102},{"id":2,"name":"Grove"}]})");
+        const auto target = scratch.Write("target-prefab.json", R"({"version":1,"objects":[]})");
+        Require(forest.Open(source, pack));
+        Require(scene.Open(target, pack));
+        Require(forest.Select(1));
+        Require(forest.InstantiatePrefab());
+        const auto nested = forest.Selected();
+        Require(forest.Reparent(2));
+        Require(forest.Select(2));
+        Require(forest.InstantiatePrefab());
+        const auto outer = forest.Selected(), inner = forest.Document().objects[4].id;
+        Check(forest.PrefabSource(inner) == 1 && forest.PrefabRoot(inner) == inner &&
+              forest.PrefabSource(outer) == 2 && forest.Find(inner)->parent == outer,
+              "Local nested instance lost its source or remapped parent");
+        Require(forest.Select(nested));
+        Require(forest.Rename("Branch override"));
+        Require(forest.Select(outer));
+        Require(forest.RefreshPrefab());
+        Check(forest.Find(inner)->Name() == "Branch override", "Outer refresh missed nested overrides");
+        Require(forest.Select(inner));
+        Require(forest.RefreshPrefab(true));
+        Check(forest.Find(inner)->Name() == "Branch", "Nested revert followed the outer source");
+        Check(!scene.InstantiateExternal(forest, 2, "Trees", pack) && !scene.Dirty(), "Linked an unsaved source");
+        Require(forest.Save());
+        Require(scene.InstantiateExternal(forest, 2, "Trees", pack));
+        const auto root = scene.Selected(), child = scene.Document().objects[1].id;
+        Check(scene.PrefabProject(child).View() == "Trees" && scene.PrefabSource(child) == 1 &&
+              scene.PrefabSource(root) == 2 && scene.Find(child)->parent == root,
+              "External nested prefab did not retain project or independent ID namespace");
+        Require(scene.Save());
+        Require(scene.Open(target, pack));
+        Require(scene.Select(root));
+        Check(!scene.RefreshPrefab() && !scene.RefreshExternal(forest, "Other", pack) && !scene.Dirty(),
+              "Resolved external link against an unrelated project");
+        Require(forest.Select(2));
+        Require(forest.Rename("New growth"));
+        Require(forest.Save());
+        Require(scene.RefreshExternal(forest, "Trees", pack));
+        Check(scene.Find(root)->Name() == "New growth", "External refresh did not read the source");
+        Require(scene.Undo());
+        Check(scene.Find(root)->Name() == "Grove" && !scene.Dirty(), "External refresh undo");
+        Require(scene.Select(child));
+        Require(scene.RefreshExternal(forest, "Trees", pack, true));
+        Check(scene.Find(child)->Name() == "Branch", "External nested revert");
+        Require(scene.UnlinkPrefab());
+        Check(scene.PrefabRoot(child) == root, "Unlinking nested member removed outer link");
+    }
+
     void Prefabs(Scratch& scratch, const Assets::PackView& pack)
     {
         Editor::Session session;
@@ -377,7 +429,7 @@ namespace
         const auto child = session.Document().objects[4].id;
         Check(session.PrefabRoot(child) == copy && session.PrefabSource(child) == 3 && session.Find(child)->parent == copy &&
               session.Find(child)->Annotation("tag") == "[1,2]", "Unordered prefab membership");
-        Check(!session.InstantiatePrefab(), "Nested instances allowed");
+        Check(!session.InstantiatePrefab(), "An instance cannot be its own template");
         Require(session.Undo());
         Check(!session.Dirty() && !session.PrefabRoot(copy) && !session.Find(child), "Instance creation undo");
         Require(session.Redo());
@@ -486,6 +538,7 @@ try
     ReparentAndGroup(scratch, *pack);
     Tint(scratch, *pack);
     Prefabs(scratch, *pack);
+    ExternalAndNested(scratch, *pack);
     Landscape(scratch, *pack);
     Tiles(scratch, *pack);
     return 0;

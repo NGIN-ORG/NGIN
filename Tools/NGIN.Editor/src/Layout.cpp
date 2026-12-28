@@ -263,6 +263,11 @@ namespace NGIN::Editor
             append(Action::Rename, selected);
             append(Action::Duplicate, selected);
             append(Action::Instantiate, selected && !m_scene->prefabRoot);
+            if (sources.Size() > 1)
+            {
+                append(Action::CopySource, selected && !m_scene->prefabRoot);
+                append(Action::PasteLink, edit && m_sourceObject && sources[active].name != m_sourceProject);
+            }
             append(Action::Delete, selected);
             append(Action::Parent, selected && Document().Find(Document().Selected())->parent);
             append(Action::Reload, edit);

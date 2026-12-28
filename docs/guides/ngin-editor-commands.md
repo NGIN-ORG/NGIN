@@ -122,8 +122,21 @@ always belongs to the instance. Use `RefreshPrefab(true)` to revert those
 overrides, or `UnlinkPrefab()` to keep current values and end inheritance.
 Each operation is one undo step. A plain duplicate is an independent copy.
 
+Use `InstantiateExternal(source, id, project, pack)` to copy a saved
+subtree from a second open session. The root keeps its world transform
+and becomes a root in the destination. `PrefabProject(id)` returns the
+source project key for external links and an empty string for local ones.
+External IDs are local to the source document. The editor resolves the
+project name against the current workspace and supplies a saved session
+to `RefreshExternal(source, project, pack, revert)`. Link metadata cannot
+supply a file path. The destination pack must provide each referenced mesh.
+
 The instance root carries an optional `ngin.editor.prefab` authoring
-annotation. The runtime sees ordinary scene objects. Links cannot nest.
+annotation. The runtime sees ordinary scene objects. A template can include
+linked children. Each linked copy remaps their instance IDs and keeps the
+inner links. Select the nearest instance to refresh it independently.
+An outer refresh reads the saved or current state of its immediate source
+and does not recursively open projects.
 Refreshing requires the original source hierarchy and the original parent
 relationships for all linked members. Missing or reparented members, source
 structure changes and malformed links leave the scene untouched. Restore

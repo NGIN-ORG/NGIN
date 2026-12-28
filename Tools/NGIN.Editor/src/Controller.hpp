@@ -43,7 +43,7 @@ namespace NGIN::Editor
         Containers::FlatHashMap<UInt64, bool> folded;
         Containers::Vector<UIntSize> visibleRows;
         Containers::Vector<UInt64> visibleMeshes;
-        std::string treeFilter, assetFilter;
+        std::string treeFilter, assetFilter, prefabProject;
         void Filter();
         UInt64 structure{}, prefabRoot{}, prefabSource{};
         void Refresh();
@@ -62,7 +62,7 @@ namespace NGIN::Editor
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
-        Fold, Find, ClearFind, KeepPose, TileBrush
+        Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -188,6 +188,9 @@ namespace NGIN::Editor
 
     private:
         void Open(UIntSize index);
+        void ProjectLink(Action action);
+        std::string m_sourceProject;
+        UInt64 m_sourceObject{};
         void ListControls();
         void MenuControls();
         void LandscapeControls();

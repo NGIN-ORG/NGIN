@@ -798,7 +798,8 @@ namespace NGIN::Editor
                 }
                 case Action::SourceObject:
                     Box(x-14,y-7,a+28,1,Line);
-                    Label(x,cy-10,a-6,app.Scene().prefabSource ?
+                    Label(x,cy-10,a-6,!app.Scene().prefabProject.empty() ?
+                          std::format("{}   /   {}", app.Scene().prefabProject, app.Scene().prefabSource) : app.Scene().prefabSource ?
                           std::format("Linked to   {}", Name(app.Scene().prefabSource)) : "Missing prefab source",
                           c.enabled ? Gold : Dim,13,true);
                     break;
@@ -972,6 +973,8 @@ namespace NGIN::Editor
                     case Action::Rename: name = "Rename"; key = "F2"; break;
                     case Action::Duplicate: name = "Duplicate"; key = "Ctrl D"; break;
                     case Action::Instantiate: name = "Linked copy"; key = "Ctrl ⇧ D"; break;
+                    case Action::CopySource: name = "Copy source"; key = "Ctrl ⇧ C"; break;
+                    case Action::PasteLink: name = "Paste link"; key = "Ctrl ⇧ V"; break;
                     case Action::Delete: name = "Delete"; key = "Del"; break;
                     case Action::Parent: name = "Detach from parent"; break;
                     case Action::Reload: name = "Reload scene"; break;

@@ -187,8 +187,18 @@ select the copy and click **Refresh**. The name updates and the copy keeps
 its own tint. **Revert** resets overrides but leaves the root where you put
 it. **Unlink** makes the copy independent. These operations support undo.
 
-The original is an object in this scene. The link survives a save and
-reopen. The engine can read the scene without editor software. Keep the
+To link across projects, save the source scene, select the original and
+choose **Edit → Copy source** (Ctrl+Shift+C). Switch projects and choose
+**Edit → Paste link** (Ctrl+Shift+V). The destination pack must contain the
+same mesh IDs. Click the project name in the inspector to open the original.
+Refresh and Revert read the last saved source. Missing projects leave the
+instance untouched.
+
+An unlinked parent can contain linked child instances. Copying that parent
+as a prefab preserves their links. Select the child to refresh its own
+source. Select the parent to refresh the entire group from its template.
+Links survive a save and reopen. The engine can read the scene without
+editor software. Keep the
 source hierarchy intact while linked. See [inheritance and recovery](../../docs/guides/ngin-editor-commands.md#linked-scene-prefabs).
 
 ## Inspect a frame

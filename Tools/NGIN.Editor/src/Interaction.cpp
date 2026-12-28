@@ -127,9 +127,12 @@ namespace NGIN::Editor
         case Action::Instantiate:
             if (Apply(doc.InstantiatePrefab())) message = "Linked copy created at the original position. Move it with W.";
             break;
-        case Action::SourceObject: if (m_scene->prefabSource) Select(m_scene->prefabSource, false); break;
-        case Action::RefreshLink: Apply(doc.RefreshPrefab()); break;
-        case Action::RevertLink: Apply(doc.RefreshPrefab(true)); break;
+        case Action::CopySource: case Action::PasteLink: ProjectLink(action); break;
+        case Action::SourceObject: case Action::RefreshLink: case Action::RevertLink:
+            if (!m_scene->prefabProject.empty()) ProjectLink(action);
+            else if (action != Action::SourceObject) Apply(doc.RefreshPrefab(action == Action::RevertLink));
+            else if (m_scene->prefabSource) Select(m_scene->prefabSource, false);
+            break;
         case Action::Unlink: Apply(doc.UnlinkPrefab()); break;
         case Action::Delete: if (doc.Selected()) Apply(doc.Delete()); break;
         case Action::Parent: if (doc.Selected()) Apply(doc.Reparent(0)); break;
@@ -410,6 +413,8 @@ namespace NGIN::Editor
                 Invoke(input.Down(Key::Shift) ? Action::Instantiate : Action::Duplicate);
                 return true;
             }
+            if (ctrl && input.Down(Key::Shift) && pressed(Key::C)) { Invoke(Action::CopySource); return true; }
+            if (ctrl && input.Down(Key::Shift) && pressed(Key::V)) { Invoke(Action::PasteLink); return true; }
             if (ctrl && pressed(Key::N)) { Invoke(Action::Create); return true; }
             if (pressed(Key::Delete)) { Invoke(Action::Delete); return true; }
             if (pressed(Key::F2)) { Invoke(Action::Rename); return true; }

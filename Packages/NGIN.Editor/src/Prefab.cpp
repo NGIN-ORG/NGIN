@@ -1,5 +1,6 @@
 #include <NGIN/Editor/Session.hpp>
 #include <NGIN/Serialization/JSON/JsonParser.hpp>
+#include <NGIN/Serialization/JSON/JsonWriter.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -19,6 +20,7 @@ namespace NGIN::Editor
         {
             Scene::Document base;
             Containers::Vector<UInt64> instances;
+            Text::String project;
 
             auto Store(Scene::Object& root) const -> Session::Result
             {
@@ -34,7 +36,15 @@ namespace NGIN::Editor
                     const auto end = std::to_chars(digits, digits + sizeof(digits), instances[i]).ptr;
                     json.Append(digits, end - digits);
                 }
-                json += "]}";
+                json += ']';
+                if (!project.View().empty())
+                {
+                    const auto name = Serialization::JSON::Writer::EscapeString(project.View());
+                    if (!name) return Error(name.error().message);
+                    json += ",\"project\":";
+                    json += *name;
+                }
+                json += '}';
                 return root.SetAnnotation(LinkKey, json.View());
             }
 
@@ -44,7 +54,14 @@ namespace NGIN::Editor
                 const auto json = Serialization::JSON::Parse(bytes);
                 if (!json) return false;
                 const auto fields = json->Root().TryObject();
-                if (!fields || fields->Size() != 2) return false;
+                if (!fields) return false;
+                if (const auto key = fields->Find("project"))
+                {
+                    const auto name = key->TryString();
+                    if (fields->Size() != 3 || !name || name->empty() || name->contains('\0')) return false;
+                    project = Text::String(*name);
+                }
+                else if (fields->Size() != 2) return false;
                 const auto ids = fields->Find("instances"), original = fields->Find("base");
                 if (!ids || !ids->IsArray() || !original || !original->IsObject()) return false;
                 const auto array = *ids->TryArray();
@@ -54,7 +71,8 @@ namespace NGIN::Editor
                 if (!parsed || parsed->objects.Size() != array.Size()) return false;
                 base = std::move(*parsed);
                 Containers::FlatHashMap<UInt64, bool> used;
-                for (const auto& source : base.objects) used.Insert(source.id, true);
+                // IDs in different documents occupy independent namespaces.
+                if (project.View().empty()) for (const auto& source : base.objects) used.Insert(source.id, true);
                 UIntSize roots{};
                 for (auto item : array)
                 {
@@ -81,6 +99,15 @@ namespace NGIN::Editor
             if (!object.Name().empty()) (void)state.SetName(object.Name());
             return state;
         }
+
+        auto ExternalSource(const Session& target, const Session& source, std::string_view project) -> Session::Result
+        {
+            if (target.Path().IsEmpty() || source.Path().IsEmpty() || project.empty() || project.contains('\0'))
+                return Error("Choose a named source project and an open destination scene");
+            if (source.Path().View() == target.Path().View()) return Error("Use a linked copy within the same scene");
+            if (source.Editing() || source.Dirty()) return Error("Save the source scene before linking");
+            return {};
+        }
     }
 
     auto Session::PrefabRoot(UInt64 id) const -> UInt64
@@ -101,8 +128,16 @@ namespace NGIN::Editor
         Link link;
         if (!root || !link.Read(*Find(root))) return 0;
         for (const auto& source : link.base.objects)
-            if (!source.parent && Find(source.id)) return source.id;
+            if (!source.parent && (!link.project.View().empty() || Find(source.id))) return source.id;
         return 0;
+    }
+
+    auto Session::PrefabProject(UInt64 id) const -> Text::String
+    {
+        const auto root = PrefabRoot(id);
+        Link link;
+        if (!root || !link.Read(*Find(root))) return {};
+        return std::move(link.project);
     }
 
     void Session::ReservePrefabIds()
@@ -114,34 +149,60 @@ namespace NGIN::Editor
             if (!link.Read(m_document.objects[i])) continue;
             // Keep a deleted source from accidentally binding to a new object
             // after a save and reopen.
-            for (const auto& obj : link.base.objects) m_issued[obj.id] = true;
+            if (link.project.View().empty()) for (const auto& obj : link.base.objects) m_issued[obj.id] = true;
             for (const auto id : link.instances) m_issued[id] = true;
         }
     }
 
-    auto Session::CopySubtree(bool linked) -> Result
+    auto Session::InstantiateExternal(const Session& source, UInt64 id, std::string_view project,
+                                      const Assets::PackView& pack) -> Result
     {
-        if (Editing() || !m_selected) return Error("Select an object to duplicate");
-        if (linked && PrefabRoot(m_selected)) return Error("Select the original prefab source");
-        const auto indices = Subtree(m_selected);
+        if (auto result = ExternalSource(*this, source, project); !result) return result;
+        return CopySubtree(true, source, id, project, &pack);
+    }
+
+    auto Session::CopySubtree(bool linked, const Session& from, UInt64 selected, std::string_view project,
+                              const Assets::PackView* pack) -> Result
+    {
+        if (Editing() || !from.Find(selected)) return Error("Select an object to duplicate");
+        if (linked && from.PrefabRoot(selected)) return Error("Select the original prefab source");
+        const auto indices = from.Subtree(selected);
         Containers::FlatHashMap<UInt64, UInt64> copies;
         copies.Reserve(indices.Size());
         auto cursor = m_nextId;
         for (const auto index : indices)
-            copies.Insert(m_document.objects[index].id, AllocateId(cursor));
+            copies.Insert(from.m_document.objects[index].id, AllocateId(cursor));
 
         Change change;
-        change.selectionAfter = copies.Get(m_selected);
+        change.selectionAfter = copies.Get(selected);
         Link link;
+        link.project = Text::String(project);
         UIntSize rootOffset{};
         for (const auto index : indices)
         {
-            auto object = m_document.objects[index];
-            const bool root = object.id == m_selected;
-            if (m_nodes[index].prefab)
+            auto object = from.m_document.objects[index];
+            const bool root = object.id == selected;
+            if (pack && object.mesh.value && !pack->Mesh(object.mesh))
+                return Error("The destination pack is missing a source mesh");
+            if (from.m_nodes[index].prefab)
             {
-                if (linked) return Error("Nested prefab instances are unsupported");
-                if (auto removed = object.SetAnnotation(LinkKey, {}); !removed) return removed;
+                if (!linked)
+                {
+                    if (auto removed = object.SetAnnotation(LinkKey, {}); !removed) return removed;
+                }
+                else
+                {
+                    Link nested;
+                    if (!nested.Read(object)) return Error("Repair or unlink the nested prefab before copying");
+                    for (auto& id : nested.instances)
+                    {
+                        if (!copies.Contains(id) || from.PrefabRoot(id) == 0)
+                            return Error("The nested prefab has missing or reparented members");
+                        id = copies.Get(id);
+                    }
+                    if (nested.project.View().empty()) nested.project = link.project;
+                    if (auto stored = nested.Store(object); !stored) return stored;
+                }
             }
             if (linked)
             {
@@ -151,6 +212,11 @@ namespace NGIN::Editor
             }
             if (root)
             {
+                if (!project.empty())
+                {
+                    object.parent = 0;
+                    object.local = from.m_nodes[index].world;
+                }
                 if (!linked && !object.Name().empty())
                     if (auto named = object.SetName(std::format("{} Copy", object.Name())); !named) return named;
             }
@@ -175,13 +241,22 @@ namespace NGIN::Editor
         return ReplaceObject(std::move(object));
     }
 
-    auto Session::RefreshPrefab(bool revert) -> Result
+    auto Session::RefreshExternal(const Session& source, std::string_view project, const Assets::PackView& pack,
+                                  bool revert) -> Result
+    {
+        if (auto result = ExternalSource(*this, source, project); !result) return result;
+        return RefreshLink(source, project, &pack, revert);
+    }
+
+    auto Session::RefreshLink(const Session& from, std::string_view project, const Assets::PackView* pack,
+                              bool revert) -> Result
     {
         if (Editing()) return Error("Commit or cancel the current edit first");
         const auto root = PrefabRoot(m_selected);
         if (!root) return Error("Select a prefab instance");
         Link link;
         if (!link.Read(*Find(root))) return Error("Invalid prefab link. Unlink to keep the current objects.");
+        if (project != link.project.View()) return Error("Refresh requires the original source project");
         Containers::FlatHashMap<UInt64, UInt64> copies;
         for (UIntSize i = 0; i < link.instances.Size(); ++i)
             copies.Insert(link.base.objects[i].id, link.instances[i]);
@@ -193,14 +268,16 @@ namespace NGIN::Editor
         for (UIntSize i = 0; i < link.instances.Size(); ++i)
         {
             auto& base = link.base.objects[i];
-            const auto* source = Find(base.id);
+            const auto* source = from.Find(base.id);
             const auto* instance = Find(link.instances[i]);
-            if (!source || !instance || PrefabRoot(source->id) || PrefabRoot(instance->id) != root)
+            if (!source || !instance || (!base.parent && from.PrefabRoot(source->id)))
                 return Error("Prefab source or member is missing. Restore the hierarchy or unlink.");
+            if (pack && source->mesh.value && !pack->Mesh(source->mesh))
+                return Error("The destination pack is missing a source mesh");
             if (!base.parent)
             {
                 rootOffset = i;
-                if (Subtree(source->id).Size() != link.instances.Size())
+                if (from.Subtree(source->id).Size() != link.instances.Size())
                     return Error("The prefab source hierarchy changed. Restore it or create a new link.");
             }
             else if (source->parent != base.parent || instance->parent != copies.Get(base.parent))

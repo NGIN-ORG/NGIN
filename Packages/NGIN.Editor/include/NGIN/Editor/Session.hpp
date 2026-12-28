@@ -35,11 +35,16 @@ namespace NGIN::Editor
         };
         [[nodiscard]] auto PaintTiles(const Assets::PackView& pack, Assets::AssetId mesh,
                                       std::span<const Tile> cells, bool erase = false) -> Result;
-        [[nodiscard]] auto Duplicate() -> Result { return CopySubtree(false); }
-        [[nodiscard]] auto InstantiatePrefab() -> Result { return CopySubtree(true); }
+        [[nodiscard]] auto Duplicate() -> Result { return CopySubtree(false, *this, m_selected, {}, nullptr); }
+        [[nodiscard]] auto InstantiatePrefab() -> Result { return CopySubtree(true, *this, m_selected, {}, nullptr); }
+        [[nodiscard]] auto InstantiateExternal(const Session& source, UInt64 id, std::string_view project,
+                                               const Assets::PackView& pack) -> Result;
         [[nodiscard]] auto PrefabRoot(UInt64 id) const -> UInt64;
         [[nodiscard]] auto PrefabSource(UInt64 id) const -> UInt64;
-        [[nodiscard]] auto RefreshPrefab(bool revert = false) -> Result;
+        [[nodiscard]] auto PrefabProject(UInt64 id) const -> Text::String;
+        [[nodiscard]] auto RefreshPrefab(bool revert = false) -> Result { return RefreshLink(*this, {}, nullptr, revert); }
+        [[nodiscard]] auto RefreshExternal(const Session& source, std::string_view project,
+                                           const Assets::PackView& pack, bool revert = false) -> Result;
         [[nodiscard]] auto UnlinkPrefab() -> Result;
         [[nodiscard]] auto Delete() -> Result;
         [[nodiscard]] auto Reparent(UInt64 parent) -> Result;
@@ -96,7 +101,9 @@ namespace NGIN::Editor
         auto Apply(UInt64 id, const Math::AffineMatrix3D& local) -> Result;
         auto Index() -> Result;
         auto AllocateId(UInt64& cursor) const -> UInt64;
-        auto CopySubtree(bool linked) -> Result;
+        auto CopySubtree(bool linked, const Session& from, UInt64 selected, std::string_view project,
+                         const Assets::PackView* pack) -> Result;
+        auto RefreshLink(const Session& from, std::string_view project, const Assets::PackView* pack, bool revert) -> Result;
         void ReservePrefabIds();
         auto Subtree(UInt64 root) const -> Containers::Vector<UIntSize>;
         auto Insert(std::string_view name, UInt64 parent, Assets::AssetId mesh, const Math::AffineMatrix3D& local) -> Result;

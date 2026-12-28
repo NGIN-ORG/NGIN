@@ -167,6 +167,7 @@ namespace NGIN::Editor
         Filter();
         structure = session.StructureRevision();
         prefabRoot = prefabSource = 0;
+        prefabProject.clear();
         edit.objects.Clear();
         // Transform commands never change membership or draw order.
         for (const auto& object : session.Document().objects)
@@ -181,6 +182,7 @@ namespace NGIN::Editor
         {
             prefabRoot = root;
             prefabSource = root ? session.PrefabSource(root) : 0;
+            prefabProject = root ? session.PrefabProject(root).View() : std::string_view{};
         }
         for (auto& instance : edit.objects)
         {
@@ -304,6 +306,58 @@ namespace NGIN::Editor
         camera.Frame(m_sceneViewport, Snapshot(), m_scene->pack, item && item->mesh.value ? item->id : 0);
     }
 
+    void Controller::ProjectLink(Action action)
+    {
+        auto& doc = m_scene->session;
+        if (action == Action::CopySource)
+        {
+            if (!doc.Selected() || m_scene->prefabRoot) { message = "Select the original prefab source"; return; }
+            if (doc.Dirty()) { message = "Save this scene before copying a source"; return; }
+            m_sourceProject = sources[active].name;
+            m_sourceObject = doc.Selected();
+            message = "Source copied. Switch project and use Edit > Paste link";
+            return;
+        }
+        const bool insert = action == Action::PasteLink;
+        const auto& name = insert ? m_sourceProject : m_scene->prefabProject;
+        const auto root = insert ? m_sourceObject : m_scene->prefabSource;
+        if (name.empty() || !root) { message = "Choose a prefab source in another project"; return; }
+        // Project names in scene annotations are opaque lookup keys. Only
+        // trusted workspace entries can supply a file to open.
+        const auto it = std::ranges::find(sources, name, &Source::name);
+        if (it == sources.end() || std::ranges::count(sources, name, &Source::name) != 1)
+        {
+            message = "Missing or ambiguous source project: " + name;
+            return;
+        }
+        const auto index = UIntSize(it - sources.begin());
+        if (index == active) { message = "Within this project, use Linked copy"; return; }
+        try
+        {
+            if (action == Action::SourceObject)
+            {
+                Open(index);
+                if (Document().Find(root)) { Select(root, false); message.clear(); }
+                else message = "The original object is missing";
+                return;
+            }
+            Containers::Vector<Byte> storage;
+            const auto pack = Load(storage, it->files.pack);
+            Session source;
+            if (auto result = source.Open(Path(it->files.scene), pack); !result)
+            {
+                message = result.error().CStr();
+                return;
+            }
+            if (insert)
+            {
+                if (Apply(doc.InstantiateExternal(source, root, name, m_scene->pack))) message = "Linked to " + name;
+            }
+            else Apply(doc.RefreshExternal(source, name, m_scene->pack, action == Action::RevertLink));
+        }
+        catch (const std::exception& e) { message = e.what(); }
+    }
+
     void Controller::Invoke(Action action, UInt64 id)
     {
         auto& doc = m_scene->session;
@@ -321,7 +375,8 @@ namespace NGIN::Editor
             if (action == Action::Close && Playing()) Invoke(Action::Play);
             if (action == Action::Close && doc.Editing() && !Finish()) return;
             if (action == Action::Project && id == active) return;
-            if ((action == Action::Close || action == Action::Project || action == Action::Reload) && doc.Dirty())
+            const bool leave = action == Action::SourceObject && !m_scene->prefabProject.empty() && !Playing();
+            if ((action == Action::Close || action == Action::Project || action == Action::Reload || leave) && doc.Dirty())
             {
                 m_pending = action;
                 m_target = id;

@@ -624,6 +624,28 @@ namespace
         app.Invoke(Action::RecallLayout);
         Check(app.desktop.Save() == bookmarked && app.message.starts_with("Cannot read"),
               "Invalid layout bookmark replaced the current workspace");
+        const auto other = fs::path(scratch) / "links.scene.json";
+        std::ofstream(other) << R"({"version":1,"objects":[{"id":2,"mesh":102}]})";
+        app.sources[2].files.scene = other;
+        app.Invoke(Action::Select, 2);
+        click(Action::EditMenu);
+        click(Action::CopySource);
+        app.Invoke(Action::Project, 2);
+        click(Action::EditMenu);
+        click(Action::PasteLink);
+        Check(app.Document().Dirty() && app.Scene().prefabProject == "Grove" && app.Scene().prefabSource == 2,
+              "Cross-project link did not resolve");
+        app.Invoke(Action::SourceObject);
+        Check(app.Prompt() && app.active == 2, "Source navigation skipped save guard");
+        click(Action::SaveFirst);
+        Check(app.active == 0 && app.Document().Selected() == 2, "Source navigation opened wrong object");
+        app.Invoke(Action::Project, 2);
+        app.Invoke(Action::Select, app.Document().Document().objects[1].id);
+        app.Invoke(Action::RefreshLink);
+        Check(app.message.empty() && !app.Document().Dirty(), "Reload changed an unchanged link");
+        app.sources[0].name = "Renamed";
+        app.Invoke(Action::RefreshLink);
+        Check(!app.message.empty() && !app.Document().Dirty(), "Missing project silently retargeted");
     }
 }
 
