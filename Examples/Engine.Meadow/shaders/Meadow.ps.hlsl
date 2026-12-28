@@ -90,27 +90,36 @@ float4 main(Pixel p) : SV_Target0
         float reliefHeight = grain * 0.003 + dust * 0.0007;
         normal = normalize(normal - (dx * ddx(reliefHeight) + dy * ddy(reliefHeight)) / (footprint * footprint));
     }
-    if (model >= 109 && model <= 113)
+    if (model >= 109 && model <= 113 && (p.uv.y > 4 || model == 111))
     {
-        bool upright = model == 110 || model == 112;
-        float2 grainUV = upright ? float2(local.y,local.x+local.z) : float2(local.x,local.y+local.z);
-        float warp = Noise(grainUV * float2(2.6,6));
-        grainUV.y += (warp - 0.5) * 0.035;
-        float porous = 1 - smoothstep(0.002,0.022,footprint);
-        float cut = Noise(grainUV * float2(5,71));
-        float rings = Noise(grainUV * float2(2.3,25));
-        float grain = porous * (cut - 0.5) * 0.40 + (rings-0.5) * 0.23 + (warp-0.5) * 0.15;
-        if (model == 112 && local.y > 1.13 && abs(local.z) > 0.072) grain *= 0.09;
-        base *= 1 + grain;
-        // Sun-bleached timber loses saturation on exposed faces. Keep the
-        // painted survey plate and iron hinges clear of the weathering.
-        if (model != 112 && base.r > 0.09)
-        {
-            float faded = 0.18 + 0.25 * warp + 0.18 * saturate(surfaceNormal.y);
-            base = lerp(base, float3(0.42,0.35,0.24), faded);
-            float ridge = grain * 0.003;
-            normal = normalize(normal - (dx * ddx(ridge) + dy * ddy(ridge)) / (footprint * footprint));
-        }
+        float2 uv = model == 111 ? float2(local.x, local.z - local.y) : p.uv;
+        // Distort the long fibres near a knot. Keep the displacement
+        // continuous where neighbouring knot cells meet.
+        float2 cell = uv * float2(1.7, 5.2);
+        float2 knot = frac(cell) - 0.5;
+        knot.x -= (Hash(floor(cell)) - 0.5) * 0.46;
+        knot.y -= (Hash(floor(cell) + 52) - 0.5) * 0.36;
+        float radius = length(knot * float2(1.55, 1));
+        float warp = Noise(uv * float2(2.6, 6)) - 0.5;
+        uv.y += warp * 0.023 + 0.06 * knot.y * (1 - smoothstep(0, 0.3, radius));
+        uv.y += 0.0016 * Noise(uv * float2(17, 47));
+        float close = 1 - smoothstep(0.002, 0.012, footprint);
+        float fine = 1 - smoothstep(0.0007, 0.0032, footprint);
+        float growth = Noise(uv * float2(2.3, 43));
+        float rings = sin(uv.y * 1030 + growth * 3);
+        float fibre = Noise(uv * float2(16, 580));
+        float crack = smoothstep(0.69, 0.84, Noise(uv * float2(4, 280)));
+        float pores = Noise(uv * float2(196, 750)) - 0.5;
+        float grain = (growth - 0.5) * 0.48 + warp * 0.26;
+        grain += close * (0.17 * rings - 0.59 * crack + 0.43 * (fibre - 0.5));
+        grain += fine * (0.4 * pores + 0.14 * sin(uv.y * 2900 + fibre * 2));
+        float heart = 1 - smoothstep(0.04, 0.10, radius);
+        float silver = saturate(0.31 + warp * 0.37 + 0.2 * surfaceNormal.y);
+        if (model != 111)
+            base = lerp(base, base * float3(1.04,1.56,3.15), silver);
+        base *= max(0.18, 0.96 + 0.72 * grain) * (1 - 0.68 * heart);
+        float ridge = (grain - 0.48 * heart) * (model == 111 ? 0.003 : 0.00072);
+        normal = normalize(normal - (dx * ddx(ridge) + dy * ddy(ridge)) / (footprint * footprint));
     }
     if (wood) ao *= lerp(0.55,1,smoothstep(0,0.6,p.localWind.y));
     if (grass)

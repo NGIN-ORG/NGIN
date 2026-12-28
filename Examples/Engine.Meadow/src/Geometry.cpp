@@ -107,9 +107,10 @@ namespace Meadow
             m.indices.insert(m.indices.end(), {a, b, c, a, c, d});
         }
 
-        void Beam(Model& m, V center, V x, V y, V z, V color)
+        void Beam(Model& m, V center, V x, V y, V z, V color, bool timber = true)
         {
             const std::array<V, 3> axes{x * .5f, y * .5f, z * .5f};
+            const auto first = m.vertices.size();
             for (unsigned i = 0; i < 3; ++i)
                 for (float sign : {-1.f, 1.f})
                 {
@@ -121,11 +122,26 @@ namespace Meadow
                     Add(m, p - a + b, n, color);
                     Quad(m, k, k + 1, k + 2, k + 3);
                 }
+            if (!timber)
+                return;
+            // Project the grain in metres along the longest axis, including
+            // the diagonal brace. Offset every plank to cut a different face.
+            if (NGIN::Math::Dot(y, y) > NGIN::Math::Dot(x, x))
+                std::swap(x, y);
+            const V along = Unit(x), across = Unit(y) + Unit(z);
+            for (auto i = first; i < m.vertices.size(); ++i)
+            {
+                auto& v = m.vertices[i];
+                const V pos = V{v.x, v.y, v.z} - center;
+                v.u = NGIN::Math::Dot(pos, along) + center.X() + center.Y() * 3.2f;
+                // Reserve V > 4 for sawn wood. Other fittings retain local XZ.
+                v.v = NGIN::Math::Dot(pos, across) + 8.f + float(first / 24) * .427f;
+            }
         }
 
-        void Box(Model& m, float x, float y, float z, float w, float h, float d, V color)
+        void Box(Model& m, float x, float y, float z, float w, float h, float d, V color, bool timber = true)
         {
-            Beam(m, V{x + w * .5f, y + h * .5f, z + d * .5f}, V{w, 0, 0}, V{0, h, 0}, V{0, 0, d}, color);
+            Beam(m, V{x + w * .5f, y + h * .5f, z + d * .5f}, V{w, 0, 0}, V{0, h, 0}, V{0, 0, d}, color, timber);
         }
 
         void Boulder(Model& m, Dice& rng, V at, V size, V color, unsigned sides = 8)
@@ -264,12 +280,21 @@ namespace Meadow
             Beam(gate, V{1.48f, .58f, .089f}, V{2.72f, .81f, 0}, V{-.034f, .113f, 0}, V{0, 0, .063f}, oak * 1.1f);
             for (float y : {.17f, .935f})
             {
-                Box(gate, -.105f, y, .09f, .69f, .063f, .026f, iron);
+                Box(gate, -.105f, y, .09f, .69f, .063f, .026f, iron, false);
                 for (float x : {.06f, .49f})
                     Boulder(gate, rng, V{x, y + .032f, .12f}, V{.021f, .02f, .017f}, iron * 2.f, 6);
             }
-            Box(gate, 2.69f, .918f, .092f, .5f, .069f, .073f, iron);
-            Box(gate, 2.79f, .89f, .164f, .12f, .14f, .014f, V{.85f, .25f, .025f});
+            Box(gate, 2.69f, .918f, .092f, .5f, .069f, .073f, iron, false);
+            Box(gate, 2.79f, .89f, .164f, .12f, .14f, .014f, V{.85f, .25f, .025f}, false);
+            Dice bolts{315};
+            for (float x : {.075f, 1.48f, 2.885f})
+                for (float y : {.19f, .58f, .97f})
+                {
+                    if (y > .9f && x > 2.f)
+                        continue;
+                    const float z = std::abs(y - .58f - (x - 1.48f) * .298f) < .06f ? .126f : .092f;
+                    Boulder(gate, bolts, V{x, y, z}, V{.017f, .017f, .008f}, iron * 1.9f, 8);
+                }
             Model& pier = get(110);
             Box(pier, -.107f, -.21f, -.107f, .214f, 1.61f, .214f, oak * .65f);
             Box(pier, -.115f, 1.39f, -.115f, .23f, .04f, .23f, end);
@@ -298,8 +323,8 @@ namespace Meadow
             }
             Model& survey = get(112);
             Box(survey, -.072f, 0, -.072f, .144f, 1.77f, .144f, oak);
-            Box(survey, -.36f, 1.13f, -.1f, .72f, .44f, .2f, iron);
-            Box(survey, -.323f, 1.16f, .101f, .646f, .38f, .008f, V{.83f, .209f, .012f});
+            Box(survey, -.36f, 1.13f, -.1f, .72f, .44f, .2f, iron, false);
+            Box(survey, -.323f, 1.16f, .101f, .646f, .38f, .008f, V{.83f, .209f, .012f}, false);
             // Two painted survey digits, distinguishable from either end of the trail.
             for (int digit = 0; digit < 2; ++digit)
             {
@@ -310,7 +335,7 @@ namespace Meadow
                     const float x = (digit ? .045f : -.219f);
                     const bool h = i < 3;
                     Box(survey, x + (!h && i >= 5 ? .132f : 0), 1.209f + (h ? i * .124f : ((i - 3) % 2) * .124f), .11f,
-                        h ? .166f : .034f, h ? .034f : .157f, .004f, V{.91f, .86f, .69f});
+                        h ? .166f : .034f, h ? .034f : .157f, .004f, V{.91f, .86f, .69f}, false);
                 }
             }
             Model& rail = get(113);
