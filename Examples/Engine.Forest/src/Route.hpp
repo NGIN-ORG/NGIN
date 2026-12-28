@@ -16,16 +16,23 @@ namespace Forest
     {
     public:
         explicit Route(const char* path);
-        void Build(const Grove& grove, TriangleSink sink, void* context) const;
+        Route(const NGIN::World::Snapshot& snapshot, const NGIN::Scene::Landscape& landscape);
+        void Build(const Grove& grove, TriangleSink sink, void* context, bool includeWoodland = true) const;
         static void BuildSite(Site site, const Grove& grove, TriangleSink sink, void* context);
         [[nodiscard]] auto Floor(float x, float z, float terrain) const -> float;
         [[nodiscard]] auto Lights() const -> const std::array<LanternLight, 3>& { return m_lights; }
+        [[nodiscard]] auto BrookSamples() const -> std::span<const Vec3>
+        {
+            return {m_brook.begin(), m_brook.Size()};
+        }
         [[nodiscard]] auto Landscape() const -> const NGIN::Scene::Landscape& { return m_landscape; }
 
     private:
+        void Place();
         NGIN::World::Snapshot m_sites;
         NGIN::Scene::Landscape m_landscape;
         std::array<LanternLight, 3> m_lights{};
+        NGIN::Containers::Vector<Vec3> m_brook;
         struct Walkway
         {
             NGIN::Math::AffineMatrix3D inverse;

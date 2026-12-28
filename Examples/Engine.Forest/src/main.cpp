@@ -1,4 +1,5 @@
 #include "RunRecord.hpp"
+#include "Ambience.hpp"
 #include "Game.hpp"
 #include "Mesh.hpp"
 #include "Renderer.hpp"
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <thread>
 
 namespace Forest
@@ -29,7 +31,7 @@ namespace Forest
         struct Options
         {
             unsigned width = 1280, height = 720, shadow = 2048, frames = 0, benchmark = 0, trailStep = 0;
-            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{}, trace{}, expedition{};
+            bool validation{}, software{}, verify{}, voxel{}, clean{}, dusk{}, stillAir{}, trace{}, expedition{}, mute{};
             const char *capture = nullptr, *record = nullptr, *scene = nullptr;
             std::span<char *const> arguments;
             bool explicitApi{};
@@ -120,6 +122,8 @@ namespace Forest
                     o.clean = true;
                 else if (flag == "--still-air")
                     o.stillAir = true;
+                else if (flag == "--mute")
+                    o.mute = true;
                 else if (flag == "--dusk")
                     o.dusk = true;
                 else if (flag == "--vulkan" || flag == "--d3d12" || flag == "--opengl")
@@ -135,6 +139,7 @@ namespace Forest
                                  "  [--taa] enable temporal antialiasing with wind and camera motion.\n"
                                  "  [--probes | --no-probes] bake diffuse bounce. Defaults on in forest, off in voxels.\n"
                                  "  [--hdr] request a linear scRGB swapchain or check float readback with --verify.\n"
+                                 "  [--mute] start without forest sound. M toggles ambience in interactive play.\n"
                                  "  [--scene briar.scene.json] [--voxel] [--dusk] [--still-air] [--no-hud] [--width N] [--height N] [--shadow-size N]\n"
                                  "  [--frames N | --benchmark N [--record run.json [--trace] [--gpu-timings]] | --capture image.ppm [--trail-step N] | --verify]\n"
                                  "  [--expedition] fly the long forest transect during capture or benchmark.\n"
@@ -411,6 +416,9 @@ namespace Forest
             auto last = Clock::now(), report = last;
             constexpr unsigned warmup = 30;
             const auto limit = o.benchmark ? warmup + o.benchmark : o.frames;
+            bool muted = o.mute;
+            std::optional<Ambience> ambience;
+            if (!limit && game.Landmarks()) ambience.emplace(*game.Landmarks());
             NGIN::Containers::Vector<double> intervals;
             intervals.Reserve(o.benchmark);
             NGIN::Containers::Vector<HostInterval> trace;
@@ -439,6 +447,7 @@ namespace Forest
             {
                 const auto input = window.Poll();
                 if (input.quit || input.Pressed(P::Key::Escape)) break;
+                if (input.Pressed(P::Key::M)) muted = !muted;
                 const auto now = Clock::now();
                 const auto dt = std::chrono::duration<float>(now - last).count();
                 last = now;
@@ -446,6 +455,7 @@ namespace Forest
                     throw std::runtime_error("Window extent changed during benchmark");
                 if (!input.width || !input.height)
                 {
+                    if (ambience) ambience->Silence();
                     std::this_thread::sleep_for(std::chrono::milliseconds(16));
                     continue;
                 }
@@ -464,7 +474,10 @@ namespace Forest
                     }
                     chain = Require(std::move(result));
                 }
-                if (!o.benchmark && !o.cameraRoute && game.Update(input, dt))
+                const bool reload = !o.benchmark && !o.cameraRoute && game.Update(input, dt);
+                const bool listen = !muted && input.focused && !game.Paused() && !game.Voxel();
+                if (ambience && !listen) ambience->Silence();
+                if (reload)
                     renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()), o.Bake(game.Voxel()));
                 const auto changed = [&](const G::Error &error) {
                     if (error.code != G::ErrorCode::SurfaceChanged) return false;
@@ -495,9 +508,11 @@ namespace Forest
                     else if (input.Pressed(P::Key::R)) cameraTick = 0;
                     else cameraTick += std::min(dt, .1f) * 60;
                 }
-                renderer.Present(o.expedition ? Expedition(game, width, height, frames + 1)
-                                              : o.cameraRoute ? game.Camera(width, height, cameraTick)
-                                              : game.Extract(image.desc.width, image.desc.height), image);
+                const auto frame = o.expedition ? Expedition(game, width, height, frames + 1)
+                                 : o.cameraRoute ? game.Camera(width, height, cameraTick)
+                                                 : game.Extract(image.desc.width, image.desc.height);
+                if (ambience && listen) ambience->Listen(frame);
+                renderer.Present(frame, image);
                 const auto beforePresent = o.trace ? nanoseconds() : 0;
                 auto presented = chain->Present();
                 if (!presented && changed(presented.error())) continue;

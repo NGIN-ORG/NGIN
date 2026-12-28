@@ -24,6 +24,7 @@ namespace Forest
         auto World() const -> const Grove & { return m_world; }
         auto Landmarks() const -> const Route* { return m_route; }
         auto Voxel() const -> bool { return m_voxel; }
+        auto Paused() const -> bool { return m_paused; }
         auto Collected() const -> unsigned { return m_collected; }
         auto Ticks() const -> NGIN::UInt64 { return m_runtime.TickCount(); }
 

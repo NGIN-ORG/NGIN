@@ -244,7 +244,7 @@ namespace Forest
             text(19, 155, m_runtime.Enabled("Particles") ? "2 PARTICLES ON" : "2 PARTICLES OFF", gold);
             text(19, 170, m_voxel ? "VOXELS   B BUILD   X REMOVE" : "3 4 5 6 7   FOREST LOOKOUTS", white);
             text(19, 181, m_voxel ? "Z UNDO   Y REDO" : "R RETURN TO TRAIL", white);
-            text(19, 193, "ESC EXIT", mint);
+            text(19, 193, "ESC EXIT    M SOUND", mint);
         }
         if (!m_lookout && m_collected < std::size(Markers))
         {

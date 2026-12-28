@@ -313,6 +313,17 @@ namespace Forest
         if (!scene) throw std::runtime_error(scene.error().CStr());
         m_sites = NGIN::World::World(*scene).Extract();
         m_landscape = std::move(scene->landscape);
+        Place();
+    }
+
+    Route::Route(const NGIN::World::Snapshot& snapshot, const NGIN::Scene::Landscape& landscape)
+        : m_sites(snapshot), m_landscape(landscape)
+    {
+        Place();
+    }
+
+    void Route::Place()
+    {
         unsigned terrain = 0, lights = 0;
         for (const auto& site : m_sites.objects)
         {
@@ -327,6 +338,16 @@ namespace Forest
                 const auto p = pose.Translation();
                 const auto& tint = site.tint.channels;
                 m_lights[lights++] = {{p.X(), p.Y(), p.Z()}, {tint[0], tint[1], tint[2]}};
+            }
+            if (site.mesh.value == Brook && Visible(site.tint))
+            {
+                // Anchor the sound of running water to the same transformed centreline as the mesh.
+                for (int i = -3; i <= 3; ++i)
+                {
+                    const float x = 5.f * i;
+                    const auto p = NGIN::Math::TransformPoint(pose, NGIN::Math::Vector3F{x, -.35f, River(x)});
+                    m_brook.PushBack({p.X(), p.Y(), p.Z()});
+                }
             }
             if (site.mesh.value == Crossing)
             {
@@ -358,7 +379,7 @@ namespace Forest
         }
     }
 
-    void Route::Build(const Grove& grove, TriangleSink sink, void* context) const
+    void Route::Build(const Grove& grove, TriangleSink sink, void* context, bool includeWoodland) const
     {
         struct Placement
         {
@@ -371,7 +392,7 @@ namespace Forest
         {
             if (site.mesh.value == Woodland)
             {
-                grove.BuildGrove(false, sink, context);
+                if (includeWoodland) grove.BuildGrove(false, sink, context);
                 continue;
             }
             if (!Visible(site.tint)) continue;
