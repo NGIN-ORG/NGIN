@@ -2,7 +2,7 @@
 
 #include <NGIN/Graphics/Graphics.hpp>
 #include <NGIN/World/World.hpp>
-#include <array>
+#include <NGIN/Editor/PreviewQuery.hpp>
 #include <cstdint>
 
 namespace NGIN::Editor
@@ -19,11 +19,13 @@ namespace NGIN::Editor
         const Scene::Landscape& landscape;
         std::array<double,3> eye, forward;
         double tanHalfFov, seconds;
+        PreviewView view{};
+        PreviewDiagnostics* diagnostics{}; // Optional output for this draw only.
     };
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 1;
+        static constexpr std::uint32_t Version = 2;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -31,6 +33,9 @@ namespace NGIN::Editor
         const char* (*draw)(void* context, const PreviewFrame&) noexcept;
         void (*destroy)(void* context) noexcept;
         float (*groundHeight)(float x, float z, const Scene::Landscape&) noexcept;
+        // Inspect the last completed draw. Return false to fall back to the
+        // cooked mesh, true for a definitive answer (including an empty hit).
+        PreviewPick pick{};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

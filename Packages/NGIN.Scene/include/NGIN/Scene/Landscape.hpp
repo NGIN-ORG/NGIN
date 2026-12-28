@@ -2,17 +2,31 @@
 
 #include <NGIN/Containers/Vector.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
 namespace NGIN::Scene
 {
+    enum class Biome : UInt8 { Natural, Meadow, Spruce, Birch, Autumn };
+    enum class Tree : UInt8 { Spruce, Birch, Maple };
+
+    struct TreePlacement
+    {
+        UInt64 id{};
+        F32 x{}, z{};
+        Tree species{};
+        F32 scale{1};
+        auto operator==(const TreePlacement&) const -> bool = default;
+    };
+
     // World-space XZ disk. Height and density have smooth shoulders. Exclusion
     // removes procedural scatter inside the disk without affecting authored IDs.
     struct Stroke
     {
         F32 x{}, z{}, radius{1}, raise{}, cover{1};
         bool exclude{};
+        Biome biome{};
         auto operator==(const Stroke&) const -> bool = default;
     };
 
@@ -20,6 +34,8 @@ namespace NGIN::Scene
     {
         F32 raise{}, cover{1};
         bool exclude{};
+        Biome biome{};
+        F32 biomeWeight{};
     };
 
     // 60 Hz. Y up, yaw zero toward -Z, positive yaw toward +X. Radians.
@@ -35,13 +51,31 @@ namespace NGIN::Scene
         F32 wind{1};
         Containers::Vector<Stroke> strokes;
         Containers::Vector<CameraKey> camera;
+        Containers::Vector<TreePlacement> trees;
 
         [[nodiscard]] auto Valid() const -> bool
         {
-            if (!(wind >= 0 && wind <= 2) || strokes.Size() > 4096 || camera.Size() > 4096) return false;
+            if (!(wind >= 0 && wind <= 2) || strokes.Size() > 4096 || camera.Size() > 4096 ||
+                trees.Size() > 4096) return false;
             for (const auto& s : strokes)
                 if (!(std::abs(s.x) <= 1e6f && std::abs(s.z) <= 1e6f && s.radius >= .05f && s.radius <= 4096 &&
-                      std::abs(s.raise) <= 8 && s.cover >= 0 && s.cover <= 2)) return false;
+                      std::abs(s.raise) <= 8 && s.cover >= 0 && s.cover <= 2 && s.biome <= Biome::Autumn)) return false;
+            if (trees.Size())
+            {
+                Containers::Vector<UInt64> ids;
+                ids.Reserve(trees.Size());
+                std::array<UInt8, 64*64> cells{};
+                for (const auto& t : trees)
+                {
+                    if (!(t.id && t.x >= -512 && t.x < 512 && t.z >= -512 && t.z < 512 &&
+                          t.species <= Tree::Maple && t.scale >= .25f && t.scale <= 2.5f)) return false;
+                    const auto cell = [](double x) { return UIntSize((x + 512.) / 16.); };
+                    if (++cells[cell(t.z)*64 + cell(t.x)] > 8) return false;
+                    ids.PushBack(t.id);
+                }
+                std::ranges::sort(ids);
+                if (std::ranges::adjacent_find(ids) != ids.end()) return false;
+            }
             for (UIntSize i = 0; i < camera.Size(); ++i)
             {
                 const auto& k = camera[i];
@@ -66,6 +100,15 @@ namespace NGIN::Scene
                 sample.raise = std::clamp(sample.raise + weight * s.raise, -8.f, 8.f);
                 if (s.cover != 1) sample.cover = std::lerp(sample.cover, s.cover, weight);
                 sample.exclude |= s.exclude;
+                if (s.biome != Biome::Natural)
+                {
+                    if (sample.biome == s.biome) sample.biomeWeight = std::max(sample.biomeWeight, weight);
+                    else
+                    {
+                        sample.biome = s.biome;
+                        sample.biomeWeight = weight;
+                    }
+                }
             }
             return sample;
         }

@@ -48,17 +48,26 @@ still load the objects without a terrain generator.
 ```json
 {
   "wind": 0.75,
-  "strokes": [{"x":3, "z":2, "radius":4, "raise":0.2, "cover":1.2, "exclude":false}],
+  "strokes": [{"x":3, "z":2, "radius":4, "raise":0.2, "cover":1.2, "exclude":false, "biome":"birch"}],
+  "trees": [{"id":1, "x":12, "z":3, "species":"maple", "scale":1.3}],
   "camera": [{"tick":0, "x":1, "y":1.6, "z":10, "yaw":0, "pitch":0, "fov":1.05}]
 }
 ```
 
-Each member is optional. Every record must contain exactly the shown fields.
+Each member is optional. Records contain the shown fields, with `biome` optional.
 Wind and cover range from 0 to 2. `Landscape::Sample(x,z)` applies world-space
 disks in order. The smooth falloff uses squared distance. Height accumulates
 within ±8 m, non-neutral cover blends toward the target and a hard exclusion
 disk suppresses procedural scatter. Authored objects are independent. Radius
-ranges from 0.05 to 4096 metres. Both lists are limited to 4096 entries.
+ranges from 0.05 to 4096 metres. Each list is limited to 4096 entries.
+
+The last non-neutral biome at a point chooses `meadow`, `spruce`, `birch` or
+`autumn`. Overlapping strokes of the same biome retain the strongest weight.
+Omitting `biome` or specifying `natural` leaves the previous choice intact.
+Tree placements have their own distinct nonzero IDs, species `spruce`, `birch`
+or `maple`, and scale 0.25–2.5. Both coordinates are in [−512, 512) metres.
+At most eight placements occupy each 16 × 16 m cell on the grid aligned to
+the origin. Procedural exclusions leave individual placements intact.
 
 `CameraAt(tick)` clamps to the track and interpolates positions and angles,
 taking the shorter yaw arc. Keys increase strictly at 60 ticks per second

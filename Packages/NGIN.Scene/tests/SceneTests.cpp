@@ -94,6 +94,32 @@ namespace
         Check(!Scene::Serialize(scene), "Saved invalid transform");
     }
 
+    void Landscape()
+    {
+        Scene::Document doc;
+        auto& surface = doc.landscape;
+        surface.strokes.PushBack({0,0,4,.2f,1,false,Scene::Biome::Birch});
+        surface.trees.PushBack({UINT64_MAX,511.99997f,-512,Scene::Tree::Maple,1.3f});
+        Check(surface.Valid() && surface.Sample(0,0).biomeWeight == 1 && surface.Sample(3,0).biomeWeight < .5f &&
+              surface.Sample(4,0).biome == Scene::Biome::Natural, "Biome falloff");
+        const auto loaded = Read(Scene::Serialize(doc)->View());
+        Check(loaded.landscape.strokes[0] == surface.strokes[0] && loaded.landscape.trees[0] == surface.trees[0],
+              "Changing biome or tree identity on save");
+        surface.trees.PushBack({UINT64_MAX,0,0});
+        Check(!surface.Valid(), "Duplicate tree ID");
+        surface.trees.PopBack();
+        for (UInt64 i = 1; i <= 8; ++i) surface.trees.PushBack({i,0,F32(i)});
+        Check(surface.Valid(), "Rejected complete cell");
+        surface.trees.PushBack({9,1,1});
+        Check(!surface.Valid(), "Tree capacity exceeded");
+        surface.trees[9].x = 16;
+        Check(surface.Valid(), "Neighboring cell leaked capacity");
+        surface.trees[9].x = 512;
+        Check(!Scene::Serialize(doc), "Tree outside world");
+        Check(!Scene::Parse(R"({"version":1,"objects":[],"landscape":{"trees":[{"id":1,"species":"unknown","x":0,"z":0,"scale":1}]}})"),
+              "Unknown species");
+    }
+
     void Reject()
     {
         for (auto input : {
@@ -130,6 +156,7 @@ try
     Fixture(argv[2], *pack, 101);
     Fixture(argv[3], *pack, 102);
     RoundTrip();
+    Landscape();
     Reject();
     return 0;
 }

@@ -21,7 +21,7 @@ namespace NGIN::Scene
 
     auto Validate(const Document& document, const Assets::PackView* pack) -> Utilities::Expected<void, String>
     {
-        if (!document.landscape.Valid()) return Error("Invalid landscape stroke, wind or camera track");
+        if (!document.landscape.Valid()) return Error("Invalid landscape stroke, tree, wind or camera track");
         enum class Visit : UInt8 { New, Active, Done };
         struct Node
         {
@@ -69,6 +69,9 @@ namespace NGIN::Scene
 
     namespace
     {
+        constexpr std::array<std::string_view,5> Biomes{"natural","meadow","spruce","birch","autumn"};
+        constexpr std::array<std::string_view,3> Species{"spruce","birch","maple"};
+
         auto ReadLandscape(JSON::ValueView value, Landscape& out) -> bool
         {
             const auto group = value.TryObject();
@@ -98,13 +101,37 @@ namespace NGIN::Scene
                     {
                         const auto row = v.TryObject();
                         Stroke s;
-                        if (!row || row->Size() != 6 || !field(*row, "x", s.x) || !field(*row, "z", s.z) ||
+                        if (!row || row->Size() != (row->Find("biome") ? 7 : 6) ||
+                            !field(*row, "x", s.x) || !field(*row, "z", s.z) ||
                             !field(*row, "radius", s.radius) || !field(*row, "raise", s.raise) ||
                             !field(*row, "cover", s.cover)) return false;
                         const auto exclude = row->Find("exclude");
                         if (!exclude || !exclude->TryBool()) return false;
                         s.exclude = *exclude->TryBool();
+                        if (const auto biome = row->Find("biome"))
+                        {
+                            const auto b = std::ranges::find(Biomes, biome->TryString().value_or(std::string_view{}));
+                            if (b == Biomes.end()) return false;
+                            s.biome = Biome(b - Biomes.begin());
+                        }
                         out.strokes.PushBack(s);
+                    }
+                }
+                else if (member.Key() == "trees")
+                {
+                    for (auto v : *array)
+                    {
+                        const auto row = v.TryObject();
+                        TreePlacement t;
+                        if (!row || row->Size() != 5 || !field(*row, "x", t.x) || !field(*row, "z", t.z) ||
+                            !field(*row, "scale", t.scale)) return false;
+                        const auto id = row->Find("id"), species = row->Find("species");
+                        if (!id || !id->TryUInt64() || !species) return false;
+                        const auto s = std::ranges::find(Species, species->TryString().value_or(std::string_view{}));
+                        if (s == Species.end()) return false;
+                        t.id = *id->TryUInt64();
+                        t.species = Tree(s - Species.begin());
+                        out.trees.PushBack(t);
                     }
                 }
                 else if (member.Key() == "camera")
@@ -337,7 +364,7 @@ namespace NGIN::Scene
         }
         output += "\n  ]";
         const auto& land = document.landscape;
-        if (land.wind != 1 || land.strokes.Size() || land.camera.Size())
+        if (land.wind != 1 || land.strokes.Size() || land.camera.Size() || land.trees.Size())
         {
             output += ",\n  \"landscape\": {\"wind\": ";
             number(land.wind);
@@ -352,7 +379,27 @@ namespace NGIN::Scene
                 output += ",\"radius\":"; number(s.radius);
                 output += ",\"raise\":"; number(s.raise);
                 output += ",\"cover\":"; number(s.cover);
+                if (s.biome != Biome::Natural)
+                {
+                    output += ",\"biome\":\""; output += Biomes[UIntSize(s.biome)]; output += '"';
+                }
                 output += s.exclude ? ",\"exclude\":true}" : ",\"exclude\":false}";
+            }
+            if (land.trees.Size())
+            {
+                output += "], \"trees\": [";
+                first = true;
+                for (const auto& t : land.trees)
+                {
+                    if (!first) output += ',';
+                    first = false;
+                    output += "\n    {\"id\":"; number(t.id);
+                    output += ",\"x\":"; number(t.x);
+                    output += ",\"z\":"; number(t.z);
+                    output += ",\"species\":\""; output += Species[UIntSize(t.species)]; output += '"';
+                    output += ",\"scale\":"; number(t.scale);
+                    output += '}';
+                }
             }
             output += "], \"camera\": [";
             first = true;

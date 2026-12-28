@@ -73,18 +73,29 @@ namespace
         for (int i = -10; i <= 10; ++i)
             land.strokes.PushBack({i * 3.f, 1, 2, .5f, 1.8f, i == 0});
         land.wind = .25f;
+        land.strokes[0].biome = Scene::Biome::Birch;
         land.camera.PushBack({0, 0, 2, 0, 3.f});
         land.camera.PushBack({120, 10, 4, 8, -3.f});
         Require(session.SetLandscape(land));
+        land.trees.PushBack({1, 2, 5, Scene::Tree::Maple, 1.2f});
         Require(session.SetLandscape(land));
+        Require(session.SetLandscape(land));
+        Require(session.Undo());
+        Check(session.Document().landscape.trees.Size() == 0 &&
+              session.Document().landscape.Sample(-30, 1).biome == Scene::Biome::Birch,
+              "Tree edit must undo independently of strokes");
+        Require(session.SetLandscape(land));
+        Require(session.Undo());
         Require(session.Undo());
         Check(!session.Dirty() && !session.CanUndo() && !session.Document().landscape.strokes.Size(),
               "Cross-cell stroke did not undo as one step");
+        Require(session.Redo());
         Require(session.Redo());
         Require(session.Rename("Landmark"));
         Require(session.Save());
         Require(session.Open(path, pack));
         const auto& saved = session.Document().landscape;
+        Check(saved.trees.Size() == 1 && saved.trees[0] == land.trees[0], "Saved manual tree");
         Check(saved.wind == .25f && saved.Sample(0, 1).exclude && saved.Sample(-30, 1).raise == .5f &&
               saved.Sample(30, 1).cover == 1.8f && saved.Sample(50, 1).cover == 1, "Saved scatter");
         Check(*session.WorldTransform(UINT64_MAX) == world && session.Find(3)->Name() == "Landmark", "Manual edit");

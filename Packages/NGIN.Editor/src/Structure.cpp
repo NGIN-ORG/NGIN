@@ -25,10 +25,10 @@ namespace NGIN::Editor
     auto Session::SetLandscape(Scene::Landscape landscape) -> Result
     {
         if (Editing() || Path().IsEmpty()) return Error("Landscape editing requires an open, idle scene");
-        if (!landscape.Valid()) return Error("Invalid landscape stroke, wind or camera key");
+        if (!landscape.Valid()) return Error("Invalid landscape stroke, tree, wind or camera key");
         const auto& prior = m_document.landscape;
         if (prior.wind == landscape.wind && std::ranges::equal(prior.strokes, landscape.strokes) &&
-            std::ranges::equal(prior.camera, landscape.camera)) return {};
+            std::ranges::equal(prior.camera, landscape.camera) && std::ranges::equal(prior.trees, landscape.trees)) return {};
         Change change;
         change.landscape = std::make_unique<Scene::Landscape>(std::move(m_document.landscape));
         m_document.landscape = std::move(landscape);
