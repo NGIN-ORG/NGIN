@@ -1,0 +1,40 @@
+# NGIN development journal
+
+A record of questions, experiments and turning points in the engine's
+development. The [roadmap](../plans/ngin-engine-forest.md) sets direction.
+The [measurement records](../plans/measurements/) hold the numbers and
+reproduction instructions. These entries explain why we made each change.
+
+| Chapter | Question |
+| --- | --- |
+| [M0 · Measuring the grove](first-forest.md#m0-measuring-the-grove) | What does a frame cost on a physical GPU? |
+| [M1 · One scene, three consumers](first-forest.md#m1-one-scene-three-consumers) | Can a saved scene outlive the editor? |
+| [M2 · Programming the frame](first-forest.md#m2-programming-the-frame) | Can a sprite and a 3D mesh share a frame? |
+| [M3 · Visibility](first-forest.md#m3-visibility) | When is drawing less work slower? |
+| [M4 · A playable forest](first-forest.md#m4-a-playable-forest) | Can the same toolkit ship two different games? |
+| [M4.5 · Beyond the trail](first-forest.md#m45-beyond-the-trail) | How does the world look away from the designed path? |
+| [M4.6 · Keeping the horizon](first-forest.md#m46-keeping-the-horizon) | How do distant trees keep their shape and light? |
+| [M5 · Five pixels](first-forest.md#m5-five-pixels) | Can we reproduce a frame and explain the outliers? |
+
+## How to keep the record
+
+Open an entry when work begins. Update it at every meaningful experiment,
+including failed attempts and scope changes. Close it in the milestone's
+review commit and link it here and from the roadmap. Mark reconstructions
+and uncertain provenance. Preserve earlier evidence when an approach changes.
+
+- Give the date, question, previous limitation and a hypothesis that can fail.
+  Cite papers, talks or reference implementations beside the decision they
+  informed. Distinguish our measurements from claims by others.
+- Record the setup, authored inputs, commands, exact build and content
+  revisions, machine, driver, quality settings and control. Link raw data or
+  its retained location and hash. Record repeats, variability and limitations.
+- Capture the real build before and after the change from the same viewpoint.
+  Save original screenshots with the milestone or link existing tracked media.
+  Caption every figure with what to inspect and what it cannot prove. Retain
+  motion evidence for temporal claims. Mark annotations and crops. Check
+  redistribution rights and keep private workspaces out of public captures.
+- Describe the unexpected result, alternatives rejected, tradeoff accepted,
+  tests passed and open problems. End with the next question. For a talk,
+  pick a short demonstration that lets the audience see the result directly.
+  For a paper, point to the control, method and evidence behind the claim.

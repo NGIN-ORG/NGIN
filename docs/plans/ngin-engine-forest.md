@@ -9,6 +9,7 @@ pipeline. Keep Briar and Mosslight playable as independent, stylized examples.
 | Planning question | Where to look |
 | --- | --- |
 | What can I test today? | [M5 Windows review and reproduction](measurements/m5-review.md) |
+| What did we try and learn? | [Illustrated development journal](../journal/README.md) |
 | What should we implement next? | [Delivery milestones](#delivery-milestones) and [first changes](#m51-editor-commands-and-mcp) |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
@@ -226,6 +227,8 @@ The following are proposed gates for the new game. Its performance is unmeasured
   and temporal tolerances before evaluating changes. Compare against Unreal
   only with [matched content and settings](ngin-rendering-research.md#promote-only-with-evidence).
 
+Maintain a [journal entry](../journal/README.md#how-to-keep-the-record) during
+each milestone, including screenshots, failed trials and research decisions.
 Attach each review under `docs/plans/measurements/` with revisions, what
 passed, what failed, machines tested and the next limiting measurement.
 Promote proven behavior to guides and durable architectural choices to
