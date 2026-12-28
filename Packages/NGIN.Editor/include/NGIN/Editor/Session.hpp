@@ -28,6 +28,13 @@ namespace NGIN::Editor
         [[nodiscard]] auto Create(std::string_view name = "Object", UInt64 parent = 0) -> Result;
         [[nodiscard]] auto CreateMesh(const Assets::PackView& pack, Assets::AssetId mesh, std::string_view name = "Mesh",
                                       UInt64 parent = 0, const Math::AffineMatrix3D& local = {}) -> Result;
+        struct Tile
+        {
+            Int32 x{}, y{};
+            auto operator==(const Tile&) const -> bool = default;
+        };
+        [[nodiscard]] auto PaintTiles(const Assets::PackView& pack, Assets::AssetId mesh,
+                                      std::span<const Tile> cells, bool erase = false) -> Result;
         [[nodiscard]] auto Duplicate() -> Result { return CopySubtree(false); }
         [[nodiscard]] auto InstantiatePrefab() -> Result { return CopySubtree(true); }
         [[nodiscard]] auto PrefabRoot(UInt64 id) const -> UInt64;

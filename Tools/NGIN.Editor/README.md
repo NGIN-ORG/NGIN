@@ -43,6 +43,18 @@ landmarks. The editor can switch between a lightweight cooked view and a
 [live scene preview](docs/scene-preview.md) when a provider is available.
 Use **Lit** in the Scene toolbar or press F8.
 
+## Paint tiles
+
+In a 2D project, choose a mesh in **Assets** and press **B** or choose
+**Tiles**. If an object is selected its mesh can also supply the initial
+brush. Drag to paint across the XY unit grid, using bottom-center anchors.
+Hold Shift while starting a stroke to erase painted cells. Escape cancels
+a stroke. Each release is one undo step. Hand-placed objects stay intact.
+Press B again or choose a transform tool to return to object editing.
+
+In either pipeline, drag a mesh onto a hierarchy row or the inspector mesh
+field to replace a binding. Dropping it in the scene places a new instance.
+
 ## Paint and preview the route
 
 Open **Window → Landscape** (Ctrl+7) in a 3D scene. Ctrl+8 gives the scene

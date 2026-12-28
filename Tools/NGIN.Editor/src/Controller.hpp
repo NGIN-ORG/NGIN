@@ -62,7 +62,7 @@ namespace NGIN::Editor
         Instantiate, SourceObject, RefreshLink, RevertLink, Unlink,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
-        Fold, Find, ClearFind, KeepPose
+        Fold, Find, ClearFind, KeepPose, TileBrush
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -142,6 +142,9 @@ namespace NGIN::Editor
         UInt64 tintOwner{};
         TintPicker tintPicker;
         UInt64 asset{}, dragRow{};
+        bool tileBrush{}, erasing{};
+        Containers::Vector<Session::Tile> tiles;
+        [[nodiscard]] auto HoverTile() const -> Utilities::Optional<Session::Tile>;
         Containers::Vector<UInt64> selection;
         struct LandscapeTools
         {
@@ -192,6 +195,9 @@ namespace NGIN::Editor
         void Stamp(Math::Vector2D point);
         void StampTree(Math::Vector2D point);
         void PaintLandscape(bool finish, bool cancel);
+        void PaintTiles(bool finish, bool cancel);
+        Utilities::Optional<Session::Tile> m_lastTile;
+        bool m_tileOverflow{};
         void Select(UInt64 id, bool extend);
         auto Interact(const Platform::InputFrame& input) -> bool;
         auto NameInput(const Platform::InputFrame& input) -> bool;

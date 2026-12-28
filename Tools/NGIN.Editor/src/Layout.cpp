@@ -115,6 +115,7 @@ namespace NGIN::Editor
         {
             for (int i = 0; i < 3; ++i) add(Action::Mode, v.x + 6 + 34*i, v.y + 4, 32, 30, edit, i);
             add(Action::Snap, v.x + 117, v.y + 4, 34, 30, edit);
+            if (camera.orthographic && v.w >= 310) add(Action::TileBrush, v.x + 158, v.y + 4, 64, 30, edit);
             if (previewAvailable && !camera.orthographic)
                 add(Action::Preview, v.x + v.w - 151, v.y + 4, 67, 30);
             add(Action::Grid, v.x + v.w - 79, v.y + 4, 34, 30);

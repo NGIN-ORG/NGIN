@@ -435,6 +435,34 @@ namespace
         Check(app.Prompt(), "Project change lost edits");
         click(Action::Discard);
         Check(app.active == 1 && app.camera.orthographic && !app.Document().Dirty(), "2D switch");
+        app.Invoke(Action::Asset, 101);
+        key(Key::B);
+        Check(app.tileBrush && !app.PaintInScene(), "2D brush shortcut");
+        const auto stroke = [&](bool cancel) {
+            const auto v = app.viewport;
+            move(Math::Vector2D{v.x + v.width * .08, v.y + v.height * .12});
+            input.Set(Key::MouseLeft, true);
+            send();
+            move(Math::Vector2D{v.x + v.width * .92, v.y + v.height * .12});
+            send();
+            Check(app.tiles.Size() >= 2, "Tile stroke skipped cells");
+            if (cancel) key(Key::Escape);
+            input.Set(Key::MouseLeft, false);
+            send();
+        };
+        stroke(true);
+        Check(!app.Document().Dirty() && !app.tiles.Size(), "Tile stroke did not cancel");
+        stroke(false);
+        const auto count = app.Snapshot().objects.Size();
+        Check(count > 1, "No tiles painted");
+        input.Set(Key::Shift, true);
+        stroke(false);
+        input.Set(Key::Shift, false);
+        Check(app.Snapshot().objects.Size() == 1, "Shift did not erase tiles");
+        click(Action::Undo);
+        Check(app.Snapshot().objects.Size() == count, "Tile eraser fragmented history");
+        click(Action::Undo);
+        Check(!app.Document().Dirty(), "Tile paint history");
         click(Action::Project, 0);
         Check(app.Snapshot() == moved, "Discard modified the file");
         click(Action::Reset);
@@ -530,6 +558,10 @@ namespace
         Check(app.Scene().visibleMeshes.Size() == 1 && app.asset == 102 &&
               app.Scene().visibleRows.Size() == app.Scene().rows.Size(), "Asset search changed the hierarchy");
         click(Action::ClearFind, UInt64(Panel::Assets));
+        drag(Action::Asset, 101, Button(app, Action::Select, 2));
+        Check(app.Document().Find(2)->mesh.value == 101 && app.Snapshot().objects.Size() == 3,
+              "Drop asset onto a hierarchy object");
+        click(Action::Undo);
         drag(Action::Asset, 102, Math::Vector2D{600,430});
         Check(app.Snapshot().objects.Size() == 4 && app.Document().Selected(), "Place cooked mesh by drag");
         click(Action::Undo);

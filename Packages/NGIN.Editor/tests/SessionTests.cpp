@@ -62,6 +62,30 @@ namespace
         }
     };
 
+    void Tiles(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session session;
+        const auto path = scratch.Write("tiles.json", R"({"version":1,"objects":[{"id":7,"mesh":102}]})");
+        Require(session.Open(path, pack));
+        using Cell = Editor::Session::Tile;
+        const std::array cells{Cell{-1,2}, Cell{0,0}, Cell{-1,2}, Cell{3,-4}};
+        Check(!session.PaintTiles(pack, {999}, cells) && !session.Dirty(), "Invalid tile mesh");
+        Require(session.PaintTiles(pack, {102}, cells));
+        Require(session.PaintTiles(pack, {102}, cells));
+        const auto& objects = session.Document().objects;
+        Check(objects.Size() == 3 && objects[1].local(0,3) == -1 && objects[2].local(1,3) == -4, "Tile deduplication");
+        Require(session.Undo());
+        Check(objects.Size() == 1 && !session.Dirty(), "Tile stroke did not undo as one edit");
+        Require(session.Redo());
+        Require(session.Save());
+        Require(session.Open(path, pack));
+        Require(session.Select(objects[1].id));
+        Require(session.PaintTiles(pack, {}, cells, true));
+        Check(objects.Size() == 1 && objects[0].id == 7 && !session.Selected(), "Tile eraser touched a regular object");
+        Require(session.Undo());
+        Check(objects.Size() == 3 && session.Selected() == objects[1].id && !session.Dirty(), "Restore erased tiles");
+    }
+
     void Landscape(Scratch& scratch, const Assets::PackView& pack)
     {
         Editor::Session session;
@@ -463,6 +487,7 @@ try
     Tint(scratch, *pack);
     Prefabs(scratch, *pack);
     Landscape(scratch, *pack);
+    Tiles(scratch, *pack);
     return 0;
 }
 catch (const std::exception& error)

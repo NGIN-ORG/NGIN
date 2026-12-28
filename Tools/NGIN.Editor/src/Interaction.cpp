@@ -149,7 +149,20 @@ namespace NGIN::Editor
             break;
         case Action::ClearMesh: Apply(doc.SetMesh({}, m_scene->pack)); break;
         case Action::Snap: snap = !snap; break;
-        case Action::Mode: tool = Tool(id); land.paintScene = false; break;
+        case Action::Mode: tool = Tool(id); land.paintScene = tileBrush = false; break;
+        case Action::TileBrush:
+            if (!camera.orthographic) break;
+            tileBrush = !tileBrush;
+            if (tileBrush && !asset)
+            {
+                if (const auto* selected = doc.Find(doc.Selected())) asset = selected->mesh.value;
+                if (!asset)
+                {
+                    desktop.Show(Panel::Assets);
+                    message = "Select a mesh in Assets to paint tiles";
+                }
+            }
+            break;
         default: break;
         }
     }
@@ -218,12 +231,61 @@ namespace NGIN::Editor
 
     void Controller::PlaceAsset(UInt64 mesh, Vector2D point)
     {
-        if (!viewport.Contains(point) || !mesh) return;
+        if (!mesh || Playing()) return;
+        const auto target = Hit(point);
+        if (target.action == Action::Assign || target.action == Action::Select)
+        {
+            if (target.action == Action::Select) Select(target.id, false);
+            Apply(m_scene->session.SetMesh({mesh}, m_scene->pack));
+            return;
+        }
+        if (!viewport.Contains(point)) return;
         auto at = camera.Placement(viewport, point);
         if (snap) for (UIntSize i = 0; i < 3; ++i) at[i] = std::round(at[i] * 4) / 4;
         Math::AffineMatrix3D local;
         local.SetTranslation(at);
         Apply(m_scene->session.CreateMesh(m_scene->pack, {mesh}, std::format("Mesh {}", mesh), 0, local));
+    }
+
+    auto Controller::HoverTile() const -> Utilities::Optional<Session::Tile>
+    {
+        if (!viewport.Contains(mouse)) return {};
+        const auto at = camera.Placement(viewport, mouse);
+        if (!(std::abs(at.X()) <= 1e6 && std::abs(at.Y()) <= 1e6)) return {};
+        return Session::Tile{Int32(std::round(at.X())), Int32(std::floor(at.Y()))};
+    }
+
+    void Controller::PaintTiles(bool finish, bool cancel)
+    {
+        if (!cancel && !m_tileOverflow)
+        {
+            const auto next = HoverTile();
+            if (next)
+            {
+                // Interpolate missed cells when input is coalesced.
+                const auto first = m_lastTile ? *m_lastTile : *next;
+                const auto dx = next->x - first.x, dy = next->y - first.y;
+                const auto steps = std::max({std::abs(dx), std::abs(dy), 1});
+                for (int i = 1; i <= steps; ++i)
+                {
+                    const auto t = F64(i) / steps;
+                    Session::Tile cell{first.x + Int32(std::round(dx * t)), first.y + Int32(std::round(dy * t))};
+                    if (std::ranges::find(tiles, cell) != tiles.end()) continue;
+                    if (tiles.Size() == 4096) { m_tileOverflow = true; break; }
+                    tiles.PushBack(cell);
+                }
+            }
+            m_lastTile = next;
+        }
+        if (!finish && !cancel) return;
+        if (!cancel && m_tileOverflow) message = "Stroke canceled. Paint up to 4096 tiles at once";
+        else if (!cancel && tiles.Size())
+            Apply(m_scene->session.PaintTiles(m_scene->pack, {asset}, {tiles.data(), tiles.Size()}, erasing));
+        tiles.Clear();
+        m_tileOverflow = false;
+        m_lastTile = {};
+        m_drag = {};
+        Reflow();
     }
 
     auto Controller::Interact(const Platform::InputFrame& input) -> bool
@@ -236,6 +298,11 @@ namespace NGIN::Editor
         if (Dragging())
         {
             const bool cancel = pressed(Key::Escape) || !input.focused;
+            if (m_drag.action == Action::TileBrush)
+            {
+                PaintTiles(!held, cancel);
+                return true;
+            }
             if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline)
             {
                 PaintLandscape(!held, cancel);
@@ -335,7 +402,8 @@ namespace NGIN::Editor
         }
         if (!Playing())
         {
-            if (!ctrl && pressed(Key::B) && !camera.orthographic) { Invoke(Action::TerrainMode); return true; }
+            if (!ctrl && pressed(Key::B)) { Invoke(camera.orthographic ? Action::TileBrush : Action::TerrainMode); return true; }
+            if (pressed(Key::Escape) && tileBrush) { tileBrush = false; return true; }
             if (pressed(Key::Escape) && PaintInScene()) { land.paintScene = false; return true; }
             if (ctrl && pressed(Key::D))
             {
@@ -349,6 +417,13 @@ namespace NGIN::Editor
             if (!ctrl && pressed(Key::E)) Invoke(Action::Mode, UInt64(Tool::Rotate));
             if (!ctrl && pressed(Key::R)) Invoke(Action::Mode, UInt64(Tool::Scale));
             if (!ctrl && pressed(Key::X)) snap = !snap;
+            erasing = input.Down(Key::Shift);
+            if (tileBrush && click && viewport.Contains(mouse))
+            {
+                m_drag = {Action::TileBrush, 0, viewport};
+                PaintTiles(!held, false);
+                return true;
+            }
         }
         if (hit.action == Action::Surface && hit.enabled)
         {

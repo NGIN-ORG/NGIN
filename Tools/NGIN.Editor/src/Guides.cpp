@@ -302,6 +302,23 @@ namespace NGIN::Editor
     {
         if (!app.viewport.width) return;
         if (app.land.running || app.flying) return;
+        if (app.tileBrush && !app.Playing() && app.host == app.inputHost)
+        {
+            const auto box = [&](Session::Tile tile, float stroke) {
+                const auto a = app.camera.Project(app.viewport, Vector3D{tile.x - .5, tile.y + 1., 0});
+                const auto b = app.camera.Project(app.viewport, Vector3D{tile.x + .5, F64(tile.y), 0});
+                if (!a || !b || !app.viewport.Contains(*a) || !app.viewport.Contains(*b)) return;
+                const auto top = Vector2D{b->X(), a->Y()}, bottom = Vector2D{a->X(), b->Y()};
+                const auto color = app.erasing ? Ink(0xff805f) : Ink(0x9deaff);
+                paint.Line(Point(*a), Point(top), stroke, color);
+                paint.Line(Point(top), Point(*b), stroke, color);
+                paint.Line(Point(*b), Point(bottom), stroke, color);
+                paint.Line(Point(bottom), Point(*a), stroke, color);
+            };
+            for (const auto& cell : app.tiles) box(cell, 1.5f);
+            if (const auto cell = app.HoverTile()) box(*cell, 3.f);
+            return;
+        }
         if (app.PaintInScene())
         {
             if (app.host != app.inputHost) return;

@@ -246,6 +246,7 @@ namespace NGIN::Editor
         ++m_generation;
         active = index;
         land = {};
+        tileBrush = erasing = false;
         metrics = {};
         overlay = {};
         frozen = false;
@@ -661,6 +662,7 @@ namespace NGIN::Editor
         if (input.quit && !Prompt())
         {
             if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) PaintLandscape(false, true);
+            if (m_drag.action == Action::TileBrush) PaintTiles(false, true);
             if (host) { desktop.ReturnWindow(host); UseWindow(0); }
             else Invoke(Action::Close);
             return;

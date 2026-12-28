@@ -1,6 +1,7 @@
 #include <NGIN/Editor/Session.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <utility>
 
@@ -139,6 +140,64 @@ namespace NGIN::Editor
     {
         if (!pack.Mesh(mesh)) return Error("Mesh is absent from the cooked pack");
         return Insert(name, parent, mesh, local);
+    }
+
+    auto Session::PaintTiles(const Assets::PackView& pack, Assets::AssetId mesh,
+                             std::span<const Tile> cells, bool erase) -> Result
+    {
+        if (Editing() || Path().IsEmpty()) return Error("Tile painting requires an open, idle scene");
+        if (!erase && !pack.Mesh(mesh)) return Error("Choose a cooked mesh to paint");
+        if (cells.size() > 4096) return Error("Tile stroke limit reached");
+        constexpr std::string_view mark = "ngin.editor.tile";
+        const auto key = [](Int32 x, Int32 y) { return UInt64(UInt32(x)) << 32 | UInt32(y); };
+        Containers::FlatHashMap<UInt64, bool> pending;
+        for (const auto& cell : cells)
+        {
+            if (std::abs(F64(cell.x)) > 1e6 || std::abs(F64(cell.y)) > 1e6) return Error("Tile outside the grid");
+            pending.Insert(key(cell.x, cell.y), true);
+        }
+        Change change;
+        change.selectionAfter = m_selected;
+        const auto& objects = m_document.objects;
+        for (UIntSize i = 0; i < objects.Size(); ++i)
+        {
+            const auto& item = objects[i];
+            const auto p = item.local.Translation();
+            if (item.parent || !item.mesh.value || p.Z() != 0 || p.X() != std::round(p.X()) ||
+                p.Y() != std::round(p.Y()) || std::abs(p.X()) > 1e6 || std::abs(p.Y()) > 1e6) continue;
+            auto* vacant = pending.GetPtr(key(Int32(p.X()), Int32(p.Y())));
+            if (!vacant || !*vacant) continue;
+            *vacant = false;
+            // A brush must never replace a hand-placed sprite or delete a subtree.
+            if (m_nodes[i].firstChild || m_nodes[i].prefab || item.Annotation(mark) != "true") continue;
+            if (!erase && item.mesh == mesh) continue;
+            change.removed.PushBack({i, item});
+            if (erase)
+            {
+                if (m_selected == item.id) change.selectionAfter = 0;
+                continue;
+            }
+            auto next = item;
+            next.mesh = mesh;
+            change.inserted.PushBack({i, std::move(next)});
+        }
+        auto cursor = m_nextId;
+        if (!erase)
+            for (const auto& cell : cells)
+            {
+                auto* vacant = pending.GetPtr(key(cell.x, cell.y));
+                if (!*vacant) continue;
+                *vacant = false;
+                Scene::Object object{.id = AllocateId(cursor), .mesh = mesh};
+                object.local.SetTranslation(Math::Vector3D{F64(cell.x), F64(cell.y), 0});
+                if (auto result = object.SetName("Tile"); !result) return result;
+                if (auto result = object.SetAnnotation(mark, "true"); !result) return result;
+                change.inserted.PushBack({objects.Size() + change.inserted.Size() - change.removed.Size(), std::move(object)});
+            }
+        if (!change.removed.Size() && !change.inserted.Size()) return {};
+        if (auto result = ChangeStructure(std::move(change)); !result) return result;
+        m_nextId = cursor;
+        return {};
     }
 
     auto Session::Subtree(UInt64 root) const -> Containers::Vector<UIntSize>

@@ -658,6 +658,10 @@ namespace NGIN::Editor
                     }
                     break;
                 }
+                case Action::TileBrush:
+                    if (app.tileBrush) Box(x,y,a,b,Selected,2);
+                    caption(app.tileBrush && app.erasing ? "Erase" : "Tiles", app.tileBrush ? accent : ink, 12);
+                    break;
                 case Action::Snap:
                 {
                     const auto color = app.snap ? Gold : ink;
@@ -885,7 +889,8 @@ namespace NGIN::Editor
                 case Action::Fold: tip = "Show or hide children"; break;
                 case Action::Find: tip = "Filter this list by name or ID   Ctrl F"; break;
                 case Action::ClearFind: tip = "Clear the filter"; break;
-                case Action::Asset: tip = "Drag into the scene to place a mesh or select one to assign it"; break;
+                case Action::Asset: tip = "Drag into Scene to place, or onto a hierarchy row or mesh field to assign"; break;
+                case Action::TileBrush: tip = "Paint tiles   B      Drag to paint      Shift drag to erase"; break;
                 case Action::Assign: tip = "Assign the mesh selected in Assets"; break;
                 case Action::Tint: tip = "Open or close the color picker"; break;
                 case Action::Saturation: tip = "Saturation and value      Esc   Cancel"; break;
@@ -908,6 +913,8 @@ namespace NGIN::Editor
                 case Action::Play: tip = "Start or stop play   F5"; break;
                 default: break;
                 }
+                if (app.tileBrush && app.viewport.Contains(app.mouse) && !app.Playing())
+                    tip = "Tiles   Drag to paint      Shift drag to erase      Esc   Cancel      B   Close";
                 if (hover.action == Action::Field || app.ActiveField() >= 0)
                     tip = "Drag to adjust      Type a value      Enter   Apply      Esc   Cancel";
                 if (app.PaintInScene() && app.viewport.Contains(app.mouse))

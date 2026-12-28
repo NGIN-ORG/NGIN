@@ -84,6 +84,7 @@ Transform previews leave that revision unchanged.
 | `Create(name, parent)` | Add and select a transform-only node. Zero means the scene root. |
 | `SetLandscape(landscape)` | Validate a full [landscape](ngin-scene.md#optional-landscape-edits-and-camera) edit and record one undo step. A drag can include several disks. |
 | `CreateMesh(pack, mesh, name, parent, local)` | Place and select an instance with an initial local pose and a validated mesh ID. |
+| `PaintTiles(pack, mesh, cells, erase)` | Paint or erase up to 4096 unit-grid cells in the XY plane as one undoable edit. |
 | `Duplicate()` | Copy the selected subtree with fresh IDs, remap parent links and select the copied root. |
 | `Delete()` | Remove the selected subtree and select its former parent. Undo restores every object in document order. |
 | `Reparent(parent)` | Preserve the selected world pose. Zero detaches. Cycles, unknown parents and singular destination transforms fail. |
@@ -97,6 +98,13 @@ the undo history. Keep the existing pack if validation fails.
 The session reserves issued IDs across deletes and discarded redo branches.
 Opening a document starts a new ID history. Discard delayed picks from
 the previous document.
+
+Painted tiles are ordinary mesh objects anchored at integer (x, y, 0) positions
+with the optional `ngin.editor.tile` annotation. A stroke skips repeated cells
+and occupied grid points with a hand-placed root sprite. Painting an existing
+tile changes its mesh in place. Erasing leaves hand-placed sprites, parents
+and linked prefabs intact. Each stroke preserves the selection unless it
+erases the selected tile.
 
 ## Linked scene prefabs
 
