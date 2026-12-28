@@ -18,6 +18,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M5.1 · Who owns the next edit?](m51.md) | Can a person and two agents take turns on the same scene without losing work? |
 | [M5.1 · Oak and hazel trial](m51-trees/README.md) | Can a tree pass through Blender without losing its wind data? |
 | [M6 · The gate at Alder Reach](m6.md) | Can one authored scene survive three ways of playing it? |
+| [M7 · Moving light](m7.md) | Can one moving sky light the slope, canopy and river convincingly? |
 
 ## How to keep the record
 
