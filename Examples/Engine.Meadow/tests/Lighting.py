@@ -53,8 +53,26 @@ def main():
         change = sum(difference(a[::13], b[::13]) for a, b in zip(sequence[31:], sequence[32:])) / 16
         print(f"Live arcade mean frame delta {change:.3f}", flush=True)
         require(change < .55, "Unstable surface lighting at a fixed camera")
+        # A cold frame must be independent of uninitialised cache storage.
+        # Subsequent hits use the separate diffuse continuation table.
+        no_reuse = capture("--demo sponza --shot arcade --bounce-cache off", frames=8)
+        require(sequence[0] == no_reuse[0], "Cold paths borrowed secondary irradiance")
+        reuse_delta = difference(sequence[7], no_reuse[7])
+        require(0 < reuse_delta < 2, f"Unexpected secondary reuse delta {reuse_delta:.3f}")
+        grid = capture("--demo sponza --shot arcade --gather grid", frames=2)
+        require(grid[0] != sequence[0], "Neighbor search control did not change the gather")
         moved = capture("--demo sponza --shot arcade --slide 0.6", frames=6)
         require(difference(moved[0], moved[-1]) > 5, "Lateral capture did not move")
+        # End a continuous turn and a sun sweep on matching per-pixel controls.
+        # A filter that holds on to the old illumination fails these checks.
+        for start, end, budget in (
+                ("--at -10 3.9 1.53 80 -2 --turn -65", "--at -10 3.9 1.53 15 -2", 3.0),
+                ("--shot arcade --sun-sweep 24", "--shot arcade --azimuth 102", 5.0)):
+            clip = capture("--demo sponza " + start, frames=48)
+            goal = capture("--demo sponza --gi reference " + end)
+            error = difference(clip[-1], goal)
+            print(f"{start} final RGB error {error:.3f}", flush=True)
+            require(error < budget and error < difference(clip[0], goal) / 2, "Unresponsive lighting history")
 
         # Both regions are masonry outside the luminous meshes.
         def channel(image, x, y, c):
@@ -62,6 +80,9 @@ def main():
 
         emit = "--demo sponza --shot emission --lamps 0"
         lit, off = capture(emit), capture(emit + " --emission 0")
+        switched = capture(emit + " --switch-emission", frames=16)
+        clean = capture(emit + " --emission 0", frames=8)
+        require(switched[8:] == clean, "A light switch retained pre-switch illumination")
         for x, y, c in ((177, 174, 0), (420, 189, 2)):
             require(channel(lit, x, y, c) > max(channel(off, x, y, c), channel(lit, x, y, 2-c)) + 40,
                     "Lost colored emission on the arcade")
@@ -106,7 +127,9 @@ def main():
             require(result.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-", log, re.I), log)
         for options in ("--demo chapel --door 2", "--demo sponza --door 1", "--gi surface",
                         "--demo sponza --patches 25000", "--world sector --bounces 0",
-                        "--demo sponza --slide 1", "--demo sponza --sequence 2"):
+                        "--demo sponza --slide 1", "--demo sponza --sequence 2", "--demo chapel --turn 90",
+                        "--demo sponza --sun-sweep 10", "--demo sponza --switch-emission",
+                        "--demo sponza --gather invalid", "--demo chapel --bounce-cache invalid"):
             result = subprocess.run([GAME, *options.split(), "--frames", "1"], capture_output=True, timeout=30)
             require(result.returncode != 0, f"Accepted invalid options {options}")
     print(f"Lighting checks passed on {args.api}")

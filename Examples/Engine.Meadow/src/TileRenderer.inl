@@ -110,7 +110,7 @@ namespace
         }
 
         auto Resolve(G::CommandRecorder& cmd, const Targets& target, G::Pipeline filter, G::Buffer fullscreen,
-                     G::Texture radiance) -> G::Texture
+                     G::Texture radiance, const Slot& slot) -> G::Texture
         {
             const auto prior = history[frame % 2], next = history[1 - frame % 2];
             Check(cmd.Barrier(motion, Access::ColorAttachment, Access::FragmentRead));
@@ -124,7 +124,8 @@ namespace
             Check(cmd.Barrier(next, frame ? Access::FragmentRead : Access::Undefined, Access::ColorAttachment));
             Check(cmd.BeginRendering(next));
             const std::array resources{Binding{radiance}, Binding{target.depth}, Binding{motion}, Binding{prior},
-                                       Binding{.filter = G::Filter::Linear}};
+                                       Binding{.filter = G::Filter::Linear}, Binding{slot.camera.gpu},
+                                       Binding{slot.tileMasks.gpu}};
             Check(cmd.Bind(filter, resources));
             Check(cmd.SetIndexBuffer(fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
@@ -244,7 +245,9 @@ namespace
                                            .additionalColors = extra});
                 const std::array inputs{BindingLayout{0, BindingType::SampledTexture},
                                         BindingLayout{1, BindingType::SampledTexture},
-                                        BindingLayout{2, BindingType::SampledTexture}, Color, CastBindings[4]};
+                                        BindingLayout{2, BindingType::SampledTexture}, Color, CastBindings[4],
+                                        BindingLayout{5, BindingType::ReadBuffer, sizeof(Camera)},
+                                        BindingLayout{6, BindingType::ReadBuffer, sizeof(Row)}};
                 filter = pipeline({.vertex = code("Reconstruct.vs"),
                                    .fragment = code("Reconstruct.ps"),
                                    .bindings = inputs,

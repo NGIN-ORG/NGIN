@@ -958,7 +958,7 @@ namespace Meadow
             else
                 Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
             if (history)
-                radiance = history->Resolve(cmd, target, tiles->filter, scene->fullscreen, radiance);
+                radiance = history->Resolve(cmd, target, tiles->filter, scene->fullscreen, radiance, slot);
             const bool preview = final == Access::ColorAttachment;
             if (output.initial != Access::ColorAttachment)
                 Check(cmd.Barrier(output.texture, output.initial, Access::ColorAttachment));

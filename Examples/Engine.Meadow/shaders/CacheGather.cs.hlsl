@@ -32,6 +32,10 @@ void main(uint2 id : SV_DispatchThreadID)
     if(s.key)
     {
         int stepSize=int(clamp(s.size*Extent().y/(s.z*skyView.forwardTan.w*1.35),2,18));
+        uint own=FindPatch(s.key);
+        float cold=0;
+        if(settings[0].reuse.y && own!=0xffffffffu)
+            cold=1-saturate((cache[own].originAge.w-1)*.25);
         // Keep the receiver tap. Rotate and stratify the eight surrounding
         // taps per pixel, without adding frame-to-frame sampling noise.
         uint seed=MixBits(id.x+id.y*4096);
@@ -43,19 +47,23 @@ void main(uint2 id : SV_DispatchThreadID)
             int2 offset=cell*stepSize;
             if(settings[0].reuse.y && i!=4)
             {
-                float radius=.65+.85*((MixBits(seed+i)&255u)/255.);
+                float radius=(.65+.85*((MixBits(seed+i)&255u)/255.))*(1+.5*cold);
                 float2 direction=cs*cell+sn*float2(-cell.y,cell.x);
                 offset=(int2)round(stepSize*radius*direction);
             }
             uint2 q=(uint2)clamp(int2(pixel)+offset,int2(0,0),int2(Extent())-1);
-            uint key=ReadSurface(q).key;
-            if(!key) continue;
-            uint index=FindPatch(key);
+            uint index=own;
+            if(i!=4)
+            {
+                uint key=ReadSurface(q).key;
+                if(!key) continue;
+                index=FindPatch(key);
+            }
             if(index==0xffffffffu) continue;
             Patch v=cache[index];
             float3 d=(v.originAge.xyz-s.pos)/s.size;
             float error=abs(dot(d,s.n));
-            float w=saturate(1-error*3.1)*saturate((dot(s.n,v.normal)-.61)*2.57)*rcp(1+dot(d,d)*.58);
+            float w=saturate(1-error*3.1)*saturate((dot(s.n,v.normal)-.61)*2.57)*rcp(1+dot(d,d)*lerp(.58,.14,cold));
             if(settings[0].reuse.y)
             {
                 // A just-revealed patch has only a handful of paths. Let

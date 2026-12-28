@@ -231,6 +231,9 @@ void main(uint id : SV_DispatchThreadID)
                 value.r*=energy; value.g*=energy; value.b*=energy;
             }
             float history=min(settings[0].jitter.z,lerp(32,96,saturate(sigma/(.02+old.moments.x))));
+            // A reappearing surface should respond quickly if lighting
+            // changed while it was hidden, even if the old estimate was stable.
+            if(old.moments.z>0) history=min(history,8);
             value.originAge.w=min(old.originAge.w+1,history);
             float a=rcp(value.originAge.w);
             value.r=lerp(old.r,value.r,a);
