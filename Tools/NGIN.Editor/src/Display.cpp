@@ -1,5 +1,6 @@
 #include "Display.hpp"
 #include "Guides.hpp"
+#include "LiveLighting.hpp"
 #include "Panels.hpp"
 #include "ScenePreview.hpp"
 
@@ -53,8 +54,9 @@ namespace NGIN::Editor
         class Display
         {
         public:
-            Display(G::Device& device, G::Format format, ScenePreview& preview)
-                : m_device(device), m_format(format), m_preview(preview), m_ui(Check(UI::CreateGraphicsRenderer(device, format))),
+            Display(G::Device& device, G::Format format, ScenePreview& preview, LiveLighting& lighting)
+                : m_device(device), m_format(format), m_preview(preview), m_lighting(lighting),
+                  m_ui(Check(UI::CreateGraphicsRenderer(device, format))),
                   m_text(Check(UI::NativeTextSystem::Create(*m_ui)))
             {
                 m_text->SetResourcesInvalidatedCallback([invalidate = m_surface.Invalidator()] {
@@ -129,21 +131,33 @@ namespace NGIN::Editor
                         }
                     report.reset();
                 }
-                const auto grid = Grid(app);
                 if (!app.viewport.width && m_pipeline)
                 {
                     m_pipeline.reset();
+                    m_shader.reset();
                     m_generation = 0;
                 }
-                if (app.viewport.width && m_generation != app.Generation())
+                const bool flat = app.camera.orthographic;
+                const bool changed = m_generation != app.Generation() || (!flat && m_shader != m_lighting.Active());
+                if (app.viewport.width && (changed || (!flat && m_lighting.Pending())))
                 {
                     Containers::Vector<Assets::AssetId> meshes;
                     for (const auto& item : app.Scene().edit.objects) meshes.PushBack(item.mesh);
-                    const auto factory = app.camera.orthographic ? R::Create2D : R::Create3D;
-                    m_pipeline = Require(factory(m_device, begin, m_format, app.Scene().pack,
-                                                 {meshes.data(), meshes.Size()}));
+                    const std::span ids(meshes.data(), meshes.Size());
+                    std::unique_ptr<R::Pipeline> next;
+                    if (!flat && m_lighting.Pending()) next = m_lighting.TryInstall(app, m_format, ids);
+                    m_shader = flat ? nullptr : m_lighting.Active();
+                    if (next) m_pipeline = std::move(next);
+                    else if (changed)
+                    {
+                        const auto& pack = app.Scene().pack;
+                        if (m_shader)
+                            m_pipeline = Require(R::Create3DWithFragment(m_device, begin, m_format, pack, ids, *m_shader));
+                        else m_pipeline = Require((flat ? R::Create2D : R::Create3D)(m_device, begin, m_format, pack, ids));
+                    }
                     m_generation = app.Generation();
                 }
+                const auto grid = Grid(app);
                 Require(begin.Barrier(image.texture, image.initial, G::Access::ColorAttachment));
                 Check(m_ui->RecordOffscreen(begin, image.texture, grid.View()));
                 Require(m_device.Submit(Require(begin.Close())));
@@ -242,6 +256,8 @@ namespace NGIN::Editor
             G::Device& m_device;
             G::Format m_format;
             ScenePreview& m_preview;
+            LiveLighting& m_lighting;
+            std::shared_ptr<const ShaderCompiler::Shader> m_shader;
             std::unique_ptr<UI::IGraphicsRenderer> m_ui;
             Previews m_previews{*m_ui};
             std::unique_ptr<UI::NativeTextSystem> m_text;
@@ -368,7 +384,9 @@ namespace NGIN::Editor
         void Offscreen(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
         {
             app.Resize(Width, Height);
-            Display display(device, G::Format::RGBA8, preview);
+            LiveLighting lighting(options, device);
+            lighting.Update(app);
+            Display display(device, G::Format::RGBA8, preview, lighting);
             auto before = Capture(device, display, app);
             if (!options.capture.empty())
             {
@@ -518,7 +536,7 @@ namespace NGIN::Editor
                        !input.Presses().empty() || !input.TextInput().empty() || input.Released(Platform::Key::MouseLeft);
             }
 
-            void Present(Controller& app, G::Device& device, ScenePreview& preview)
+            void Present(Controller& app, G::Device& device, ScenePreview& preview, LiveLighting& lighting)
             {
                 if (!width || !height) return;
                 const auto& frame = app.desktop.windows[app.host];
@@ -540,7 +558,7 @@ namespace NGIN::Editor
                 auto acquired = chain->Acquire();
                 if (!acquired && (acquired.error().code == G::ErrorCode::Timeout || SurfaceChanged(acquired.error()))) return;
                 const auto image = Require(std::move(acquired));
-                if (!display) display = std::make_unique<Display>(device, image.desc.format, preview);
+                if (!display) display = std::make_unique<Display>(device, image.desc.format, preview, lighting);
                 if (image.desc.width != width || image.desc.height != height)
                     app.Resize(image.desc.width, image.desc.height);
                 display->Draw(app, image, G::Access::Present);
@@ -557,6 +575,7 @@ namespace NGIN::Editor
         void Window(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
         {
             Platform::Window::UseMonitorScale();
+            LiveLighting lighting(options, device);
             std::array<std::unique_ptr<NativeFrame>, WindowCount> frames;
             bool restored = false;
             if (!options.layout.empty())
@@ -645,6 +664,7 @@ namespace NGIN::Editor
                 app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
                 preview.Update(drawable ? dt : 0.);
+                lighting.Update(app);
                 if (app.replaceWindows)
                 {
                     // A recalled window can share a slot with an unrelated old frame.
@@ -656,7 +676,7 @@ namespace NGIN::Editor
                 {
                     if (!frames[i] || (i && windows[i].root < 0)) continue;
                     app.UseWindow(i);
-                    frames[i]->Present(app, device, preview);
+                    frames[i]->Present(app, device, preview, lighting);
                 }
                 lastPresent = now;
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));

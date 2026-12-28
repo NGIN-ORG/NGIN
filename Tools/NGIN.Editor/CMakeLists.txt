@@ -14,7 +14,7 @@ target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGI
     PRIVATE NGIN::Assets::Cooking)
 add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp src/Previews.cpp src/ScenePreview.cpp)
 target_link_libraries(NGIN.Editor PRIVATE EditorModel NGIN::Base::IO NGIN::Platform NGIN::Renderer::TwoD NGIN::Renderer::ThreeD
-    NGIN::UI::Renderer::Graphics NGIN::Graphics::Vulkan)
+    NGIN::UI::Renderer::Graphics NGIN::Graphics::Vulkan NGIN::ShaderCompiler::Live)
 set(apis vulkan)
 if(WIN32)
     add_subdirectory("${packages}/NGIN.Graphics.Backend.D3D12" d3d12)
@@ -51,6 +51,8 @@ foreach(test Transform Viewport Controller Workspace Docking)
 endforeach()
 
 set(flags)
+add_test(NAME Editor.Shader.Relative COMMAND NGIN.Editor --shader-path example.ps.hlsl)
+set_tests_properties(Editor.Shader.Relative PROPERTIES PASS_REGULAR_EXPRESSION "requires an absolute path")
 add_test(NAME Editor.Preview.Relative COMMAND NGIN.Editor --preview-library relative)
 set_tests_properties(Editor.Preview.Relative PROPERTIES PASS_REGULAR_EXPRESSION "requires an absolute path")
 add_test(NAME Editor.Preview.Flat COMMAND NGIN.Editor --scene "${content}/quad.scene.json" --pack "${pack}"
@@ -63,6 +65,15 @@ if(NGIN_EDITOR_SOFTWARE)
     list(APPEND flags --allow-software)
 endif()
 foreach(api IN LISTS apis)
+    add_test(NAME Editor.${api}.Shader COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
+        --pack "${pack}" --shader-path "${packages}/NGIN.Renderer.3D/shaders/Surface.ps.hlsl" --verify ${flags})
+    set_tests_properties(Editor.${api}.Shader PROPERTIES TIMEOUT 90
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR|Shader rejected")
+    add_test(NAME Editor.${api}.ShaderFallback COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
+        --pack "${pack}" --shader-path "${packages}/NGIN.ShaderCompiler/tests/shaders/Color.ps.hlsl" --verify ${flags})
+    set_tests_properties(Editor.${api}.ShaderFallback PROPERTIES TIMEOUT 90
+        PASS_REGULAR_EXPRESSION "Shader rejected.*unused or duplicate bindings"
+        FAIL_REGULAR_EXPRESSION "Vulkan validation error|D3D12 ERROR")
     add_test(NAME Editor.${api}.Preview COMMAND NGIN.Editor --${api} --scene "${content}/grove.scene.json"
         --pack "${pack}" --preview-library "$<TARGET_FILE:EditorPreviewFixture>" --verify ${flags})
     set_tests_properties(Editor.${api}.Preview PROPERTIES TIMEOUT 90

@@ -40,6 +40,14 @@ namespace
             else if (arg == "--workspace") workspace = next();
             else if (arg == "--product") snapshots.EmplaceBack(next());
             else if (arg == "--extra-3d") { extra = next(); extraPack = next(); }
+            else if (arg == "--shader-path")
+            {
+                if (!options.shaderPath.empty()) throw std::runtime_error("Specify only one live shader");
+                options.shaderPath = next();
+                if (!options.shaderPath.is_absolute() || options.shaderPath.extension() != ".hlsl" ||
+                    options.shaderPath.stem().extension() != ".ps")
+                    throw std::runtime_error("--shader-path requires an absolute path to a trusted .ps.hlsl source");
+            }
             else if (arg == "--preview-library")
             {
                 if (!options.previewLibrary.empty()) throw std::runtime_error("Specify only one preview library");
@@ -110,6 +118,9 @@ namespace
         else if (!scene.empty() && !pack.empty() && workspace.empty() && !snapshots.Size())
             sources.PushBack({scene.filename().string(), {scene, pack}, flat ? Pipeline::TwoD : Pipeline::ThreeD});
         else throw std::runtime_error("Supply --workspace workspace.json --product product.json or --scene file --pack file [--2d]");
+        if (!options.shaderPath.empty() && (inspect || std::ranges::none_of(sources, [](const Source& source)
+            { return source.pipeline == Pipeline::ThreeD; })))
+            throw std::runtime_error("--shader-path needs a 3D source and a display");
         if (!options.previewLibrary.empty())
         {
             if (inspect || (extra.empty() && (scene.empty() || flat)))

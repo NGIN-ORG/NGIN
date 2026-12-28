@@ -23,6 +23,7 @@ namespace NGIN::Editor
         // geometry copies. Both packed streams may be unaligned.
         auto Preview(Assets::MeshView mesh, Assets::TextureView texture, bool flat) -> Image
         {
+            const auto& material = flat ? Assets::MaterialParameters{} : mesh.material.parameters;
             const auto project = [&](UInt32 index) {
                 F32 a[5];
                 std::memcpy(a, mesh.vertices.data() + UIntSize(index) * sizeof(a), sizeof(a));
@@ -74,12 +75,15 @@ namespace NGIN::Editor
                         const auto s = texel(a.u * u + b.u * v + c.u * w, texture.width);
                         const auto t = texel(a.v * u + b.v * v + c.v * w, texture.height);
                         const auto pixel = texture.rgba8.data() + (UIntSize(t) * texture.width + s) * 4;
-                        if (pixel[3] == Byte{}) continue;
+                        const auto alpha = material.baseColor[3] * std::to_integer<unsigned>(pixel[3]);
+                        if (alpha < .5f || alpha < 255 * material.cutoff) continue;
                         depth[at] = z;
-                        result[at][3] = pixel[3];
+                        result[at][3] = Byte(std::lround(alpha));
                         for (int j = 0; j < 3; ++j)
-                            result[at][j] = Byte((std::to_integer<unsigned>(pixel[j]) *
-                                                 std::to_integer<unsigned>(pixel[3]) + 127) / 255);
+                        {
+                            const auto base = material.baseColor[j] * std::to_integer<unsigned>(pixel[j]) / 255;
+                            result[at][j] = Byte(std::lround(alpha * std::min(1.f, base + material.emission[j])));
+                        }
                     }
             }
             return result;

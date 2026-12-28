@@ -8,6 +8,7 @@ param(
     [switch] $Verify,
     [switch] $Validation,
     [switch] $AllowSoftware,
+    [string] $ShaderPath,
     [uint32] $Frames = 0
 )
 
@@ -73,6 +74,7 @@ try {
     }
     if ($Scene -eq '2D') { $flags += '--2d' }
     if ($Validation) { $flags += '--validation' }
+    if ($ShaderPath) { $flags += @('--shader-path', (Resolve-Path -LiteralPath $ShaderPath).Path) }
     if ($AllowSoftware) { $flags += '--allow-software' }
     if ($Verify) { $flags += '--verify' }
     if ($Frames) { $flags += @('--frames', "$Frames") }

@@ -55,6 +55,32 @@ application runs from its stage directory. Refresh the snapshots after
 changing manifests, configurations or workspace membership. Restage a
 player after changing the [asset sources](ngin-assets.md).
 
+## Preview a material or lighting edit
+
+Edit a mesh's [material](ngin-assets.md#author-a-material) in its asset
+source. Press **Ctrl+Shift+R** in a workspace with the source inputs
+available to recook in memory. Look under Details for the template and
+map IDs. Thumbnails reflect base colour, alpha cutoff and emission.
+**Ctrl+R** restores the staged pack. A successful reimport updates the
+viewport without overwriting the pack or the scene.
+
+To experiment with 3D lighting on a trusted checkout, launch with an
+explicit [live fragment shader](ngin-live-shaders.md).
+
+```powershell
+.\Tools\NGIN.Editor\Open-Editor.ps1 -ShaderPath .\Packages\NGIN.Renderer.3D\shaders\Surface.ps.hlsl
+```
+
+The executable accepts `--shader-path` followed by an absolute
+`.ps.hlsl` path. Edits to that stage and its known includes trigger a
+background build. **Ctrl+Shift+F5** requests a fresh build. The last
+working shader stays visible if compilation or resource validation
+fails. Check the status message and console for diagnostics. Keep the
+[3D vertex interface and texture slots](ngin-renderer.md#multiple-views-and-frame-inspection)
+when editing a fragment. This affects the standard cooked 3D viewport.
+The 2D project, meshlet inspection and external forest preview have their
+own lighting paths.
+
 ## How selection works
 
 The [workspace reader](../../Tools/NGIN.Editor/src/Workspace.cpp) requires
