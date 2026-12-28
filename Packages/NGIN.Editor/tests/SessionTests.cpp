@@ -329,6 +329,88 @@ namespace
         Check(session.WorldTransform(4)->Translation().X() == 11, "Cancel group");
     }
 
+    void Prefabs(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session session;
+        const auto path = scratch.Write("linked.json", Source);
+        Require(session.Open(path, pack));
+        Require(session.Select(3));
+        Require(session.InstantiatePrefab());
+        const auto copy = session.Selected();
+        Check(copy && copy != 3 && session.PrefabRoot(copy) == copy && session.Document().objects.Size() == 6,
+              "Linked root or member count");
+        const auto child = session.Document().objects[4].id;
+        Check(session.PrefabRoot(child) == copy && session.PrefabSource(child) == 3 && session.Find(child)->parent == copy &&
+              session.Find(child)->Annotation("tag") == "[1,2]", "Unordered prefab membership");
+        Check(!session.InstantiatePrefab(), "Nested instances allowed");
+        Require(session.Undo());
+        Check(!session.Dirty() && !session.PrefabRoot(copy) && !session.Find(child), "Instance creation undo");
+        Require(session.Redo());
+        auto placement = session.Find(copy)->local;
+        placement(0, 3) += 12;
+        Require(session.SetLocal(placement));
+        Require(session.Select(child));
+        Require(session.Rename("My fir"));
+        const Scene::Tint tint{{.4f,1,.6f,1}};
+        Require(session.BeginEdit());
+        Require(session.PreviewTint(tint));
+        Require(session.Commit());
+        Require(session.Select(UINT64_MAX));
+        Require(session.Rename("Pine"));
+        auto source = session.Find(UINT64_MAX)->local;
+        source(1,3) = 18;
+        Require(session.SetLocal(source));
+        Require(session.SetMesh({}, pack));
+        Require(session.Save());
+        Require(session.Open(path, pack));
+        Require(session.Select(child));
+        Require(session.RefreshPrefab());
+        Check(session.Find(child)->local == source && !session.Find(child)->mesh.value &&
+              session.Find(child)->Name() == "My fir" && session.Find(child)->tint == tint &&
+              session.Find(copy)->local == placement && session.Selected() == child,
+              "Refresh lost an override or missed an inherited field");
+        Require(session.RefreshPrefab());
+        Require(session.Undo());
+        Check(!session.Dirty() && session.Find(child)->mesh.value == 102 && session.Find(child)->local != source,
+              "One refresh step lost its baseline");
+        Require(session.Redo());
+        Require(session.RefreshPrefab(true));
+        Check(session.Find(child)->Name() == "Pine" && session.Find(child)->tint == Scene::Tint{} &&
+              session.Find(copy)->local == placement, "Revert did not preserve root placement");
+        Require(session.Save());
+        Require(session.Open(path, pack));
+        Require(session.Select(copy));
+        Require(session.Duplicate());
+        Check(!session.PrefabRoot(session.Selected()), "Independent duplicate retained template IDs");
+        Require(session.Undo());
+        Require(session.Select(child));
+        Require(session.Reparent(0));
+        Require(session.Select(copy));
+        Check(!session.RefreshPrefab() && !session.Find(child)->parent, "Refresh changed unrelated hierarchy");
+        Require(session.Undo());
+        Require(session.Select(3));
+        Require(session.Delete());
+        Require(session.Save());
+        Require(session.Open(path, pack));
+        Require(session.Select(copy));
+        Check(!session.PrefabSource(child) && !session.RefreshPrefab() && !session.Dirty() && session.Find(child)->Name() == "Pine",
+              "Missing source overwrote flattened objects");
+        Require(session.UnlinkPrefab());
+        Check(!session.PrefabRoot(child) && session.Find(child)->Name() == "Pine", "Unlink lost current properties");
+        Require(session.Undo());
+        Check(session.PrefabRoot(child) == copy, "Unlink undo");
+        Require(session.Create());
+        Check(session.Selected() != 3 && session.Selected() != UINT64_MAX, "Orphan rebound to newly issued ID");
+
+        const auto bad = scratch.Write("bad-link.json",
+            R"({"version":1,"objects":[{"id":11,"ngin.editor.prefab":{"instances":[11],"base":{"version":1,"objects":[{"id":11}]}}}]})");
+        Require(session.Open(bad, pack, true));
+        Require(session.Select(11));
+        Check(!session.RefreshPrefab() && !session.Dirty(), "Self-referential link updated");
+        Require(session.UnlinkPrefab());
+        Check(!session.PrefabRoot(11), "Cannot recover a malformed link");
+    }
+
     void Tint(Scratch& scratch, const Assets::PackView& pack)
     {
         Editor::Session session;
@@ -368,6 +450,7 @@ try
     Structure(scratch, *pack);
     ReparentAndGroup(scratch, *pack);
     Tint(scratch, *pack);
+    Prefabs(scratch, *pack);
     Landscape(scratch, *pack);
     return 0;
 }

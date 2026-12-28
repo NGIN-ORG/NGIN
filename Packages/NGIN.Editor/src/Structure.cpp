@@ -154,35 +154,6 @@ namespace NGIN::Editor
         return indices;
     }
 
-    auto Session::Duplicate() -> Result
-    {
-        if (!m_selected) return Error("Select an object to duplicate");
-        const auto indices = Subtree(m_selected);
-        Containers::FlatHashMap<UInt64, UInt64> copies;
-        copies.Reserve(indices.Size());
-        auto cursor = m_nextId;
-        for (const auto index : indices)
-            copies.Insert(m_document.objects[index].id, AllocateId(cursor));
-
-        Change change;
-        change.selectionAfter = copies.Get(m_selected);
-        for (const auto index : indices)
-        {
-            auto object = m_document.objects[index];
-            if (object.id == m_selected)
-            {
-                if (!object.Name().empty())
-                    if (auto named = object.SetName(std::format("{} Copy", object.Name())); !named) return named;
-            }
-            else object.parent = copies.Get(object.parent);
-            object.id = copies.Get(object.id);
-            change.inserted.PushBack({m_document.objects.Size() + change.inserted.Size(), std::move(object)});
-        }
-        if (auto result = ChangeStructure(std::move(change)); !result) return result;
-        m_nextId = cursor;
-        return {};
-    }
-
     auto Session::Delete() -> Result
     {
         if (!m_selected) return Error("Select an object to delete");

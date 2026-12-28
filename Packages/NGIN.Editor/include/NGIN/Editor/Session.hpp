@@ -28,7 +28,12 @@ namespace NGIN::Editor
         [[nodiscard]] auto Create(std::string_view name = "Object", UInt64 parent = 0) -> Result;
         [[nodiscard]] auto CreateMesh(const Assets::PackView& pack, Assets::AssetId mesh, std::string_view name = "Mesh",
                                       UInt64 parent = 0, const Math::AffineMatrix3D& local = {}) -> Result;
-        [[nodiscard]] auto Duplicate() -> Result;
+        [[nodiscard]] auto Duplicate() -> Result { return CopySubtree(false); }
+        [[nodiscard]] auto InstantiatePrefab() -> Result { return CopySubtree(true); }
+        [[nodiscard]] auto PrefabRoot(UInt64 id) const -> UInt64;
+        [[nodiscard]] auto PrefabSource(UInt64 id) const -> UInt64;
+        [[nodiscard]] auto RefreshPrefab(bool revert = false) -> Result;
+        [[nodiscard]] auto UnlinkPrefab() -> Result;
         [[nodiscard]] auto Delete() -> Result;
         [[nodiscard]] auto Reparent(UInt64 parent) -> Result;
         [[nodiscard]] auto Rename(std::string_view name) -> Result;
@@ -77,12 +82,15 @@ namespace NGIN::Editor
         {
             UInt64 firstChild{}, nextSibling{};
             Math::AffineMatrix3D world;
+            bool prefab{};
         };
 
         auto Propagate(UInt64 id) -> Result;
         auto Apply(UInt64 id, const Math::AffineMatrix3D& local) -> Result;
         auto Index() -> Result;
         auto AllocateId(UInt64& cursor) const -> UInt64;
+        auto CopySubtree(bool linked) -> Result;
+        void ReservePrefabIds();
         auto Subtree(UInt64 root) const -> Containers::Vector<UIntSize>;
         auto Insert(std::string_view name, UInt64 parent, Assets::AssetId mesh, const Math::AffineMatrix3D& local) -> Result;
         auto ReplaceObject(Scene::Object object) -> Result;

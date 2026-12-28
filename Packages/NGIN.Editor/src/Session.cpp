@@ -100,6 +100,7 @@ namespace NGIN::Editor
             largest = std::max(largest, object.id);
         }
         next.m_nextId = largest + 1;
+        next.ReservePrefabIds();
         *this = std::move(next);
         return {};
     }
@@ -113,6 +114,7 @@ namespace NGIN::Editor
         {
             m_indices.Insert(objects[i].id, i);
             m_nodes.EmplaceBack();
+            m_nodes[i].prefab = !objects[i].Annotation("ngin.editor.prefab").empty();
         }
         for (UIntSize i = 0; i < objects.Size(); ++i)
         {

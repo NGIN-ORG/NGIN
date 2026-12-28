@@ -11,6 +11,9 @@
       <Package Name="NGIN.Base" Version="0.1" Public="true">
         <Library Name="IO" />
       </Package>
+      <Package Name="NGIN.Base" Version="0.1">
+        <Library Name="Serialization" />
+      </Package>
     </Uses>
   </Library>
   <Library Name="Inspector">

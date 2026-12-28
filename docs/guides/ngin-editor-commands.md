@@ -98,6 +98,30 @@ The session reserves issued IDs across deletes and discarded redo branches.
 Opening a document starts a new ID history. Discard delayed picks from
 the previous document.
 
+## Linked scene prefabs
+
+`InstantiatePrefab()` creates a linked copy of the selected subtree at its
+current placement. The original, in the same scene, is its source.
+`PrefabRoot(id)` identifies the root of a linked copy from any of its
+members. `PrefabSource(id)` reads its baseline and returns the original root
+ID or zero if the source is missing. Cache that lookup until the structure
+revision changes.
+
+Use `RefreshPrefab()` on the instance to inherit name, mesh, tint and
+descendant local transforms. Each property is compared independently to the
+previous source value. Changed properties on the copy survive. Root placement
+always belongs to the instance. Use `RefreshPrefab(true)` to revert those
+overrides, or `UnlinkPrefab()` to keep current values and end inheritance.
+Each operation is one undo step. A plain duplicate is an independent copy.
+
+The instance root carries an optional `ngin.editor.prefab` authoring
+annotation. The runtime sees ordinary scene objects. Links cannot nest.
+Refreshing requires the original source hierarchy and the original parent
+relationships for all linked members. Missing or reparented members, source
+structure changes and malformed links leave the scene untouched. Restore
+the original hierarchy or unlink the copy to continue editing independently.
+Deleting a source does not delete its copies.
+
 ## Build a reflected inspector
 
 Select the optional `Inspector` library to use
