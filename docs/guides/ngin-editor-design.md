@@ -53,3 +53,14 @@ Wheel input then adjusts flight speed. The speed readout is visible only
 during flight. Releasing Shift returns the same camera to orbit control.
 For close work, ordinary zoom keeps the point on the focus plane beneath
 the cursor in both perspective and orthographic views.
+
+## Changing tasks
+
+[Unity's saved workspace layouts](https://docs.unity3d.com/6000.0/Documentation/Manual/CustomizingYourWorkspace.html)
+informed the two additional arrangements for landscape and render inspection.
+NGIN keeps one explicit bookmark independently from the layout saved on
+exit, so switching to another arrangement leaves the user's setup available.
+Restoring it keeps the main window on the current monitor. Floating windows
+are placed again at their own saved positions and reacquire their scale.
+Tests exercise the minimum panel sizes at fractional scale and a negative
+desktop origin. See [Microsoft's guidance on DPI changes](https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows).

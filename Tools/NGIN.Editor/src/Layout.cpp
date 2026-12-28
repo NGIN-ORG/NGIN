@@ -202,7 +202,13 @@ namespace NGIN::Editor
         if (menu == Action::WindowMenu)
         {
             for (int i = 0; i < PanelCount; ++i) append(Action::Show, true, i);
+            y += 6;
+            append(Action::Arrange, !camera.orthographic, UInt64(Arrangement::Terrain));
+            append(Action::Arrange, true, UInt64(Arrangement::Rendering));
             append(Action::ResetLayout, true);
+            y += 6;
+            append(Action::SaveLayout, !layoutBookmark.empty());
+            append(Action::RecallLayout, bookmarkAvailable);
         }
         else
         {

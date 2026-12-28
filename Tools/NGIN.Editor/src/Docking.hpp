@@ -3,6 +3,7 @@
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Platform/Window.hpp>
 #include <array>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -10,6 +11,7 @@ namespace NGIN::Editor
 {
     enum class Panel { View, Tree, Inspector, Projects, Assets, Details, Landscape, Count };
     enum class Zone { Tab, Left, Right, Top, Bottom, Outside };
+    enum class Arrangement { Default, Terrain, Rendering };
     constexpr int PanelCount = int(Panel::Count);
     constexpr int WindowCount = PanelCount + 1;
     constexpr int NodeCount = 2 * PanelCount - 1;
@@ -61,6 +63,7 @@ namespace NGIN::Editor
     {
     public:
         Desktop();
+        void ArrangeFor(Arrangement task);
         [[nodiscard]] auto HostOf(Panel panel) const -> int;
         [[nodiscard]] auto GroupOf(Panel panel) const -> int;
         [[nodiscard]] auto Arrange(int host) const -> Layout;
@@ -75,6 +78,8 @@ namespace NGIN::Editor
         void ReturnWindow(int host);
         [[nodiscard]] auto Save() const -> std::string;
         auto Restore(std::string_view data) -> bool;
+        [[nodiscard]] auto SaveTo(const std::filesystem::path& path) const -> bool;
+        auto LoadFrom(const std::filesystem::path& path) -> bool;
 
         std::array<DockWindow, WindowCount> windows{};
         std::array<DockNode, NodeCount> nodes{};

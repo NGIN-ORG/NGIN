@@ -60,6 +60,21 @@ namespace
             RoundTrip(d);
         }
         Check(d.Restore(start), "Defaults not restored");
+        d.windows[0].bounds = {-1840, 100, 1720, 850, 1.75f};
+        d.ArrangeFor(Arrangement::Terrain);
+        const auto terrain = d.Arrange(0);
+        const auto land = d.GroupOf(Panel::Landscape);
+        Check(d.windows[0].bounds.x == -1840 && d.windows[0].bounds.scale == 1.75f && land >= 0 &&
+              d.nodes[land].active == Panel::Landscape && terrain.areas[land].h >= 362 &&
+              terrain.areas[d.GroupOf(Panel::View)].w > terrain.areas[land].w, "Terrain layout at high DPI");
+        RoundTrip(d);
+        d.ArrangeFor(Arrangement::Rendering);
+        Check(d.nodes[d.GroupOf(Panel::Assets)].active == Panel::Assets &&
+              d.nodes[d.GroupOf(Panel::Details)].active == Panel::Details, "Renderer layout");
+        RoundTrip(d);
+        d.ArrangeFor(Arrangement::Default);
+        Check(d.HostOf(Panel::Landscape) < 0 && d.windows[0].bounds.width == 1720, "Restored frame placement");
+        Check(d.Restore(start), "Defaults not restored");
         auto invalid = d;
         invalid.nodes[invalid.windows[0].root].first = invalid.windows[0].root;
         Check(!d.Restore(invalid.Save()) && d.Save() == start, "Cyclic split accepted");

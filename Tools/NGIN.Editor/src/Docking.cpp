@@ -1,7 +1,10 @@
 #include "Docking.hpp"
 
+#include <NGIN/IO/FileSystemUtilities.hpp>
+#include <NGIN/IO/LocalFileSystem.hpp>
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -22,9 +25,11 @@ namespace NGIN::Editor
             {
                 if (tab == Panel::Inspector) size = {std::max(size.w, 250.f), std::max(size.h, 252.f)};
                 if (tab == Panel::View) size = {std::max(size.w, 332.f), std::max(size.h, 208.f)};
+                if (tab == Panel::Landscape) size = {std::max(size.w, 240.f), std::max(size.h, 368.f)};
+                if (tab == Panel::Details) size.w = std::max(size.w, 246.f);
                 if (tab == Panel::Tree || tab == Panel::Assets) size.w = std::max(size.w, 202.f);
             }
-            size.w = std::max(size.w, float(node.tabs.Size()) * 57 + Tools);
+            size.w = std::max(size.w, float(node.tabs.Size()) * 68 + Tools);
             return size;
         }
 
@@ -62,6 +67,33 @@ namespace NGIN::Editor
         nodes[nodes[windows[0].root].first].ratio = .72f;
         Dock(Panel::Assets, {0, GroupOf(Panel::Projects), Zone::Tab});
         Activate(Panel::Projects);
+    }
+
+    void Desktop::ArrangeFor(Arrangement task)
+    {
+        const auto bounds = windows[0].bounds;
+        *this = {};
+        windows[0].bounds = bounds;
+        if (task == Arrangement::Default) return;
+
+        // Keep the viewport, inspector and project switcher reachable. The
+        // terrain layout frees the entire left side for the scene.
+        if (task == Arrangement::Terrain)
+        {
+            Hide(Panel::Tree);
+            Hide(Panel::Assets);
+            Hide(Panel::Projects);
+            nodes[windows[0].root].ratio = .71f;
+            const auto inspector = GroupOf(Panel::Inspector);
+            for (auto panel : {Panel::Tree, Panel::Projects, Panel::Landscape})
+                Dock(panel, {0, inspector, Zone::Tab});
+        }
+        else
+        {
+            Dock(Panel::Details, {0, GroupOf(Panel::Inspector), Zone::Tab});
+            Activate(Panel::Assets);
+            nodes[nodes[windows[0].root].first].ratio = .49f;
+        }
     }
 
     auto Desktop::Allocate(Panel panel) -> int
@@ -350,6 +382,23 @@ namespace NGIN::Editor
             stream << '\n';
         }
         return stream.str();
+    }
+
+    auto Desktop::SaveTo(const std::filesystem::path& path) const -> bool
+    {
+        const auto name = path.generic_u8string();
+        const IO::Path file{std::string_view(reinterpret_cast<const char*>(name.data()), name.size())};
+        IO::LocalFileSystem files;
+        return IO::WriteAllTextAtomic(files, file, Save()).has_value();
+    }
+
+    auto Desktop::LoadFrom(const std::filesystem::path& path) -> bool
+    {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) return false;
+        std::array<char, 8193> data{};
+        file.read(data.data(), data.size());
+        return !file.bad() && Restore({data.data(), UIntSize(file.gcount())});
     }
 
     auto Desktop::Restore(std::string_view data) -> bool

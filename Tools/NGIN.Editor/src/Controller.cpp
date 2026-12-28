@@ -156,6 +156,7 @@ namespace NGIN::Editor
         overlay = {};
         frozen = false;
         previewLit = previewAvailable = flying = false;
+        groundHeight = nullptr;
         matrix = false;
         scroll = assetScroll = 0;
         inspectorOffset = 0;

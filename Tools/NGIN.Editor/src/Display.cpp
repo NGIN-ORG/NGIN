@@ -491,12 +491,13 @@ namespace NGIN::Editor
             bool restored = false;
             if (!options.layout.empty())
             {
-                std::ifstream file(options.layout, std::ios::binary);
-                if (file)
+                app.layoutBookmark = options.layout;
+                app.layoutBookmark += ".saved";
+                std::error_code error;
+                app.bookmarkAvailable = std::filesystem::is_regular_file(app.layoutBookmark, error);
+                if (std::filesystem::exists(options.layout, error))
                 {
-                    std::array<char, 8193> data{};
-                    file.read(data.data(), data.size());
-                    restored = app.desktop.Restore({data.data(), UIntSize(file.gcount())});
+                    restored = app.desktop.LoadFrom(options.layout);
                     if (!restored) app.message = "Saved layout is invalid. The default layout has been restored.";
                 }
             }
@@ -571,6 +572,13 @@ namespace NGIN::Editor
                 // A detached viewport can still be visible with the main frame minimized.
                 app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
+                if (app.replaceWindows)
+                {
+                    // A recalled window can share a slot with an unrelated old frame.
+                    // Retire that swapchain before placing its replacement.
+                    for (int i = 1; i < WindowCount; ++i) if (frames[i]) close(i);
+                    app.replaceWindows = false;
+                }
                 for (int i = 0; i < WindowCount; ++i)
                 {
                     if (!frames[i] || (i && windows[i].root < 0)) continue;
@@ -588,13 +596,8 @@ namespace NGIN::Editor
                     throw std::runtime_error("Native dock round trip failed");
                 std::cout << auxiliaryPresents << " floating window presents, panels returned to main frame\n";
             }
-            if (!options.layout.empty())
-            {
-                std::ofstream file(options.layout, std::ios::binary | std::ios::trunc);
-                file << app.desktop.Save();
-                file.close();
-                if (!file) std::cerr << "Could not persist editor layout\n";
-            }
+            if (!options.layout.empty() && !app.desktop.SaveTo(options.layout))
+                std::cerr << "Could not persist editor layout\n";
             std::cout << total << " editor frames presented\n";
         }
     }

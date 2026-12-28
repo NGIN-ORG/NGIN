@@ -79,6 +79,18 @@ unchanged, [work on a disposable copy](../../docs/guides/ngin-editor-workspace.m
 The same guide explains how to pass other CLI snapshots or use
 `--scene <path> --pack <path>` directly. Append `--2d` for a 2D file.
 
+### Change layouts
+
+Choose **Window → Save my layout** to bookmark the current groups, splits
+and floating windows. **My layout** restores that arrangement and keeps the
+main window where you placed it. The bookmark persists across restarts in
+`.ngin-editor-layout.saved` alongside the last session's layout.
+
+Use **Ctrl+8** for a large perspective viewport beside the terrain tools.
+Use **Ctrl+9** for assets, hierarchy and GPU inspection. **Ctrl+0** returns
+to the default layout. These commands leave edits and camera position
+untouched. Bounded and offscreen runs never write desktop settings.
+
 ## Try a round trip
 
 1. Select **Grove** in the hierarchy. Drag its red arrow and release. All

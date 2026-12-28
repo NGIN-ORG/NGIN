@@ -73,13 +73,36 @@ namespace NGIN::Editor
         case Action::DockBack: desktop.Hide(panel); desktop.Show(panel); break;
         case Action::WindowMenu: case Action::EditMenu: menu = action; menuHost = host; break;
         case Action::Show: desktop.Show(panel); break;
-        case Action::ResetLayout:
+        case Action::SaveLayout:
         {
-            const auto b = desktop.windows[0].bounds;
-            desktop = {};
-            desktop.windows[0].bounds = b;
+            if (!layoutBookmark.empty() && desktop.SaveTo(layoutBookmark))
+            {
+                bookmarkAvailable = true;
+                message = "Layout saved. Choose My layout in Window to restore it.";
+            }
+            else message = "Could not save your layout";
             break;
         }
+        case Action::RecallLayout:
+        {
+            const auto main = desktop.windows[0].bounds;
+            if (layoutBookmark.empty() || !desktop.LoadFrom(layoutBookmark))
+            {
+                message = "Cannot read the saved layout. Kept the current windows.";
+                break;
+            }
+            desktop.windows[0].bounds = main;
+            replaceWindows = true;
+            message.clear();
+            UseWindow(0);
+            break;
+        }
+        case Action::Arrange: case Action::ResetLayout:
+            if (action == Action::Arrange && camera.orthographic && id == UInt64(Arrangement::Terrain)) break;
+            desktop.ArrangeFor(action == Action::Arrange ? Arrangement(id) : Arrangement::Default);
+            message.clear();
+            UseWindow(0);
+            break;
         case Action::Create: Apply(doc.Create()); break;
         case Action::Duplicate: if (doc.Selected()) Apply(doc.Duplicate()); break;
         case Action::Delete: if (doc.Selected()) Apply(doc.Delete()); break;
@@ -242,6 +265,8 @@ namespace NGIN::Editor
         {
             if (pressed(Key::R)) { Invoke(Action::ReloadAssets); return true; }
             if (pressed(Key::Digit0)) { Invoke(Action::ResetLayout); return true; }
+            if (pressed(Key::Digit8)) { Invoke(Action::Arrange, UInt64(Arrangement::Terrain)); return true; }
+            if (pressed(Key::Digit9)) { Invoke(Action::Arrange, UInt64(Arrangement::Rendering)); return true; }
             for (int i = 0; i < PanelCount; ++i)
                 if (pressed(Key(int(Key::Digit1) + i))) { Invoke(Action::Show, i); return true; }
             if (pressed(Key::Space))

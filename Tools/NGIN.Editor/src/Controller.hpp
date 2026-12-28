@@ -45,7 +45,7 @@ namespace NGIN::Editor
     {
         None, Select, Project, Save, Reload, Undo, Redo, Play, Pause, Step, Grid, Frame, Matrix, Field,
         Reset, Close, SaveFirst, Discard, Cancel,
-        Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, ResetLayout, DockBack,
+        Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, SaveLayout, RecallLayout, Arrange, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview
@@ -96,6 +96,7 @@ namespace NGIN::Editor
         Overlay overlay{};
         bool frozen{};
         bool previewAvailable{}, previewLit{}, flying{};
+        float (*groundHeight)(float, float, const NGIN::Scene::Landscape&){};
         F64 flightSpeed{8};
         Camera frozenCamera;
         Viewport frozenViewport;
@@ -105,6 +106,8 @@ namespace NGIN::Editor
         [[nodiscard]] auto Naming() const -> bool { return m_naming; }
         [[nodiscard]] auto Area(Panel panel) const -> Rect { return panels[int(panel)]; }
         Desktop desktop;
+        std::filesystem::path layoutBookmark;
+        bool bookmarkAvailable{}, replaceWindows{};
         Editor::Layout layout;
         Rect panels[PanelCount]{};
         int host{}, inputHost{}, menuHost{};

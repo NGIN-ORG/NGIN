@@ -350,6 +350,26 @@ namespace
         click(Action::ResetLayout);
         Check(app.Area(Panel::Inspector).w > 0 && app.Area(Panel::View).w > 0 && app.Snapshot() == saved,
               "Layout reset changed the document");
+        app.layoutBookmark = fs::path(scratch) / "my.layout";
+        app.Invoke(Action::Float, UInt64(Panel::Assets));
+        const auto bookmarked = app.desktop.Save();
+        click(Action::WindowMenu);
+        click(Action::SaveLayout);
+        Check(app.bookmarkAvailable && fs::is_regular_file(app.layoutBookmark), "Layout bookmark save");
+        input.Set(Key::Control, true);
+        key(Key::Digit8);
+        Check(app.Area(Panel::Landscape).w && app.Area(Panel::View).w, "Terrain layout shortcut");
+        key(Key::Digit9);
+        input.Set(Key::Control, false);
+        Check(app.Area(Panel::Details).w && app.Area(Panel::Assets).w, "Render layout shortcut");
+        click(Action::WindowMenu);
+        click(Action::RecallLayout);
+        Check(app.replaceWindows && app.desktop.Save() == bookmarked && !app.Document().Dirty(),
+              "Recall lost floating windows or changed scene state");
+        fs::copy_file(edited, app.layoutBookmark, fs::copy_options::overwrite_existing);
+        app.Invoke(Action::RecallLayout);
+        Check(app.desktop.Save() == bookmarked && app.message.starts_with("Cannot read"),
+              "Invalid layout bookmark replaced the current workspace");
     }
 }
 

@@ -733,9 +733,15 @@ namespace NGIN::Editor
                 Layer();
                 const bool windows = app.menu == Action::WindowMenu;
                 const auto x = windows ? 144.f : 94.f;
-                const auto length = 31.f * (windows ? PanelCount+1 : 7);
+                const auto last = app.controls.Size() ? app.controls[app.controls.Size() - 1].box : Viewport{};
+                const auto length = float(last.y + last.height - 46);
                 Box(x-3, 44, 230, length+7, Ink(0x0d0e0d), 3);
                 Box(x-2, 45, 228, length+4, Pane, 2);
+                if (windows)
+                {
+                    Box(x+8, 49+31*PanelCount, 208, 1, Line);
+                    Box(x+8, 55+31*(PanelCount+3), 208, 1, Line);
+                }
                 for (const auto& c : app.controls)
                 {
                     if (!c.popup) continue;
@@ -750,6 +756,12 @@ namespace NGIN::Editor
                         key = std::format("Ctrl {}", c.id+1);
                         break;
                     case Action::ResetLayout: name = "Reset layout"; key = "Ctrl 0"; break;
+                    case Action::Arrange:
+                        if (c.id == UInt64(Arrangement::Terrain)) { name = "Terrain layout"; key = "Ctrl 8"; }
+                        else { name = "Render layout"; key = "Ctrl 9"; }
+                        break;
+                    case Action::SaveLayout: name = "Save my layout"; break;
+                    case Action::RecallLayout: name = "My layout"; break;
                     case Action::Create: name = "New object"; key = "Ctrl N"; break;
                     case Action::Rename: name = "Rename"; key = "F2"; break;
                     case Action::Duplicate: name = "Duplicate"; key = "Ctrl D"; break;
