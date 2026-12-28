@@ -40,16 +40,29 @@ landmarks. The editor uses a lighter cooked preview of the same geometry.
 
 ## Paint and preview the route
 
-Open **Window → Landscape** (Ctrl+7) in a 3D scene. The square is a top-down
-map centered on the world origin, with +X right and +Z down. White marks
-indicate mesh origins and the amber path connects camera keys. Scroll to
-change the map width from 8 m to 1024 m. Choose Raise, Lower, Grow or Clear,
-adjust radius and drag. Escape cancels. Release to record one undo step.
-The map previews the height and density field with sample dots. The forest
-player generates the final foliage. The wind multiplier is also saved.
+Open **Window → Landscape** (Ctrl+7) in a 3D scene. Ctrl+8 gives the scene
+and map their own layout. White marks show mesh origins, the amber path
+connects camera keys and blue lines mark the eye and field of view. North is
+−Z and east is +X. The map shows the edited height field with shaded
+relief, contour lines and density samples. A connected terrain provider
+adds its ground elevation. The player generates the final foliage.
+
+- Scroll over the map to zoom around the pointer from 8 m to 1024 m.
+  Middle drag pans. **Eye** centers on the current camera. **Origin** returns
+  to the 64 m map at the world origin. Ctrl-click jumps the camera focus
+  to the terrain under the pointer.
+- Choose Raise, Lower, Grow or Clear, adjust the radius and drag on the map.
+  Height controls the displacement per stamp for Raise and Lower. The wind
+  multiplier applies to the whole landscape. Clear excludes procedural
+  vegetation in the painted area.
+- Press **B** or choose **Scene brush** to paint in the viewport. The ring
+  follows the ground. Without a terrain provider the base is the XZ plane.
+  Picking samples the original surface throughout a stroke. Escape cancels.
+  Release to record one undo step. B returns to object editing.
 
 Click or drag the camera strip to choose a time. Orbit, pan and zoom the
-scene, then choose Set key. Keys snap to the playhead within five pixels.
+scene, adjust the vertical field of view with Lens, then choose Set key.
+Keys snap to the playhead within five pixels.
 Replace or Delete edits the current key. Preview runs the track at 60 ticks
 per second. The strip extends beyond the last key for longer recordings.
 Save, then launch the forest player from the repository root with
@@ -90,6 +103,8 @@ Use **Ctrl+8** for a large perspective viewport beside the terrain tools.
 Use **Ctrl+9** for assets, hierarchy and GPU inspection. **Ctrl+0** returns
 to the default layout. These commands leave edits and camera position
 untouched. Bounded and offscreen runs never write desktop settings.
+Pass `--terrain-layout` to a 3D editor window or `--capture` invocation
+to start with the terrain layout and ignore saved preferences.
 
 ## Try a round trip
 

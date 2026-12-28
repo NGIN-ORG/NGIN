@@ -1,4 +1,5 @@
 #include "Previews.hpp"
+#include "Controller.hpp"
 
 #include <algorithm>
 #include <array>
@@ -85,8 +86,97 @@ namespace NGIN::Editor
         }
     }
 
+    struct Previews::Map
+    {
+        static constexpr int Side = 160;
+        UI::TextureHandle image{};
+        UInt64 generation{};
+        bool terrain{};
+        float extent{};
+        Math::Vector2D center{};
+        Containers::Vector<Scene::Stroke> strokes;
+        std::array<F32, Side * Side> heights{};
+        std::array<Scene::Surface, Side * Side> surface{};
+        std::array<std::array<UInt8, 4>, Side * Side> pixels{};
+
+        auto Update(const Controller& app) -> bool
+        {
+            const auto& input = app.SurfacePreview().strokes;
+            if (generation == app.Generation() && terrain == bool(app.groundHeight) &&
+                center == app.land.center && extent == app.land.extent && std::ranges::equal(strokes, input))
+                return false;
+            generation = app.Generation();
+            terrain = bool(app.groundHeight);
+            center = app.land.center;
+            extent = app.land.extent;
+            strokes = input;
+
+            const float pitch = extent / Side;
+            const auto position = [&](int i) { return (i + .5f) * pitch - extent / 2; };
+            // A single UI texture holds the relief and contour lines. Camera and
+            // brush marks are drawn separately, so a moving eye needs no upload.
+            Scene::Landscape row;
+            for (int j = 0; j < Side; ++j)
+            {
+                const auto z = F32(center.Y()) + position(j);
+                row.strokes.Clear();
+                for (const auto& stroke : strokes)
+                    if (std::abs(z - stroke.z) < stroke.radius) row.strokes.PushBack(stroke);
+                for (int i = 0; i < Side; ++i)
+                {
+                    const auto x = F32(center.X()) + position(i);
+                    const auto at = j * Side + i;
+                    surface[at] = row.Sample(x, z);
+                    heights[at] = surface[at].raise + (terrain ? app.groundHeight(x, z, {}) : 0.f);
+                }
+            }
+            const auto contour = std::clamp(extent / 128, .25f, 4.f);
+            for (int j = 0; j < Side; ++j)
+                for (int i = 0; i < Side; ++i)
+                {
+                    const int at = j * Side + i;
+                    const auto h = heights[at], left = heights[at - (i != 0)], top = heights[at - (j ? Side : 0)];
+                    const float dx = (h - left) / pitch, dz = (h - top) / pitch;
+                    const float light = std::clamp((.55f + .62f * dx + .56f * dz) /
+                                                   std::sqrt(1 + dx * dx + dz * dz), 0.f, 1.f);
+                    const auto band = std::floor(h / contour);
+                    const bool line = std::floor(left / contour) != band || std::floor(top / contour) != band;
+                    const float relief = (light - .5f) * 52 + (line ? 13 : 0);
+                    const auto& sample = surface[at];
+                    const float warm = std::clamp(sample.raise, -1.f, 1.f);
+                    const auto channel = [&](float c) { return UInt8(std::clamp(c + relief, 0.f, 255.f)); };
+                    pixels[at] = sample.exclude ? std::array<UInt8, 4>{channel(109),channel(65),channel(49),255} :
+                        std::array<UInt8, 4>{channel(45+warm*38), channel(69+27*(sample.cover-1)), channel(60-warm*36), 255};
+                }
+            return true;
+        }
+    };
+
+    Previews::Previews(UI::IRenderBackend& backend) : m_backend(backend) {}
+
+    auto Previews::Relief(const Controller& app) -> UI::TextureHandle
+    {
+        constexpr auto side = Map::Side;
+        if (!m_map)
+        {
+            const auto texture = m_backend.CreateTexture({{side, side}});
+            if (!texture) return {};
+            m_map = std::make_unique<Map>();
+            m_map->image = *texture;
+        }
+        if (m_map->Update(app) && !m_backend.UpdateTexture(m_map->image,
+                {{0, 0, side, side}, side * 4, std::as_bytes(std::span(m_map->pixels))}))
+        {
+            (void)m_backend.DestroyTexture(m_map->image);
+            m_map.reset();
+            return {};
+        }
+        return m_map->image;
+    }
+
     Previews::~Previews()
     {
+        if (m_map) (void)m_backend.DestroyTexture(m_map->image);
         for (auto& item : m_items) (void)m_backend.DestroyTexture(item.image);
     }
 

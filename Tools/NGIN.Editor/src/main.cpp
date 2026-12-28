@@ -23,7 +23,7 @@ namespace
         return std::move(*bytes);
     }
 
-    auto Sources(int argc, char** argv, Options& options, bool& inspect) -> Containers::Vector<Source>
+    auto Sources(int argc, char** argv, Options& options, bool& inspect, bool& terrain) -> Containers::Vector<Source>
     {
         fs::path scene, pack, workspace, extra, extraPack;
         Containers::Vector<fs::path> snapshots;
@@ -51,6 +51,7 @@ namespace
             else if (arg == "--inspect-scene") inspect = true;
             else if (arg == "--verify") options.verify = true;
             else if (arg == "--verify-docking") options.verifyDocking = true;
+            else if (arg == "--terrain-layout") terrain = true;
             else if (arg == "--capture") options.capture = next();
             else if (arg == "--frames")
             {
@@ -68,7 +69,9 @@ namespace
                 throw std::runtime_error("--verify-docking is a standalone window test");
             options.frames = 24;
         }
-        if (options.device.presentation && !options.frames)
+        if (terrain && (options.verify || options.verifyDocking || inspect || flat))
+            throw std::runtime_error("--terrain-layout requires a 3D window or capture");
+        if (options.device.presentation && !options.frames && !terrain)
         {
             const auto directory = workspace.empty() ? fs::current_path() : fs::absolute(workspace).parent_path();
             options.layout = directory / ".ngin-editor-layout";
@@ -124,8 +127,9 @@ int main(int argc, char** argv)
 try
 {
     NGIN::Editor::Options options;
-    bool inspect{};
-    NGIN::Editor::Controller app(Sources(argc, argv, options, inspect));
+    bool inspect{}, terrain{};
+    NGIN::Editor::Controller app(Sources(argc, argv, options, inspect, terrain));
+    if (terrain) app.Invoke(Action::Arrange, UInt64(Arrangement::Terrain));
     if (inspect) Report(app);
     else Run(app, options);
     return 0;

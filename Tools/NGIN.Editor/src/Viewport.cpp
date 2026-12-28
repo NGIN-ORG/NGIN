@@ -146,6 +146,15 @@ namespace NGIN::Editor
         return focus + Orientation(*this).back * distance;
     }
 
+    auto Camera::Direction(Viewport v, Math::Vector2D point) const -> Math::Vector3D
+    {
+        const auto [right, up, back] = Orientation(*this);
+        if (orthographic || !Valid(v)) return -back;
+        const auto offset = right * (point.X() - v.x - .5 * v.width) +
+                            up * (v.y + .5 * v.height - point.Y());
+        return offset * (2 * std::tan(fov / 2) / v.height) - back;
+    }
+
     auto Camera::ViewProjection(Viewport v) const -> Math::Matrix4F
     {
         return Math::Matrix4F{Projection(*this, v)};

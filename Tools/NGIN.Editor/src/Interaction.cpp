@@ -123,7 +123,7 @@ namespace NGIN::Editor
             break;
         case Action::ClearMesh: Apply(doc.SetMesh({}, m_scene->pack)); break;
         case Action::Snap: snap = !snap; break;
-        case Action::Mode: tool = Tool(id); break;
+        case Action::Mode: tool = Tool(id); land.paintScene = false; break;
         default: break;
         }
     }
@@ -278,19 +278,49 @@ namespace NGIN::Editor
         }
         if (!Playing())
         {
+            if (!ctrl && pressed(Key::B) && !camera.orthographic) { Invoke(Action::TerrainMode); return true; }
+            if (pressed(Key::Escape) && PaintInScene()) { land.paintScene = false; return true; }
             if (ctrl && pressed(Key::D)) { Invoke(Action::Duplicate); return true; }
             if (ctrl && pressed(Key::N)) { Invoke(Action::Create); return true; }
             if (pressed(Key::Delete)) { Invoke(Action::Delete); return true; }
             if (pressed(Key::F2)) { Invoke(Action::Rename); return true; }
-            if (!ctrl && pressed(Key::W)) tool = Tool::Move;
-            if (!ctrl && pressed(Key::E)) tool = Tool::Rotate;
-            if (!ctrl && pressed(Key::R)) tool = Tool::Scale;
+            if (!ctrl && pressed(Key::W)) Invoke(Action::Mode, UInt64(Tool::Move));
+            if (!ctrl && pressed(Key::E)) Invoke(Action::Mode, UInt64(Tool::Rotate));
+            if (!ctrl && pressed(Key::R)) Invoke(Action::Mode, UInt64(Tool::Scale));
             if (!ctrl && pressed(Key::X)) snap = !snap;
+        }
+        if (hit.action == Action::Surface && hit.enabled)
+        {
+            if (input.Down(Key::MouseMiddle) || input.wheel)
+            {
+                if (input.Down(Key::MouseMiddle) && !pressed(Key::MouseMiddle))
+                    land.center -= Vector2D{input.deltaX, input.deltaY} * (land.extent / (scale * hit.box.width));
+                const auto before = MapPoint(hit.box, mouse);
+                land.extent = std::clamp(land.extent * std::exp2(-input.wheel), 8.f, 1024.f);
+                land.center += before - MapPoint(hit.box, mouse);
+                return true;
+            }
+            if (ctrl && click)
+            {
+                land.running = false;
+                const auto p = MapPoint(hit.box, mouse);
+                camera.focus = Math::Vector3D{p.X(), Ground(F32(p.X()), F32(p.Y())), p.Y()};
+                camera.pitch = std::max(.45, camera.pitch);
+                camera.distance = std::clamp(camera.distance, 6., 80.);
+                return true;
+            }
+        }
+        if (click && PaintInScene() && viewport.Contains(mouse))
+        {
+            land.running = false;
+            m_drag = {Action::Surface, 1, viewport};
+            land.preview = Document().Document().landscape;
+            m_moved = m_continuousStroke = false;
+            PaintLandscape(!held, false);
+            return true;
         }
         if (input.wheel && !viewport.Contains(mouse))
         {
-            if (hit.action == Action::Surface)
-                land.extent = std::clamp(land.extent * (input.wheel > 0 ? .5f : 2.f), 8.f, 1024.f);
             if (Area(Panel::Tree).Contains(x,y)) scroll = Offset(scroll, input.wheel, m_scene->rows.Size(), HierarchyCapacity());
             if (Area(Panel::Projects).Contains(x,y)) projectScroll = Offset(projectScroll, input.wheel, sources.Size(), Capacity(Panel::Projects));
             if (Area(Panel::Assets).Contains(x,y)) assetScroll = Offset(assetScroll, input.wheel, m_scene->meshes.Size(), Capacity(Panel::Assets));
@@ -303,7 +333,7 @@ namespace NGIN::Editor
             land.running = false;
             m_drag = hit;
             if (hit.action == Action::Surface) land.preview = Document().Document().landscape;
-            m_moved = false;
+            m_moved = m_continuousStroke = false;
             PaintLandscape(!held, false);
             return true;
         }

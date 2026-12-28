@@ -301,6 +301,29 @@ namespace NGIN::Editor
     void Gizmo(const Controller& app, UI::PaintContext& paint)
     {
         if (!app.viewport.width) return;
+        if (app.land.running || app.flying) return;
+        if (app.PaintInScene())
+        {
+            if (app.host != app.inputHost) return;
+            const auto center = app.TerrainHit(app.mouse);
+            if (!center) return;
+            Utilities::Optional<Vector2D> prior;
+            for (int i = 0; i <= 80; ++i)
+            {
+                const auto angle = i * (2 * std::numbers::pi / 80);
+                const auto x = center->X() + app.land.radius * std::cos(angle);
+                const auto z = center->Y() + app.land.radius * std::sin(angle);
+                const auto here = app.camera.Project(app.viewport, Vector3D{x, app.Ground(F32(x), F32(z)), z});
+                if (prior && here && app.viewport.Contains(*here) && app.viewport.Contains(*prior))
+                {
+                    paint.Line(Point(*prior), Point(*here), 4, Ink(0x171916, .75f));
+                    paint.Line(Point(*prior), Point(*here), 2, Ink(0xffbf72));
+                }
+                prior = here;
+            }
+            Disc(paint, app.mouse, 2.5f, Ink(0xffbf72));
+            return;
+        }
         const auto group = app.desktop.GroupOf(Panel::Details);
         if (group >= 0 && app.desktop.nodes[group].active == Panel::Details)
         {

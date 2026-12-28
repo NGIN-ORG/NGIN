@@ -85,6 +85,56 @@ namespace
               "Cross-cell drag did not fill intermediate scatter samples");
         click(Action::Undo);
         Check(!doc.Dirty() && !doc.Document().landscape.strokes.Size(), "Drag must undo in one step");
+        move(center + Math::Vector2D{60,0});
+        input.wheel = 1;
+        send();
+        Check(app.land.center.X() > 5 && app.land.extent == 32, "Cursor-anchored map zoom");
+        const auto zoomed = app.land.center;
+        input.Set(Key::MouseMiddle, true);
+        send();
+        move(center);
+        send();
+        input.Set(Key::MouseMiddle, false);
+        send();
+        Check(app.land.center.X() > zoomed.X(), "Map pan");
+        app.groundHeight = [](float x, float z, const Scene::Landscape& land) {
+            return 3.f + land.Sample(x, z).raise;
+        };
+        input.Set(Key::Control, true);
+        key(Key::MouseLeft);
+        input.Set(Key::Control, false);
+        Check(Math::Distance(app.camera.focus, Math::Vector3D{app.land.center.X(), 3, 0}) < .001,
+              "Jump to map point failed to sample terrain");
+        click(Action::Brush, 0);
+        click(Action::Strength, 1);
+        key(Key::B);
+        const auto view = app.viewport;
+        const auto aim = Math::Vector2D{view.x+.5*view.width,view.y+.5*view.height};
+        const auto point = app.TerrainHit(aim);
+        Check(app.PaintInScene() && point && Math::Distance(*point, app.land.center) < .001,
+              "Viewport hit missed provider terrain");
+        move(aim);
+        input.Set(Key::MouseLeft, true);
+        send();
+        send();
+        Check(app.SurfacePreview().strokes.Size() == 1 && !doc.Dirty(), "Stationary pen repeated stamp");
+        key(Key::Escape);
+        input.Set(Key::MouseLeft, false);
+        send();
+        Check(!doc.Dirty() && !app.SurfacePreview().strokes.Size(), "Canceled terrain stroke committed");
+        key(Key::MouseLeft);
+        Check(doc.Dirty() && std::abs(app.Ground(F32(point->X()), F32(point->Y())) - 3.5f) < .001f,
+              "Direct scene brush changed the wrong height");
+        click(Action::Undo);
+        key(Key::B);
+        click(Action::MapCamera);
+        Check(!app.PaintInScene() && std::abs(app.land.center.Y()-app.camera.Origin().Z()) < .001, "Follow eye");
+        click(Action::MapOrigin);
+        Check(app.land.center == Math::Vector2D{} && app.land.extent == 64, "Restore map origin");
+        app.groundHeight = nullptr;
+        app.camera = initialCamera;
+        click(Action::Angle, 1);
+        Check(app.camera.fov > initialCamera.fov, "Vertical field of view");
         click(Action::Wind, 1);
         Check(doc.Document().landscape.wind == 1.25f, "Set wind");
         click(Action::AddKey);

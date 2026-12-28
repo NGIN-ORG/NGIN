@@ -2,12 +2,69 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace NGIN::Editor
 {
     auto Controller::SurfacePreview() const -> const Scene::Landscape&
     {
         return m_drag.action == Action::Surface ? land.preview : Document().Document().landscape;
+    }
+
+    auto Controller::MapPoint(Viewport box, Math::Vector2D pixel) const -> Math::Vector2D
+    {
+        return land.center + Math::Vector2D{((pixel.X() - box.x) / box.width - .5) * land.extent,
+                                           ((pixel.Y() - box.y) / box.height - .5) * land.extent};
+    }
+
+    auto Controller::PaintInScene() const -> bool
+    {
+        if (!land.paintScene || Playing() || camera.orthographic || InspectMesh()) return false;
+        const auto group = desktop.GroupOf(Panel::Landscape);
+        const auto owner = desktop.HostOf(Panel::Landscape);
+        if (group < 0 || owner < 0 || desktop.nodes[group].active != Panel::Landscape) return false;
+        const auto maximized = desktop.windows[owner].maximized;
+        return maximized < 0 || maximized == group;
+    }
+
+    auto Controller::Ground(F32 x, F32 z) const -> F32
+    {
+        const auto& surface = SurfacePreview();
+        return groundHeight ? groundHeight(x, z, surface) : surface.Sample(x, z).raise;
+    }
+
+    auto Controller::TerrainHit(Math::Vector2D pixel) const -> Utilities::Optional<Math::Vector2D>
+    {
+        if (!viewport.Contains(pixel) || camera.orthographic) return {};
+        const auto eye = camera.Origin();
+        const auto ray = camera.Direction(viewport, pixel);
+        // Keep the ray on the original surface during a stroke. Repeating the
+        // hit against the preview would move the next sample under a still pen.
+        const auto& surface = Document().Document().landscape;
+        const auto above = [&](F64 t) {
+            const auto p = eye + ray * t;
+            const auto x = F32(p.X()), z = F32(p.Z());
+            if (std::abs(x) > 1e6f || std::abs(z) > 1e6f) return 1.;
+            return p.Y() - (groundHeight ? groundHeight(x, z, surface) : surface.Sample(x, z).raise);
+        };
+        auto low = camera.distance * .0001;
+        if (above(low) < 0) return {};
+        for (auto high = low + .05; high <= 2048.; high += std::clamp(high * .05, .1, 4.))
+        {
+            if (above(high) <= 0)
+            {
+                for (int i = 0; i < 16; ++i)
+                {
+                    const auto mid = (low + high) * .5;
+                    if (above(mid) > 0) low = mid;
+                    else high = mid;
+                }
+                const auto p = eye + ray * high;
+                return Math::Vector2D{p.X(), p.Z()};
+            }
+            low = high;
+        }
+        return {};
     }
 
     auto Controller::TrackLength() const -> F64
@@ -25,20 +82,25 @@ namespace NGIN::Editor
             controls.PushBack({a, id, {x + u, p.y + v, width, height}, !Playing() && enable});
         };
         for (UInt64 i = 0; i < 4; ++i) add(Action::Brush, w * .25f * i, 11, w * .25f, 27, i);
-        const auto size = std::min(w, p.h - 231);
-        add(Action::Surface, (w - size) / 2, 48, size, size);
-        const auto row = size + 72;
+        add(Action::TerrainMode, 0, 43, w - 105, 26);
+        add(Action::MapOrigin, w - 101, 43, 52, 26);
+        add(Action::MapCamera, w - 48, 43, 48, 26);
+        const auto size = std::min(w, p.h - 325);
+        add(Action::Surface, (w - size) / 2, 78, size, size);
+        const auto row = size + 104;
         for (int i = 0; i < 2; ++i)
         {
             add(Action::Radius, w - 61 + i * 31, row, 30, 25, i);
-            add(Action::Wind, w - 61 + i * 31, row + 30, 30, 25, i);
+            add(Action::Strength, w - 61 + i * 31, row + 30, 30, 25, i, land.brush < 2);
+            add(Action::Wind, w - 61 + i * 31, row + 60, 30, 25, i);
+            add(Action::Angle, w - 61 + i * 31, row + 121, 30, 25, i);
         }
-        add(Action::Timeline, 0, row + 91, w, 26);
+        add(Action::Timeline, 0, row + 152, w, 26);
         const auto& keys = Document().Document().landscape.camera;
         const auto exists = std::ranges::any_of(keys, [&](auto& key) { return key.tick == std::round(land.tick); });
-        add(Action::AddKey, 0, row + 123, w * .36f, 28, exists);
-        add(Action::RemoveKey, w * .36f, row + 123, w * .31f, 28, 0, exists);
-        add(Action::Route, w * .67f, row + 123, w * .33f, 28, 0, keys.Size() >= 2);
+        add(Action::AddKey, 0, row + 184, w * .36f, 28, exists);
+        add(Action::RemoveKey, w * .36f, row + 184, w * .31f, 28, 0, exists);
+        add(Action::Route, w * .67f, row + 184, w * .33f, 28, 0, keys.Size() >= 2);
     }
 
     void Controller::Seek(F64 tick)
@@ -60,6 +122,34 @@ namespace NGIN::Editor
         if (camera.orthographic || Playing()) return;
         const bool running = land.running;
         land.running = false;
+        if (action == Action::TerrainMode)
+        {
+            land.paintScene = !PaintInScene();
+            if (land.paintScene)
+            {
+                overlay = {};
+                desktop.Show(Panel::Landscape);
+            }
+            return;
+        }
+        if (action == Action::MapOrigin) { land.center = {}; land.extent = 64; return; }
+        if (action == Action::MapCamera)
+        {
+            const auto eye = camera.Origin();
+            land.center = Math::Vector2D{eye.X(), eye.Z()};
+            return;
+        }
+        if (action == Action::Angle)
+        {
+            constexpr auto step = 5 * std::numbers::pi / 180;
+            camera.fov = std::clamp(camera.fov + (id ? step : -step), .1, 3.);
+            return;
+        }
+        if (action == Action::Strength)
+        {
+            land.strength = std::clamp(land.strength * (id ? 2 : .5f), .03125f, 2.f);
+            return;
+        }
         if (action == Action::Brush) { land.brush = id; return; }
         if (action == Action::Radius)
         {
@@ -94,6 +184,26 @@ namespace NGIN::Editor
         if (Apply(m_scene->session.SetLandscape(std::move(next)))) land.tick = std::min(land.tick, TrackLength());
     }
 
+    void Controller::Stamp(Math::Vector2D point)
+    {
+        auto& disks = land.preview.strokes;
+        const auto stamp = [&](Math::Vector2D at) {
+            if (disks.Size() >= 4096) { message = "Landscape stroke limit reached"; return false; }
+            const auto height = land.brush == 0 ? land.strength : land.brush == 1 ? -land.strength : 0.f;
+            disks.PushBack({F32(at.X()), F32(at.Y()), land.radius, height, land.brush == 2 ? 2.f : 1.f, land.brush == 3});
+            m_grab = at;
+            m_moved = true;
+            return true;
+        };
+        if (!m_continuousStroke) m_continuousStroke = stamp(point);
+        // Keep disk spacing stable even when pointer events arrive in batches.
+        while (m_continuousStroke)
+        {
+            const auto d = Math::Distance(point, m_grab);
+            if (d < land.radius * .7 || !stamp(m_grab + (point - m_grab) * (.7 * land.radius / d))) break;
+        }
+    }
+
     void Controller::PaintLandscape(bool finish, bool cancel)
     {
         const auto& box = m_drag.box;
@@ -109,31 +219,18 @@ namespace NGIN::Editor
         }
         else if (!cancel && box.Contains(mouse))
         {
-            const Math::Vector2D point{((mouse.X() - box.x) / box.width - .5) * land.extent,
-                                       ((mouse.Y() - box.y) / box.height - .5) * land.extent};
-            auto& disks = land.preview.strokes;
-            const auto stamp = [&](Math::Vector2D at) {
-                if (disks.Size() >= 4096) { message = "Landscape stroke limit reached"; return false; }
-                disks.PushBack({F32(at.X()), F32(at.Y()), land.radius, land.brush == 0 ? .25f : land.brush == 1 ? -.25f : 0.f,
-                                land.brush == 2 ? 2.f : 1.f, land.brush == 3});
-                m_grab = at;
-                return true;
-            };
-            if (!m_moved) m_moved = stamp(point);
-            // Use world-space spacing, independent of OS pointer sampling.
-            while (m_moved)
-            {
-                const auto d = Math::Distance(point, m_grab);
-                if (d < land.radius * .7 || !stamp(m_grab + (point - m_grab) * (.7 * land.radius / d))) break;
-            }
+            if (!m_drag.id) Stamp(MapPoint(box, mouse));
+            else if (const auto point = TerrainHit(mouse)) Stamp(*point);
+            else m_continuousStroke = false;
         }
+        else m_continuousStroke = false;
         if (finish || cancel)
         {
             if (!cancel && m_drag.action == Action::Surface && m_moved)
                 Apply(m_scene->session.SetLandscape(std::move(land.preview)));
             land.preview = {};
             m_drag = {};
-            m_moved = false;
+            m_moved = m_continuousStroke = false;
         }
         Reflow();
     }

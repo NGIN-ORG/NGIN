@@ -25,7 +25,7 @@ namespace NGIN::Editor
             {
                 if (tab == Panel::Inspector) size = {std::max(size.w, 250.f), std::max(size.h, 252.f)};
                 if (tab == Panel::View) size = {std::max(size.w, 332.f), std::max(size.h, 208.f)};
-                if (tab == Panel::Landscape) size = {std::max(size.w, 240.f), std::max(size.h, 368.f)};
+                if (tab == Panel::Landscape) size = {std::max(size.w, 240.f), std::max(size.h, 452.f)};
                 if (tab == Panel::Details) size.w = std::max(size.w, 246.f);
                 if (tab == Panel::Tree || tab == Panel::Assets) size.w = std::max(size.w, 202.f);
             }

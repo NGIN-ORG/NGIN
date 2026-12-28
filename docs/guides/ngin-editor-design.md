@@ -64,3 +64,15 @@ Restoring it keeps the main window on the current monitor. Floating windows
 are placed again at their own saved positions and reacquire their scale.
 Tests exercise the minimum panel sizes at fractional scale and a negative
 desktop origin. See [Microsoft's guidance on DPI changes](https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows).
+
+## Terrain at two scales
+
+The [Unreal sculpt workflow](https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-sculpt-mode-in-unreal-engine)
+uses direct viewport strokes. Here the same world-space brush works on a
+map and in perspective. A small elevation texture uses a northwest light
+and contour intervals chosen by the map scale. See the [hillshade algorithm](https://pro.arcgis.com/en/pro-app/latest/tool-reference/spatial-analyst/how-hillshade-works.htm).
+The texture updates when the source terrain, map position, scale or edits
+change. Markers and playback move independently. Perspective hits march
+the view ray for up to 2,048 m and refine the first detected crossing.
+This can miss narrow features at a grazing angle. The map provides direct
+access to those positions and to slopes hidden from the camera.

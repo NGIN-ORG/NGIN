@@ -48,7 +48,7 @@ namespace NGIN::Editor
         Tab, DividerDrag, Float, Maximize, Hide, WindowMenu, Show, SaveLayout, RecallLayout, Arrange, ResetLayout, DockBack,
         Create, Duplicate, Delete, Rename, Parent, Asset, Assign, ClearMesh, Details,
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
-        Overlay, Freeze, Preview
+        Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -92,6 +92,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto HierarchyCapacity() const -> UIntSize;
         [[nodiscard]] auto Capacity(Panel panel) const -> UIntSize;
         [[nodiscard]] auto InspectMesh() const -> UInt64;
+        [[nodiscard]] auto SceneViewport() const -> Viewport { return m_sceneViewport; }
         enum class Overlay { Scene, Levels, Overdraw, Motion, Bounds };
         Overlay overlay{};
         bool frozen{};
@@ -122,11 +123,16 @@ namespace NGIN::Editor
         struct LandscapeTools
         {
             UInt64 brush{};
-            float radius{3}, extent{64};
+            float radius{3}, strength{.25f}, extent{64};
+            Math::Vector2D center{};
             F64 tick{};
-            bool running{};
+            bool running{}, paintScene{};
             Scene::Landscape preview;
         } land;
+        [[nodiscard]] auto MapPoint(Viewport box, Math::Vector2D pixel) const -> Math::Vector2D;
+        [[nodiscard]] auto PaintInScene() const -> bool;
+        [[nodiscard]] auto TerrainHit(Math::Vector2D pixel) const -> Utilities::Optional<Math::Vector2D>;
+        [[nodiscard]] auto Ground(F32 x, F32 z) const -> F32;
         [[nodiscard]] auto SurfacePreview() const -> const Scene::Landscape&;
         [[nodiscard]] auto TrackLength() const -> F64;
 
@@ -153,6 +159,7 @@ namespace NGIN::Editor
         void MenuControls();
         void LandscapeControls();
         void LandscapeCommand(Action action, UInt64 id);
+        void Stamp(Math::Vector2D point);
         void Seek(F64 tick);
         void PaintLandscape(bool finish, bool cancel);
         void Select(UInt64 id, bool extend);
@@ -162,7 +169,7 @@ namespace NGIN::Editor
         void EditCommand(Action action, UInt64 id);
         Control m_drag;
         Math::Vector2D m_grab{};
-        bool m_moved{}, m_naming{}, m_replace{};
+        bool m_moved{}, m_naming{}, m_replace{}, m_continuousStroke{};
         Viewport m_sceneViewport{};
         void Focus();
         void Abort();

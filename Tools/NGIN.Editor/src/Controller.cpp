@@ -314,6 +314,7 @@ namespace NGIN::Editor
             case Action::Matrix: matrix = !matrix; break;
             case Action::Reset: Apply(doc.SetLocal({})); break;
             case Action::Field: StartDrag(Axis::None, int(id)); break;
+            case Action::TerrainMode: case Action::MapOrigin: case Action::MapCamera: case Action::Strength: case Action::Angle:
             case Action::Brush: case Action::Radius: case Action::Wind: case Action::AddKey:
             case Action::RemoveKey: case Action::Route: LandscapeCommand(action, id); break;
             default: EditCommand(action, id); break;
@@ -502,6 +503,7 @@ namespace NGIN::Editor
         if (m_naming && NameInput(input)) return;
         if (input.quit && !Prompt())
         {
+            if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) PaintLandscape(false, true);
             if (host) { desktop.ReturnWindow(host); UseWindow(0); }
             else Invoke(Action::Close);
             return;

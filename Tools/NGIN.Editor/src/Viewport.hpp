@@ -30,6 +30,7 @@ namespace NGIN::Editor
         F64 fov{1.0471975511965976};
 
         [[nodiscard]] auto Origin() const -> Math::Vector3D;
+        [[nodiscard]] auto Direction(Viewport v, Math::Vector2D point) const -> Math::Vector3D;
         /// Apply to positions relative to Origin(). The host places NDC in the viewport.
         [[nodiscard]] auto ViewProjection(Viewport) const -> Math::Matrix4F;
         [[nodiscard]] auto Project(Viewport, Math::Vector3D world) const -> Utilities::Optional<Math::Vector2D>;

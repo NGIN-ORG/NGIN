@@ -4,6 +4,7 @@
 #include <NGIN/Editor/Inspector.hpp>
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <format>
 
 namespace NGIN::Editor
@@ -256,44 +257,52 @@ namespace NGIN::Editor
                         "Open a 3D scene" : "Expand to edit landscape", Muted, 13);
                     return;
                 }
-                const auto size = std::min(w, p.h - 231), y = p.y + size + 72;
+                const auto size = std::min(w, p.h - 325), y = p.y + size + 104;
                 const auto& surface = app.SurfacePreview();
-                Label(x, y - 22, w, std::format("{:.0f} m   /   Scroll to zoom", app.land.extent), Dim, 12);
-                Label(x, y + 3, w - 66, std::format("Radius    {:.3g} m", app.land.radius), Paper, 13);
-                Label(x, y + 33, w - 66, std::format("Wind       {:.2f}×", surface.wind), Paper, 13);
-                Box(p.x, y + 62, p.w, 1, Line);
-                Label(x, y + 67, w - 78, "Camera", White, 14, true);
-                Label(x + w - 78, y + 68, 78, std::format("{:.2f} s", app.land.tick / 60), Gold, 13, false, TextAlignment::End);
-                if (y + 196 <= p.y + p.h)
-                    Label(x, y + 163, w, "Drag the map to paint", Muted, 12);
+                Label(x, y - 25, w, std::format("{:.0f} m", app.land.extent), Dim, 12);
+                const auto center = app.land.center;
+                Label(x+63, y-25, w-63, std::format("X {:.0f}   Z {:.0f}", center.X(), center.Y()),
+                      Muted, 12, false, TextAlignment::End);
+                const auto parameter = [&](float offset, std::string_view name, std::string_view value) {
+                    const auto column = (w-72) * .5f;
+                    Label(x, y+offset+3, column, name, Paper);
+                    Label(x+column, y+offset+3, column, value, Muted, 13, false, TextAlignment::End);
+                };
+                parameter(0, "Radius", std::format("{:.3g} m", app.land.radius));
+                parameter(30, "Height", app.land.brush < 2 ? std::format("{:.3g} m", app.land.strength) : "—");
+                parameter(60, "Wind", std::format("{:.2f}×", surface.wind));
+                Box(p.x, y + 91, p.w, 1, Line);
+                Label(x, y + 97, w - 78, "Camera", White, 14, true);
+                Label(x + w - 78, y + 98, 78, std::format("{:.2f} s", app.land.tick / 60), Gold, 13, false, TextAlignment::End);
+                parameter(121, "Lens", std::format("{:.1f}°", app.camera.fov * 180 / std::numbers::pi));
             }
 
             void Map(float x, float y, float side, bool over)
             {
                 const auto& surface = app.SurfacePreview();
-                const auto extent = app.land.extent;
-                const auto unit = side / extent;
-                const auto cx = x + side / 2, cy = y + side / 2;
-                Box(x, y, side, side, Base);
-                // Stable world-space scatter samples make before/after brush comparisons repeatable.
-                constexpr int cells = 28;
-                const auto pitch = side / cells;
-                for (int j = 0; j < cells; ++j)
-                    for (int i = 0; i < cells; ++i)
-                    {
-                        const auto px = x + pitch * i, py = y + pitch * j;
-                        const auto s = surface.Sample((px + pitch / 2 - cx) / unit, (py + pitch / 2 - cy) / unit);
-                        const auto t = std::min(1.f, std::abs(s.raise));
-                        Color c = s.raise >= 0 ? Color{.125f + .38f*t, .17f + .26f*t, .15f + .08f*t, 1} :
-                                                Color{.125f, .17f + .17f*t, .15f + .28f*t, 1};
-                        Box(px, py, pitch + .15f, pitch + .15f, s.exclude ? Ink(0x482f27) : c);
-                        const auto hash = ((i + j * 373u) * 2654435761u) >> 24;
-                        if (!s.exclude && hash < 83 * s.cover)
-                            Box(px + pitch * .32f, py + pitch * .35f, 2, 2, s.cover > 1 ? Ink(0xb4e675) : Ink(0x708975), 1);
-                    }
-                Box(cx, y, 1, side, Ink(0xb8ccb4, .25f));
-                Box(x, cy, side, 1, Ink(0xb8ccb4, .25f));
+                const auto unit = side / app.land.extent;
+                const auto cx = x + side / 2 - float(app.land.center.X()) * unit;
+                const auto cy = y + side / 2 - float(app.land.center.Y()) * unit;
+                if (auto image = previews.Relief(app)) chrome->shapes.PushBack({{x,y,side,side}, {}, 0, 0, image});
+                else Box(x, y, side, side, Base);
                 const auto inside = [&](float u, float v) { return u > x+3 && u < x+side-3 && v > y+3 && v < y+side-3; };
+                // Sample at fixed world coordinates while panning.
+                const float spacing = app.land.extent / 28;
+                const auto left = int(std::floor((x - cx) / (unit * spacing)));
+                const auto top = int(std::floor((y - cy) / (unit * spacing)));
+                for (int j = top; j <= top + 29; ++j)
+                    for (int i = left; i <= left + 29; ++i)
+                    {
+                        const auto hash = (UInt32(i) + UInt32(j) * 373u) * 2654435761u;
+                        const float px = (i + float(hash & 255) / 255) * spacing;
+                        const float pz = (j + float((hash >> 12) & 255) / 255) * spacing;
+                        const auto s = surface.Sample(px, pz);
+                        const auto u = cx + px * unit, v = cy + pz * unit;
+                        if (!s.exclude && (hash >> 24) < 70 * s.cover && inside(u,v))
+                            Box(u-1, v-1, 2, 2, s.cover > 1 ? Ink(0xc8f184) : Ink(0x9abb95, .7f), 1);
+                    }
+                if (cx > x && cx < x+side) Box(cx, y, 1, side, Ink(0xb8ccb4, .25f));
+                if (cy > y && cy < y+side) Box(x, cy, side, 1, Ink(0xb8ccb4, .25f));
                 for (const auto& item : app.Snapshot().objects)
                 {
                     const auto p = item.current.Translation();
@@ -309,6 +318,21 @@ namespace NGIN::Editor
                     if (inside(u,v)) Box(u-2,v-2,5,5,Gold,2);
                     start = false;
                     a = u; b = v;
+                }
+                const auto eye = app.camera.Origin();
+                const float u0 = cx + float(eye.X()) * unit, v0 = cy + float(eye.Z()) * unit;
+                if (inside(u0, v0))
+                {
+                    const auto v = app.SceneViewport();
+                    const auto half = std::atan(std::tan(app.camera.fov / 2) * v.width / std::max(1., v.height));
+                    for (auto angle : {app.camera.yaw - half, app.camera.yaw + half})
+                    {
+                        const auto dx = float(std::sin(angle)), dy = float(std::cos(angle));
+                        float r = 30;
+                        while (r > 0 && !inside(u0-r*dx,v0-r*dy)) r -= 1;
+                        Stroke(u0,v0,u0-r*dx,v0-r*dy,Ink(0x9deaff),1.55f);
+                    }
+                    Box(u0-3,v0-3,6,6,Ink(0x9deaff),3);
                 }
                 if (over)
                 {
@@ -417,7 +441,13 @@ namespace NGIN::Editor
                     caption(brushes[c.id], app.land.brush == c.id ? accent : ink, 12);
                     break;
                 }
-                case Action::Radius: case Action::Wind: caption(c.id ? "+" : "−", ink, 16); break;
+                case Action::TerrainMode:
+                    if (app.PaintInScene()) Box(x,y,a,b,Selected,2);
+                    caption("Scene brush", app.PaintInScene() ? accent : ink, 12);
+                    break;
+                case Action::MapOrigin: caption("Origin", ink, 12); break;
+                case Action::MapCamera: caption("Eye", ink, 12); break;
+                case Action::Angle: case Action::Strength: case Action::Radius: case Action::Wind: caption(c.id ? "+" : "−", ink, 16); break;
                 case Action::Surface: Map(x,y,a,over); break;
                 case Action::Timeline:
                 {
@@ -686,9 +716,17 @@ namespace NGIN::Editor
             {
                 const auto hover = app.Hit(app.mouse);
                 std::string_view tip = app.camera.orthographic ? "Pan   Right drag      Zoom   Wheel      Focus   F" :
+                    app.previewAvailable ? (app.previewLit ?
+                        "Orbit   Right drag     Fly   Shift + Right     Focus   F     Edit mesh   F8" :
+                        "Orbit   Right drag     Fly   Shift + Right     Focus   F     Lit preview   F8") :
                     "Orbit   Right drag     Fly   Shift + Right     Pan   Middle     Zoom   Wheel     Focus   F";
                 switch (hover.action)
                 {
+                case Action::Surface: tip = "Paint   Drag     Pan   Middle drag     Zoom   Wheel     Focus scene   Ctrl + Click"; break;
+                case Action::TerrainMode: tip = "Paint terrain directly in the scene   B"; break;
+                case Action::MapOrigin: tip = "Return to the 64 m map at the world origin"; break;
+                case Action::MapCamera: tip = "Center the map on the camera"; break;
+                case Action::Angle: tip = "Change the vertical field of view and set a key to store it"; break;
                 case Action::Undo: tip = "Undo   Ctrl Z"; break;
                 case Action::Redo: tip = "Redo   Ctrl Y"; break;
                 case Action::Save: tip = "Save to the source scene   Ctrl S"; break;
@@ -717,6 +755,8 @@ namespace NGIN::Editor
                 }
                 if (hover.action == Action::Field || app.ActiveField() >= 0)
                     tip = "Drag to adjust      Type a value      Enter   Apply      Esc   Cancel";
+                if (app.PaintInScene() && app.viewport.Contains(app.mouse))
+                    tip = "Paint   Drag      Cancel stroke   Esc      Leave brush   B";
                 if (app.Naming()) tip = "Type a name      Enter   Apply      Esc   Cancel";
                 if (app.flying) tip = "Fly   WASD      Rise / fall   E Q      Speed   Wheel      Release Shift or right mouse to orbit";
                 if (app.Playing()) tip = "Arrows   Move      W S   Depth      Space   Pause      F6   Step      Esc   Stop";
