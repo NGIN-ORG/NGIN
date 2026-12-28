@@ -68,6 +68,8 @@ namespace NGIN::Graphics::Vulkan::Detail
         case Format::BC5: return VK_FORMAT_BC5_UNORM_BLOCK;
         case Format::BC7: return VK_FORMAT_BC7_UNORM_BLOCK;
         case Format::BC7Srgb: return VK_FORMAT_BC7_SRGB_BLOCK;
+        case Format::R32Float: return VK_FORMAT_R32_SFLOAT;
+        case Format::RGBA32Float: return VK_FORMAT_R32G32B32A32_SFLOAT;
         case Format::BGRA8: return VK_FORMAT_B8G8R8A8_UNORM;
         case Format::R8:    return VK_FORMAT_R8_UNORM;
         case Format::D32Float: return VK_FORMAT_D32_SFLOAT;
@@ -84,6 +86,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         case BindingType::WriteBuffer: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         case BindingType::SampledTexture: return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         case BindingType::Sampler: return VK_DESCRIPTOR_TYPE_SAMPLER;
+        case BindingType::StorageTexture: return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         }
         return VK_DESCRIPTOR_TYPE_MAX_ENUM;
     }

@@ -42,6 +42,80 @@ namespace
         throw std::runtime_error("Unknown texture provider");
     }
 
+    void TestStorage(Device& device)
+    {
+        const auto format = SC::FormatFor(device.Info().api);
+        const PipelineDesc depthPass{.vertex = SC::FindShader("Fullscreen.vs", format),
+            .fragment = SC::FindShader("Mask.ps", format), .colorFormat = Format::NoColor,
+            .label = "Masked shadow", .depth = DepthMode::GreaterEqual, .maskedDepth = true};
+        const std::array layout{BindingLayout{0, BindingType::SampledTexture},
+            BindingLayout{1, BindingType::StorageTexture, 0, 1, Format::RGBA32Float},
+            BindingLayout{2, BindingType::StorageTexture, 0, 1, Format::R32Float}};
+        const PipelineDesc compute{.compute = SC::FindShader("Storage.cs", format),
+                                   .bindings = layout, .label = "Storage writes"};
+        Require(SC::ValidatePipeline(depthPass, device.Info().api));
+        Require(SC::ValidatePipeline(compute, device.Info().api));
+        auto wrong = layout;
+        wrong[1].storageFormat = Format::R32Float;
+        auto mismatch = compute;
+        mismatch.bindings = wrong;
+        if (SC::ValidatePipeline(mismatch, device.Info().api))
+            throw std::runtime_error("Shader validation accepted the wrong UAV component count");
+        auto color = depthPass;
+        color.maskedDepth = false;
+        color.colorFormat = Format::RGBA8;
+        if (SC::ValidatePipeline(color, device.Info().api))
+            throw std::runtime_error("Coverage shader accepted for a color target");
+        const auto mask = Require(device.CreatePipeline(depthPass));
+        const auto store = Require(device.CreatePipeline(compute));
+        const auto depth = Require(device.CreateTexture({8, 8, Format::D32Float, "Shadow"}));
+        auto light = Require(device.CreateTextureSet({16, 16, Format::RGBA32Float, "Light", true}, 2));
+        const auto scalar = Require(device.CreateTexture({8, 8, Format::R32Float, "Scalar", true}));
+        constexpr std::array<std::uint32_t, 3> triangle{0, 1, 2};
+        const auto upload = Require(device.CreateBuffer({sizeof(triangle), Memory::Upload, "Triangle"}));
+        const auto index = Require(device.CreateBuffer({sizeof(triangle), Memory::Device, "Indices"}));
+        const auto readback = Require(device.CreateBuffer({4096, Memory::Readback, "Storage values"}));
+        Require(device.Write(upload, 0, std::as_bytes(std::span(triangle))));
+
+        auto cmd = Require(device.Record());
+        Require(cmd.Barrier(index, Access::Undefined, Access::CopyDest));
+        Require(cmd.CopyBuffer(upload, 0, index, 0, sizeof(triangle)));
+        Require(cmd.Barrier(index, Access::CopyDest, Access::IndexRead));
+        Require(cmd.Barrier(depth, Access::Undefined, Access::DepthWrite));
+        Require(cmd.BeginRendering({}, {.clearDepth = 0}, depth));
+        Require(cmd.Bind(mask, {}));
+        Require(cmd.SetIndexBuffer(index));
+        Require(cmd.DrawIndexed({3, 1, 0, 0, 0}));
+        Require(cmd.EndRendering());
+        Require(cmd.Barrier(depth, Access::DepthWrite, Access::ComputeRead));
+        Require(cmd.Barrier(light[1], Access::Undefined, Access::ComputeWrite));
+        Require(cmd.Barrier(scalar, Access::Undefined, Access::ComputeWrite));
+        Require(cmd.Bind(store, std::array{Binding{depth}, Binding{light[1]}, Binding{scalar}}));
+        Require(cmd.Dispatch(1));
+        Require(cmd.Barrier(light[1], Access::ComputeWrite, Access::CopySource));
+        Require(cmd.Barrier(scalar, Access::ComputeWrite, Access::CopySource));
+        Require(cmd.CopyTexture(light[1], readback, 256, false));
+        Require(cmd.CopyTexture(scalar, readback, 256, false, {}, 2048));
+        Require(cmd.Barrier(readback, Access::CopyDest, Access::HostRead));
+        Require(device.Wait(Require(device.Submit(Require(cmd.Close())))));
+        std::array<float, 1024> values{};
+        Require(device.Read(readback, 0, std::as_writable_bytes(std::span(values))));
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+            {
+                const auto p = y * 64 + x * 4;
+                const auto z = x < 4 ? 0.f : .5f;
+                if (values[p] != z || values[p + 1] != 2 * z || values[p + 2] != 3 * z || values[p + 3] != 1 ||
+                    values[512 + y * 64 + x] != float(y * 8 + x) / 64)
+                    throw std::runtime_error("Storage or masked depth mismatch at pixel " + std::to_string(y * 8 + x));
+            }
+        Require(device.Destroy(mask));
+        Require(device.Destroy(store));
+        for (auto texture : {depth, scalar, light[0], light[1]}) Require(device.Destroy(texture));
+        for (auto handle : {upload, index, readback}) Require(device.Destroy(handle));
+        std::cout << "Matched 64 masked depth samples and 128 typed storage writes\n";
+    }
+
     void TestMips(Device& device, Format format)
     {
         const auto levels = Require(device.CreateTextureSet({8, 8, format, "Material"}, 4));
@@ -132,6 +206,8 @@ try
         else throw std::runtime_error("Unknown texture flag");
     }
     auto device = Open(argv[1], desc);
+    if (device->Info().maxStorageTextures >= 3) TestStorage(*device);
+    else std::cout << "Insufficient typed storage texture slots for shadow test\n";
     TestMips(*device, Format::RGBA8Srgb);
     if (device->Info().bcTextures) TestMips(*device, Format::BC1Srgb);
     std::cout << argv[1] << " matched four levels, trilinear interpolation and clamped tail, BC "

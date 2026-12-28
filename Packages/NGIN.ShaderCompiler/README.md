@@ -41,10 +41,23 @@ For products that also consume `NGIN.Graphics`, include
 `<NGIN/ShaderCompiler/Graphics.hpp>` and check
 `NGIN::ShaderCompiler::ValidatePipeline(desc, device.Info().api)` before
 creating a pipeline. The check matches the exact stage bytecode, register
-space zero, slot, resource kind, structured stride, fixed descriptor count
-and supported stage visibility. Reflection reads DXC's compiled listings.
-It covers descriptor layouts. It does not check struct member offsets,
-vertex-to-fragment interfaces or hardware resource limits.
+space zero, slot, resource kind, structured stride, fixed descriptor count,
+typed storage image shape, fragment output locations and supported stage
+visibility. Reflection reads DXC's compiled listings. Rebuild generated
+bundles after updating the compiler to include the new metadata. Struct
+member offsets, vertex-to-fragment interfaces and hardware resource
+limits remain outside this check.
+
+For masked depth, use a pixel shader without color outputs, set
+`PipelineDesc::maskedDepth`, choose `Format::NoColor` and enable depth.
+This keeps per-fragment coverage tests such as `clip` in the shadow pass.
+
+Compute shaders can use `RWTexture2D<float>` or `RWTexture2D<float4>`.
+Set `BindingLayout::type` to `StorageTexture` and `storageFormat` to
+`R32Float` or `RGBA32Float`, respectively. The compiler compares SPIR-V
+image format to the scalar or vector type in DXIL metadata. The
+[texture fixture](../../Examples/Hello.Graphics/tests/Texture.cpp)
+checks both accepted and rejected layouts.
 
 ## Optional OpenGL shaders
 

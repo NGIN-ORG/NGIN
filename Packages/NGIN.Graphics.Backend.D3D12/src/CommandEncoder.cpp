@@ -25,7 +25,8 @@ namespace NGIN::Graphics::D3D12::Detail
                 return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE,
                         D3D12_BARRIER_LAYOUT_SHADER_RESOURCE};
             case Access::ComputeWrite:
-                return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS};
+                return {D3D12_BARRIER_SYNC_COMPUTE_SHADING, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS,
+                        D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS};
             case Access::VertexRead:
                 return {D3D12_BARRIER_SYNC_NON_PIXEL_SHADING, D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
             case Access::IndexRead:
@@ -151,6 +152,15 @@ namespace NGIN::Graphics::D3D12::Detail
         }
         else
         {
+            // A placed RT capable allocation needs an explicit initialization command before
+            // its first UAV write. A transition directly to UAV with DISCARD is insufficient.
+            if (before == Access::Undefined && after == Access::ComputeWrite)
+            {
+                if (auto result = Barrier(native, before, Access::ColorAttachment); !result) return result;
+                const D3D12_DISCARD_REGION discard{0, nullptr, resource.mip, 1};
+                m_commands->DiscardResource(resource.object.Get(), &discard);
+                return Barrier(native, Access::ColorAttachment, after);
+            }
             const D3D12_TEXTURE_BARRIER barrier{src.sync, dst.sync, src.access, dst.access, src.layout, dst.layout,
                 resource.object.Get(), {resource.mip, 1, 0, 1, 0, 1},
                 before == Access::Undefined ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE};
@@ -263,6 +273,18 @@ namespace NGIN::Graphics::D3D12::Detail
             case BindingType::WriteBuffer:
                 m_commands->SetComputeRootUnorderedAccessView(index, Buffer(*binding.resource)->GetGPUVirtualAddress());
                 break;
+            case BindingType::StorageTexture:
+            {
+                auto& image = static_cast<Resource&>(*binding.resource);
+                D3D12_UNORDERED_ACCESS_VIEW_DESC view{};
+                view.Format = image.desc.Format;
+                view.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+                view.Texture2D.MipSlice = image.mip;
+                m_device->CreateUnorderedAccessView(image.object.Get(), nullptr, &view, m_textures.cpu);
+                m_commands->SetComputeRootDescriptorTable(index, m_textures.gpu);
+                m_textures.Advance();
+                break;
+            }
             case BindingType::SampledTexture:
             {
                 const auto base = m_textures.gpu;

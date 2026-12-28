@@ -108,6 +108,7 @@ namespace NGIN::Graphics
                     return access == Access::DepthWrite || access == Access::FragmentRead || access == Access::ComputeRead;
                 if (kind == Kind::Texture)
                     return access == Access::CopySource || access == Access::CopyDest ||
+                           (access == Access::ComputeWrite && texture.storage) ||
                            (access == Access::ColorAttachment && !IsCompressed(texture.format)) ||
                            access == Access::FragmentRead || access == Access::ComputeRead;
                 if (buffer.memory == Memory::Upload) return access == Access::CopySource;
@@ -415,9 +416,13 @@ namespace NGIN::Graphics
 
     static auto CheckTexture(const TextureDesc& desc, const DeviceInfo& limits) -> Result<void>
     {
-        if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::BC7Srgb ||
+        if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA32Float ||
             desc.format == Format::NoColor)
             return Invalid("Invalid texture descriptor");
+        if (desc.storage && !IsStorageFormat(desc.format))
+            return Invalid("Storage images require R32Float or RGBA32Float");
+        if (desc.storage && !limits.maxStorageTextures)
+            return Invalid("Typed storage textures unavailable", ErrorCode::Unsupported);
         if (IsCompressed(desc.format))
         {
             if (!limits.bcTextures) return Invalid("Block compression unavailable", ErrorCode::Unsupported);
@@ -481,26 +486,33 @@ namespace NGIN::Graphics
         const bool task = !desc.task.empty();
         const bool depthOnly = desc.colorFormat == Format::NoColor;
         if (desc.depth < DepthMode::Disabled || desc.depth > DepthMode::GreaterEqual ||
-            desc.colorFormat < Format::RGBA8 || desc.colorFormat > Format::RGBA8Srgb || desc.colorFormat == Format::D32Float)
+            (!depthOnly && !IsColorFormat(desc.colorFormat)) || (desc.maskedDepth && !depthOnly))
             return Invalid("Invalid attachment format or depth mode");
         if ((task && !mesh) || (mesh && (!desc.vertex.empty() || compute)))
             return Invalid("Mesh replaces vertex, and task requires mesh");
         if (compute && (!desc.vertex.empty() || !desc.fragment.empty() || desc.depth != DepthMode::Disabled || depthOnly))
             return Invalid("Compute pipelines cannot specify graphics stages or depth");
-        if (!compute && ((!mesh && desc.vertex.empty()) || desc.fragment.empty() != depthOnly ||
+        if (!compute && ((!mesh && desc.vertex.empty()) || desc.fragment.empty() != (depthOnly && !desc.maskedDepth) ||
                          (depthOnly && (desc.depth == DepthMode::Disabled || desc.premultipliedAlpha))))
             return Invalid("Graphics pipeline requires a geometry stage and compatible attachments");
         if (mesh && !Info().meshShaders)
             return Invalid("Mesh shaders unavailable on this device", ErrorCode::Unsupported);
         if (task && !Info().taskShaders)
             return Invalid("Task shaders unavailable on this device", ErrorCode::Unsupported);
-        std::uint64_t textures = 0;
+        std::uint64_t textures = 0, stores = 0;
         for (const auto& layout : desc.bindings)
         {
             const bool buffer = layout.type == BindingType::ReadBuffer || layout.type == BindingType::WriteBuffer;
-            if ((depthOnly && !buffer) || layout.type < BindingType::ReadBuffer || layout.type > BindingType::Sampler || (buffer && (!layout.stride || layout.stride % 4)) ||
-                (!compute && layout.type == BindingType::WriteBuffer))
+            const bool storage = layout.type == BindingType::StorageTexture;
+            if ((depthOnly && !desc.maskedDepth && !buffer) || layout.type < BindingType::ReadBuffer ||
+                layout.type > BindingType::StorageTexture || (buffer && (!layout.stride || layout.stride % 4)) ||
+                (!compute && (layout.type == BindingType::WriteBuffer || storage)))
                 return Invalid("Invalid binding type or structured buffer stride");
+            if (storage ? (!IsStorageFormat(layout.storageFormat) || layout.stride) :
+                          layout.storageFormat != Format::NoColor)
+                return Invalid("Invalid storage image format");
+            if (storage && ++stores > Info().maxStorageTextures)
+                return Invalid("Storage texture limit exceeded", ErrorCode::Unsupported);
             if (std::ranges::count(desc.bindings, layout.slot, &BindingLayout::slot) != 1)
                 return Invalid("Duplicate binding slot");
             if (!layout.count || (layout.type != BindingType::SampledTexture && layout.count != 1))
@@ -939,12 +951,15 @@ namespace NGIN::Graphics
             }
             else
             {
-                const bool texture = layout.type == BindingType::SampledTexture;
-                const auto access = texture ? textureRead :
+                const bool store = layout.type == BindingType::StorageTexture;
+                const bool texture = layout.type == BindingType::SampledTexture || store;
+                const auto access = store ? Access::ComputeWrite : texture ? textureRead :
                     !desc.compute ? Access::VertexRead :
                     layout.type == BindingType::WriteBuffer ? Access::ComputeWrite : Access::ComputeRead;
                 auto resource = record.Get(binding.resource, texture ? Kind::Texture : Kind::Buffer, access);
                 if (!resource) return std::unexpected(resource.error());
+                if (store && (*resource)->texture.format != layout.storageFormat)
+                    return Invalid("Storage texture format does not match the shader");
                 if (!texture && (*resource)->buffer.size % layout.stride)
                     return Invalid("Buffer size must be divisible by the binding stride");
                 native = (*resource)->native.get();

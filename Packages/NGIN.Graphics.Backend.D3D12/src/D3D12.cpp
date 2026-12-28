@@ -172,6 +172,16 @@ namespace NGIN::Graphics::D3D12::Detail
             if (FAILED(hr))
                 return Failure(hr, "CheckFeatureSupport resource binding tier");
             m_info.maxSampledTextures = options.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2 ? 4096 : 128;
+            m_info.maxStorageTextures = options.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2 ? 64 : 8;
+            for (const auto f : {Format::R32Float, Format::RGBA32Float})
+            {
+                D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
+                support.Format = NativeFormat(f);
+                constexpr auto required = D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD | D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE;
+                if (FAILED(m_device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))) ||
+                    (support.Support2 & required) != required)
+                    m_info.maxStorageTextures = 0;
+            }
             auto restored = m_pipelines.Initialize(*m_device.Get(), desc.pipelineCache);
             if (!restored)
                 return std::unexpected(restored.error());
@@ -282,6 +292,7 @@ namespace NGIN::Graphics::D3D12::Detail
             texture.SampleDesc.Count = 1;
             if (!IsCompressed(desc.format))
                 texture.Flags = depth ? D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL : D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+            if (desc.storage) texture.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
             return texture;
         }
 

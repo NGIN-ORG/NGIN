@@ -32,12 +32,12 @@ namespace NGIN::Graphics
     enum class Api { Vulkan, D3D12, OpenGL };
     enum class Queue { Graphics, Compute, Transfer };
     enum class Memory { Device, Upload, Readback };
-    enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler };
+    enum class BindingType { ReadBuffer, WriteBuffer, SampledTexture, Sampler, StorageTexture };
     enum class Filter { Nearest, Linear };
     enum class Format
     {
         RGBA8, BGRA8, R8, D32Float, RGBA16Float, NoColor,
-        RGBA8Srgb, BC1, BC1Srgb, BC3, BC3Srgb, BC5, BC7, BC7Srgb
+        RGBA8Srgb, BC1, BC1Srgb, BC3, BC3Srgb, BC5, BC7, BC7Srgb, R32Float, RGBA32Float
     };
 
     constexpr auto IsCompressed(Format f) -> bool { return f >= Format::BC1 && f <= Format::BC7Srgb; }
@@ -45,7 +45,15 @@ namespace NGIN::Graphics
     constexpr auto BytesPerBlock(Format f) -> std::uint32_t
     {
         if (IsCompressed(f)) return f == Format::BC1 || f == Format::BC1Srgb ? 8u : 16u;
+        if (f == Format::RGBA32Float) return 16u;
         return f == Format::R8 ? 1u : f == Format::RGBA16Float ? 8u : f == Format::NoColor ? 0u : 4u;
+    }
+
+    constexpr auto IsStorageFormat(Format f) -> bool { return f == Format::R32Float || f == Format::RGBA32Float; }
+    constexpr auto IsColorFormat(Format f) -> bool
+    {
+        return f >= Format::RGBA8 && f <= Format::RGBA32Float && !IsCompressed(f) &&
+               f != Format::NoColor && f != Format::D32Float;
     }
 
     struct Sampling
@@ -123,6 +131,7 @@ namespace NGIN::Graphics
         std::optional<bool> nativeRayQuery{}; // Adapter inventory. No portable acceleration structure API yet.
         std::uint32_t maxAnisotropy = 1;
         bool bcTextures = false;
+        std::uint32_t maxStorageTextures = 0;
     };
 
     struct MemoryBudget
@@ -145,6 +154,7 @@ namespace NGIN::Graphics
         std::uint32_t height = 0;
         Format format = Format::RGBA8;
         std::string label;
+        bool storage = false; // Opt in to compute reads and writes through a typed RWTexture2D.
     };
 
     struct BindingLayout
@@ -153,18 +163,20 @@ namespace NGIN::Graphics
         BindingType type;
         std::uint32_t stride = 0; // structured buffer element size in bytes
         std::uint32_t count = 1; // fixed-size sampled texture array
+        Format storageFormat = Format::NoColor; // Required for StorageTexture.
     };
 
     struct PipelineDesc
     {
         std::span<const std::byte> compute, vertex, fragment;
         std::span<const BindingLayout> bindings;
-        Format colorFormat = Format::RGBA8; // NoColor selects a depth pipeline without a fragment shader.
+        Format colorFormat = Format::RGBA8; // NoColor selects a depth-only pipeline.
         bool premultipliedAlpha = false;
         std::string label;
         DepthMode depth = DepthMode::Disabled;
         // A mesh shader replaces the vertex stage. A task shader may feed the mesh stage.
         std::span<const std::byte> mesh{}, task{};
+        bool maskedDepth = false; // NoColor with a fragment shader for coverage tests.
     };
 
     struct Rendering

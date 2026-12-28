@@ -106,7 +106,8 @@ endforeach()
 # visibility fixture and the Graphics libraries keep their dependency closure.
 add_executable(NGINGraphicsCameraTests tests/Camera.cpp)
 add_executable(NGINGraphicsTextureTests tests/Texture.cpp)
-ngin_compile_shaders(NGINGraphicsTextureTests ${shader_options} tests/Texture.cs.hlsl)
+ngin_compile_shaders(NGINGraphicsTextureTests ${shader_options} tests/Texture.cs.hlsl
+    shaders/Fullscreen.vs.hlsl tests/Mask.ps.hlsl tests/Storage.cs.hlsl)
 target_link_libraries(NGINGraphicsCameraTests PRIVATE NGIN::Base::Foundation)
 ngin_compile_shaders(NGINGraphicsCameraTests ${shader_options} tests/Camera.cs.hlsl)
 foreach(api IN ITEMS Vulkan D3D12 OpenGL)

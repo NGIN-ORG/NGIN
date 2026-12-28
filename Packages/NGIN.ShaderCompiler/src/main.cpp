@@ -133,6 +133,7 @@ namespace
         std::string code;
         Resources bindings;
         std::uint64_t fingerprint;
+        std::uint32_t colorOutputs;
     };
 
     struct Compiler
@@ -228,7 +229,10 @@ namespace
             throw std::runtime_error("invalid DXC output");
         if (!spirv && code.substr(4, 16) == std::string(16, '\0'))
             throw std::runtime_error("unsigned DXIL, use a Windows SDK DXC with dxil.dll");
-        const auto bindings = Reflect(Read(scratch.listing), spirv ? Format::SpirV : Format::Dxil);
+        const auto listing = Read(scratch.listing);
+        const auto format = spirv ? Format::SpirV : Format::Dxil;
+        const auto bindings = Reflect(listing, format);
+        const auto outputs = stage == ".ps" ? ColorOutputs(listing, format) : 0u;
         identity << '\0' << code;
         if (glsl)
         {
@@ -243,7 +247,7 @@ namespace
                 throw std::runtime_error("invalid SPIRV-Cross output");
             identity << '\0' << code;
         }
-        return {name, compiler.format, code, bindings, NGIN::Hashing::FNV1a64(identity.str())};
+        return {name, compiler.format, code, bindings, NGIN::Hashing::FNV1a64(identity.str()), outputs};
     }
 
     auto Emit(const std::vector<Variant>& variants, std::string_view bundle) -> std::string
@@ -267,10 +271,14 @@ namespace
             if (shader.bindings.empty()) continue;
             out << "constexpr Binding resources" << n << "[] = {\n";
             for (const auto& [name, resource] : shader.bindings)
+            {
                 out << "    {" << std::quoted(name) << ", BindingKind::" << kinds[static_cast<int>(resource.kind)]
                     << ", " << resource.slot << ", " << resource.space
                     << ", " << resource.count << ", " << resource.stride
-                    << (resource.texture2D ? ", true" : ", false") << "},\n";
+                    << (resource.texture2D ? ", true" : ", false");
+                if (resource.storageFloats) out << ", " << resource.storageFloats;
+                out << "},\n";
+            }
             out << "};\n";
         }
         out << "}\nauto " << bundle << "() noexcept -> std::span<const Shader>\n{\n    static const Shader bundle[] = {\n";
@@ -281,7 +289,7 @@ namespace
                 << formats[static_cast<int>(shader.format)]
                 << ", std::as_bytes(std::span(code" << n << ")), "
                 << (shader.bindings.empty() ? "{}" : "resources" + std::to_string(n))
-                << ", " << shader.fingerprint << "ULL},\n";
+                << ", " << shader.fingerprint << "ULL, " << shader.colorOutputs << "},\n";
         }
         out << "    };\n    return bundle;\n}\n}\n";
         return out.str();
@@ -349,6 +357,9 @@ namespace
                     throw std::runtime_error("different resources in SPIR-V and GLSL");
                 if (request.target == "both")
                     VerifyCompatibility(variants[variants.size() - 2].bindings, variants.back().bindings);
+                if (name.ends_with(".ps") && compilers.size() == 2 &&
+                    variants[variants.size() - 2].colorOutputs != variants.back().colorOutputs)
+                    throw std::runtime_error("fragment outputs differ between shader variants");
             }
             catch (const std::exception& error)
             {

@@ -23,6 +23,7 @@ namespace NGIN::ShaderCompiler
         std::uint32_t count = 1;   ///< Zero denotes a runtime-sized descriptor array.
         std::uint32_t stride = 0;  ///< Structured element size in bytes, or zero when absent.
         bool texture2D = false;    ///< A non-arrayed, single-sample 2D image descriptor.
+        std::uint32_t storageFloats = 0; ///< Components of a typed RWTexture2D of 32-bit floats.
     };
 
     /// Offline artifact. GLSL bytecode is source text with an explicit length.
@@ -34,6 +35,7 @@ namespace NGIN::ShaderCompiler
         std::span<const std::byte> bytecode;
         std::span<const Binding> bindings;
         std::uint64_t buildFingerprint;
+        std::uint32_t colorOutputs = 0; ///< Bit i denotes a fragment output at location i.
     };
 
     /// Returns every variant built for this product. Safe to share across threads.

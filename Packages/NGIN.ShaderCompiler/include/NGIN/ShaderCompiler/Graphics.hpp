@@ -39,8 +39,9 @@ namespace NGIN::ShaderCompiler
         const bool task = !desc.task.empty();
         const bool depthOnly = desc.colorFormat == Graphics::Format::NoColor;
         if ((task && !mesh) || (mesh && !desc.vertex.empty()) || compute == (mesh || !desc.vertex.empty()) ||
-            (compute && (!desc.fragment.empty() || depthOnly)) ||
-            (!compute && (desc.fragment.empty() != depthOnly || (depthOnly && desc.depth == Graphics::DepthMode::Disabled))))
+            (desc.maskedDepth && !depthOnly) || (compute && (!desc.fragment.empty() || depthOnly)) ||
+            (!compute && (desc.fragment.empty() != (depthOnly && !desc.maskedDepth) ||
+                          (depthOnly && desc.depth == Graphics::DepthMode::Disabled))))
             return fail("incompatible shader stages and attachment layout");
         if (mesh && api == Graphics::Api::OpenGL) return fail("OpenGL requires an indexed pipeline");
         if (api != Graphics::Api::Vulkan && api != Graphics::Api::D3D12 && api != Graphics::Api::OpenGL)
@@ -59,6 +60,8 @@ namespace NGIN::ShaderCompiler
             });
             if (shader == bundle.end())
                 return fail("missing or mismatched " + std::string(stage) + " shader bytecode");
+            if (stage == ".ps" && shader->colorOutputs != (depthOnly ? 0u : 1u))
+                return fail("fragment outputs do not match color attachments");
             for (const auto& resource : shader->bindings)
             {
                 const auto detail = [&]
@@ -79,6 +82,10 @@ namespace NGIN::ShaderCompiler
                      resource.stride && resource.count == 1) ||
                     (stage == ".cs" && layout->type == Type::WriteBuffer && resource.kind == BindingKind::UnorderedAccess &&
                      resource.stride && resource.count == 1) ||
+                    (stage == ".cs" && layout->type == Type::StorageTexture && resource.kind == BindingKind::UnorderedAccess &&
+                     resource.texture2D && !resource.stride && resource.count == 1 &&
+                     ((resource.storageFloats == 1 && layout->storageFormat == Graphics::Format::R32Float) ||
+                      (resource.storageFloats == 4 && layout->storageFormat == Graphics::Format::RGBA32Float))) ||
                     ((stage == ".ps" || stage == ".cs") && layout->type == Type::SampledTexture && resource.kind == BindingKind::ShaderResource &&
                      resource.texture2D && !resource.stride) ||
                     ((stage == ".ps" || stage == ".cs") && layout->type == Type::Sampler && resource.kind == BindingKind::Sampler &&
@@ -98,7 +105,7 @@ namespace NGIN::ShaderCompiler
                 if (auto result = validate(desc.task, ".as"); !result) return result;
             if (auto result = mesh ? validate(desc.mesh, ".ms") : validate(desc.vertex, ".vs"); !result)
                 return result;
-            if (!depthOnly)
+            if (!desc.fragment.empty())
                 if (auto result = validate(desc.fragment, ".ps"); !result) return result;
         }
         if (slots.size() != desc.bindings.size())

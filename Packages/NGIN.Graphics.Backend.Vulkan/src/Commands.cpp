@@ -191,7 +191,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                 const auto count = static_cast<uint32_t>(bindings.size());
                 uint32_t images = 0;
                 for (const auto& binding : bindings)
-                    if (binding.layout.type == BindingType::SampledTexture || binding.layout.type == BindingType::Sampler)
+                    if (binding.layout.type == BindingType::SampledTexture || binding.layout.type == BindingType::Sampler ||
+                        binding.layout.type == BindingType::StorageTexture)
                         images += binding.layout.count;
                 auto set = AllocateSet(pipeline, bindings);
                 if (!set)
@@ -221,6 +222,11 @@ namespace NGIN::Graphics::Vulkan::Detail
                         write.pBufferInfo = &m_buffers[i];
                         break;
                     }
+                    case BindingType::StorageTexture:
+                        write.pImageInfo = &m_images[image];
+                        m_images[image++] = {VK_NULL_HANDLE, static_cast<Texture*>(binding.resource)->view,
+                                             VK_IMAGE_LAYOUT_GENERAL};
+                        break;
                     case BindingType::SampledTexture:
                         write.pImageInfo = &m_images[image];
                         for (uint32_t element = 0; element < binding.layout.count; ++element)
@@ -350,9 +356,10 @@ namespace NGIN::Graphics::Vulkan::Detail
                     const bool create = current == pools.size();
                     if (create)
                     {
-                        std::array<VkDescriptorPoolSize, 3> sizes{};
+                        std::array<VkDescriptorPoolSize, 4> sizes{};
                         uint32_t used = 0;
-                        for (auto type : {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER})
+                        for (auto type : {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+                                          VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE})
                         {
                             uint32_t count = 0;
                             for (const auto& binding : bindings)

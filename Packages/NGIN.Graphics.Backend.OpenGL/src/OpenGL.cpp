@@ -154,6 +154,10 @@ namespace NGIN::Graphics::OpenGL
                 GLint maxLayers{};
                 glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &maxLayers);
                 m_info.maxTextureLayers = unsigned(maxLayers);
+                GLint images{}, imageUnits{};
+                glGetIntegerv(GL_MAX_COMPUTE_IMAGE_UNIFORMS, &images);
+                glGetIntegerv(GL_MAX_IMAGE_UNITS, &imageUnits);
+                m_info.maxStorageTextures = unsigned(std::min(images, imageUnits));
                 GLfloat maxAnisotropy{};
                 glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &maxAnisotropy);
                 m_info.maxAnisotropy = std::min(16u, unsigned(maxAnisotropy));
@@ -269,6 +273,11 @@ namespace NGIN::Graphics::OpenGL
                     {
                         if (++samplers > 1)
                             return std::unexpected(Error{ErrorCode::Unsupported, "GLSL supports one shared sampler"});
+                    }
+                    else if (b.type == BindingType::StorageTexture)
+                    {
+                        if (b.slot >= m_info.maxStorageTextures)
+                            return std::unexpected(Error{ErrorCode::Unsupported, "OpenGL storage image slot exceeds device limit"});
                     }
                     else if (b.type == BindingType::SampledTexture ?
                              std::uint64_t(b.slot) + b.count > units : b.slot >= unsigned(m_maxBuffers))

@@ -82,6 +82,14 @@ and bandwidth for the intended workload before changing a product default.
 
 ## Run the native test suite
 
+The `Graphics.<api>.Texture` check uploads four sRGB mip levels, verifies
+raw bytes including BC1 on supporting hardware, and samples a filtered
+chain and an anisotropic tail. On devices exposing three or more storage
+slots it also draws a [masked depth pass](tests/Mask.ps.hlsl) and uses
+[typed storage images](tests/Storage.cs.hlsl) to verify all 64 coverage
+samples. This exercises an independent mip view as a compute destination.
+See the [sampling contract](../../docs/guides/ngin-graphics.md#filter-a-resident-mip-chain).
+
 The CMake harness builds the same sources and adds opt-in tests. For example,
 on a Linux desktop with XCB headers, the NGIN.UI text dependencies, the SDKs
 above and a compatible device, run the following from the repository root.

@@ -37,6 +37,7 @@ namespace NGIN::Graphics::D3D12::Detail
                 append(binding.type);
                 append(binding.stride);
                 append(binding.count);
+                append(binding.storageFormat);
             }
             return hash;
         }
@@ -104,7 +105,9 @@ namespace NGIN::Graphics::D3D12::Detail
                         ++pipeline.samplerCount;
                     else
                         pipeline.textureCount += binding.count;
-                    ranges[i] = {sampler ? D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER : D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+                    ranges[i] = {sampler ? D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER :
+                                 binding.type == BindingType::StorageTexture ? D3D12_DESCRIPTOR_RANGE_TYPE_UAV :
+                                                                             D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
                                  binding.count, binding.slot, 0, 0};
                     parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
                     parameter.DescriptorTable = {1, &ranges[i]};

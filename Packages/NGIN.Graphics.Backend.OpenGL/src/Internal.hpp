@@ -40,6 +40,8 @@ namespace NGIN::Graphics::OpenGL
         case Format::BC5: return {GL_COMPRESSED_RG_RGTC2, 0, 0, 16};
         case Format::BC7: return {GL_COMPRESSED_RGBA_BPTC_UNORM, 0, 0, 16};
         case Format::BC7Srgb: return {GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM, 0, 0, 16};
+        case Format::R32Float: return {GL_R32F, GL_RED, GL_FLOAT, 4};
+        case Format::RGBA32Float: return {GL_RGBA32F, GL_RGBA, GL_FLOAT, 16};
         case Format::BGRA8: return {GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, 4};
         case Format::RGBA16Float: return {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, 8};
         case Format::D32Float: return {GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, 4};

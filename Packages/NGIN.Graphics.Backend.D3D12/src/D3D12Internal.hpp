@@ -61,6 +61,8 @@ namespace NGIN::Graphics::D3D12::Detail
         case Format::BC5: return DXGI_FORMAT_BC5_UNORM;
         case Format::BC7: return DXGI_FORMAT_BC7_UNORM;
         case Format::BC7Srgb: return DXGI_FORMAT_BC7_UNORM_SRGB;
+        case Format::R32Float: return DXGI_FORMAT_R32_FLOAT;
+        case Format::RGBA32Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
         case Format::BGRA8: return DXGI_FORMAT_B8G8R8A8_UNORM;
         case Format::R8:    return DXGI_FORMAT_R8_UNORM;
         case Format::RGBA16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;

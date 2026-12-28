@@ -23,7 +23,11 @@ namespace NGIN::Graphics::OpenGL
             case Access::IndirectRead: return GL_COMMAND_BARRIER_BIT;
             case Access::IndexRead: return GL_ELEMENT_ARRAY_BARRIER_BIT;
             case Access::CopySource:
-            case Access::CopyDest: return GL_BUFFER_UPDATE_BARRIER_BIT | GL_PIXEL_BUFFER_BARRIER_BIT;
+            case Access::CopyDest: return GL_BUFFER_UPDATE_BARRIER_BIT | GL_PIXEL_BUFFER_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT;
+            case Access::ComputeWrite: return GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT;
+            case Access::ColorAttachment: return GL_FRAMEBUFFER_BARRIER_BIT;
+            case Access::ComputeRead:
+            case Access::FragmentRead: return GL_SHADER_STORAGE_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT;
             default: return GL_SHADER_STORAGE_BARRIER_BIT;
             }
         }
@@ -145,6 +149,14 @@ namespace NGIN::Graphics::OpenGL
                 for (const auto& b : bindings)
                 {
                     if (b.layout.type == BindingType::Sampler) continue;
+                    if (b.layout.type == BindingType::StorageTexture)
+                    {
+                        const auto& image = *static_cast<TextureResource*>(b.resource);
+                        ops.EmplaceBack([slot = b.layout.slot, id = image.id, format = Pixels(image.desc.format).storage](const State&) {
+                            glBindImageTexture(slot, id, 0, GL_FALSE, 0, GL_READ_WRITE, format);
+                        });
+                        continue;
+                    }
                     if (b.layout.type != BindingType::SampledTexture)
                     {
                         if (GLint(b.layout.slot) == program.ordinalSlots[0] || GLint(b.layout.slot) == program.ordinalSlots[1])

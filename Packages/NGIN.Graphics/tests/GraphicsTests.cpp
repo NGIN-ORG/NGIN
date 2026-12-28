@@ -110,6 +110,37 @@ namespace
         auto Wait(std::uint32_t q, std::uint64_t v) -> Result<void> override { completed[q] = v; return {}; }
     };
 
+    void StorageBindings()
+    {
+        auto provider = std::make_unique<Provider>();
+        auto& info = provider->info;
+        Device device(std::move(provider));
+        TextureDesc image{8, 8, Format::R32Float, "Storage", true};
+        CHECK(!device.CreateTexture(image));
+        info.maxStorageTextures = 1;
+        CHECK(!device.CreateTexture({8, 8, Format::RGBA8Srgb, "Color", true}));
+        const auto target = Take(device.CreateTexture(image));
+        const auto sample = Take(device.CreateTexture({8, 8, Format::R32Float}));
+        const auto other = Take(device.CreateTexture({8, 8, Format::RGBA32Float, "Light", true}));
+        const std::array<std::byte, 4> code{};
+        std::array layout{BindingLayout{0, BindingType::StorageTexture}};
+        CHECK(!device.CreatePipeline({.compute = code, .bindings = layout}));
+        layout[0].storageFormat = Format::R32Float;
+        CHECK(!device.CreatePipeline({.vertex = code, .fragment = code, .bindings = layout}));
+        const auto pipeline = Take(device.CreatePipeline({.compute = code, .bindings = layout}));
+        auto cmd = Take(device.Record());
+        CHECK(!cmd.Barrier(sample, Access::Undefined, Access::ComputeWrite));
+        Take(cmd.Barrier(target, Access::Undefined, Access::ComputeWrite));
+        Take(cmd.Barrier(other, Access::Undefined, Access::ComputeWrite));
+        CHECK(!cmd.Bind(pipeline, std::array{Binding{other}}));
+        Take(cmd.Bind(pipeline, std::array{Binding{target}}));
+        Take(cmd.Dispatch(1));
+        Take(cmd.Barrier(target, Access::ComputeWrite, Access::ComputeRead));
+        CHECK(!cmd.Bind(pipeline, std::array{Binding{target}}));
+        Take(device.Destroy(pipeline));
+        for (auto handle : {target, sample, other}) Take(device.Destroy(handle));
+    }
+
     void FilteredMips()
     {
         auto backend = std::make_unique<Provider>();
@@ -557,6 +588,7 @@ namespace
 int main()
 {
     BufferRegions();
+    StorageBindings();
     FilteredMips();
     MipCopies();
     ComputeSampling();

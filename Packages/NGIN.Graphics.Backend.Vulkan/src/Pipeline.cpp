@@ -74,7 +74,7 @@ namespace NGIN::Graphics::Vulkan::Detail
             const auto device = pipeline.context->device;
             std::vector<VkDescriptorSetLayoutBinding> bindings;
             bindings.reserve(desc.bindings.size());
-            uint64_t buffers{}, textures{}, samplers{};
+            uint64_t buffers{}, textures{}, samplers{}, stores{};
             for (const auto& layout : desc.bindings)
             {
                 const auto type = DescriptorType(layout.type);
@@ -82,6 +82,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                     ++buffers;
                 else if (type == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)
                     textures += layout.count;
+                else if (type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
+                    ++stores;
                 else
                     ++samplers;
                 const VkShaderStageFlags visibility = compute ? VkShaderStageFlags{VK_SHADER_STAGE_COMPUTE_BIT} :
@@ -89,7 +91,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 bindings.push_back({layout.slot, type, layout.count, visibility, nullptr});
             }
             auto set = Structure<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
-            const auto peak = compute ? buffers + textures + samplers : std::max(buffers, textures + samplers);
+            const auto peak = compute ? buffers + textures + samplers + stores : std::max(buffers, textures + samplers);
             if (buffers > std::min({limits.maxPerStageDescriptorStorageBuffers, limits.maxDescriptorSetStorageBuffers, limits.maxPerStageResources}) ||
                 textures > std::min(limits.maxPerStageDescriptorSampledImages, limits.maxDescriptorSetSampledImages) ||
                 samplers > std::min(limits.maxPerStageDescriptorSamplers, limits.maxDescriptorSetSamplers) ||
@@ -103,8 +105,9 @@ namespace NGIN::Graphics::Vulkan::Detail
                                        wide.maxDescriptorSetUpdateAfterBindStorageBuffers, wide.maxPerStageUpdateAfterBindResources}) ||
                     textures > std::min(wide.maxPerStageDescriptorUpdateAfterBindSampledImages, wide.maxDescriptorSetUpdateAfterBindSampledImages) ||
                     samplers > std::min(wide.maxPerStageDescriptorUpdateAfterBindSamplers, wide.maxDescriptorSetUpdateAfterBindSamplers) ||
+                    stores > std::min(wide.maxPerStageDescriptorUpdateAfterBindStorageImages, wide.maxDescriptorSetUpdateAfterBindStorageImages) ||
                     peak > wide.maxPerStageUpdateAfterBindResources ||
-                    textures + samplers + buffers > wide.maxUpdateAfterBindDescriptorsInAllPools)
+                    textures + samplers + buffers + stores > wide.maxUpdateAfterBindDescriptorsInAllPools)
                     return std::unexpected(Error{ErrorCode::Unsupported, "Pipeline binding layout exceeds Vulkan descriptor limits"});
                 set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
                 pipeline.extendedDescriptors = true;
@@ -151,7 +154,7 @@ namespace NGIN::Graphics::Vulkan::Detail
                 return result;
             stages[count++] = geometry.stage;
             const bool colorOutput = desc.colorFormat != Format::NoColor;
-            if (colorOutput)
+            if (!desc.fragment.empty())
             {
                 if (auto result = fragment.Create(desc.fragment, VK_SHADER_STAGE_FRAGMENT_BIT); !result)
                     return result;

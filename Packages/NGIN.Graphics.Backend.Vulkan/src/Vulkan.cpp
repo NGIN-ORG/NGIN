@@ -166,6 +166,8 @@ namespace NGIN::Graphics::Vulkan::Detail
                 context.info.maxAnisotropy = core.features.samplerAnisotropy ?
                     std::min(16u, static_cast<uint32_t>(limits.maxSamplerAnisotropy)) : 1u;
                 context.info.bcTextures = core.features.textureCompressionBC;
+                context.info.maxStorageTextures = std::min(limits.maxPerStageDescriptorStorageImages,
+                                                           limits.maxDescriptorSetStorageImages);
                 context.info.maxTextureHeight = std::min(limits.maxImageDimension2D, limits.maxFramebufferHeight);
                 context.info.graphicsTimestampValidBits = queues[i].timestampValidBits;
                 if (queues[i].timestampValidBits)
@@ -450,6 +452,7 @@ namespace NGIN::Graphics::Vulkan::Detail
         create.arrayLayers = layers;
         create.samples = VK_SAMPLE_COUNT_1_BIT;
         create.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+        if (desc.storage) create.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
         if (desc.format == Format::D32Float)
             create.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
         else
