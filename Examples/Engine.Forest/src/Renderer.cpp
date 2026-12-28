@@ -170,12 +170,12 @@ namespace Forest
         std::optional<ShadowKey> previousShadow;
         Format format{};
         Pipeline cull, lit, sky, sprite, display, hud, glow, blur, meshCull{}, meshLit{}, prepass{};
-        Pipeline temporal, cluster;
+        Pipeline temporal, cluster, water;
         std::array<Texture, 2> motion, history;
         Texture horizontal, bloom;
         std::array<Pipeline, 2> shadows;
         std::array<Texture, 2> shadowMaps;
-        Texture radiance, depth, capture, lightGrid;
+        Texture radiance, depth, capture, lightGrid, reflected;
         Buffer pixels;
 
         auto Create(PipelineDesc desc) -> Pipeline
@@ -483,6 +483,10 @@ namespace Forest
                                    .colorFormat = Format::RGBA16Float,
                                    .label = "Temporal resolve"});
             }
+            const std::array river{geometry[0], BindingLayout{1, BindingType::SampledTexture},
+                                   BindingLayout{2, BindingType::SampledTexture}, BindingLayout{3, BindingType::Sampler}};
+            water = Create({.vertex = Shader("Water.vs"), .fragment = Shader("Water.ps"),
+                            .bindings = river, .colorFormat = Format::RGBA16Float, .label = "Water reflections"});
             sky = Create({.vertex = Shader("Sky.vs"),
                           .fragment = Shader("Sky.ps"),
                           .bindings = std::span(geometry).first(1),
@@ -563,6 +567,7 @@ namespace Forest
                 history = pair(w, h, Format::RGBA16Float, "Lighting history");
             }
             radiance = texture(w, h, Format::RGBA16Float, "HDR lighting");
+            reflected = texture(w, h, Format::RGBA16Float, "Reflected lighting");
             lightGrid = targets.Keep(device.CreateTexture({32, 1 + 18*16, Format::RGBA32Float, "Clustered lanterns", true}));
             const auto glowLayers = pair((w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Bloom intermediates");
             horizontal = glowLayers[0];
@@ -631,7 +636,7 @@ namespace Forest
             Require(graph.Import(indices, Access::IndexRead));
             Require(graph.Import(slot.bounds, Access::ComputeRead, slot.boundsReady));
             Require(graph.Import(output, initial));
-            for (auto tex : {radiance, depth, lightGrid, shadowMaps[0], shadowMaps[1], horizontal, bloom})
+            for (auto tex : {radiance, reflected, depth, lightGrid, shadowMaps[0], shadowMaps[1], horizontal, bloom})
                 Require(graph.Import(tex, rendered ? Access::FragmentRead : Access::Undefined));
             Require(graph.Import(slot.sprites, slot.done ? Access::VertexRead : Access::Undefined));
             Require(graph.Import(slot.hud, slot.done ? Access::VertexRead : Access::Undefined));
@@ -843,14 +848,26 @@ namespace Forest
                                Require(cmd.SetIndexBuffer(indices));
                                return atmosphere(cmd);
                            }});
+            graph.Add({"Water reflections",
+                       Queue::Graphics,
+                       {{indices, Access::IndexRead}, {slot.view, Access::VertexRead},
+                        {radiance, Access::FragmentRead}, {depth, Access::FragmentRead}, {reflected, Access::ColorAttachment}},
+                       [&](CommandRecorder& cmd, const RG::Resources&) {
+                           const std::array bindings{Binding{slot.view},Binding{radiance},Binding{depth},Linear};
+                           Require(cmd.BeginRendering(reflected));
+                           Require(cmd.SetIndexBuffer(indices));
+                           Require(cmd.Bind(water,bindings));
+                           Require(cmd.DrawIndexed(full));
+                           return cmd.EndRendering();
+                       }});
             if (taa)
                 graph.Add({"Temporal resolve",
                            Queue::Graphics,
-                           {{indices, Access::IndexRead}, {radiance, Access::FragmentRead},
+                           {{indices, Access::IndexRead}, {reflected, Access::FragmentRead},
                             {history[prior], Access::FragmentRead}, {motion[next], Access::FragmentRead},
                             {motion[prior], Access::FragmentRead}, {history[next], Access::ColorAttachment}},
                            [&](CommandRecorder& cmd, const RG::Resources&) {
-                               const std::array bindings{Binding{radiance}, Binding{history[prior]}, Binding{motion[next]},
+                               const std::array bindings{Binding{reflected}, Binding{history[prior]}, Binding{motion[next]},
                                                          Binding{motion[prior]}, Linear};
                                Require(cmd.BeginRendering(history[next]));
                                Require(cmd.SetIndexBuffer(indices));
@@ -858,7 +875,7 @@ namespace Forest
                                Require(cmd.DrawIndexed(full));
                                return cmd.EndRendering();
                            }});
-            const auto resolved = taa ? history[next] : radiance;
+            const auto resolved = taa ? history[next] : reflected;
             const auto filter = [&](const char* name, Pipeline pipeline, Texture source, Texture destination) {
                 graph.Add({name,
                            Queue::Graphics,

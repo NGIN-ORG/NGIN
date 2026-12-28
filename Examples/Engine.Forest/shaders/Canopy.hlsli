@@ -19,7 +19,7 @@ Surface ShadeVertex(uint id)
     float3 color = float3(v.tint & 255, (v.tint >> 8) & 255, (v.tint >> 16) & 255) / 255.0;
     o.tint = float4(color * color, probe.w);
     if (v.material == 3 || v.material == 17)
-        o.tint.rgb *= lerp(float3(.08,.14,.16), float3(1.38,1.19,.94), (v.tint >> 24) / 255.0);
+        o.tint.rgb *= lerp(float3(.21,.32,.23), float3(1.38,1.19,.94), (v.tint >> 24) / 255.0);
     if (v.material == 2 || v.material == 16)
         o.tint.rgb *= lerp(float3(.12,.22,.29), float3(1.35,1.25,1.02), (v.tint >> 24) / 255.0);
     o.sunShadow = cam.sunShadow;

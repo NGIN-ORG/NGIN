@@ -117,7 +117,32 @@ float3 Relief(float3 n, float3 p, uint material, float footprint, inout float3 a
         albedo *= lerp(1,.21 + 1.59*height,weight);
         rough = lerp(rough,.44,weight*smoothstep(.45,.78,height));
     }
-    return normalize(n - (slope.x*tangent + slope.y*bitangent) * weight * (bark ? 1.72 : 1.17));
+    n = normalize(n - (slope.x*tangent + slope.y*bitangent) * weight * (bark ? 2.19 : 1.17));
+    // Break the bare banks into mixed cobble and sand. Use world-space
+    // cells on the same meandering reaches as the terrain generator.
+    if (ground && material == 0 && footprint < .051)
+    {
+        float bank = 1 - smoothstep(.49,1.31,abs(p.y - (2.3 + .72*sin(p.x*.019))));
+        float shore = smoothstep(.66,.93,albedo.b / max(.002,albedo.g) + .13);
+        float amount = bank * shore * (1-smoothstep(.017,.051,footprint));
+        if (amount > .015)
+        {
+            float2 uv = p.xz * float2(7.7,9.8);
+            float2 index = floor(uv);
+            float variety = Grain(index);
+            float2 xy = (frac(uv)-.5 + .31*float2(variety-.5, Grain(index+31)-.5));
+            float r = .09 + .24*Grain(index+69);
+            xy /= r;
+            float rr = dot(xy,xy);
+            float blend = amount * (1-smoothstep(.69,1.18,rr));
+            float3 gravel = lerp(float3(.061,.053,.042), float3(.39,.335,.283),variety);
+            float3 cap = float3(xy.x, sqrt(saturate(1-rr)), xy.y);
+            n = normalize(lerp(n,cap,.69*blend));
+            albedo = lerp(albedo,gravel*(.48+.52*cap.y),blend);
+            rough = lerp(rough,.32,blend);
+        }
+    }
+    return n;
 }
 
 // GGX reflection with height-correlated Smith visibility. Sunlight is
@@ -251,19 +276,22 @@ float4 main(Surface i
         float fine = 1 - smoothstep(.019,.12,footprint);
         float swell = Grain(uv*.36 + Grain(uv.yx*.64));
         float ripple = Grain(uv + swell) + (Grain(uv.yx * 2.37 + i.previousTime.w * .8) - .5) * .56 * fine;
-        float3 waterNormal = normalize(float3((swell - .5) * .24, 1, (ripple - .5) * (.105 + .18*fine)));
+        float3 waterNormal = normalize(float3((swell - .5) * .094, 1, (ripple - .5) * (.048 + .063*fine)));
         float fresnel = .035 + .94 * pow(1 - saturate(dot(waterNormal,v)), 4.2);
         float3 reflected = reflect(-v, waterNormal);
         float glint = pow(saturate(dot(reflected, sun)), 172);
-        float3 reflection = SkyColor(reflected, sun, day) * 1.57;
+        float3 reflection = SkyColor(reflected, sun, day) * 1.18;
         // Disturb the reflected treeline with the same wave normals that
         // carry the solar glint. Shoals below it stay fixed in world space.
         float2 bank = i.world.xz + reflected.xz * (4 / max(.19,reflected.y));
         float foliage = Grain(bank*.48) + (Grain(bank*1.63)-.5)*.51;
-        float canopy = smoothstep(.23,.48,foliage - .56*reflected.y);
+        float canopy = smoothstep(.16,.76,foliage - .56*reflected.y);
         reflection = lerp(reflection, float3(.063,.161,.089) * (.6 + foliage), canopy*.86);
-        float sand = Grain(i.world.xz*1.41 + waterNormal.xz*.87);
-        float3 bed = lerp(float3(.012,.077,.081),float3(.118,.226,.14),sand*sand);
+        float2 shoal = i.world.xz + waterNormal.xz*.36;
+        float sand = Grain(shoal*1.41);
+        float3 bed = lerp(float3(.012,.057,.063),float3(.091,.204,.132),sand*sand);
+        float caustic = 1 - abs(Grain(shoal*11 + swell)*2-1);
+        bed *= .93 + .48*pow(caustic,6)*fine;
         float crest = smoothstep(.92,1.21,ripple) * smoothstep(.38,.93,swell);
         c = lerp(bed * (.48 + visible), reflection, fresnel);
         c += sunlight * visible * glint * 1.43 + float3(.36,.57,.53) * crest;
@@ -313,5 +341,8 @@ float4 main(Surface i
     if (debug == 4)
         return float4(layer == 0 ? float3(.28,.61,.92) : layer == 1 ? float3(.8,.14,.12) :
                       layer == 2 ? float3(.85,.52,.082) : float3(.1,.74,.36),1);
-    return float4(c, 1 - shaft * (1-smoothstep(48,93,distance)));
+    // Reserve negative alpha until the reflection pass. The original
+    // light shaft signal is restored before history and bloom filtering.
+    float alpha = 1 - shaft * (1-smoothstep(48,93,distance));
+    return float4(c, i.material == 12 ? alpha-2 : alpha);
 }

@@ -16,9 +16,9 @@ namespace Forest
             float x, z, yaw, pitch, lift;
         };
         constexpr Lookout Lookouts[]{
-            {"KINGFISHER BEND", 204, -117, -1.03f, -.21f, 0},
+            {"KINGFISHER BEND", 202, -120.9f, -1.02f, -.12f, .29f},
             {"COPPER HOLLOW", 142, -255, -.35f, -.075f, 0},
-            {"FERN RIDGE", -136, 254, -.83f, -.07f, 0},
+            {"FERN RIDGE", -135, 250, -.92f, -.12f, .18f},
             {"BIRCHWOOD", 144, -109, 1.57f, -.07f, 0},
             {"CROW FLIGHT", -291, 74, 1.31f, -.204f, 14.15f}
         };
