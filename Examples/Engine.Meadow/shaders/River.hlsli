@@ -41,6 +41,16 @@ float4 River(Pixel p,float3 eye,float distance)
     float3 bounce=reflect(-eye,n);
     float visibility=Visibility(p.world,float3(0,1,0))*CloudLight(p.world);
     float3 spec=SkyLight(bounce);
+    // Reuse the primary cloud integration for reflected rays in the sky frustum.
+    // Blend to the analytic sky where the camera has no samples.
+    float3 f=p.forwardTan.xyz;
+    float3 right=abs(f.y)>.999999 ? float3(1,0,0) : normalize(float3(-f.z,0,f.x));
+    float3 up=cross(right,f);
+    float projected=dot(bounce,f)*p.forwardTan.w;
+    float2 st=.5+.5*float2(dot(bounce,right)*p.viewport.y/p.viewport.x,-dot(bounce,up))/max(.001,projected);
+    float2 edge=min(st,1-st);
+    spec=lerp(spec,skyMap.SampleLevel(clampLinear,st,0).rgb,
+              smoothstep(0,.08,min(edge.x,edge.y))*step(.001,projected));
     if(skyView.params.y==0)
     {
         float2 uv=p.position.xy/p.viewport + float2(n.x,n.z)*float2(.048,.15);

@@ -134,14 +134,18 @@ namespace Meadow
                         }
                         else
                         {
-                            float wet = Rise(.17f, 1.13f, y + .58f * moss);
+                            const float gravel = Patch(x * .79f, z * .86f);
+                            const float bank = y + .53f * moss + .22f * gravel;
+                            const float turf = Rise(.14f, 1.08f, bank);
                             float wood = Rise(48, 114, std::max(std::abs(x), std::abs(z))) *
                                          Rise(-.37f, .32f, broad + .32f * moss);
                             const auto green =
                                 (V{.083f, .147f, .019f} + V{.019f, .017f, .005f} * broad) *
                                 ((1 - .61f * wood) * (.82f + .27f * moss + .12f * Patch(x * .7f, z * .59f)));
-                            const float amount = wet * (1 - stone);
-                            c = green * amount + V{.18f, .143f, .09f} * ((1 - amount) * (.82f + .16f * moss));
+                            const float amount = turf * (1 - stone);
+                            const float dry = Rise(.03f, .47f, y + .105f * gravel);
+                            const float sand = (.76f + .22f * moss + .17f * gravel) * (.41f + .59f * dry);
+                            c = green * amount + V{.18f, .143f, .09f} * ((1 - amount) * sand);
                         }
                         k = Add(m, pos, n, c);
                         return k;
@@ -230,6 +234,48 @@ namespace Meadow
             }
         }
 
+        // Pockets of sedge and washed gravel extend into the shallows.
+        // Sort by elevation and patch density so open shingle still shows
+        // through. Separate streams keep the waterline stable across edits.
+        void Waterline(Model& grass, Model& rock)
+        {
+            Dice sedge{713}, shingle{2941};
+            for (int i = 0; i < 1450; ++i)
+            {
+                const float x = sedge.Float(-45, 54);
+                const Channel ch(x);
+                const float side = sedge.Float() < .31f ? -1.f : 1.f;
+                const float z = ch.z + side * (ch.width + sedge.Float(-.28f, 3.2f));
+                const float patch = Patch(x * .247f, z * .32f) + .56f * Patch(x * .77f, z * .85f);
+                if (patch < .06f)
+                    continue;
+                const float h = sedge.Float(.38f, .92f) * (.55f + .64f * patch);
+                const V c = V{.11f, .149f, .029f} * sedge.Float(.36f, .93f);
+                for (int j = 0; j < 14; ++j)
+                {
+                    const float u = x + sedge.Float(-.18f, .18f);
+                    const float v = z + sedge.Float(-.15f, .15f);
+                    const float angle = sedge.Float(0, Tau), length = h * sedge.Float(.43f, 1.17f);
+                    const float width = sedge.Float(.007f, .019f);
+                    const float bend = h * sedge.Float(.13f, .64f);
+                    Blade(grass, V{u, RavineGround(u, v) - .04f, v}, angle, length, width, bend, c);
+                }
+            }
+            for (int i = 0; i < 1350; ++i)
+            {
+                const float x = shingle.Float(-23, 40);
+                const Channel ch(x);
+                const float side = shingle.Float() < .49f ? -1.f : 1.f;
+                const float z = ch.z + side * (ch.width + shingle.Float(-.5f, 1.8f));
+                const float y = ch.Height(z - ch.z);
+                if (Patch(x * .247f, z * .32f) > .14f)
+                    continue;
+                const float r = shingle.Float(.027f, .18f);
+                const float tone = shingle.Float(.46f, 1.09f) * (.42f + .58f * Rise(0, .27f, y));
+                Boulder(rock, shingle, V{x, y - .014f, z}, V{r, r * .46f, r * .84f}, V{.181f, .165f, .128f} * tone, 6);
+            }
+        }
+
         void StreamBed(Model& water)
         {
             constexpr int slices = 42;
@@ -253,31 +299,65 @@ namespace Meadow
             }
         }
 
-        // A crown is three vertical depth-baked projections and a tilted cut
-        // through its upper canopy. Rotating the cut breaks up the view from
-        // above. Normals point outwards rather than along the sheet normals.
+        // Project two narrow silhouettes through the trunk. At the near
+        // stand add curved foliage clusters around it. Each cluster only
+        // samples the leafy part of the cutout. Its bulged centre breaks
+        // up flat intersections on approach and during the overhead turn.
         void ForestCrown(Model& m, Dice& rng, V root, float scale, V tint, bool near)
         {
             const float twist = rng.Float(0, Tau), width = 7.11f * scale * rng.Float(.71f, 1.1f);
             const float h = 10.667f * scale;
-            for (int j = 0; j < (near ? 4 : 2); ++j)
+            for (int j = 0; j < 2; ++j)
             {
-                const float theta = twist + (near ? Tau / 6 : Tau / 4) * j;
+                const float theta = twist + Tau * .25f * j;
                 const V across{std::cos(theta), 0, std::sin(theta)};
-                const V out{-across.Z(), 0, across.X()};
                 const unsigned k = unsigned(m.vertices.size());
                 for (int v = 0; v < 4; ++v)
                 {
                     const V side = across * (v % 2 ? 1.f : -1.f);
                     const float t = float(v / 2);
-                    const V shift = j == 3 ? Up * (h * (.59f + .11f * t)) + out * (h * (t - .5f) * .78f) : Up * (h * t);
-                    const V n = Unit(side + Up * (j == 3 ? 1.32f : t * .96f));
-                    Add(m, root + side * width + shift, n, tint * (.42f + .66f * t), .095f * t);
+                    const V offset = side * (width * (near ? .67f : 1.f)) + Up * (h * t * (near ? .78f : 1.f));
+                    Add(m, root + offset, Unit(side + Up * t), tint * (.38f + .52f * t), .078f * t);
                     m.vertices.back().u = float(v % 2);
-                    // Crop the stem from the horizontal sheet.
-                    m.vertices.back().v = j == 3 ? .57f - .53f * t : 1 - t;
+                    m.vertices.back().v = 1 - t;
                 }
                 Quad(m, k, k + 1, k + 3, k + 2);
+            }
+            if (!near)
+                return;
+            Dice branch{rng.seed};
+            // Stagger the two leading boughs and tip them in opposite
+            // directions. A single level cap reads as an umbrella on the ridge.
+            for (int j = 0; j < 7; ++j)
+            {
+                const bool leader = j >= 5;
+                const float angle = twist + j * 2.39996f;
+                const V axis{std::cos(angle), 0, std::sin(angle)};
+                const V right{axis.Z(), 0, -axis.X()};
+                const float tilt = leader ? branch.Float(.52f, 1.14f) : branch.Float(-.18f, .81f);
+                const V outward = axis * std::cos(tilt) + Up * std::sin(tilt);
+                const V tangent = Up * std::cos(tilt) - axis * std::sin(tilt);
+                const float reach = width * (leader ? branch.Float(.07f, .23f) : branch.Float(.28f, .47f));
+                const float y = h * (leader ? branch.Float(.657f, .771f) : branch.Float(.43f, .67f));
+                const V centre = root + axis * reach + Up * y;
+                const float r = width * (leader ? branch.Float(.34f, .45f) : branch.Float(.36f, .58f));
+                const float depth = branch.Float(.26f, .49f);
+                const V light = tint * branch.Float(.84f, 1.14f);
+                const unsigned k = Add(m, centre + outward * (r * depth), Unit(outward + Up * .30f), light, .084f);
+                m.vertices.back().u = .50f;
+                m.vertices.back().v = .35f;
+                constexpr int count = 7;
+                for (int i = 0; i < count; ++i)
+                {
+                    const float a = Tau * i / count + angle, u = std::cos(a), v = std::sin(a);
+                    const V span = right * u + tangent * v;
+                    const V normal = Unit(span + outward * .51f + Up * .38f);
+                    Add(m, centre + span * (r * branch.Float(.74f, 1.17f)), normal, light * (.77f + .24f * span.Y()),
+                        .092f + .027f * span.Y());
+                    m.vertices.back().u = .50f + .499f * u;
+                    m.vertices.back().v = .35f - .349f * v;
+                    m.indices.insert(m.indices.end(), {k, k + 1 + i, k + 1 + (i + 1) % count});
+                }
             }
         }
 
@@ -299,6 +379,8 @@ namespace Meadow
                         const float v = z - ch.z, d = std::abs(v) - ch.width;
                         if (d < 1.6f || (v < 0 && d < ch.offset + 4.f && d > ch.offset - 4.f))
                             continue;
+                        if (std::abs(x) < 26 && d < 6.f)
+                            continue;
                         // The open pasture runs down to the near waterline.
                         if (v > 0 && std::abs(x + .16f * (z - 10)) < 23 + 8 * Patch(x * .13f, z * .13f) && z < 39 &&
                             d > 5)
@@ -312,7 +394,10 @@ namespace Meadow
                         const float light = rng.Float(.59f, 1.02f);
                         const V tint =
                             V{rng.Float(.81f, 1.18f), rng.Float(.74f, 1.06f), rng.Float(.92f, 1.56f)} * light;
-                        float scale = rng.Float(.59f, 1.13f) * (ring ? 1.27f : 1.f);
+                        // Neighbouring trees share growth conditions. Mix
+                        // young patches and mature stands into each hillside.
+                        const float growth = 1.f + .29f * Patch(x * .049f, z * .063f);
+                        float scale = rng.Float(.52f, 1.24f) * growth * (ring ? 1.27f : 1.f);
                         if (d < 6)
                             scale *= .66f;
                         ForestCrown(m, rng, V{x, y - .39f, z}, scale, tint, !ring);
@@ -326,11 +411,11 @@ namespace Meadow
                 const Channel ch(x);
                 const float d =
                     i < 390 ? ch.width + rng.Float(.61f, 5.6f) : -(ch.width + ch.offset + rng.Float(3.49f, 8.4f));
-                if (d > 0 && Patch(x * .143f, d * .1f) < -.12f)
+                if (d > 0 && (std::abs(x) < 7.f || Patch(x * .143f, d * .1f) < -.12f))
                     continue;
                 const float y = ch.Height(d);
                 const float scale = rng.Float(.13f, .39f) * (d > 0 ? .69f : 1.f);
-                ForestCrown(m, rng, V{x, y - scale * 2.7f, ch.z + d}, scale, V{.88f, .83f, .73f}, false);
+                ForestCrown(m, rng, V{x, y - scale * 2.7f, ch.z + d}, scale, V{.88f, .83f, .73f}, true);
             }
         }
 
@@ -418,6 +503,11 @@ namespace Meadow
                     const Channel ch(x);
                     z = ch.z + ch.width + rng.Float(.28f, 7.5f) + 1.4f * Patch(x * .23f, 1.8f);
                 }
+                else
+                {
+                    x += rng.Float(-3.7f, 3.7f) + 3.6f * Patch(x * .19f, z * .22f);
+                    z += rng.Float(-5.4f, 5.4f) + 5.9f * Patch(x * .17f, z * .214f);
+                }
                 const float cover = Patch(x * .57f, z * .64f);
                 const float vigor = Patch(x * .137f, z * .162f);
                 float h = rng.Float(.16f, .48f) * (.96f + .42f * cover + .20f * vigor);
@@ -446,6 +536,7 @@ namespace Meadow
         Valley(g.models[4], g.models[5]);
         Benches(g.models[5]);
         Sward(g.models[6], g.models[7]);
+        Waterline(g.models[6], g.models[5]);
         Stands(g.models[8], g);
         StreamBed(g.models[9]);
         return g;
@@ -498,11 +589,17 @@ namespace Meadow
             const float z = rng.Float(-3, 24), scale = rng.Float(.42f, 1.02f);
             tree(x, z, scale, true);
         }
-        for (float x : {-17.f, -11.f, 8.f, 19.f})
+        for (float x : {-17.f, -11.f, 12.f, 19.f})
         {
             const Channel c(x);
             tree(x, c.z + c.width + 1.6f, .87f);
             tree(x + 2, c.z + c.width + 2, .65f, true);
+        }
+        for (float x : {-16.f, -5.f, 9.f, 22.f})
+        {
+            const Channel c(x);
+            tree(x, c.z - c.width - 3.1f, .63f);
+            tree(x + 1.6f, c.z - c.width - 2.6f, .68f, true);
         }
         return s;
     }
@@ -510,7 +607,7 @@ namespace Meadow
     auto RavineCamera(std::string_view shot, float progress) -> NGIN::Scene::CameraKey
     {
         using K = NGIN::Scene::CameraKey;
-        const K view{0, 0, RavineGround(0, 16) + 1.62f, 16, -.05f, -.132f, 1.05f};
+        const K view{0, -1.26f, RavineGround(-1.26f, 16) + 1.62f, 16, .025f, -.107f, 1.05f};
         if (shot == "ravine")
             return view;
         if (shot == "ridge")

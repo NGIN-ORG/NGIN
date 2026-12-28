@@ -11,4 +11,5 @@ struct Pixel
     float4 localWind : TEXCOORD7;
     Climate climate;
     nointerpolation float2 viewport : TEXCOORD13;
+    nointerpolation float4 forwardTan : TEXCOORD14;
 };

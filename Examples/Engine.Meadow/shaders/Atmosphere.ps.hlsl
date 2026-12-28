@@ -61,12 +61,14 @@ float3 Stratocumulus(float3 eye, float3 ray, float2 pixel, float3 sky)
         if (d < 0.001) continue;
         float h = (p.y - CloudFloor) / CloudDepth;
         float tau = OpticalDepth(p, fine);
-        float illumination = 0.45 + 0.55 * smoothstep(0.02, 0.48, h);
-        float direct = (0.36 + 0.92 * halo * halo) * exp(-1.27 * tau) * illumination;
+        // Shield light inside each occupied step as well as in the
+        // secondary march. This preserves shading in the first few metres.
+        float illumination = 0.36 + 0.64 * smoothstep(0.04, 0.47, h);
+        float direct = (0.42 + 0.97 * halo * halo) * exp(-1.28 * tau - 0.95 * d) * illumination;
         // A wider, less occluded lobe approximates light returning from
         // neighbouring droplets. Downward faces mostly see bounced skylight.
         float bounce = (0.123 + 0.14 * halo) * exp(-0.34 * tau) * illumination;
-        float3 source = diffuse * (0.27 + 0.70 * h);
+        float3 source = diffuse * (0.24 + 0.69 * h);
         source += sun * (direct + bounce) * lerp(1, 0.58, Overcast());
         float opacity = 1 - exp(-d * stride * 0.031);
         light += transmittance * opacity * source;
@@ -74,7 +76,7 @@ float3 Stratocumulus(float3 eye, float3 ray, float2 pixel, float3 sky)
         if (transmittance < 0.009) break;
     }
     // Scatter distant banks toward the same haze used for the ridge.
-    float veil = 1 - exp(-start * 0.000098);
+    float veil = 1 - exp(-start * 0.000080);
     light = lerp(light, AirLight(ray) * (1 - transmittance), veil);
     return lerp(sky, light + transmittance * sky, visibility);
 }

@@ -29,5 +29,6 @@ Pixel main(uint id : SV_VertexID, uint object : SV_InstanceID)
     o.localWind = float4(v.x,v.y,v.z,v.wind);
     o.climate = ToClimate(c);
     o.viewport = c.resolution.xy*c.resolution.z;
+    o.forwardTan = c.forwardTan;
     return o;
 }

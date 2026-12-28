@@ -9,6 +9,7 @@ Texture2D<float> ridgeMap : register(t7);
 Texture2D<float4> cloudMap : register(t8);
 Texture2D<float4> reflectionMap : register(t9);
 SamplerState clampLinear : register(s10);
+Texture2D<float4> skyMap : register(t11);
 
 float CloudLight(float3 world)
 {
@@ -97,6 +98,14 @@ float4 main(Pixel p) : SV_Target0
     float3 delta = p.camera.xyz - p.world;
     float distance = max(length(delta), 0.001);
     float3 eye = delta / distance;
+    if (model==114)
+    {
+        // Fade grazing crown cuts before their undersampled mips turn into
+        // solid spokes. Shadow coverage remains independent of the viewer.
+        float3 face=cross(dx,dy);
+        float incidence=abs(dot(eye,face))*rsqrt(max(1e-20,dot(face,face)));
+        clip(textureColor.a*smoothstep(.06,.24,incidence)-p.surface.w);
+    }
     if (model==117)
         return River(p,eye,distance);
     float3 normal = p.normal;
@@ -210,6 +219,7 @@ float4 main(Pixel p) : SV_Target0
     float noH = saturate(dot(normal,halfVector));
     float rough = clamp(p.surface.y,0.26,1);
     float wet=skyView.weather.z * lerp(.35,1,saturate(normal.y)) * saturate(1.3-Noise(local.xz*.87));
+    if (model==114) wet=0;
     base *= 1-.39*wet;
     rough = lerp(rough,.24,wet);
     float a2 = rough * rough * rough * rough;
@@ -219,6 +229,8 @@ float4 main(Pixel p) : SV_Target0
     float3 fresnel = lerp(0.035,base,metal);
     fresnel += (1 - fresnel) * pow(1 - saturate(dot(eye,halfVector)), 5);
     float3 specular = fresnel * distribution * saturate(facing) * (foliage ? 0.18 : 0.30);
+    // The projected crown describes a volume, not a planar glossy surface.
+    if (model==114) specular=0;
     float3 radiance = base * (1 - metal) * (hemi + direct * (diffuse + transmission));
     radiance += direct * specular + p.emissionMetal.rgb;
     radiance += wet*AmbientSky()*(.024+.33*pow(1-saturate(dot(normal,eye)),4))*ao;

@@ -26,7 +26,7 @@ float3 AirLight(float3 ray)
 {
     float sunset = 1 - smoothstep(0.02, 0.38, Sun.y);
     float mu = saturate(dot(ray, Sun));
-    float3 haze = lerp(float3(0.43, 0.57, 0.77), float3(0.40, 0.218, 0.139), sunset);
+    float3 haze = lerp(float3(0.43, 0.57, 0.77), float3(0.47, 0.204, 0.106), sunset);
     haze += float3(0.51, 0.25, 0.095) * (mu * mu * sunset);
     float3 diffuse = lerp(haze, haze * 0.54 + 0.12, Overcast());
     return diffuse * skyView.sun.w;
@@ -52,6 +52,14 @@ float3 SkyLight(float3 ray)
 float3 ApplyAir(float3 color, float3 eye, float3 world)
 {
     float3 delta = world - eye;
+    // The mirror camera is below the river. Restrict its scattering to
+    // the real path from the bank to the water plane. River() accounts
+    // for the reflected path from there back up to the observer.
+    if (skyView.params.y > 0 && eye.y < 0)
+    {
+        eye += delta * saturate(-eye.y / max(0.0001, delta.y));
+        delta = world - eye;
+    }
     float distance = max(length(delta), 0.001);
     float3 ray = delta / distance;
     float mu = saturate(dot(ray, Sun));
@@ -109,9 +117,12 @@ float CloudSupport(float3 p, float h)
     float region = CloudVolume(float3(p.x / 950 + 78, 0, p.z / 950 - 13));
     float3 q = p / float3(225, 192, 225) + float3(29, 0, -4);
     float bulk = CloudVolume(q);
-    float lobe = CloudVolume(float3(q.x * 1.82 + q.z * 1.2, q.y * 2.15, q.z * 1.82 - q.x * 1.2));
+    // Displace smaller billows around updrafts and vary condensation height
+    // with humidity. Both the view and light rays use the same deformation.
+    float3 eddy = float3(q.x * 1.82 + q.z * 1.2, q.y * 2.15, q.z * 1.82 - q.x * 1.2);
+    float lobe = CloudVolume(eddy + (bulk - 0.5) * float3(0.82, -0.65, 0.46));
     float anvil = 0.17 * h * h + 0.35 * max(0, h - 0.48);
-    float base = 0.36 * max(0, 1 - h * 11);
+    float base = 0.36 * max(0, 1 + (0.50 - region) * 1.1 + (0.5 - lobe) * 0.62 - h * 10);
     return region * 0.38 + bulk * 0.44 + lobe * 0.18 - (anvil + base)
            + 0.64 * (skyView.weather.x - 0.48) - 0.557;
 }
@@ -127,15 +138,15 @@ float CloudDensity(float3 world, float footprint)
     if (footprint > 0)
     {
         float gust = WindClock() * 0.036;
-        float whorl = CloudVolume(p.yzx * 0.057 + gust);
-        float fine = CloudVolume(p.zxy * 0.128 + whorl);
+        float whorl = CloudVolume(p.yzx * 0.057 + gust + erosion * float3(0.79, 0.41, -0.92));
+        float fine = CloudVolume(p.zxy * 0.128 + whorl * float3(1.11, -0.82, 0.64));
         // Distant steps can span many detail voxels. Fade erosion as that
         // happens to keep wispy edges from disintegrating into isolated dots.
-        erosion = 0.50 + 0.58 * (erosion - 0.5) * (1 - smoothstep(23, 80, footprint))
-                       + 0.28 * (whorl - 0.5) * (1 - smoothstep(10, 52, footprint))
-                       + 0.14 * (fine - 0.5) * (1 - smoothstep(5, 23, footprint));
+        erosion = 0.50 + 0.60 * (erosion - 0.5) * (1 - smoothstep(28, 95, footprint))
+                       + 0.26 * (whorl - 0.5) * (1 - smoothstep(16, 64, footprint))
+                       + 0.14 * (fine - 0.5) * (1 - smoothstep(9, 40, footprint));
     }
-    float d = smoothstep(-0.027, 0.177, support + (erosion - 0.5) * 0.154);
+    float d = smoothstep(-0.013, 0.158, support + (erosion - 0.5) * 0.180);
     return d * smoothstep(0, 0.045, h) * smoothstep(0, 0.12, 1 - h);
 }
 
@@ -153,7 +164,8 @@ float CloudShadow(float3 world)
     float3 base = world + Sun * ((CloudFloor - world.y) * inv);
     if (skyView.weather.w < 0.5)
         return 1 - 0.88 * ThinCloud(base + Sun * (0.21 * CloudDepth * inv));
-    // Keep the density, altitude and advection identical to the view ray.
+    // Skip fine erosion in the projected shadow. Its broad density field,
+    // altitude and advection remain identical to those of the view ray.
     int steps = skyView.weather.w > 1.5 ? 16 : 9;
     float stride = (CloudDepth * inv) / steps;
     float tau = 0;

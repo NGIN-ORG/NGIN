@@ -207,6 +207,8 @@ namespace Meadow
         {
             unsigned id, count;
             G::Buffer vertices, indices;
+            G::Buffer proxyVertices{}, proxyIndices{};
+            Chain proxyMask;
             Chain color, normal;
             Vec center{}, half{};
         };
@@ -285,6 +287,45 @@ namespace Meadow
                         mesh.half[i] = (high[i] - low[i]) * .5f;
                     }
                     meshes.push_back(std::move(mesh));
+                }
+                // The wide proxy trial replaces each dense leaf mesh with
+                // three projections, retaining the actual trunk and branches.
+                const auto copse = std::ranges::find(meshes, 114u, &Mesh::id);
+                for (auto& tree : meshes)
+                {
+                    if (copse == meshes.end() || (tree.id != 102 && tree.id != 104))
+                        continue;
+                    std::array<Vertex, 12> corners{};
+                    std::array<unsigned, 18> indices{};
+                    for (unsigned axis = 0; axis < 3; ++axis)
+                    {
+                        const float angle = std::numbers::pi_v<float> * axis / 3;
+                        for (unsigned i = 0; i < 4; ++i)
+                        {
+                            const float u = float(i % 2), v = float(i / 2);
+                            const float extent = (2 * u - 1) * std::max(tree.half[0], tree.half[2]);
+                            corners[axis * 4 + i] = {tree.center[0] + extent * std::cos(angle),
+                                                     (tree.center[1] + tree.half[1]) * v,
+                                                     tree.center[2] + extent * std::sin(angle),
+                                                     0,
+                                                     1,
+                                                     0,
+                                                     u,
+                                                     1 - v,
+                                                     1,
+                                                     1,
+                                                     1,
+                                                     v * .5f};
+                        }
+                        constexpr std::array<unsigned, 6> quad{0, 1, 3, 0, 3, 2};
+                        for (unsigned k = 0; k < 6; ++k)
+                            indices[axis * 6 + k] = axis * 4 + quad[k];
+                    }
+                    tree.proxyVertices =
+                        arena.Upload(cmd, std::as_bytes(std::span(corners)), Access::VertexRead, "Wide crown");
+                    tree.proxyIndices =
+                        arena.Upload(cmd, std::as_bytes(std::span(indices)), Access::IndexRead, "Wide crown indices");
+                    tree.proxyMask = copse->color;
                 }
                 Check(gpu.Wait(Check(gpu.Submit(Check(cmd.Close())))));
             }
@@ -384,11 +425,9 @@ namespace Meadow
                     };
                     if (within(camera.shadow[3], relative))
                         casters.items.push_back(pose);
-                    // The proxy variant replaces dense crowns and undergrowth
-                    // in the wide map with the existing coarse tree layer.
+                    // The wide proxy pass omits fine ground cover.
                     const bool simplified = frame.weather.shadows == ShadowMode::Proxy;
-                    if (distant && within(180.f, center) &&
-                        !(simplified && (mesh.id == 102 || mesh.id == 104 || mesh.id == 106 || mesh.id == 107)))
+                    if (distant && within(180.f, center) && !(simplified && (mesh.id == 106 || mesh.id == 107)))
                         horizon.items.push_back(pose);
                     if (mirror && center[1] + radius > 0 && mesh.id != 106 && mesh.id != 107)
                     {
@@ -493,7 +532,8 @@ namespace Meadow
                                          BindingLayout{7, BindingType::SampledTexture},
                                          BindingLayout{8, BindingType::SampledTexture},
                                          BindingLayout{9, BindingType::SampledTexture},
-                                         BindingLayout{10, BindingType::Sampler}};
+                                         BindingLayout{10, BindingType::Sampler},
+                                         BindingLayout{11, BindingType::SampledTexture}};
         constexpr std::array SkyBindings{View, BindingLayout{1, BindingType::SampledTexture},
                                          BindingLayout{2, BindingType::Sampler}};
         constexpr std::array BackgroundBindings{BindingLayout{0, BindingType::SampledTexture},
@@ -586,7 +626,7 @@ namespace Meadow
             Wide,
             Mirror
         };
-        void Draw(G::CommandRecorder& cmd, const Slot& slot, Pass pass)
+        void Draw(G::CommandRecorder& cmd, const Slot& slot, Pass pass, bool proxy = false)
         {
             const bool casting = pass == Pass::Near || pass == Pass::Wide;
             const auto view = pass == Pass::Wide     ? slot.farCamera.gpu
@@ -604,22 +644,24 @@ namespace Meadow
                                                          : batch.visible;
                 if (set.items.empty())
                     continue;
+                const bool approximate = proxy && !mesh.proxyMask.empty();
                 const std::array resources{
                     Binding{view},
-                    Binding{mesh.vertices},
+                    Binding{approximate ? mesh.proxyVertices : mesh.vertices},
                     Binding{set.poses.gpu},
-                    Binding{.mipChain = mesh.color},
+                    Binding{.mipChain = approximate ? mesh.proxyMask : mesh.color},
                     repeat,
                     Binding{.mipChain = mesh.normal},
                     Binding{targets->shadow},
                     Binding{targets->wide ? targets->farShadow : targets->shadow},
                     Binding{targets->transmittance},
                     Binding{targets->mirror && pass == Pass::Direct ? targets->reflection : targets->clouds},
-                    Binding{.filter = G::Filter::Linear}};
+                    Binding{.filter = G::Filter::Linear},
+                    Binding{targets->clouds}};
                 const auto count = casting ? CastBindings.size() : LitBindings.size();
                 Check(cmd.Bind(casting ? shade : lit, std::span(resources).first(count)));
-                Check(cmd.SetIndexBuffer(mesh.indices));
-                Check(cmd.DrawIndexed({mesh.count, unsigned(set.items.size()), 0, 0, 0}));
+                Check(cmd.SetIndexBuffer(approximate ? mesh.proxyIndices : mesh.indices));
+                Check(cmd.DrawIndexed({approximate ? 18u : mesh.count, unsigned(set.items.size()), 0, 0, 0}));
             }
         }
 
@@ -665,7 +707,7 @@ namespace Meadow
             const auto cast = [&](G::Texture map, Pass pass) {
                 Check(cmd.Barrier(map, target.initial, Access::DepthWrite));
                 Check(cmd.BeginRendering({}, {}, map));
-                Draw(cmd, slot, pass);
+                Draw(cmd, slot, pass, pass == Pass::Wide && mode == ShadowMode::Proxy);
                 Check(cmd.EndRendering());
                 Check(cmd.Barrier(map, Access::DepthWrite, Access::FragmentRead));
             };
