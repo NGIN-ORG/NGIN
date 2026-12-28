@@ -59,6 +59,48 @@ namespace
         Take(device.Destroy(dst));
     }
 
+    void HistoryReadback(Device& device)
+    {
+        std::array<std::byte, 1024> expected{}, actual{};
+        expected[1] = std::byte{0x42};
+        expected[1023] = std::byte{0x64};
+        const auto src = Take(device.CreateBuffer({expected.size(), Memory::Upload}));
+        const auto persistent = Take(device.CreateBuffer({expected.size()}));
+        const auto dst = Take(device.CreateBuffer({expected.size(), Memory::Readback}));
+        Take(device.Write(src, 0, expected));
+        Graph first;
+        Take(first.ImportBuffer(src, expected.size(), Access::CopySource));
+        Take(first.ImportBuffer(persistent, expected.size(), Access::Undefined));
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            const BufferRange range{512u * i, 512};
+            first.Add({"Publish", i ? Queue::Graphics : Queue::Transfer,
+                {{src, Access::CopySource, false, range}, {persistent, Access::CopyDest, false, range}},
+                [=](CommandRecorder& cmd, const Resources&) {
+                    return cmd.CopyBuffer(src, range.offset, persistent, range.offset, range.size);
+                }});
+        }
+        const auto frame = Take(first.Compile(std::array<ResourceHandle, 1>{persistent}));
+        const auto produced = Take(frame.Execute(device));
+        Graph next;
+        Take(next.ImportHistory(Take(frame.CaptureHistory(persistent, produced))));
+        Take(next.Import(dst, Access::CopyDest));
+        next.Add({"Consume", Queue::Compute, {{persistent, Access::CopySource}, {dst, Access::CopyDest}},
+            [=](CommandRecorder& cmd, const Resources&) {
+                return cmd.CopyBuffer(persistent, 0, dst, 0, actual.size());
+            }});
+        next.Add({"Join", Queue::Compute, {{dst, Access::HostRead}},
+            [](CommandRecorder&, const Resources&) -> Result<void> { return {}; }, true});
+        // No CPU wait between frames, even if the device exposes separate timelines.
+        const auto consumed = Take(Take(next.Compile()).Execute(device));
+        Take(device.Wait(consumed.back()));
+        Take(device.Read(dst, 0, actual));
+        if (actual != expected) throw std::runtime_error("Previous frame spans did not survive reimport");
+        Take(device.Destroy(persistent));
+        Take(device.Destroy(src));
+        Take(device.Destroy(dst));
+    }
+
     void SplitCopies(Device& device)
     {
         std::array<std::byte, 1024> expected{}, actual{};
@@ -124,7 +166,8 @@ int main(int argc, char** argv)
         RoundTrip(*device, false);
         RoundTrip(*device, true);
         SplitCopies(*device);
-        std::cout << device->Info().adapter << " matched both scratch layouts and split copies\n";
+        HistoryReadback(*device);
+        std::cout << device->Info().adapter << " matched both scratch layouts, split copies and previous frame\n";
     }
     catch (const std::exception& error)
     {

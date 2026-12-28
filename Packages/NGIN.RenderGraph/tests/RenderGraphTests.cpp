@@ -72,9 +72,66 @@ static void CopyIntervals()
     CHECK(culled && culled->Passes().size() == 2 && culled->Passes().front().name == "Full");
 }
 
+static void FrameHistory()
+{
+    const auto record = [](CommandRecorder&, const Resources&) -> Result<void> { return {}; };
+    const Buffer buffer{{1, 25, 3}};
+    Graph first;
+    CHECK(first.ImportBuffer(buffer, 128, Access::CopySource, QueuePoint{1, 1, 9}));
+    first.Add({"Update", Queue::Transfer, {{buffer, Access::CopyDest, false, BufferRange{0, 64}}}, record});
+    first.Add({"Read", Queue::Graphics, {{buffer, Access::CopySource, false, BufferRange{0, 64}}}, record, true});
+    const auto plan = first.Compile(std::array<ResourceHandle, 1>{buffer});
+    CHECK(plan);
+    const QueuePoint points[] = {{1, 2, 1}, {1, 0, 3}};
+    CHECK(!plan->CaptureHistory(buffer, {}));
+    CHECK(!plan->CaptureHistory({}, points));
+    CHECK(!plan->CaptureHistory(buffer, std::array{points[0], QueuePoint{2, 0, 4}}));
+    CHECK(!plan->CaptureHistory(buffer, std::array{points[0], points[0]}));
+    const auto history = plan->CaptureHistory(buffer, points);
+    CHECK(history && history->ready.size() == 3 && history->access == Access::CopySource);
+    CHECK(history->capacity == 128 && history->ready[0].value == 9);
+    Graph next;
+    CHECK(!next.ImportHistory({buffer, Access::CopySource, 128, {points[0], points[0]}}));
+    CHECK(next.ImportHistory(*history) && !next.ImportHistory(*history));
+    next.Add({"Reuse history", Queue::Compute, {{buffer, Access::CopySource}}, record, true});
+    const auto join = next.Compile();
+    CHECK(join && join->Passes().front().externalWaits.size() == 3);
+    CHECK(join->Passes().front().barriers.at(0).before == Access::CopySource);
+}
+
+static void TextureUses()
+{
+    const auto record = [](CommandRecorder&, const Resources&) -> Result<void> { return {}; };
+    Graph images;
+    CHECK(!images.CreateTexture({16, 16, Format::NoColor}));
+    CHECK(!images.CreateTexture({16, 15, Format::BC1}));
+    CHECK(!images.CreateTexture({16, 16, Format::RGBA8, "invalid", true}));
+    const auto storage = *images.CreateTexture({16, 16, Format::R32Float, "storage", true});
+    const auto ordinary = *images.CreateTexture({16, 16, Format::R32Float});
+    const auto packed = *images.CreateTexture({16, 16, Format::BC7Srgb});
+    const auto color = *images.CreateTexture({16, 16, Format::RGBA8Srgb});
+    const auto depth = *images.CreateTexture({16, 16, Format::D32Float});
+    images.Add({"Store", Queue::Graphics, {{storage, Access::ComputeWrite}}, record, true});
+    images.Add({"Update", Queue::Graphics, {{ordinary, Access::CopyDest}, {packed, Access::CopyDest}}, record});
+    images.Add({"Depth", Queue::Graphics, {{depth, Access::DepthWrite}}, record});
+    images.Add({"Shade", Queue::Graphics, {{ordinary, Access::FragmentRead}, {packed, Access::FragmentRead},
+        {color, Access::ColorAttachment}, {depth, Access::DepthRead}}, record, true});
+    const auto plan = images.Compile();
+    CHECK(plan && plan->PhysicalTextureCount() == 5 && plan->Passes().size() == 4);
+    CHECK(plan->Passes().back().barriers.back().before == Access::DepthWrite);
+    images.Add({"Invalid formats", Queue::Graphics, {{packed, Access::ColorAttachment}}, record, true});
+    CHECK(!images.Compile());
+    Graph bad;
+    const auto tex = *bad.CreateTexture({16, 16, Format::R32Float});
+    bad.Add({"No storage", Queue::Compute, {{tex, Access::ComputeWrite}}, record, true});
+    CHECK(!bad.Compile());
+}
+
 int main()
 {
     CopyIntervals();
+    FrameHistory();
+    TextureUses();
     const ResourceHandle a{1, 1, 1}, b{1, 2, 1}, c{1, 3, 1};
     const auto record = [](CommandRecorder&, const Resources&) -> Result<void> { return {}; };
     Graph graph;

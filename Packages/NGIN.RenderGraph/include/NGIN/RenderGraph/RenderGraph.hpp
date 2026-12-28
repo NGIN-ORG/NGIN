@@ -101,6 +101,16 @@ namespace NGIN::RenderGraph
         std::size_t slot, firstPass, lastPass;
     };
 
+    /// State of a caller-owned export after a successful frame submission.
+    /// One point per physical queue can be needed for disjoint copy regions.
+    struct History
+    {
+        Graphics::ResourceHandle handle;
+        Graphics::Access access;
+        std::uint64_t capacity;
+        std::vector<Graphics::QueuePoint> ready;
+    };
+
     /// Passes are indexed in execution order. Each Record call can run on a different worker.
     class Plan
     {
@@ -118,6 +128,8 @@ namespace NGIN::RenderGraph
         [[nodiscard]] auto Submit(Graphics::Device&, std::span<Graphics::CommandList>) const
             -> Graphics::Result<std::vector<Graphics::QueuePoint>>;
         [[nodiscard]] auto Execute(Graphics::Device&) const -> Graphics::Result<std::vector<Graphics::QueuePoint>>;
+        [[nodiscard]] auto CaptureHistory(Graphics::ResourceHandle, std::span<const Graphics::QueuePoint>) const
+            -> Graphics::Result<History>;
         /// Match a Submit/Execute result to drained timings in execution order.
         /// Missing samples stay empty. Values are per-pass GPU intervals in nanoseconds.
         [[nodiscard]] auto PassTimings(std::span<const Graphics::QueuePoint> points,
@@ -131,6 +143,7 @@ namespace NGIN::RenderGraph
         std::vector<ScheduledPass> m_passes;
         std::vector<TextureLifetime> m_textures;
         std::vector<BufferLifetime> m_buffers;
+        std::vector<History> m_exports;
     };
 
     /// Each write defines a new version of its declared interval.
@@ -142,6 +155,7 @@ namespace NGIN::RenderGraph
         /// Declare the actual byte capacity for range-aware copies.
         [[nodiscard]] auto ImportBuffer(Graphics::Buffer, std::uint64_t bytes, Graphics::Access initial,
                                         std::optional<Graphics::QueuePoint> ready = {}) -> Graphics::Result<void>;
+        [[nodiscard]] auto ImportHistory(const History&) -> Graphics::Result<void>;
         /// Graph-local handle. Resolve it through Resources inside a pass.
         [[nodiscard]] auto CreateTexture(Graphics::TextureDesc) -> Graphics::Result<Graphics::Texture>;
         /// Frame-local device memory. Import host-visible buffers instead.
@@ -159,7 +173,7 @@ namespace NGIN::RenderGraph
         {
             Graphics::ResourceHandle handle;
             Graphics::Access initial;
-            std::optional<Graphics::QueuePoint> ready;
+            std::vector<Graphics::QueuePoint> ready;
             std::optional<Graphics::TextureDesc> texture;
             std::optional<Graphics::BufferDesc> buffer;
             std::uint64_t capacity = 0;

@@ -35,7 +35,7 @@ namespace NGIN::RenderGraph
 
         auto Compatible(const TextureDesc& a, const TextureDesc& b) -> bool
         {
-            return a.width == b.width && a.height == b.height && a.format == b.format;
+            return a.width == b.width && a.height == b.height && a.format == b.format && a.storage == b.storage;
         }
 
         auto Compatible(const BufferDesc& a, const BufferDesc& b) -> bool
@@ -53,6 +53,20 @@ namespace NGIN::RenderGraph
         auto Copy(Access a) -> bool
         {
             return a == Access::CopySource || a == Access::CopyDest;
+        }
+
+        auto BufferAccess(Access a) -> bool
+        {
+            return Copy(a) || a == Access::ComputeRead || a == Access::ComputeWrite || a == Access::VertexRead ||
+                   a == Access::IndexRead || a == Access::IndirectRead || a == Access::HostRead;
+        }
+
+        auto TextureAccess(const TextureDesc& desc, Access a) -> bool
+        {
+            if (a == Access::FragmentRead || a == Access::ComputeRead) return true;
+            if (desc.format == Format::D32Float) return a == Access::DepthWrite || a == Access::DepthRead;
+            if (a == Access::ComputeWrite) return desc.storage;
+            return Copy(a) || (a == Access::ColorAttachment && IsColorFormat(desc.format));
         }
 
         // Split only at declared byte boundaries. Memory cost depends on the
@@ -107,24 +121,46 @@ namespace NGIN::RenderGraph
             return Invalid("Null or duplicate resource import");
         if ((m_device && handle.device != m_device) || (ready && ready->device != handle.device))
             return Invalid("Mixed devices in graph");
+        if (initial < Access::Undefined || initial > Access::DepthWrite ||
+            (ready && (!ready->value || ready->queue >= 3))) return Invalid("Invalid import state or queue point");
         m_device = handle.device;
         m_indices.emplace(handle, m_inputs.size());
-        m_inputs.push_back({handle, initial, ready, {}, {}});
+        m_inputs.push_back({handle, initial, {}, {}, {}});
+        if (ready) m_inputs.back().ready.push_back(*ready);
         return {};
     }
 
     auto Graph::ImportBuffer(Buffer buffer, std::uint64_t bytes, Access initial, std::optional<QueuePoint> ready)
         -> Result<void>
     {
-        if (!bytes) return Invalid("Missing buffer capacity");
+        if (!bytes || (initial != Access::Undefined && !BufferAccess(initial))) return Invalid("Invalid buffer import");
         if (auto result = Import(buffer, initial, ready); !result) return result;
         m_inputs.back().capacity = bytes;
         return {};
     }
 
+    auto Graph::ImportHistory(const History& history) -> Result<void>
+    {
+        if (history.access == Access::Undefined || history.ready.empty()) return Invalid("Missing history state");
+        std::array<bool, 3> seen{};
+        for (const auto& point : history.ready)
+        {
+            if (point.device != history.handle.device || point.queue >= seen.size() || !point.value || seen[point.queue])
+                return Invalid("Invalid history point");
+            seen[point.queue] = true;
+        }
+        if (auto result = Import(history.handle, history.access); !result) return result;
+        auto& input = m_inputs.back();
+        input.capacity = history.capacity;
+        input.ready = history.ready;
+        return {};
+    }
+
     auto Graph::CreateTexture(TextureDesc desc) -> Result<Texture>
     {
-        if (!desc.width || !desc.height || desc.format < Format::RGBA8 || desc.format > Format::RGBA16Float)
+        if (!desc.width || !desc.height || (!IsColorFormat(desc.format) && desc.format != Format::D32Float &&
+            !IsCompressed(desc.format)) || (desc.storage && !IsStorageFormat(desc.format)) ||
+            (IsCompressed(desc.format) && (desc.width % 4 || desc.height % 4)))
             return Invalid("Invalid transient texture descriptor");
         Texture texture{NextHandle()};
         m_indices.emplace(texture, m_inputs.size());
@@ -212,9 +248,11 @@ namespace NGIN::RenderGraph
                     use.access > Access::DepthWrite || seen[r] == i)
                     return Invalid(pass.name + ": unknown, undefined or duplicate resource use");
                 seen[r] = i;
-                if (m_inputs[r].buffer && (use.access == Access::DepthWrite || use.access == Access::ColorAttachment ||
-                    use.access == Access::Present || use.access == Access::HostRead || use.access == Access::FragmentRead))
-                    return Invalid(pass.name + ": invalid transient device buffer access");
+                const auto& input = m_inputs[r];
+                if (input.capacity && (!BufferAccess(use.access) || (input.buffer && use.access == Access::HostRead)))
+                    return Invalid(pass.name + ": invalid buffer access");
+                if (input.texture && !TextureAccess(*input.texture, use.access))
+                    return Invalid(pass.name + ": invalid transient texture access");
                 for (auto& segment : partitions[r].Select(versions, use.range))
                 {
                     if (!Writes(use.access) || use.preserve)
@@ -285,13 +323,11 @@ namespace NGIN::RenderGraph
                     if (segment.previous) wait(*segment.previous);
                     segment.previous = i;
                 }
+                // D3D12 permits only one writer, even in disjoint ranges.
+                // Keep the last writer point if a reader consumed all of its bytes.
+                if (use.access == Access::CopyDest && state.writer) wait(*state.writer);
                 if (!split) state.writer.reset();
-                else if (Writes(use.access))
-                {
-                    // D3D12 permits only one writer, even in disjoint ranges.
-                    if (state.writer) wait(*state.writer);
-                    state.writer = i;
-                }
+                else if (Writes(use.access)) state.writer = i;
                 state.access = use.access;
             }
             indegree[i] = needs[i].size();
@@ -319,13 +355,11 @@ namespace NGIN::RenderGraph
                 auto& state = states[r];
                 auto& history = tracking[r];
                 history.last = positions[i];
-                if (state.ready)
-                {
-                    pass.externalWaits.push_back({*state.ready, use.access});
-                    if (!use.range) state.ready.reset();
-                }
+                const bool rejoin = state.capacity && !state.ready.empty();
+                for (auto point : state.ready) pass.externalWaits.push_back({point, use.access});
+                if (!use.range) state.ready.clear();
                 if (use.range) pass.regions.push_back({Buffer{use.handle}, *use.range, state.capacity});
-                if (state.initial != use.access || Writes(use.access) || use.range || history.ranged)
+                if (state.initial != use.access || Writes(use.access) || use.range || history.ranged || rejoin)
                     pass.barriers.push_back({use.handle, state.initial, use.access});
                 history.ranged = use.range.has_value();
                 state.initial = use.access;
@@ -336,6 +370,12 @@ namespace NGIN::RenderGraph
         }
         if (std::ranges::any_of(indegree, [](auto n) { return n != 0; }))
             return Invalid("Render graph dependency cycle");
+        for (const auto& output : outputs)
+        {
+            const auto& state = states[index(output)];
+            // A partial update may leave bytes owned by an older frame.
+            plan.m_exports.push_back({output, state.initial, state.capacity, state.ready});
+        }
         // Track the latest pass on each logical queue proven to precede a pass.
         // Submission order suffices on one queue. Across queues only wait edges count.
         // Two adjacent entries in a topological sort can still run concurrently.
@@ -524,6 +564,27 @@ namespace NGIN::RenderGraph
             lists.push_back(std::move(*list));
         }
         return Submit(device, lists);
+    }
+
+    auto Plan::CaptureHistory(ResourceHandle handle, std::span<const QueuePoint> points) const -> Result<History>
+    {
+        if (points.size() != m_passes.size()) return Invalid("Expected one submission point per pass");
+        const auto output = std::ranges::find(m_exports, handle, &History::handle);
+        if (output == m_exports.end()) return Invalid("History requires an explicit graph export");
+        auto history = *output;
+        for (std::size_t i = 0; i < points.size(); ++i)
+        {
+            const auto point = points[i];
+            if (point.device != handle.device || point.queue >= 3 || !point.value)
+                return Invalid("Invalid frame submission point");
+            const auto& resources = m_passes[i].resources;
+            if (std::ranges::find(resources, handle, &ResourceAccess::handle) == resources.end()) continue;
+            const auto prior = std::ranges::find(history.ready, point.queue, &QueuePoint::queue);
+            if (prior == history.ready.end()) history.ready.push_back(point);
+            else if (point.value > prior->value) *prior = point;
+            else return Invalid("Non-monotonic frame submission points");
+        }
+        return history;
     }
 
     auto Plan::PassTimings(std::span<const QueuePoint> points, std::span<const GpuTiming> samples) const

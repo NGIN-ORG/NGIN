@@ -22,7 +22,7 @@ Each resource type has its own slot numbers. `PhysicalTextureCount()` and
 `PhysicalBufferCount()` count native resources per frame. A slot can be
 reused only after all users of the prior occupant are ordered before the
 new lifetime by queue order or by dependencies. Texture dimensions and
-formats must match. Buffer sizes must match exactly because shader views
+formats and storage capabilities must match. Buffer sizes must match exactly because shader views
 can query their element counts. `Compile(outputs, false)` disables both
 forms of reuse for comparison.
 
@@ -62,6 +62,33 @@ Native memory barriers conservatively cover the entire buffer, matching
 Vulkan uses the copy stage for both transfer reads and writes. The
 [Vulkan synchronization specification](https://docs.vulkan.org/spec/latest/chapters/synchronization.html#synchronization-buffer-memory-barriers)
 also allows narrower barrier scopes.
+
+## Frame history
+
+Include each persistent output in `Graph::Compile(outputs)`, then call
+`Plan::CaptureHistory(output, points)` with the successful submission
+points. This records the final access and retains the latest required
+point for each physical queue. In the next graph, call
+`ImportHistory(history)` before using the resource. When separate copy
+passes updated independent regions, carrying only the final pass's
+queue point can lose a dependency on an earlier transfer.
+
+The host still owns the allocation. Keep the handle alive, use the
+matching submission points and avoid intervening external writes. Use
+different history resources for independent camera views. The [native
+history test](tests/Readback.cpp) publishes two halves of a buffer from
+different logical queues and reads both halves next frame with no CPU
+wait between submissions.
+
+## Texture declarations
+
+The compiler checks graph-local texture uses against the requested
+format. Block-compressed images support copies and sampling. For typed
+compute stores, request a storage-capable format with `storage = true`
+and declare `ComputeWrite`. Use a preserving write if the shader needs
+the old contents. A `DepthRead` declaration requires initialized depth
+and keeps its writer alive. Device-specific feature and size limits
+are checked during allocation.
 
 ## Verification
 
