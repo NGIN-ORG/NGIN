@@ -17,9 +17,7 @@ Texture2D<float4> skyMap : register(t11);
 float CloudLight(float3 world)
 {
     float2 ground = world.xz - world.y * Sun.xz / max(Sun.y,0.05);
-#ifdef WORLD_TILE
-    ground -= skyView.shadow.xz;
-#endif
+    if(skyView.shadow.w>31) ground -= skyView.shadow.xz;
     float2 offset = ground / 640;
     float direct = cloudMap.SampleLevel(clampLinear,0.5+offset,0).r;
     return lerp(direct,1 - 0.65 * skyView.weather.x,smoothstep(0.39,0.5,max(abs(offset.x),abs(offset.y))));
@@ -28,11 +26,8 @@ float CloudLight(float3 world)
 float RidgeLight(float3 world, float3 normal, float side)
 {
     if (skyView.params.x < 0.5) return 1;
-#ifdef WORLD_TILE
-    float3 light=SunProjection(world+normal*300/side,Sun,float4(skyView.shadow.xyz,300),side);
-#else
-    float3 light=SunProjection(world+normal*180/side,Sun,float4(0,0,0,180),side);
-#endif
+    float4 area=skyView.shadow.w>31 ? float4(skyView.shadow.xyz,300) : float4(0,0,0,180);
+    float3 light=SunProjection(world+normal*area.w/side,Sun,area,side);
     float edge=max(abs(light.x),abs(light.y));
     if(edge>=1 || light.z<0 || light.z>1) return 1;
     float2 t=(light.xy*float2(.5,-.5)+.5)*side-.5;
@@ -132,13 +127,17 @@ float4 main(Pixel p) : SV_Target0
     float3 delta = p.camera.xyz - p.world;
     float distance = max(length(delta), 0.001);
     float3 eye = delta / distance;
+#ifdef WORLD_TILE
+    if (model==114 || model==102)
+#else
     if (model==114)
+#endif
     {
         // Fade grazing crown cuts before their undersampled mips turn into
         // solid spokes. Shadow coverage remains independent of the viewer.
         float3 face=cross(dx,dy);
         float incidence=abs(dot(eye,face))*rsqrt(max(1e-20,dot(face,face)));
-        clip(textureColor.a*smoothstep(.06,.24,incidence)-p.surface.w);
+        clip(textureColor.a*smoothstep(.07,.27,incidence)-p.surface.w);
     }
     if (model==117)
         return River(p,eye,distance);
@@ -210,8 +209,15 @@ float4 main(Pixel p) : SV_Target0
     if (wood) ao *= lerp(0.55,1,smoothstep(0,0.6,p.localWind.y));
     if (grass)
     {
+#ifdef WORLD_TILE
+        float h = saturate(model==106?p.uv.y:p.localWind.w);
+        ao *= .55 + .45*sqrt(h);
+        if(model==106)
+            base*=float3(1.38,1.42,1.12);
+#else
         float h = saturate(p.localWind.w);
         ao *= 0.28 + 0.72 * sqrt(h);
+#endif
         if (model == 106 || base.g > base.r)
         {
             float moisture = Noise(local.xz * 1.9);

@@ -21,6 +21,44 @@ namespace
             throw std::runtime_error(message);
     }
 
+    void CheckCanopyMap()
+    {
+        Model kit;
+        kit.albedo.resize(512 * 512 * 4);
+        for (int y = 0; y < 512; ++y)
+            for (int x = 0; x < 512; ++x)
+            {
+                const int dx = x % 256 - 128, dy = y % 256 - 128;
+                auto p = kit.albedo.data() + 4 * (y * 512 + x);
+                p[0] = 114;
+                p[1] = 131;
+                p[2] = 72;
+                p[3] = (dx * dx + dy * dy < 104 * 104) ? 255 : 0;
+            }
+        auto a = kit, b = kit;
+        CanopyMap(a);
+        CanopyMap(b);
+        Check(a.albedo == b.albedo, "Canopy sprays depend on invocation order");
+        for (unsigned y = 0; y < 256; ++y)
+            Check(std::memcmp(a.albedo.data() + y * 512 * 4, kit.albedo.data() + y * 512 * 4, 256 * 4) == 0,
+                  "Individual oak leaf was overwritten");
+        for (int slot = 1; slot < 4; ++slot)
+        {
+            unsigned count{};
+            for (int y = 0; y < 256; ++y)
+                for (int x = 0; x < 256; ++x)
+                {
+                    const auto i = 4 * (x + slot % 2 * 256 + (y + slot / 2 * 256) * 512) + 3;
+                    if (a.albedo[i] >= 110)
+                    {
+                        Check(x > 1 && x < 254 && y > 1 && y < 254, "Spray escaped its atlas cell");
+                        ++count;
+                    }
+                }
+            Check(count > 12500 && count < 40000, "Spray alpha coverage outside expected range");
+        }
+    }
+
     auto CheckTile(Tile tile, CrownMode mode, bool stress) -> unsigned
     {
         static_assert(std::is_trivially_copyable_v<Vertex> && sizeof(Vertex) == 12 * sizeof(float));
@@ -42,6 +80,7 @@ namespace
         {
             const auto& m = first.models[i];
             const auto& n = second.models[i];
+            Check(m.id != 114 || !a.individual, "Near tree retained a distant silhouette");
             Check(m.worldSpace && !m.vertices.empty() && !m.indices.empty() && m.indices.size() % 3 == 0,
                   "Empty or invalid surface");
             Check(m.id == n.id && m.indices == n.indices && m.vertices.size() == n.vertices.size() &&
@@ -137,6 +176,7 @@ try
 {
     using namespace Meadow;
     Check(argc == 1 || (argc == 2 && std::string_view(argv[1]) == "--profile"), "Use Population [--profile]");
+    CheckCanopyMap();
     unsigned sector{}, total{}, load{};
     for (int z = -2; z <= 2; ++z)
         for (int x = -1; x <= 1; ++x)

@@ -55,11 +55,90 @@ namespace
         }
     };
 
+    // History belongs to the viewport. Never share it between the reflected
+    // camera and the direct view, or carry it across a resize or camera cut.
+    struct TemporalView
+    {
+        Storage arena;
+        G::Texture motion;
+        std::array<G::Texture, 2> history{};
+        unsigned width, height, frame{};
+        Camera previous{};
+        Row jitter{};
+
+        TemporalView(G::Device& device, unsigned w, unsigned h) : arena(device), width(w), height(h)
+        {
+            motion = arena.Keep(device.CreateTexture({w, h, Format::RGBA16Float, "Basin motion vectors"}));
+            for (auto& image : history)
+                image = arena.Keep(device.CreateTexture({w, h, Format::RGBA16Float, "Basin temporal history"}));
+        }
+
+        void SetCamera(const Camera& c, std::vector<Row>& masks)
+        {
+            constexpr std::array<std::array<float, 2>, 8> sequence = {{{0, -.166667f},
+                                                                       {-.25f, .166667f},
+                                                                       {.25f, -.388889f},
+                                                                       {-.375f, -.055556f},
+                                                                       {.125f, .277778f},
+                                                                       {-.125f, -.277778f},
+                                                                       {.375f, .055556f},
+                                                                       {-.4375f, .388889f}}};
+            const auto offset = sequence[frame % sequence.size()];
+            const Vec forward{c.forward[0], c.forward[1], c.forward[2]};
+            bool valid = frame && std::abs(previous.eye[3] - c.eye[3]) <= .2f &&
+                         Dot(forward, previous.forward) > .92f && previous.sun == c.sun &&
+                         previous.weather == c.weather && previous.params == c.params;
+            for (int i = 0; i < 3; ++i)
+                valid &= std::abs(previous.eye[i] - c.eye[i]) < 15.f;
+            masks[1] = previous.eye;
+            masks[2] = valid ? previous.forward : Row{};
+            masks[3] = previous.right;
+            masks[4] = previous.up;
+            jitter = {2 * offset[0] / width, 2 * offset[1] / height, jitter[0], jitter[1]};
+            masks[5] = jitter;
+            previous = c;
+        }
+
+        void Begin(G::CommandRecorder& cmd, const Targets& target)
+        {
+            Check(cmd.Barrier(motion, frame ? Access::FragmentRead : Access::Undefined, Access::ColorAttachment));
+            const std::array attachments{G::ColorAttachment{.target = target.hdr, .preserve = true},
+                                         G::ColorAttachment{motion}};
+            Check(cmd.BeginAttachments(attachments, {target.depth, 0}));
+        }
+
+        auto Resolve(G::CommandRecorder& cmd, const Targets& target, G::Pipeline filter, G::Buffer fullscreen)
+            -> G::Texture
+        {
+            const auto prior = history[frame % 2], next = history[1 - frame % 2];
+            Check(cmd.Barrier(motion, Access::ColorAttachment, Access::FragmentRead));
+            if (!frame)
+            {
+                Check(cmd.Barrier(prior, Access::Undefined, Access::ColorAttachment));
+                Check(cmd.BeginRendering(prior));
+                Check(cmd.EndRendering());
+                Check(cmd.Barrier(prior, Access::ColorAttachment, Access::FragmentRead));
+            }
+            Check(cmd.Barrier(next, frame ? Access::FragmentRead : Access::Undefined, Access::ColorAttachment));
+            Check(cmd.BeginRendering(next));
+            const std::array resources{Binding{target.hdr}, Binding{target.depth}, Binding{motion}, Binding{prior},
+                                       Binding{.filter = G::Filter::Linear}};
+            Check(cmd.Bind(filter, resources));
+            Check(cmd.SetIndexBuffer(fullscreen));
+            Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
+            Check(cmd.EndRendering());
+            Check(cmd.Barrier(next, Access::ColorAttachment, Access::FragmentRead));
+            ++frame;
+            return next;
+        }
+    };
+
     struct TileRenderer
     {
         G::Device& device;
         Storage arena;
-        G::Pipeline direct{}, caster{}, mesh{};
+        G::Pipeline direct{}, caster{}, mesh{}, motion{}, meshMotion{}, filter{};
+        std::unique_ptr<TemporalView> history;
         Chain crown, leaf, bark, grass;
         StreamSettings settings;
         TileStream stream;
@@ -67,6 +146,7 @@ namespace
         Camera camera{};
         std::vector<Row> masks;
         std::array<StreamEye, 2> views{};
+        unsigned viewCount{1};
         bool first{true}, settling{};
         float previous{}, delta{};
         bool cull{true};
@@ -76,7 +156,7 @@ namespace
                   settings.mesh &= SupportsTileMesh(gpu.Info());
                   return settings;
               }()),
-              masks(stream.Capacity())
+              masks(stream.Capacity() + 6)
         {
             constexpr BindingLayout vertices{1, BindingType::ReadBuffer, sizeof(TileVertex)};
             constexpr BindingLayout fades{2, BindingType::ReadBuffer, sizeof(Row)};
@@ -113,7 +193,35 @@ namespace
                                  .label = "Landscape meshlets",
                                  .depth = G::DepthMode::GreaterEqual,
                                  .mesh = code("Tile.ms")});
+            if (settings.temporal && !settings.authored)
+            {
+                const std::array extra{G::ColorTarget{Format::RGBA16Float}};
+                motion = pipeline({.vertex = code("Tile.vs"),
+                                   .fragment = code("TileMotion.ps"),
+                                   .bindings = std::span(color).first(14),
+                                   .colorFormat = Format::RGBA16Float,
+                                   .label = "Landscape indexed motion",
+                                   .depth = G::DepthMode::GreaterEqual,
+                                   .additionalColors = extra});
+                if (settings.mesh)
+                    meshMotion = pipeline({.fragment = code("TileMotion.ps"),
+                                           .bindings = color,
+                                           .colorFormat = Format::RGBA16Float,
+                                           .label = "Landscape mesh motion",
+                                           .depth = G::DepthMode::GreaterEqual,
+                                           .mesh = code("Tile.ms"),
+                                           .additionalColors = extra});
+                const std::array inputs{BindingLayout{0, BindingType::SampledTexture},
+                                        BindingLayout{1, BindingType::SampledTexture},
+                                        BindingLayout{2, BindingType::SampledTexture}, Color, CastBindings[4]};
+                filter = pipeline({.vertex = code("Reconstruct.vs"),
+                                   .fragment = code("Reconstruct.ps"),
+                                   .bindings = inputs,
+                                   .colorFormat = Format::RGBA16Float,
+                                   .label = "Basin history rejection"});
+            }
             auto trees = TreeKit(kit);
+            CanopyMap(trees.models[1]);
             Model bladesMap;
             GrassMap(bladesMap);
             auto cmd = Check(device.Record(G::Queue::Graphics, "Landscape material kit"));
@@ -128,8 +236,23 @@ namespace
         {
             camera = view;
             cull = frame.weather.cullRegions;
+            if (settings.temporal && !settings.authored && !frame.settle && !frame.debug && frame.weather.quality)
+            {
+                const auto w = unsigned(view.resolution[0] * view.resolution[2]),
+                           h = unsigned(view.resolution[1] * view.resolution[2]);
+                if (!history || history->width != w || history->height != h)
+                    history = std::make_unique<TemporalView>(device, w, h);
+                history->SetCamera(view, masks);
+            }
+            else
+            {
+                history.reset();
+                masks[2] = masks[5] = {};
+            }
             views[0] = {frame.eye, view.resolution[1] / (2 * frame.tanHalfFov)};
-            delta = std::abs(frame.seconds - previous);
+            viewCount = frame.secondView ? 2 : 1;
+            views[1] = {frame.secondEye, views[0].pixelsPerRadian};
+            delta = std::max(.004f, std::abs(frame.seconds - previous));
             previous = frame.seconds;
             settling = first || frame.settle;
             if (!settling)
@@ -146,7 +269,7 @@ namespace
                             Check(device.Record(G::Queue::Graphics, "Landscape initial pages")));
                     return std::make_unique<LandscapePage>(device, *uploads, src);
                 };
-                const auto done = stream.Step(std::span(views).first(1), 0, install, true);
+                const auto done = stream.Step(std::span(views).first(viewCount), 0, install, true);
                 if (uploads)
                 {
                     Check(device.Wait(Check(device.Submit(Check(uploads->Close())))));
@@ -166,12 +289,12 @@ namespace
         {
             if (!settling)
                 stream.Step(
-                    std::span(views).first(1), delta,
+                    std::span(views).first(viewCount), delta,
                     [&](const TilePayload& src) { return std::make_unique<LandscapePage>(device, cmd, src); }, false);
             stats = stream.Stats();
             masks[0] = camera.eye;
             for (const auto& selected : stream.Draws())
-                masks[selected.index] = {selected.lower, selected.upper, float(selected.level), selected.error};
+                masks[6 + selected.index] = {selected.lower, selected.upper, float(selected.level), selected.error};
             slot.tileMasks.Update(slot.arena, cmd, std::as_bytes(std::span(masks)), sizeof(Row));
         }
 
@@ -217,7 +340,9 @@ namespace
                                                Binding{.mipChain = grass},
                                                Binding{page.mesh}};
                     const bool clustered = main && page.groups;
-                    Check(cmd.Bind(clustered ? mesh : direct, std::span(resources).first(clustered ? 15 : 14)));
+                    const auto pipeline =
+                        history && main ? (clustered ? meshMotion : motion) : (clustered ? mesh : direct);
+                    Check(cmd.Bind(pipeline, std::span(resources).first(clustered ? 15 : 14)));
                 }
                 if (main)
                 {

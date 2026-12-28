@@ -23,6 +23,7 @@ struct MeshPixel
     nointerpolation float4 params : TEXCOORD12;
     nointerpolation float2 viewport : TEXCOORD13;
     nointerpolation float4 forwardTan : TEXCOORD14;
+    float3 previous : TEXCOORD15;
 };
 
 bool IntersectsTileView(Camera c, float3 offset, float3 radius)
@@ -72,7 +73,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex,
             Pixel p = ProjectTile(meshletWords[first + at]);
             MeshPixel o = {p.position, p.world, p.normal, p.uv, p.color, p.camera, p.surface,
                            p.emissionMetal, p.localWind, p.climate.sun, p.climate.weather,
-                           p.climate.eyeTime, p.climate.shadow, p.climate.params, p.viewport, p.forwardTan};
+                           p.climate.eyeTime, p.climate.shadow, p.climate.params, p.viewport, p.forwardTan, p.previous};
             verticesOut[at] = o;
         }
     }

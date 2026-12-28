@@ -7,7 +7,9 @@
 #include <cstring>
 #include <iostream>
 #include <map>
+#include <numeric>
 #include <stdexcept>
+#include <vector>
 
 namespace
 {
@@ -17,6 +19,37 @@ namespace
     {
         if (!ok)
             throw std::runtime_error(message);
+    }
+
+    // L1 and L2 retain discrete rocks but omit the loose leaves. For each
+    // connected component, at least one vertex must enter the bank.
+    void RockContact(const Model& rock)
+    {
+        std::vector<unsigned> parent(rock.vertices.size());
+        std::iota(parent.begin(), parent.end(), 0u);
+        auto find = [&](unsigned i) {
+            while (parent[i] != i)
+            {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            return i;
+        };
+        for (std::size_t i = 0; i < rock.indices.size(); i += 3)
+        {
+            const auto first = find(rock.indices[i]);
+            parent[find(rock.indices[i + 1])] = first;
+            parent[find(rock.indices[i + 2])] = first;
+        }
+        std::vector<bool> grounded(rock.vertices.size());
+        for (unsigned i = 0; i < rock.vertices.size(); ++i)
+        {
+            const auto& v = rock.vertices[i];
+            if (v.y <= BasinHeight(v.x, v.z))
+                grounded[find(i)] = true;
+        }
+        for (const auto i : rock.indices)
+            Check(grounded[find(i)], "Rock detached from cliff or bank");
     }
 
     auto Sample(Tile tile, std::size_t& peak) -> Geometry
@@ -40,6 +73,8 @@ namespace
                 if (model.id == 106 || model.id == 107)
                     Check(!tile.level && v.wind >= 0 && v.wind <= 1.5f, "Invalid ground cover");
             }
+            if (model.id == 116 && tile.level)
+                RockContact(model);
         }
         peak = std::max(peak, count);
         return world;

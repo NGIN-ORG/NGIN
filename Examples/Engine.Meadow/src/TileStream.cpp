@@ -31,8 +31,9 @@ namespace Meadow
             Geometry geometry;
             BuildBasin(tile, geometry);
             TilePayload data;
-            data.stems =
-                BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy);
+            if (id <= PerRoot * (settings.size == LandscapeSize::Sector ? 1u : 15u))
+                data.stems =
+                    BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy);
             std::size_t nv = 0, ni = 0;
             for (const auto& model : geometry.models)
             {
@@ -121,6 +122,7 @@ namespace Meadow
         std::vector<Page> pages;
         std::vector<Request> requests;
         std::vector<unsigned> resident;
+        std::vector<unsigned> horizon;
         std::vector<TileView> draws;
         std::array<Job, Jobs> jobs{};
         // Destroy workers first. A completed job publishes its private result
@@ -140,6 +142,17 @@ namespace Meadow
                     root.tile = {(x - nx * .5f) * 1024, (z - nz * .5f) * 1024, 1024, RootLevel};
                     root.pinned = true;
                 }
+            // One coarse mountain ring beyond the navigable rectangle.
+            // This contributes no stems or playable area.
+            for (int z = -1; z <= nz; ++z)
+                for (int x = -1; x <= nx; ++x)
+                    if (x < 0 || z < 0 || x == nx || z == nz)
+                    {
+                        horizon.push_back(unsigned(pages.size()));
+                        auto& page = pages.emplace_back();
+                        page.tile = {(x - nx * .5f) * 1024, (z - nz * .5f) * 1024, 1024, RootLevel};
+                        page.pinned = true;
+                    }
         }
 
         // Screen error is estimated from the cell spacing projected at
@@ -152,7 +165,7 @@ namespace Meadow
             p.target = 0;
             if (!p.storage && !p.pending && tick >= p.deniedUntil)
                 requests.push_back({id, priority});
-            if (!p.tile.level)
+            if (!p.tile.level || id > roots * PerRoot)
                 return;
             const auto t = p.tile;
             p.error = 0;
@@ -163,7 +176,7 @@ namespace Meadow
                 const float dy = std::max(0.f, view.eye[1] - t.size * .42f);
                 const float d = std::sqrt(dx * dx + dz * dz + dy * dy);
                 const auto focal = std::clamp(view.pixelsPerRadian, 820.f, 1440.f);
-                const float cap = 1120.f * std::sqrt(settings.budgetMiB / 768.f);
+                const float cap = 1120.f * std::sqrt(settings.budgetMiB / (768.f * views.size()));
                 p.error = std::max(p.error, std::min(settings.detail * focal, cap) * (t.size / 32) / std::max(1.f, d));
             }
             // Prefetch a guard band. Keep split families resident farther
@@ -339,6 +352,8 @@ namespace Meadow
                 view.eye[1] -= std::max(0.f, BasinHeight(view.eye[0], view.eye[2]));
             for (unsigned i = 0; i < roots; ++i)
                 Plan(1 + i * PerRoot, eyes, 1e9f);
+            for (auto id : horizon)
+                Plan(id, eyes, 1e9f);
             Work(install);
             draws.clear();
             stats.fallback = stats.transitions = 0;
@@ -347,8 +362,12 @@ namespace Meadow
             bool covered = true;
             for (unsigned i = 0; i < roots; ++i)
                 covered &= bool(pages[1 + i * PerRoot].storage);
+            for (auto id : horizon)
+                covered &= bool(pages[id].storage);
             if (!covered)
                 return false;
+            for (auto id : horizon)
+                Select(id, 0, 1, 1);
             for (unsigned i = 0; i < roots; ++i)
                 Select(1 + i * PerRoot, 0, 1, settle ? 1.f : std::clamp(dt * 3.5f, 0.f, .125f));
             stats.selected = unsigned(draws.size());

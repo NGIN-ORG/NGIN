@@ -43,13 +43,15 @@ namespace Meadow
             bool d3d{true};
 #endif
             bool replay{}, verify{}, supersample{};
-            std::filesystem::path scene, capture, save{"alder.save"};
+            std::filesystem::path scene, capture, trace, save{"alder.save"};
             std::string_view shot;
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             float time{};
             Weather weather;
             float progress{};
             bool world{}, custom{}, configured{};
+            bool reverse{}, drops{};
+            unsigned laps{1};
             float x{}, z{}, altitude{1.62f}, yaw{}, pitch{-.13f};
             unsigned overlay{};
             StreamSettings stream{};
@@ -102,7 +104,10 @@ namespace Meadow
                 else if (flag == "--allow-software")
                     o.device.allowSoftware = true;
                 else if (flag == "--scene")
+                {
                     o.scene = next();
+                    o.stream.authored = true;
+                }
                 else if (flag == "--pack")
                     (void)next();
                 else if (flag == "--save")
@@ -113,6 +118,14 @@ namespace Meadow
                     o.filmRate = Number(next(), 1u, 120u);
                 else if (flag == "--shot")
                     o.shot = next();
+                else if (flag == "--trace")
+                    o.trace = next();
+                else if (flag == "--reverse")
+                    o.reverse = true;
+                else if (flag == "--drops")
+                    o.drops = true;
+                else if (flag == "--laps")
+                    o.laps = Number(next(), 1u, 500u);
                 else if (flag == "--world")
                 {
                     o.world = true;
@@ -136,11 +149,13 @@ namespace Meadow
                     o.pitch = Number(next(), -89.f, 89.f) * .017453293f;
                 }
                 else if (flag == "--crowns" || flag == "--mesh" || flag == "--budget" || flag == "--detail" ||
-                         flag == "--cold" || flag == "--tiles")
+                         flag == "--cold" || flag == "--tiles" || flag == "--no-temporal")
                 {
                     o.configured = true;
                     if (flag == "--mesh")
                         o.stream.mesh = true;
+                    else if (flag == "--no-temporal")
+                        o.stream.temporal = false;
                     else if (flag == "--cold")
                         o.stream.cold = true;
                     else if (flag == "--tiles")
@@ -221,8 +236,15 @@ namespace Meadow
             }
             if (!o.world && (o.configured || o.custom))
                 throw std::runtime_error("Streaming options require --world");
+            if ((o.drops || o.reverse || o.laps > 1) &&
+                (!o.world || !o.benchmark || o.shot != "flight" || o.laps > o.benchmark))
+                throw std::runtime_error("Use route changes with --world, --shot flight and --benchmark");
+            if (!o.trace.empty() && (!o.world || !o.benchmark))
+                throw std::runtime_error("Use --trace with --world and --benchmark");
             if (o.world)
             {
+                if (o.stream.cold && o.verify)
+                    throw std::runtime_error("Choose cold streaming or repeat verification");
                 if (o.custom && (!o.shot.empty() || std::abs(o.x) > o.LimitX() || std::abs(o.z) > o.LimitZ()))
                     throw std::runtime_error("Use --at inside the selected world without --shot");
                 if (o.shot.empty())
@@ -430,6 +452,33 @@ namespace Meadow
             }
         }
 
+        struct Sample
+        {
+            double progress{};
+            std::array<float, 3> eye{};
+            StreamStats state{};
+        };
+
+        void WriteTrace(const Options& o, const std::vector<double>& intervals, const std::vector<Sample>& samples)
+        {
+            std::ofstream out(o.trace);
+            out.exceptions(std::ios::badbit | std::ios::failbit);
+            out << "frame,ms,progress,x,y,z,bytes,uploaded,loads,evictions,stale,denied,pending,fallback,blends,"
+                   "visible,stems,proxies,groups,L0,L1,L2,L3,L4,L5\n";
+            for (unsigned i = 0; i < samples.size(); ++i)
+            {
+                const auto& [progress, eye, s] = samples[i];
+                out << i << ',' << intervals[i] << ',' << progress << ',' << eye[0] << ',' << eye[1] << ',' << eye[2]
+                    << ',' << s.resident << ',' << s.uploaded << ',' << s.loads << ',' << s.evictions << ',' << s.stale
+                    << ',' << s.denied << ',' << s.pending << ',' << s.fallback << ',' << s.transitions << ','
+                    << s.visible << ',' << s.individual << ',' << s.proxies << ',' << s.meshGroups;
+                for (auto n : s.levels)
+                    out << ',' << n;
+                out << '\n';
+            }
+            out.close();
+        }
+
         void Timings(std::vector<double>& intervals, unsigned width, unsigned height, const Options& o)
         {
             double elapsed = 0;
@@ -467,6 +516,9 @@ namespace Meadow
             auto game = o.benchmark || !o.shot.empty() ? std::unique_ptr<Game>{} : start();
             std::vector<double> intervals;
             intervals.reserve(o.benchmark);
+            std::vector<Sample> samples;
+            if (!o.trace.empty())
+                samples.reserve(o.benchmark);
             unsigned width{}, height{}, presented{}, retries{};
             unsigned limit = o.benchmark ? Warmup + o.benchmark : o.frames;
             if (o.replay && !limit)
@@ -536,7 +588,21 @@ namespace Meadow
                 {
                     const double duration =
                         scene.camera.Size() ? double(scene.camera[scene.camera.Size() - 1].tick) / 60 : 1;
-                    seconds = o.time + progress * (o.weather.ravine ? o.Duration() : duration);
+                    seconds = o.time + progress * o.laps * (o.weather.ravine ? o.Duration() : duration);
+                    // Reversal only changes camera travel. The wind clock always moves forwards.
+                    if (o.world)
+                    {
+                        const double path = progress * o.laps;
+                        progress = 1 - std::abs(std::fmod(path, 2.) - 1.);
+                        if (o.reverse)
+                            progress = 1 - progress;
+                        if (o.drops)
+                        {
+                            constexpr std::array locations{0., .49, .12, .87, .36, .95, .6, .21, 1., 0.};
+                            progress =
+                                locations[std::min(locations.size() - 1, std::size_t(progress * locations.size()))];
+                        }
+                    }
                 }
                 else if (!game)
                     seconds += dt;
@@ -665,13 +731,19 @@ namespace Meadow
                 }
                 const auto completed = Clock::now();
                 if (o.benchmark && presented >= Warmup)
+                {
                     intervals.push_back(std::chrono::duration<double, std::milli>(completed - previousPresent).count());
+                    if (!o.trace.empty())
+                        samples.push_back({progress, frame.eye, renderer.Streaming()});
+                }
                 previousPresent = completed;
                 ++presented;
                 retries = 0;
                 replayStepped = false;
             }
             renderer.Drain();
+            if (!o.trace.empty())
+                WriteTrace(o, intervals, samples);
             if (o.benchmark)
                 Timings(intervals, width, height, o);
             if (o.replay)
@@ -684,7 +756,7 @@ namespace Meadow
     {
         const auto options = Parse(argc, argv, directory);
         const auto valley = options.weather.ravine && !options.world ? RavineObjects() : Snapshot{};
-        const auto& objects = options.weather.ravine ? valley : snapshot;
+        const auto& objects = options.weather.ravine && !(options.world && options.stream.authored) ? valley : snapshot;
         auto gpu = Device(options);
         std::cout << (options.world            ? "Alder Basin | "
                       : options.weather.ravine ? "River Tarn | "

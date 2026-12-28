@@ -12,4 +12,7 @@ struct Pixel
     Climate climate;
     nointerpolation float2 viewport : TEXCOORD13;
     nointerpolation float4 forwardTan : TEXCOORD14;
+#ifdef WORLD_TILE
+    float3 previous : TEXCOORD15;
+#endif
 };

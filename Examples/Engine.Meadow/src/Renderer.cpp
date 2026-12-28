@@ -532,7 +532,8 @@ namespace Meadow
                                 continue;
                             if (within(camera.shadow[3], point, region.radius))
                                 casters.Include(region);
-                            if (wide && within(180.f, region.center, region.radius))
+                            if (wide && (camera.shadow[3] > 31 ? within(300.f, point, region.radius)
+                                                               : within(180.f, region.center, region.radius)))
                                 horizon.Include(region);
                             point[1] -= 2 * region.center[1];
                             if (mirror && !grass && seen(point, region.radius))
@@ -550,7 +551,8 @@ namespace Meadow
                         continue;
                     if (within(camera.shadow[3], relative, radius))
                         casters.items.push_back(pose);
-                    if (wide && within(180.f, center, radius))
+                    if (wide &&
+                        (camera.shadow[3] > 31 ? within(300.f, relative, radius) : within(180.f, center, radius)))
                         horizon.items.push_back(pose);
                     relative[1] -= 2 * center[1];
                     if (mirror && !grass && center[1] + radius > 0 && seen(relative, radius))
@@ -756,7 +758,8 @@ namespace Meadow
             {
                 triangles +=
                     tiles->Draw(cmd, slot, *targets, pass == Pass::Direct, pass == Pass::Near, pass == Pass::Wide);
-                return;
+                if (!tiles->settings.authored)
+                    return;
             }
             const bool casting = pass == Pass::Near || pass == Pass::Wide;
             const auto view = pass == Pass::Wide     ? slot.farCamera.gpu
@@ -885,21 +888,30 @@ namespace Meadow
             Check(cmd.Barrier(target.depth, target.initial, Access::DepthWrite));
             Check(cmd.Barrier(target.hdr, target.initial, Access::ColorAttachment));
             Check(cmd.BeginRendering(target.hdr, {.clearDepth = 0.f}, target.depth));
-            Draw(cmd, slot, Pass::Direct);
+            auto* history = tiles ? tiles->history.get() : nullptr;
+            if (!history)
+                Draw(cmd, slot, Pass::Direct);
             Check(cmd.Bind(background, std::array{Binding{target.clouds}, Binding{.filter = G::Filter::Linear}}));
             Check(cmd.SetIndexBuffer(scene->fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
+            if (history)
+            {
+                Check(cmd.EndRendering());
+                history->Begin(cmd, target);
+                Draw(cmd, slot, Pass::Direct);
+            }
             Check(cmd.EndRendering());
             Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
             Check(cmd.Barrier(target.hdr, Access::ColorAttachment, Access::FragmentRead));
 
+            auto radiance = history ? history->Resolve(cmd, target, tiles->filter, scene->fullscreen) : target.hdr;
             const bool preview = final == Access::ColorAttachment;
             if (output.initial != Access::ColorAttachment)
                 Check(cmd.Barrier(output.texture, output.initial, Access::ColorAttachment));
             Check(cmd.BeginRendering(output.texture, {.preserve = preview}));
             if (preview)
                 Check(cmd.Scissor(region));
-            const std::array resources{Binding{slot.camera.gpu}, Binding{target.hdr},
+            const std::array resources{Binding{slot.camera.gpu}, Binding{radiance},
                                        Binding{.filter = G::Filter::Linear}, Binding{target.depth},
                                        Binding{target.shadow}};
             Check(cmd.Bind(finish, resources));
@@ -959,7 +971,7 @@ namespace Meadow
     void Renderer::OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings)
     {
         auto next = std::make_unique<TileRenderer>(m_impl->device, kit, settings);
-        Load({});
+        Load(settings.authored ? LoadGeometry(kit) : Geometry{});
         m_impl->tiles = std::move(next);
     }
 

@@ -41,6 +41,8 @@ namespace Meadow
         const NGIN::Assets::PackView* pack{};
         Weather weather{};
         bool settle{};
+        std::array<float, 3> secondEye{};
+        bool secondView{};
     };
 
     struct Image

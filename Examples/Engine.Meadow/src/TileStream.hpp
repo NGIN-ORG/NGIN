@@ -24,6 +24,7 @@ namespace Meadow
         unsigned budgetMiB{768};
         float detail{1};
         bool mesh{}, cold{};
+        bool authored{}, temporal{true};
     };
 
     struct StreamEye
