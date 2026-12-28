@@ -17,6 +17,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M5 · Five pixels](first-forest.md#m5-five-pixels) | Can we reproduce a frame and explain the outliers? |
 | [M5.1 · Who owns the next edit?](m51.md) | Can a person and two agents take turns on the same scene without losing work? |
 | [M5.1 · Oak and hazel trial](m51-trees/README.md) | Can a tree pass through Blender without losing its wind data? |
+| [M6 · The gate at Alder Reach](m6.md) | Can one authored scene survive three ways of playing it? |
 
 ## How to keep the record
 
