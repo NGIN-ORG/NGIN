@@ -38,6 +38,42 @@ Tools that invert a matrix must check for singularity. Keep IDs as integers
 throughout an edit, including values larger than a JavaScript safe integer.
 The C++ model uses zero for absent references. Omit these keys on disk.
 
+## Local lights
+
+The optional top-level `lights` array holds up to 512 world-space point or
+spot lights. Light IDs are independent of object IDs. A transform edit does
+not move a light. The renderer chooses how to evaluate lights and allocate
+shadow maps. See the [After Hours scene](../../Examples/Engine.AfterHours/content/after-hours.scene.json)
+and [editor commands](ngin-editor-commands.md#lights-and-circuits).
+
+```json
+{
+  "version": 1,
+  "objects": [],
+  "lights": [
+    {"id": 1, "position": [0,2,1], "color": [0.1,0.5,1], "intensity": 2, "circuit": 3},
+    {"id": 2, "spot": true, "position": [2,3,1], "direction": [-1,-2,0],
+     "inner": 16, "outer": 22, "range": 6, "radius": 0.1, "shadow": true}
+  ]
+}
+```
+
+| Field | Default | Contract |
+| --- | --- | --- |
+| `id` | Required | Unique integer from 1 through 65535 |
+| `circuit` | 0 | Integer group from 0 through 65535 |
+| `enabled`, `spot`, `shadow` | true, false, false | Individual switch, spotlight mode and shadow request |
+| `position` | `[0,0,0]` | XYZ metres, each within ±1,000,000 |
+| `color` | `[1,1,1]` | Linear RGB, each channel from 0 through 16 |
+| `intensity` | 1 | Linear multiplier from 0 through 65504 |
+| `range`, `radius` | 5, 0.05 | Cutoff distance from 0.001 through 65504 metres and emitter radius from zero through range |
+| `direction` | `[0,-1,0]` | Axis pointing away from the source, length above 0.000001, each component within ±1,000,000 |
+| `inner`, `outer` | 20, 30 | Cone half angles in degrees, `0 ≤ inner < outer < 90` |
+
+All numbers must be finite. The loader rejects unknown light fields.
+Switching a light to point mode preserves the direction and angles,
+which must remain valid. Saving omits an empty light list.
+
 ## Optional post processing
 
 A top-level `postProcessing` object stores a scene-wide grade and exposure

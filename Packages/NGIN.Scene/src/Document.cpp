@@ -1,10 +1,12 @@
 #include <NGIN/Scene/Document.hpp>
+#include <NGIN/Scene/LightFields.hpp>
 #include <NGIN/Scene/PostProcessingFields.hpp>
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Serialization/JSON/JsonParser.hpp>
 #include <NGIN/Serialization/JSON/JsonWriter.hpp>
 
 #include <algorithm>
+#include <bitset>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -14,6 +16,93 @@ namespace NGIN::Scene
     namespace JSON = Serialization::JSON;
     using Text::String;
     using Error = Utilities::Unexpected<String>;
+
+    auto Light::Valid() const -> bool
+    {
+        const auto coordinate = [](float v) { return std::abs(v) <= 1e6f; };
+        const auto channel = [](float v) { return v >= 0 && v <= 16; };
+        return id && id <= 65535 && circuit <= 65535 &&
+               std::ranges::all_of(position, coordinate) && std::ranges::all_of(color, channel) &&
+               std::ranges::all_of(direction, coordinate) &&
+               std::hypot(direction[0], direction[1], direction[2]) > 1e-6f &&
+               intensity >= 0 && intensity <= 65504 && range >= .001f && range <= 65504 &&
+               radius >= 0 && radius <= range && inner >= 0 && inner < outer && outer < 90;
+    }
+
+    auto ValidLights(std::span<const Light> lights) -> bool
+    {
+        if (lights.empty()) return true;
+        if (lights.size() > MaxLights) return false;
+        std::bitset<65536> seen;
+        for (const auto& light : lights)
+        {
+            if (!light.Valid() || seen[light.id]) return false;
+            seen.set(light.id);
+        }
+        return true;
+    }
+
+    auto ReadLight(const JSON::ObjectView& fields, Light& light) -> bool
+    {
+        if (!fields.Find("id")) return false;
+        auto next = light;
+        for (const auto member : fields)
+        {
+            const auto key = member.Key();
+            if (key == "id" || key == "circuit")
+            {
+                const auto n = member.Value().TryUInt64();
+                if (!n || *n > 65535) return false;
+                (key == "id" ? next.id : next.circuit) = unsigned(*n);
+            }
+            else if (key == "position" || key == "color" || key == "direction")
+            {
+                const auto values = member.Value().TryArray();
+                if (!values || values->Size() != 3) return false;
+                auto& vector = key == "position" ? next.position : key == "color" ? next.color : next.direction;
+                unsigned i = 0;
+                for (const auto entry : *values)
+                {
+                    const auto n = entry.TryDouble();
+                    if (!n || !(key == "color" ? *n >= 0 && *n <= 16 : std::abs(*n) <= 1e6)) return false;
+                    vector[i++] = float(*n);
+                }
+            }
+            else if (key == "spot" || key == "enabled" || key == "shadow")
+            {
+                const auto value = member.Value().TryBool();
+                if (!value) return false;
+                (key == "spot" ? next.spot : key == "enabled" ? next.enabled : next.shadow) = *value;
+            }
+            else
+            {
+                const auto n = member.Value().TryDouble();
+                if (!n || !(*n >= 0 && *n <= 65504)) return false;
+                if (key == "intensity") next.intensity = float(*n);
+                else if (key == "range" && *n >= .001) next.range = float(*n);
+                else if (key == "radius") next.radius = float(*n);
+                else if (key == "inner") next.inner = float(*n);
+                else if (key == "outer") next.outer = float(*n);
+                else return false;
+            }
+        }
+        if (!next.Valid()) return false;
+        light = next;
+        return true;
+    }
+
+    auto SerializeLight(const Light& light) -> std::string
+    {
+        return std::format(
+            R"({{"id":{},"circuit":{},"enabled":{},"spot":{},"shadow":{},)"
+            R"("position":[{},{},{}],"color":[{},{},{}],"direction":[{},{},{}],)"
+            R"("intensity":{},"range":{},"radius":{},"inner":{},"outer":{}}})",
+            light.id, light.circuit, light.enabled, light.spot, light.shadow,
+            light.position[0], light.position[1], light.position[2],
+            light.color[0], light.color[1], light.color[2],
+            light.direction[0], light.direction[1], light.direction[2],
+            light.intensity, light.range, light.radius, light.inner, light.outer);
+    }
 
     auto Tint::Valid() const -> bool
     {
@@ -25,6 +114,8 @@ namespace NGIN::Scene
     {
         if (!document.landscape.Valid()) return Error("Invalid landscape stroke, tree, wind or camera track");
         if (!document.postProcessing.Valid()) return Error("Invalid post-processing settings");
+        if (!ValidLights({document.lights.data(), document.lights.Size()}))
+            return Error("Expected up to 512 valid lights with unique IDs");
         enum class Visit : UInt8 { New, Active, Done };
         struct Node
         {
@@ -298,6 +389,20 @@ namespace NGIN::Scene
             {
                 if (!ReadPostProcessing(member.Value(), result.postProcessing)) return Error("Invalid post-processing settings");
             }
+            else if (member.Key() == "lights")
+            {
+                const auto lights = member.Value().TryArray();
+                if (!lights || lights->Size() > MaxLights) return Error("Expected up to 512 lights");
+                result.lights.Reserve(lights->Size());
+                for (const auto value : *lights)
+                {
+                    Light light;
+                    const auto fields = value.TryObject();
+                    if (!fields || !ReadLight(*fields, light))
+                        return Error(std::format("Invalid light at lights[{}]", result.lights.Size()).c_str());
+                    result.lights.PushBack(light);
+                }
+            }
             else if (member.Key() != "version" && member.Key() != "objects")
                 DocumentCodec::Preserve(result.authoring, bytes, member);
         }
@@ -417,6 +522,19 @@ namespace NGIN::Scene
             output += '}';
         }
         output += "\n  ]";
+        if (document.lights.Size())
+        {
+            output += ",\n  \"lights\": [";
+            first = true;
+            for (const auto& light : document.lights)
+            {
+                if (!first) output += ',';
+                first = false;
+                output += "\n    ";
+                output += SerializeLight(light).c_str();
+            }
+            output += "\n  ]";
+        }
         if (document.postProcessing != PostProcessing{})
         {
             auto settings = SerializePostProcessing(document.postProcessing);

@@ -94,6 +94,33 @@ namespace
         Check(!Scene::Serialize(scene), "Saved invalid transform");
     }
 
+    void Lights()
+    {
+        const auto legacy = Read(R"({"version":1,"objects":[]})");
+        Check(!Scene::Serialize(legacy)->View().contains("lights"), "Empty lights changed legacy JSON");
+        auto scene = Read(R"({"version":1,"objects":[],"lights":[{"id":65535},{"id":1,"spot":true,
+            "position":[-1,2.4,0],"color":[0.05,1,1.3],"direction":[0.1,-2,0],"intensity":0,
+            "inner":0,"outer":43,"range":6,"radius":0.04,"shadow":true,"circuit":2,"enabled":false}]})");
+        Check(scene.lights.Size() == 2 && scene.lights[0].enabled && !scene.lights[0].spot &&
+              !scene.lights[1].enabled && scene.lights[1].spot && scene.lights[1].shadow &&
+              scene.lights[1].circuit == 2 && scene.lights[1].intensity == 0, "Incorrect light defaults or flags");
+        const auto saved = Scene::Serialize(scene);
+        Check(saved && Read(saved->View()).lights[1] == scene.lights[1], "Light round trip changed fields");
+        for (auto list : {"null", "[{}]", R"([{"id":0}])", R"([{"id":65536}])", R"([{"id":1},{"id":1}])",
+                          R"([{"id":2,"color":[-1,1,1]}])", R"([{"id":3,"direction":[0,0,0]}])",
+                          R"([{"id":2,"position":[1,2]}])", R"([{"id":2,"intensity":-0.1}])",
+                          R"([{"id":3,"inner":30}])", R"([{"id":4,"outer":90}])", R"([{"id":2,"range":0}])",
+                          R"([{"id":5,"radius":6}])", R"([{"id":1,"enabled":0}])", R"([{"id":1,"typo":1}])"})
+            Check(!Scene::Parse(std::string(R"({"version":1,"objects":[],"lights":)") + list + "}"), "Invalid light accepted");
+        scene.lights[1].intensity = std::numeric_limits<float>::quiet_NaN();
+        Check(!Scene::Serialize(scene), "Nonfinite intensity serialized");
+        scene.lights.Clear();
+        for (unsigned id = 1; id <= Scene::MaxLights; ++id) scene.lights.PushBack(Scene::Light{id});
+        Check(Scene::Validate(scene).has_value(), "Rejected 512 lights");
+        scene.lights.PushBack(Scene::Light{65535});
+        Check(!Scene::Validate(scene), "Accepted 513 lights");
+    }
+
     void PostProcessing()
     {
         const auto legacy = Read(R"({"version":1,"objects":[]})");
@@ -186,6 +213,7 @@ try
     Fixture(argv[2], *pack, 101);
     Fixture(argv[3], *pack, 102);
     RoundTrip();
+    Lights();
     PostProcessing();
     Landscape();
     Reject();

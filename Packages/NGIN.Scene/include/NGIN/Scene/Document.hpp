@@ -2,6 +2,7 @@
 
 #include <NGIN/Assets/Pack.hpp>
 #include <NGIN/Scene/Landscape.hpp>
+#include <NGIN/Scene/Light.hpp>
 #include <NGIN/Scene/PostProcessing.hpp>
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Math/AffineMatrix.hpp>
@@ -58,6 +59,7 @@ namespace NGIN::Scene
         AuthoringData authoring;
         Landscape landscape;
         PostProcessing postProcessing;
+        Containers::Vector<Light> lights;
 
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
     };
