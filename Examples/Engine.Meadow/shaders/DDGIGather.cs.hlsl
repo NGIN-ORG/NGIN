@@ -84,8 +84,21 @@ float4 GatherLevel(SamplePoint s,uint level,uint diagnostic)
     float unit=min(g.spacing.x,min(g.spacing.y,g.spacing.z));
     float3 receiver=s.pos+s.n*(.10*unit);
     float3 pos=(receiver-g.origin)/g.spacing;
-    float3 edge=min(pos,g.size-1-pos);
-    float fade=level ? smoothstep(0,1.5,min(edge.x,min(edge.y,edge.z))) : 1;
+    float fade=1;
+    if(level)
+    {
+        // The lattice centre is floor(eye / spacing). Follow its continuous
+        // midpoint instead, reserving half a cell at both ends so the whole
+        // trilinear footprint survives a scroll. Frozen grids stay frozen.
+        bool scrolling=(uint(settings[0].cascade[0].z)&8u)!=0;
+        float3 relative=scrolling ? (receiver-skyView.eyeTime.xyz)/g.spacing+.5
+                                  : pos-.5*(g.size-1);
+        float3 edge=.5*g.size-1-abs(relative);
+        // The 16-row grid has only two thirds the horizontal span. Scale
+        // the ramp with it so the floor still gets the finest probes.
+        float3 ramp=edge*(12.0/g.size);
+        fade=smoothstep(0,1,min(ramp.x,min(ramp.y,ramp.z)));
+    }
     if(fade<=0) return 0;
     pos=clamp(pos,0,float3(g.size-1));
     int3 k=min(int3(pos),g.size-2);
