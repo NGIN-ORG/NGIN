@@ -82,8 +82,8 @@ void main(uint2 id : SV_DispatchThreadID)
             }
         }
         // When an 8 cm cell covers dozens of pixels the bounded screen
-        // kernel keeps finding the same key. Interpolate the four nearest
-        // centres on the receiver plane instead. Retain the screen gather
+        // kernel keeps finding the same key. Interpolate a 3x3 neighbourhood
+        // of centres on the receiver plane. Retain the screen gather
         // for unresolved footprints, mixed detail and grazing projections.
         float projected=.5*s.size*Extent().y/(s.z*skyView.forwardTan.w);
         float3 a=abs(s.n);
@@ -102,7 +102,7 @@ void main(uint2 id : SV_DispatchThreadID)
         uint seed=MixBits(id.x+id.y*4096);
         float sn,cs;
         sincos((seed&65535u)*(6.283185/65536),sn,cs);
-        [loop] for(int i=planar==1?9:0;i<(planar>0?13:9);++i)
+        [loop] for(int i=planar==1?9:0;i<(planar>0?18:9);++i)
         {
             int2 cell=int2(i%3-1,i/3-1);
             int2 offset=cell*int(stepSize);
@@ -110,8 +110,12 @@ void main(uint2 id : SV_DispatchThreadID)
             if(i>=9)
             {
                 int j=i-9;
-                float2 delta=float2(j&1,j>>1)-frac(coord);
-                float2 area=1-abs(delta);
+                // A quadratic B-spline keeps both the value and gradient
+                // continuous where the set of four bilinear taps changed.
+                float2 delta=float2(j%3-1,j/3-1)+.5-frac(coord+.5);
+                float2 outer=1.5-abs(delta);
+                float2 inner=max(0,outer-1);
+                float2 area=.5*(outer*outer-3*inner*inner);
                 kernel=planar*area.x*area.y;
                 float3 d=axisX*delta.x+axisY*delta.y;
                 float3 ray=s.pos-skyView.eyeTime.xyz+s.size*(d-major*(dot(s.n,d)/dot(s.n,major)));
@@ -122,7 +126,7 @@ void main(uint2 id : SV_DispatchThreadID)
                 offset=dest-int2(pixel);
                 // Always retain the actual receiver for its own cell, even
                 // if the centre is outside the viewport or behind an edge.
-                if(all(floor(.5-delta)==0)) offset=0;
+                if(j==4) offset=0;
                 else if(any(dest<0) || any(dest>=int2(Extent()))) continue;
             }
             else if(settings[0].reuse.y && i!=4)
@@ -181,7 +185,7 @@ void main(uint2 id : SV_DispatchThreadID)
                 }
             }
             // The screen kernel has several contributing taps per point.
-            // The four planar areas already sum to one.
+            // The planar weights already sum to one.
             float w=kernel*SurfacePatchWeight(error,dot(s.n,v.normal));
             w*=i>=9 ? 4 : likeness*rcp(1+dot(d,d)*lerp(.58,.14,cold));
             if(settings[0].reuse.y)
