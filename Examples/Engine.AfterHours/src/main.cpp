@@ -144,6 +144,8 @@ namespace AfterHours
                     if (o.pipeline.local == NGIN::Renderer::LocalMode::Traced)
                         throw std::runtime_error("After Hours supports --local clustered or off");
                 }
+                else if (flag == "--switch-gi")
+                    o.settings.switchable = true;
                 else if (flag == "--patch-size")
                     o.settings.patchSize = Number(next(), .08f, .5f);
                 else if (flag == "--lab")
@@ -178,7 +180,7 @@ namespace AfterHours
                         throw std::runtime_error("Choose --reflection-size 128 or 256");
                     o.settings.reflectionSize = size;
                 }
-                else if (flag == "--shadows")
+                else if (flag == "--shadows" || flag == "--shadow-budget")
                     o.pipeline.shadowBudget = Number(next(), 0u, 8u);
                 else if (flag == "--bounce")
                     o.frame.bounceLights = Number(next(), 0u, 512u);
@@ -657,6 +659,8 @@ namespace AfterHours
             NGIN::Renderer::FrameHud hud(gpu, o.benchmark ? StatsView::Off : StatsView::Compact);
             const unsigned limit = o.benchmark ? o.benchmark + Warmup : o.frames;
             unsigned width{}, height{}, frames{}, retries{};
+            using NGIN::Renderer::IndirectMode;
+            auto indirect = o.settings.indirect;
             auto recover = [&](G::Error error) {
                 if (o.benchmark || error.code != G::ErrorCode::SurfaceChanged || ++retries > 12)
                     throw std::runtime_error(error.message);
@@ -721,6 +725,13 @@ namespace AfterHours
                 const float dt =
                     limit ? 1.f / 60 : std::clamp(std::chrono::duration<float>(now - last).count(), 0.f, .1f);
                 last = now;
+                const bool switchGI = o.settings.switchable && focused && !o.benchmark && keys.Pressed(Key::P);
+                if (switchGI)
+                {
+                    indirect = indirect == IndirectMode::SurfaceCache ? IndirectMode::IrradianceProbes
+                                                                    : IndirectMode::SurfaceCache;
+                    renderer->SelectIndirect(indirect);
+                }
                 if (!o.benchmark && focused)
                     player.Input(keys, dt);
                 const auto frame = player.Next(dt, float(width) / height, frames);
@@ -729,7 +740,7 @@ namespace AfterHours
                 if (!o.benchmark)
                 {
                     if (!player.active.empty() &&
-                        (!frames || keys.Pressed(Key::Tab) || keys.Pressed(Key::Space) || keys.Pressed(Key::R) ||
+                        (!frames || switchGI || keys.Pressed(Key::Tab) || keys.Pressed(Key::Space) || keys.Pressed(Key::R) ||
                          keys.Pressed(Key::B) || keys.Pressed(Key::M) || keys.Pressed(Key::Digit1) ||
                          keys.Pressed(Key::Digit2) || keys.Pressed(Key::Digit3) || keys.Pressed(Key::Digit4) ||
                          keys.Pressed(Key::Digit5)))
@@ -739,6 +750,7 @@ namespace AfterHours
                             std::string(o.settings.lab ? "Colour lab   /   L move ball   Space lamp   F4 AA"
                                                        : "After Hours   /   T tour   O shutter   L cart   1-5 circuits "
                                                          "  Tab select   Space switch   F4 AA") +
+                            (o.settings.switchable ? (indirect == IndirectMode::SurfaceCache ? "   P Surface" : "   P Probes") : "") +
                             "   /   Light " + std::to_string(light.id) + "   Circuit " + std::to_string(light.circuit) +
                             (light.enabled ? "   ON" : "   OFF");
                         window.SetTitle(title.c_str());

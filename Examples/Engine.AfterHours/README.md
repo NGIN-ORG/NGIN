@@ -23,7 +23,11 @@ defaults to 0.16 and the lab to 0.08. `--gi cached` and `--gi reference`
 control the sample count on either provider. `--indirect off` or `--gi off`
 disables both diffuse solves. Add `--no-reflections` to skip ray geometry.
 `--local off` removes local lights independently of the GI selection.
-The default is `--local clustered`.
+The default is `--local clustered`. Pass `--switch-gi` to prepare both
+diffuse providers for a live **P** comparison. They share the scene, ray
+geometry and reflection resources. Only the selected provider runs.
+The editor enables switching automatically. With a fixed selection the
+player skips the other provider's shaders, atlas and patch setup.
 
 ## Walk through the shop
 
@@ -122,7 +126,7 @@ the player and plugin.
 | `--backend d3d12` or `--backend vulkan`, `--validation` | Select the device and optional debug validation |
 | `--shot N`, `--tour`, `--showcase` | Pick a tick, run the camera path, run camera plus lighting cues |
 | `--door`, `--lamp X`, `--off N`, `--emergency`, `--blackout` | Set initial shutter, cart X coordinate, disabled circuit or power state |
-| `--shadows 0..8`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Defaults are 8 and 512 |
+| `--shadow-budget 0..8` or `--shadows 0..8`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Defaults are 8 and 512 |
 | `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 12 shop faces into 48 MiB. Higher requests share a 96 MiB cap. F3 reports the chosen base size |
 | `--fixed-shadows` | Replace distance-dependent softening with the fixed 3 × 3 filter |
 | `--linear-probes` | Use cheaper trilinear weights instead of smoothing across cell boundaries |

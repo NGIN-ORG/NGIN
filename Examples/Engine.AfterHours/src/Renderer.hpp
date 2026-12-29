@@ -16,6 +16,7 @@ namespace AfterHours
         unsigned reflectionSize{128};
         NGIN::Renderer::IndirectMode indirect{NGIN::Renderer::IndirectMode::IrradianceProbes};
         bool reflections{true};
+        bool switchable{}; // Prepare both diffuse providers for live comparisons.
         float patchSize{}; // Metres. Zero selects the scene's default.
         auto NeedsRays() const -> bool
         {
@@ -51,6 +52,7 @@ namespace AfterHours
         auto Draw(const Frame& frame, G::Texture target, unsigned width, unsigned height, G::Rect viewport,
                   G::Access before = G::Access::ColorAttachment, G::Buffer readback = {}, unsigned pitch = 0,
                   bool present = false, G::Buffer linear = {}) -> Stats;
+        void SelectIndirect(NGIN::Renderer::IndirectMode mode);
         void Drain();
 
       private:
