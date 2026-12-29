@@ -1,4 +1,5 @@
 #include <NGIN/Graphics/DiagnosticLog.hpp>
+#include <NGIN/Scene/PostProcessingFields.hpp>
 #include "Commands.hpp"
 #include "Controller.hpp"
 
@@ -471,6 +472,13 @@ namespace NGIN::Editor
             return app.camera.orthographic ? "Requires a 3D scene" : "";
         }
 
+        auto DescribePost(const Controller& app) -> std::string
+        {
+            const auto json = Scene::SerializePostProcessing(app.Document().Document().postProcessing);
+            if (!json) throw Error(json.error().CStr());
+            return std::string(json->View());
+        }
+
         auto TwoD(const Controller& app) -> std::string
         {
             return app.camera.orthographic ? "" : "Requires a 2D scene";
@@ -486,6 +494,31 @@ namespace NGIN::Editor
             app.Apply({});
             app.Reflow();
             return std::format(R"({{"selected":"{}"}})", app.Document().Selected());
+        }
+
+        static auto Post(Controller& app, const Arguments& args, bool reset) -> std::string
+        {
+            auto& doc = app.m_scene->session;
+            Scene::PostProcessing settings;
+            if (!reset)
+            {
+                settings = doc.Document().postProcessing;
+                if (args.Find("tone"))
+                {
+                    const auto tone = std::ranges::find(Scene::ToneNames, String(args, "tone"));
+                    if (tone == Scene::ToneNames.end()) throw Error("Unknown tone mapper");
+                    settings.tone = Scene::ToneMapper(tone - Scene::ToneNames.begin());
+                }
+                if (args.Find("automatic")) settings.automatic = Flag(args, "automatic");
+                if (args.Find("centerWeighted")) settings.centerWeighted = Flag(args, "centerWeighted");
+                for (const auto& field : Scene::PostFields)
+                    if (args.Find(field.key))
+                        settings.*(field.member) = Scalar(args, field.key, field.low, field.high);
+                if (settings.minEV > settings.maxEV) throw Error("minEV must not exceed maxEV");
+                if (settings.highPercent - settings.lowPercent < 1) throw Error("Metering requires at least one percentile");
+            }
+            Publish(app, doc.SetPostProcessing(settings));
+            return DescribePost(app);
         }
 
         static auto Select(Controller& app, const Arguments& args) -> std::string
@@ -611,6 +644,24 @@ namespace NGIN::Editor
             R"("field":{"type":"integer","minimum":0,"maximum":11},"value":{"type":"number"},"matrix":{"type":"boolean"},)"
             R"("tint":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":0,"maximum":1}}}})", 1, 64};
 
+        std::vector<Parameter> post{
+            {"tone", Kind::String, "classic, interior, agx, aces2 or neutral"},
+            {"automatic", Kind::Boolean, "Enable automatic eye adaptation"},
+            {"centerWeighted", Kind::Boolean, "Favor the center of the image when metering"}};
+        for (const auto& field : Scene::PostFields)
+            post.push_back({std::string(field.key), Kind::Number,
+                            std::format("{} in [{}, {}]", field.description, field.low, field.high)});
+        add({.id="scene.postProcessing", .label="Inspect scene post processing",
+             .description="Read the authored scene settings without transient preview overrides.",
+             .run=[](Controller& app, const Arguments&) { return DescribePost(app); }, .disabled=ThreeD});
+        add({.id="scene.setPostProcessing", .label="Adjust scene post processing",
+             .description="Set one or more fields in a single undo step. Keep minEV <= maxEV and highPercent >= lowPercent + 1.",
+             .access=Access::Edit, .parameters=std::move(post),
+             .run=[](Controller& app, const Arguments& args) { return SceneCommands::Post(app, args, false); },
+             .disabled=ThreeD, .minimumArguments=1});
+        add({.id="scene.resetPostProcessing", .label="Reset scene post processing",
+             .description="Restore the default scene settings in one undo step.", .access=Access::Edit,
+             .run=[](Controller& app, const Arguments& args) { return SceneCommands::Post(app, args, true); }, .disabled=ThreeD});
         add({.id="scene.list", .label="Browse objects", .description="Page through the full hierarchy by mesh or parent.",
              .parameters={{"mesh",Kind::Id,"Filter by mesh ID, 0 for groups"}, {"parent",Kind::Id,"Parent ID, 0 for roots"}, offset, limit},
              .run=[](Controller& app, const Arguments& args) { return List(app, args, false); }});

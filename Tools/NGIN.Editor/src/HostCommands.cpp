@@ -2,6 +2,7 @@
 #include <NGIN/Graphics/DiagnosticLog.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <stdexcept>
@@ -14,6 +15,7 @@ namespace NGIN::Editor
         using Error = std::runtime_error;
         constexpr std::string_view PanelNames[] = {"view", "tree", "inspector", "projects", "assets", "details", "landscape"};
         constexpr std::string_view Panels = "view, tree, inspector, projects, assets, details or landscape";
+        constexpr std::array<std::string_view, 4> PostModes{"none", "histogram", "falseColor", "calibration"};
 
         auto PanelId(Arguments args, std::string_view key = "panel") -> Panel
         {
@@ -315,6 +317,30 @@ namespace NGIN::Editor
                  app.Reflow();
                  return Windows(app);
              }, .disabled=[](const Controller& app){return Unavailable(app,A::DividerDrag);}, .action=A::DividerDrag});
+        const auto postDisabled = [](const Controller& app) -> std::string {
+            return app.previewLit && app.supportsPostProcessing ? "" : "Requires a live post-processing preview";
+        };
+        const auto describeExposure = [](const Controller& app) {
+            return std::format(R"({{"available":{},"frozen":{},"mode":"{}"}})",
+                               app.previewLit && app.supportsPostProcessing, app.freezeExposure, PostModes.at(app.postDebug));
+        };
+        add({.id="view.exposure", .label="Inspect exposure preview",
+             .description="Read preview availability, exposure freeze and diagnostic view.",
+             .run=[=](Controller& app, const Arguments&) { return describeExposure(app); }});
+        add({.id="view.freezeExposure", .label="Hold preview exposure", .access=Access::Edit,
+             .parameters={{"frozen", Kind::Boolean, "Hold automatic exposure without changing the scene", true}},
+             .run=[=](Controller& app, const Arguments& args) {
+                 app.freezeExposure = *args.Find("frozen")->TryBool();
+                 return describeExposure(app);
+             }, .disabled=postDisabled});
+        add({.id="view.postDebug", .label="Set exposure debug view", .access=Access::Edit,
+             .parameters={{"mode", Kind::String, "none, histogram, falseColor or calibration", true}},
+             .run=[=](Controller& app, const Arguments& args) {
+                 const auto mode = std::ranges::find(PostModes, *args.Find("mode")->TryString());
+                 if (mode == PostModes.end()) throw Error("Unknown exposure debug view");
+                 app.postDebug = unsigned(mode - PostModes.begin());
+                 return describeExposure(app);
+             }, .disabled=postDisabled});
         const auto weatherDisabled = [](const Controller& app) -> std::string {
             return app.previewLit && app.supportsWeather ? "" : "Requires a live weather preview";
         };

@@ -38,6 +38,8 @@ namespace NGIN::Editor
         std::string shortcut;
         Action action{};
         UInt64 actionValue{};
+        UIntSize minimumArguments{}; // Patches can require input without requiring a particular field.
+        [[nodiscard]] auto RequiresArguments() const -> bool;
     };
 
     auto Quote(std::string_view text) -> std::string;

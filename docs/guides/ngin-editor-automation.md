@@ -96,6 +96,22 @@ state with `view.weather`. A patch replaces only the supplied fields.
 All fields must validate before anything changes. These are session
 settings. They leave the scene, save state and undo history alone.
 
+## Inspect exposure
+
+Read `view.exposure` with empty arguments. If `available` is true,
+the lit preview supports these temporary controls. Each write needs
+the edit grant and the [write envelope](#guard-a-change).
+
+| Command | Arguments | Effect |
+| --- | --- | --- |
+| `view.freezeExposure` | `{"frozen":true}` | Hold the current adapted exposure. Send `false` to resume adaptation. |
+| `view.postDebug` | `{"mode":"histogram"}` | Choose `histogram`, `falseColor`, `calibration` or `none` for the normal image. |
+
+Read `view.exposure` again to confirm `frozen` and `mode`. Opening a scene
+clears these preview controls. They leave the scene file and undo history
+unchanged. Use the [scene commands](ngin-editor-commands.md#scene-post-processing)
+to save tone mapping, exposure and grading.
+
 ## Inspect a streamed world
 
 Add `-Scene Basin` to the paired launch above to open
@@ -122,7 +138,7 @@ Choosing a lighting mode clears the tile overlay so the next draw shows
 the result. You can inspect LOD or normals and return to overlay 0 without
 losing the selected lighting mode. The choice is transient. Opening a scene
 resets it and leaves the document and undo history unchanged. Rebuild the
-editor and preview modules together for private preview ABI version 8.
+editor and preview modules together for private preview ABI version 9.
 
 Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
 eye position. The general `view.setCamera` command uses the orbit focus.

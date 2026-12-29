@@ -156,6 +156,7 @@ namespace NGIN::Editor
             AssetInspector next{AssetPage(id),target};
             next.Refresh(*this);
             studio = std::move(next);
+            post.open = false;
             inspectorOffset = 0;
             tintOwner = 0;
             desktop.Show(Panel::Inspector);
@@ -196,7 +197,7 @@ namespace NGIN::Editor
                  },
                  .disabled=[=](const Controller& app) -> std::string {
                      if (action == A::Author && value && !app.AuthorMesh()) return "Select a mesh first";
-                     if (action == A::Author && !value && !app.studio.mesh) return "Already inspecting objects";
+                     if (action == A::Author && !value && !app.studio.mesh && !app.post.open) return "Already inspecting objects";
                      const auto& r = app.Scene().recipes;
                      if (action == A::UndoAsset && !r.CanUndo()) return "No asset edits to undo";
                      if (action == A::RedoAsset && !r.CanRedo()) return "No asset edits to redo";
@@ -234,6 +235,7 @@ namespace NGIN::Editor
                  AssetInspector next{AssetPage::Mesh,id};
                  next.Refresh(app);
                  app.studio = std::move(next);
+                 app.post.open = false;
                  app.asset = id;
                  app.inspectorOffset = 0;
                  app.tintOwner = 0;

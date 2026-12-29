@@ -94,6 +94,29 @@ namespace
         Check(!Scene::Serialize(scene), "Saved invalid transform");
     }
 
+    void PostProcessing()
+    {
+        const auto legacy = Read(R"({"version":1,"objects":[]})");
+        Check(legacy.postProcessing == Scene::PostProcessing{} &&
+              !Scene::Serialize(legacy)->View().contains("postProcessing"), "Default settings changed legacy scene JSON");
+        auto doc = Read(R"({"version":1,"objects":[],"postProcessing":{"tone":"agx","automatic":true},"project":"demo"})");
+        auto& p = doc.postProcessing;
+        Check(p.tone == Scene::ToneMapper::AgX && p.automatic && p.temperature == 6500 && p.centerWeighted,
+              "Missing post-processing fields should inherit defaults");
+        p = {Scene::ToneMapper::ACES2, -2.35f, true, false, -10, 4, .05f, 20, 0, 100, .25f,
+             4200, -.2f, .8f, 1.4f, .75f, .125f};
+        const auto saved = Scene::Serialize(doc);
+        Check(saved && saved->View().contains(R"("tone":"aces2")"), "Tone name lost on save");
+        const auto loaded = Read(saved->View());
+        Check(loaded.postProcessing == p && loaded.authoring.Annotation("project") == R"("demo")",
+              "Post-processing round trip changed settings or annotations");
+        p.ev = std::numeric_limits<float>::quiet_NaN();
+        Check(!Scene::Serialize(doc), "Serialized non-finite compensation");
+        p = {};
+        p.tone = Scene::ToneMapper(99);
+        Check(!Scene::Serialize(doc), "Serialized unknown tone mapper");
+    }
+
     void Landscape()
     {
         Scene::Document doc;
@@ -123,6 +146,13 @@ namespace
     void Reject()
     {
         for (auto input : {
+            R"({"version":1,"objects":[],"postProcessing":[]})",
+            R"({"version":1,"objects":[],"postProcessing":{"tone":"unrecognized"}})",
+            R"({"version":1,"objects":[],"postProcessing":{"automatic":1}})",
+            R"({"version":1,"objects":[],"postProcessing":{"freezeExposure":true}})",
+            R"({"version":1,"objects":[],"postProcessing":{"bloom":1.00000001}})",
+            R"({"version":1,"objects":[],"postProcessing":{"minEV":4,"maxEV":2}})",
+            R"({"version":1,"objects":[],"postProcessing":{"lowPercent":50,"highPercent":50.5}})",
             R"({"version":1,"objects":[{"id":1,"tint":[1,1,1,1.00000001]}]})",
             R"({"version":1,"objects":[{"id":1,"tint":[1,1,1]}]})",
             R"({"version":1,"objects":[{"id":1,"tint":[1,0,-0.1,1]}]})",
@@ -156,6 +186,7 @@ try
     Fixture(argv[2], *pack, 101);
     Fixture(argv[3], *pack, 102);
     RoundTrip();
+    PostProcessing();
     Landscape();
     Reject();
     return 0;

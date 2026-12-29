@@ -182,6 +182,7 @@ namespace
         Client client{app};
         const auto& doc = app.Document();
         client.Write("scene.landscape.wind", R"({"wind":0})", false);
+        client.Write("scene.setPostProcessing", R"({"ev":1})", false);
         client.Write("scene.tiles.paint", R"({"mesh":"101","cells":[[1,2],[0.2,0]]})", false);
         Check(!doc.Dirty(), "Rejected tile stroke changed document");
         client.Write("scene.tiles.paint", R"({"mesh":"101","cells":[[1,2],[1,2],[0,0],[-1,-1]]})");
@@ -190,6 +191,62 @@ namespace
         Check(doc.Document().objects.Size() == 1 && doc.Find(1), "Tile eraser touched a hand-placed sprite");
         app.Invoke(Action::Undo);
         Check(doc.Document().objects.Size() == 3, "Tile erase failed to undo as one edit");
+    }
+
+    void PostProcessing(const char* pack, const fs::path& path)
+    {
+        std::ofstream(path) << R"({"version":1,"objects":[{"id":1,"mesh":102}]})";
+        const auto sources = [&] {
+            Containers::Vector<Source> result;
+            result.PushBack({"Post", {path, pack}, Pipeline::ThreeD});
+            return result;
+        };
+        Scene::PostProcessing expected;
+        {
+            Controller app(sources());
+            Client client{app};
+            const auto& doc = app.Document();
+            const auto& p = doc.Document().postProcessing;
+            const auto first = client.Read("scene.postProcessing");
+            Check(Result(first).Find("tone")->TryString() == "classic" && !doc.Dirty(), "Unexpected default scene tone");
+            const auto base = doc.Revision();
+            client.Write("scene.setPostProcessing", R"({"ev":1})", false, Access::Read);
+            client.Write("scene.setPostProcessing", R"({"tone":"agx","automatic":true,"ev":0.5,"minEV":3,"maxEV":5})");
+            Check(doc.Revision() == base + 1 && doc.Dirty() && p.tone == Scene::ToneMapper::AgX &&
+                  p.automatic && p.ev == .5f && p.minEV == 3 && p.maxEV == 5, "Post settings were not one atomic edit");
+            app.Invoke(Action::Undo);
+            const auto undone = doc.Revision();
+            for (auto invalid : {"{}", R"({"tone":"other"})", R"({"ev":2,"minEV":6})", R"({"automatic":1})",
+                                 R"({"lowPercent":60,"highPercent":60.1})", R"({"freezeExposure":true})",
+                                 R"({"bloom":1.00000001})", R"({"speedUp":0})"})
+                client.Write("scene.setPostProcessing", invalid, false);
+            client.Write("scene.setPostProcessing", R"({"tone":"classic"})");
+            Check(!doc.Dirty() && doc.CanRedo() && doc.Revision() == undone && p == Scene::PostProcessing{},
+                  "Rejected or unchanged settings changed the session");
+            app.Invoke(Action::Redo);
+            const auto updated = client.Write("scene.setPostProcessing", R"({"temperature":4500,"bloom":0.2})");
+            Check(Result(updated).Find("tone")->TryString() == "agx" && p.automatic && p.bloom == .2f &&
+                  p.temperature == 4500 && p.ev == .5f, "Partial adjustment discarded existing settings");
+            expected = p;
+            client.Write("scene.resetPostProcessing");
+            Check(p == Scene::PostProcessing{}, "Reset retained authored settings");
+            app.Invoke(Action::Undo);
+            Check(p == expected && app.PostPreview() == expected, "Undo did not restore preview settings");
+            const auto revision = doc.Revision();
+            client.Write("view.freezeExposure", R"({"frozen":true})", false);
+            app.previewLit = app.supportsPostProcessing = true;
+            client.Write("view.freezeExposure", R"({"frozen":true})");
+            client.Write("view.postDebug", R"({"mode":"falseColor"})");
+            client.Write("view.postDebug", R"({"mode":"invalid"})", false);
+            const auto view = client.Read("view.exposure");
+            Check(Result(view).Find("frozen")->TryBool() == true && Result(view).Find("mode")->TryString() == "falseColor" &&
+                  app.postDebug == 2 && doc.Revision() == revision && doc.CanRedo(), "Preview overrides changed history");
+            app.Invoke(Action::Save);
+            Check(!doc.Dirty(), "Failed to save scene settings");
+        }
+        Controller reopened(sources());
+        Check(reopened.PostPreview() == expected && !reopened.freezeExposure && !reopened.postDebug,
+              "Reopening changed authored settings or retained transient overrides");
     }
 
     void LargeId(const char* pack, const fs::path& path)
@@ -232,6 +289,7 @@ try
     Hierarchy(client);
     Landscape(client);
     Tiles(argv[1], quad);
+    PostProcessing(argv[1], scratch / "post.scene.json");
     LargeId(argv[1], scratch / "large.scene.json");
     return 0;
 }

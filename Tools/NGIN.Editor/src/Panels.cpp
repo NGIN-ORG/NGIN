@@ -1,6 +1,7 @@
 #include "Panels.hpp"
 #include "Guides.hpp"
 #include "MaterialPanel.hpp"
+#include "PostPanel.hpp"
 
 #include <NGIN/Editor/Inspector.hpp>
 #include <algorithm>
@@ -190,7 +191,7 @@ namespace NGIN::Editor
                     {
                         Box(p.x, p.y, p.w, 38, Pane);
                         Box(p.x + 111, p.y + 9, 1, 20, Line);
-                        const float occupied = app.previewAvailable || app.camera.orthographic ? 330 : 255;
+                        const float occupied = app.camera.orthographic ? 330 : app.previewAvailable ? 398 : 323;
                         if (p.w > occupied + 112)
                         {
                             const auto camera = app.camera.orthographic ? "Orthographic" : "Perspective";
@@ -343,6 +344,21 @@ namespace NGIN::Editor
             void Inspector(Editor::Rect p)
             {
                 if (app.studio.mesh) { AssetPanel(p); return; }
+                if (app.post.open)
+                {
+                    Label(p.x+12, p.y+11, p.w-92, "Post processing", White, 14, true);
+                    const auto status = app.previewLit && app.supportsPostProcessing ?
+                        (app.freezeExposure ? "Scene   /   Exposure held" : "Scene   /   Live preview") :
+                        app.previewAvailable && !app.previewLit ? "Scene   /   F8 for lit preview" : "Scene   /   Preview unavailable";
+                    Label(p.x+12, p.y+33, p.w-24, status, Muted, 12);
+                    Box(p.x, p.y+55, p.w, 1, Line);
+                    if (app.inspectorLimit > 0 && p.h > 60)
+                    {
+                        const auto h = p.h - 60, bar = h*h / (h + app.inspectorLimit);
+                        Box(p.x+p.w-4,p.y+60+(h-bar)*app.inspectorOffset/app.inspectorLimit,3,bar,Dim);
+                    }
+                    return;
+                }
                 const auto& doc = app.Document();
                 const auto* object = doc.Find(doc.Selected());
                 if (!object)
@@ -679,6 +695,55 @@ namespace NGIN::Editor
                 }
             }
 
+            void PostSetting(const Control& c, bool over, Color ink, Color accent)
+            {
+                using enum PostItem;
+                const auto x = float(c.box.x), y = float(c.box.y), a = float(c.box.width);
+                const auto& settings = app.PostPreview();
+                const auto item = PostItem(c.id);
+                if (const auto heading = PostSection(item); !heading.empty())
+                    Label(x, y-21, app.Area(Panel::Inspector).w-24, heading, Paper, 12, true);
+                if (item >= Exposure)
+                {
+                    const auto& field = Slider(item);
+                    const auto value = settings.*field.member;
+                    const auto t = float((value-field.low) / (field.high-field.low));
+                    const auto decimals = field.step >= 1 ? 0 : field.step < .01f ? 3 : 2;
+                    const auto text = std::format("{:.{}f}{}", value, decimals, field.unit);
+                    Box(x, y, a, 30, over ? Hover : Rail, 2);
+                    Label(x+7, y+2, a-95, field.label, ink, 12);
+                    Label(x+a-88, y+2, 81, text, c.enabled ? Paper : Dim, 12, true, TextAlignment::End);
+                    Box(x+7, y+23, a-14, 2, Line, 1);
+                    if (t > 0) Box(x+7, y+23, t*(a-14), 2, accent, 1);
+                    Box(x+5+t*(a-14), y+20, 4, 8, over ? White : accent, 2);
+                    return;
+                }
+                auto label = PostButtons[c.id].label;
+                bool selected = false;
+                switch (item)
+                {
+                case AgX: selected = settings.tone == Scene::ToneMapper::AgX; break;
+                case ACES2: selected = settings.tone == Scene::ToneMapper::ACES2; break;
+                case Neutral: selected = settings.tone == Scene::ToneMapper::Neutral; break;
+                case Classic: selected = settings.tone == Scene::ToneMapper::Classic; break;
+                case Interior: selected = settings.tone == Scene::ToneMapper::Interior; break;
+                case Manual: selected = !settings.automatic; break;
+                case Automatic: selected = settings.automatic; break;
+                case Freeze:
+                    selected = app.freezeExposure;
+                    if (selected) label = "Resume";
+                    break;
+                case Center: selected = settings.centerWeighted; break;
+                case Uniform: selected = !settings.centerWeighted; break;
+                case Normal: case Histogram: case FalseColor: case Calibration:
+                    selected = app.postDebug == unsigned(item) - unsigned(Normal);
+                    break;
+                default: break;
+                }
+                Box(x, y, a, 30, selected ? Selected : (over ? Hover : Rail), 3);
+                Label(x, y+6, a, label, selected ? accent : ink, 12, true, TextAlignment::Center);
+            }
+
             void Button(const Control& c)
             {
                 const auto x = float(c.box.x), y = float(c.box.y), a = float(c.box.width), b = float(c.box.height);
@@ -720,10 +785,25 @@ namespace NGIN::Editor
                 }
                 switch (icon)
                 {
+                case Action::PostInspector:
+                {
+                    const auto active = c.id ? app.post.advanced : app.post.open && app.Showing(Panel::Inspector);
+                    Box(x,y,a,b,active ? Selected : (over ? Hover : Rail),3);
+                    if (c.id)
+                    {
+                        const auto d = active ? -2.f : 2.f;
+                        Stroke(x+10,cy-d,x+14,cy+d,ink);
+                        Stroke(x+14,cy+d,x+18,cy-d,ink);
+                        Label(x+26, y+6, a-32, "Metering and adaptation", active ? accent : ink, 12, true);
+                    }
+                    else caption("Post FX",active ? accent : ink,12);
+                    break;
+                }
+                case Action::PostControl: PostSetting(c,over,ink,accent); break;
                 case Action::Author:
                 {
                     constexpr std::string_view names[]{"Object","Material","Graph","Mesh"};
-                    const auto active = UInt64(app.studio.page) == c.id;
+                    const auto active = !app.post.open && UInt64(app.studio.page) == c.id;
                     Box(x,y,a,b,active ? Selected : (over ? Hover : Rail),2);
                     caption(names[c.id],active ? accent : ink,a < 57 ? 11 : 12);
                     break;
@@ -1197,6 +1277,10 @@ namespace NGIN::Editor
                 switch (hover.action)
                 {
                 case Action::Palette: tip = "Search commands and shortcuts    F1    or    Ctrl Shift P"; break;
+                case Action::PostControl:
+                    tip = PostItem(hover.id) >= PostItem::Exposure ?
+                        "Drag to preview    Release to apply    Esc to cancel    Right-click to reset" : PostButtons[hover.id].hint;
+                    break;
                 case Action::Surface: tip = "Paint   Drag     Pan   Middle drag     Zoom   Wheel     Focus scene   Ctrl + Click"; break;
                 case Action::TerrainMode: tip = "Paint terrain directly in the scene   B"; break;
                 case Action::MapOrigin: tip = "Return to the 64 m map at the world origin"; break;
@@ -1464,8 +1548,8 @@ namespace NGIN::Editor
                 Box(x-2, 45, MenuWidth+4, length+4, Pane, 2);
                 if (windows)
                 {
-                    Box(x+8, 49+31*PanelCount, MenuWidth-16, 1, Line);
-                    Box(x+8, 55+31*(PanelCount+3), MenuWidth-16, 1, Line);
+                    Box(x+8, 49+31*(PanelCount+1), MenuWidth-16, 1, Line);
+                    Box(x+8, 55+31*(PanelCount+4), MenuWidth-16, 1, Line);
                 }
                 for (const auto& c : app.controls)
                 {
@@ -1475,6 +1559,8 @@ namespace NGIN::Editor
                     const auto* command = app.commands.Binding(c.action, c.id);
                     if (!command) continue;
                     if (c.action == Action::Show && app.desktop.HostOf(Panel(c.id)) >= 0) Box(x+8,y+13,5,5,Gold,3);
+                    if (c.action == Action::PostInspector && app.post.open && app.Showing(Panel::Inspector))
+                        Box(x+8,y+13,5,5,Gold,3);
                     const auto keys = command->shortcut.empty() ? 0.f : 90.f;
                     Label(x+21,y+6,MenuWidth-34-keys,command->label,c.enabled ? White : Dim,13);
                     Label(x+MenuWidth-keys-12,y+7,keys,command->shortcut,Dim,12,false,TextAlignment::End);

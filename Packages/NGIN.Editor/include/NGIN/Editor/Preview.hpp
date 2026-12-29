@@ -1,6 +1,7 @@
 #pragma once
 
 #include <NGIN/Graphics/Graphics.hpp>
+#include <NGIN/Scene/PostProcessing.hpp>
 #include <NGIN/World/World.hpp>
 #include <NGIN/Editor/PreviewQuery.hpp>
 #include <cstdint>
@@ -28,11 +29,14 @@ namespace NGIN::Editor
         bool secondView{};
         std::array<double,3> secondEye{};
         PreviewLighting lighting{}; // Independent of the tile inspection overlay.
+        Scene::PostProcessing postProcessing{};
+        bool freezeExposure{};
+        unsigned postDebug{}; // 0 off, 1 histogram, 2 false color, 3 calibration
     };
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 8;
+        static constexpr std::uint32_t Version = 9;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -53,6 +57,7 @@ namespace NGIN::Editor
         bool supportsStreamLighting{};
         bool supportsLocalLandscape{true};
         bool supportsSunViews{};
+        bool supportsPostProcessing{};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

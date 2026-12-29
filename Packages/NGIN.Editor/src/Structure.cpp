@@ -37,8 +37,25 @@ namespace NGIN::Editor
         return {};
     }
 
+    auto Session::SetPostProcessing(Scene::PostProcessing settings) -> Result
+    {
+        if (Editing() || Path().IsEmpty()) return Error("Post processing requires an open, idle scene");
+        if (!settings.Valid()) return Error("Invalid post-processing settings");
+        if (m_document.postProcessing == settings) return {};
+        Change change;
+        change.postProcessing = std::make_unique<Scene::PostProcessing>(m_document.postProcessing);
+        m_document.postProcessing = settings;
+        Record(std::move(change));
+        return {};
+    }
+
     auto Session::Replay(Change& change, bool forward) -> Result
     {
+        if (change.postProcessing)
+        {
+            std::swap(m_document.postProcessing, *change.postProcessing);
+            return {};
+        }
         if (change.landscape)
         {
             std::swap(m_document.landscape, *change.landscape);

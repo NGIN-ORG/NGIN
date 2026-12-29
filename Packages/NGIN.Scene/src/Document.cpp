@@ -1,8 +1,10 @@
 #include <NGIN/Scene/Document.hpp>
+#include <NGIN/Scene/PostProcessingFields.hpp>
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Serialization/JSON/JsonParser.hpp>
 #include <NGIN/Serialization/JSON/JsonWriter.hpp>
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -22,6 +24,7 @@ namespace NGIN::Scene
     auto Validate(const Document& document, const Assets::PackView* pack) -> Utilities::Expected<void, String>
     {
         if (!document.landscape.Valid()) return Error("Invalid landscape stroke, tree, wind or camera track");
+        if (!document.postProcessing.Valid()) return Error("Invalid post-processing settings");
         enum class Visit : UInt8 { New, Active, Done };
         struct Node
         {
@@ -71,6 +74,37 @@ namespace NGIN::Scene
     {
         constexpr std::array<std::string_view,5> Biomes{"natural","meadow","spruce","birch","autumn"};
         constexpr std::array<std::string_view,3> Species{"spruce","birch","maple"};
+
+        auto ReadPostProcessing(JSON::ValueView value, PostProcessing& out) -> bool
+        {
+            const auto group = value.TryObject();
+            if (!group) return false;
+            for (const auto member : *group)
+            {
+                const auto key = member.Key();
+                if (key == "tone")
+                {
+                    const auto tone = std::ranges::find(ToneNames, member.Value().TryString().value_or(std::string_view{}));
+                    if (tone == ToneNames.end()) return false;
+                    out.tone = ToneMapper(tone - ToneNames.begin());
+                }
+                else if (key == "automatic" || key == "centerWeighted")
+                {
+                    const auto flag = member.Value().TryBool();
+                    if (!flag) return false;
+                    (key == "automatic" ? out.automatic : out.centerWeighted) = *flag;
+                }
+                else
+                {
+                    const auto field = std::ranges::find(PostFields, key, &PostField::key);
+                    const auto number = member.Value().TryDouble();
+                    if (field == PostFields.end() || !number || !(*number >= field->low && *number <= field->high))
+                        return false;
+                    out.*(field->member) = float(*number);
+                }
+            }
+            return out.Valid();
+        }
 
         auto ReadLandscape(JSON::ValueView value, Landscape& out) -> bool
         {
@@ -260,6 +294,10 @@ namespace NGIN::Scene
             {
                 if (!ReadLandscape(member.Value(), result.landscape)) return Error("Invalid landscape data");
             }
+            else if (member.Key() == "postProcessing")
+            {
+                if (!ReadPostProcessing(member.Value(), result.postProcessing)) return Error("Invalid post-processing settings");
+            }
             else if (member.Key() != "version" && member.Key() != "objects")
                 DocumentCodec::Preserve(result.authoring, bytes, member);
         }
@@ -318,6 +356,17 @@ namespace NGIN::Scene
         return result;
     }
 
+    auto SerializePostProcessing(const PostProcessing& settings) -> Utilities::Expected<String, String>
+    {
+        if (!settings.Valid()) return Error("Invalid post-processing settings");
+        String output(std::format(R"({{"tone":"{}","automatic":{},"centerWeighted":{})",
+            ToneNames[unsigned(settings.tone)], settings.automatic, settings.centerWeighted).c_str());
+        for (const auto& field : PostFields)
+            output += std::format(R"(,"{}":{})", field.key, settings.*(field.member)).c_str();
+        output += '}';
+        return output;
+    }
+
     auto Serialize(const Document& document) -> Utilities::Expected<String, String>
     {
         if (auto valid = Validate(document); !valid) return Error(std::move(valid.error()));
@@ -368,6 +417,13 @@ namespace NGIN::Scene
             output += '}';
         }
         output += "\n  ]";
+        if (document.postProcessing != PostProcessing{})
+        {
+            auto settings = SerializePostProcessing(document.postProcessing);
+            if (!settings) return Error(std::move(settings.error()));
+            output += ",\n  \"postProcessing\": ";
+            output += *settings;
+        }
         const auto& land = document.landscape;
         if (land.wind != 1 || land.strokes.Size() || land.camera.Size() || land.trees.Size())
         {

@@ -259,6 +259,15 @@ EDITS = {"edits": [{"id": HIGH, "translate": [1, 0, 0], "space": "local"},
 
 def edit(client, peer):
     tools = reads(client)
+    check(tools["scene.setPostProcessing"]["inputSchema"]["minProperties"] == 4, "Missing patch requirement")
+    check(client.write("scene.setPostProcessing", fail=True)["error"]["code"] == "invalid_arguments",
+          "Write context counted as post-processing fields")
+    original = client.call("scene.postProcessing")["result"]
+    tone = "neutral" if original["tone"] == "agx" else "agx"
+    client.write("scene.setPostProcessing", {"tone": tone})
+    check(peer.call("scene.postProcessing")["result"] == {**original, "tone": tone}, "Post patch diverged")
+    peer.write("scene.undo")
+    check(client.call("scene.postProcessing")["result"] == original, "Post settings did not undo")
     required = tools["scene.edit.preview"]["inputSchema"]["required"]
     check({"document", "revision", "requestId", "edits"} <= set(required), "No revision preconditions")
     client.call("scene.edit.apply", EDITS, fail=True)

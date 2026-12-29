@@ -1,4 +1,5 @@
 #include "Controller.hpp"
+#include "PostPanel.hpp"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -258,6 +259,23 @@ namespace NGIN::Editor
         case Action::Find: tip.label = hit.id == UInt64(Panel::Tree) ? "Find object" : "Find mesh"; break;
         case Action::PassStep: tip.label = hit.id ? "Next pass" : "Previous pass"; break;
         case Action::AdjustAsset: tip.label = hit.id % 3 == 1 ? "Reset override" : "Adjust value"; break;
+        case Action::PostInspector:
+            if (!hit.id) tip.reason = "Edit tone mapping, exposure and effects for the whole scene";
+            break;
+        case Action::PostControl:
+            if (const auto item = PostItem(hit.id); item >= PostItem::Exposure)
+            {
+                tip.label = Slider(item).description;
+                tip.reason = "Drag to preview, right-click to reset";
+            }
+            else
+            {
+                tip.label = item == PostItem::Freeze && freezeExposure ?
+                    "Resume automatic exposure" : PostButtons[hit.id].hint;
+                if (item <= PostItem::Night) tip.reason = "Replace the tone curve and grade, keeping exposure settings";
+                if (item == PostItem::Freeze && !hit.enabled) tip.reason = "Select Auto to hold exposure";
+            }
+            break;
         case Action::Overlay:
             tip.label = hit.id == UInt64(PreviewView::SunVisibility) ? "Direct sun before clouds and GI" :
                         hit.id == UInt64(PreviewView::SunCascades) ? "Brighter regions use closer shadow maps" :
@@ -269,7 +287,7 @@ namespace NGIN::Editor
         }
         if (!hit.enabled)
         {
-            if (command->disabled) tip.reason = command->disabled(*this);
+            if (command->disabled && tip.reason.empty()) tip.reason = command->disabled(*this);
             if (!landscapeSupported && (hit.action == Action::Brush || hit.action == Action::TerrainMode ||
                 hit.action == Action::Strength || hit.action == Action::Radius || hit.action == Action::Surface))
                 tip.reason = "This preview cannot apply terrain edits";

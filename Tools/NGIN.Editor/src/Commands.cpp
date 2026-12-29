@@ -1,4 +1,5 @@
 #include "Controller.hpp"
+#include "PostPanel.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -55,8 +56,10 @@ namespace NGIN::Editor
                     required += Quote(p.name);
                 }
             }
+            const auto minimum = command.minimumArguments ?
+                std::format(R"(,"minProperties":{})", command.minimumArguments) : std::string{};
             return R"({"type":"object","additionalProperties":false,"properties":{)" + properties +
-                   "},\"required\":[" + required + "]}";
+                   "},\"required\":[" + required + "]" + minimum + "}";
         }
 
         auto String(Arguments object, std::string_view key) -> std::string_view
@@ -68,6 +71,7 @@ namespace NGIN::Editor
 
         void Validate(const Command& command, Arguments args)
         {
+            if (args.Size() < command.minimumArguments) throw std::runtime_error("Too few command arguments");
             for (const auto& parameter : command.parameters)
                 if (parameter.required && !args.Find(parameter.name))
                     throw std::runtime_error("Missing argument " + parameter.name);
@@ -122,6 +126,28 @@ namespace NGIN::Editor
         RegisterSceneCommands(*this);
         RegisterAssetCommands(*this);
         RegisterBoundsExtension(*this);
+        Add({.id="inspector.postProcessing", .label="Post processing",
+             .description="Inspect scene-wide tone mapping, exposure and effects", .access=Access::Edit,
+             .run=[](Controller& app, const Arguments&) {
+                 app.studio = {};
+                 app.post.open = true;
+                 app.inspectorOffset = 0;
+                 app.tintOwner = 0;
+                 app.desktop.Show(Panel::Inspector);
+                 app.Reflow();
+                 return std::string("{}");
+             },
+             .disabled=[](const Controller& app) { return app.camera.orthographic ? "Open a 3D scene first" : ""; },
+             .action=Action::PostInspector});
+        Add({.id="inspector.postAdvanced", .label="Toggle metering and adaptation", .access=Access::Edit,
+             .run=[](Controller& app, const Arguments&) {
+                 app.post.advanced = !app.post.advanced;
+                 app.Reflow();
+                 return std::string("{}");
+             },
+             .disabled=[](const Controller& app) {
+                 return app.post.open && app.PostPreview().automatic ? "" : "Open post processing and select Auto first";
+             }, .action=Action::PostInspector, .actionValue=1});
         Add({.id="scene.edit.diff", .label="Inspect pending changes",
              .description="Before and after values for the active remote preview",
              .run=[this](Controller&, const Arguments&) {
@@ -146,9 +172,15 @@ namespace NGIN::Editor
         return it == m_commands.end() ? nullptr : &*it;
     }
 
+    auto Command::RequiresArguments() const -> bool
+    {
+        return minimumArguments || std::ranges::any_of(parameters, &Parameter::required);
+    }
+
     auto CommandRegistry::Add(Command command) -> bool
     {
         if (m_executing || command.id.empty() || command.id.size() > 96 || !command.run || command.label.empty() ||
+            command.minimumArguments > command.parameters.size() ||
             command.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos ||
             Find(command.id)) return false;
         for (const auto& p : command.parameters)
@@ -206,7 +238,7 @@ namespace NGIN::Editor
     auto CommandRegistry::Reason(const Controller& app, const Command& command) const -> std::string
     {
         if (auto reason = Blocked(app, command); !reason.empty()) return reason;
-        if (std::ranges::any_of(command.parameters, &Parameter::required)) return "Requires arguments";
+        if (command.RequiresArguments()) return "Requires arguments";
         return {};
     }
 
@@ -292,6 +324,8 @@ namespace NGIN::Editor
         switch (action)
         {
         case Action::None: case Action::Count: return nullptr;
+        case Action::PostControl:
+            return Find(PostItem(id) < PostItem::Exposure ? PostButtons[id].command : "scene.setPostProcessing");
         case Action::Field: case Action::Hue: case Action::Saturation: case Action::Opacity:
             return Find("scene.edit.preview");
         case Action::Surface: return Find("scene.landscape.paint");

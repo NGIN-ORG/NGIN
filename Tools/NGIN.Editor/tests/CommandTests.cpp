@@ -1,4 +1,5 @@
 #include "../src/Controller.hpp"
+#include "../src/PostPanel.hpp"
 
 #include <format>
 #include <fstream>
@@ -12,6 +13,51 @@ namespace JSON = NGIN::Serialization::JSON;
 
 namespace
 {
+    void PostInspector(Controller& app)
+    {
+        using Platform::Key;
+        app.Resize(1408, 900);
+        if (!app.commands.Run(app, "inspector.postProcessing")) throw std::runtime_error(app.message);
+        const auto control = [&](PostItem item) {
+            for (const auto& c : app.controls)
+                if (c.action == Action::PostControl && c.enabled && c.id == UInt64(item)) return c.box;
+            throw std::runtime_error("Missing native post-processing control");
+        };
+        Platform::InputFrame input;
+        input.focused = true;
+        const auto move = [&](PostItem item, float t, bool held) {
+            const auto box = control(item);
+            input.MoveTo(float(box.x + 7 + t*(box.width-14)), float(box.y + 15));
+            input.Set(Key::MouseLeft, held);
+            app.Update(input, 0);
+            input.BeginFrame();
+        };
+        const auto original = app.PostPreview();
+        move(PostItem::Exposure, .25f, true);
+        move(PostItem::Exposure, .75f, true);
+        if (app.PostPreview().ev != 2 || app.Document().Dirty())
+            throw std::runtime_error("Slider did not preview an isolated change");
+        input.Set(Key::Escape, true);
+        move(PostItem::Exposure, .75f, false);
+        input.Set(Key::Escape, false);
+        if (app.PostPreview() != original || !app.post.open) throw std::runtime_error("Cancel lost the preview baseline");
+        move(PostItem::Exposure, .25f, true);
+        move(PostItem::Exposure, .75f, true);
+        move(PostItem::Exposure, .75f, false);
+        if (!app.Document().Dirty() || app.Document().Document().postProcessing.ev != 2)
+            throw std::runtime_error("Release did not author scene exposure");
+        app.Invoke(Action::Undo);
+        if (app.PostPreview() != original || app.Document().Dirty()) throw std::runtime_error("Drag required multiple undos");
+        move(PostItem::Canopy, .5f, true);
+        move(PostItem::Canopy, .5f, false);
+        if (app.PostPreview().tone != Scene::ToneMapper::AgX || app.PostPreview().contrast != 1.08f ||
+            app.PostPreview().saturation != 1.05f || app.PostPreview().ev != original.ev)
+            throw std::runtime_error("Canopy preset failed");
+        app.Invoke(Action::Undo);
+        app.Invoke(Action::Author);
+        if (app.post.open || app.Document().Dirty()) throw std::runtime_error("Could not return to the object inspector");
+    }
+
     // McpTests.py supplies a disposable copy with a unit-basis pine at X=0.
     // Drive individual inspector fields independently of the remote batch code.
     void SaveFromInspector(const char* pack, const char* scene)
@@ -155,6 +201,8 @@ try
     check(send(prepare("scene.redo","remote-redo")).contains("\"ok\":true") && app.Document().Dirty(),
           "Remote redo of native undo");
     press(Platform::Key::Z,true);
+
+    PostInspector(app);
 
     // Use the existing supervised child fixture. Only the trusted host supplies executable and root.
     namespace fs = std::filesystem;

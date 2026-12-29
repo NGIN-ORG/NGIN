@@ -103,7 +103,7 @@ namespace NGIN::Editor
             if (command.action == Action::Palette) continue;
             // Typed API variants need a target supplied by the caller. Keep
             // them out of ordinary searches, discoverable by namespaced ID.
-            if (!query.contains('.') && std::ranges::any_of(command.parameters, &Parameter::required)) continue;
+            if (!query.contains('.') && command.RequiresArguments()) continue;
             const auto rank = Rank(command, query);
             if (rank < 0) continue;
             auto reason = app.commands.Reason(app, command);

@@ -49,12 +49,45 @@ hierarchy operations and other actions cannot be included in this batch.
 | Paint a 2D grid | `scene.tiles.paint` takes a mesh and integer `cells` like `[[1,2],[-1,0]]`. `scene.tiles.erase` takes just the cells. |
 | Edit 3D terrain | `scene.landscape.list` returns wind, trees, strokes and `capabilities`. Check `paintAndTrees`, `streamHalfExtent` (XZ metres, zero for a local scene), `treeMin`, `treeMaxExclusive` and `treesPer16m`. `scene.landscape.paint` appends an array of XZ disks. Use `scene.landscape.wind`, `scene.tree.set` and `scene.tree.remove` for wind and planted trees. |
 | Edit a track | `scene.camera.list`, `scene.camera.set` and `scene.camera.remove` use the 60 Hz track. Key positions are in metres and angles in radians. Use `timeline.seek` to view a tick. |
+| Grade a 3D scene | `scene.postProcessing` reads the settings. `scene.setPostProcessing` updates one or more fields. `scene.resetPostProcessing` restores defaults. |
 
 Page lists and asset uses with `offset` (starting at 0) and `limit`
 (1 to 100, default 50). Landscape pages apply the same offset and limit
 to both lists. Each tile or terrain stroke is a single undo step. Keep
 requests within the host's size limit even when the scene format permits
 more cells or disks.
+
+## Scene post processing
+
+Read `scene.postProcessing` to get the complete authored values. Pass only
+the fields to change in `scene.setPostProcessing`. For example, to try AgX
+and bound automatic exposure to a four-stop range, use these arguments.
+
+```json
+{"tone":"agx","automatic":true,"minEV":-2,"maxEV":2}
+```
+
+The editor validates the combined settings before applying them. A change
+creates one undo step. Saving writes the settings to the optional
+`postProcessing` object in scene JSON. Omitted fields use the defaults
+below. A scene using all defaults needs no `postProcessing` object.
+
+| Field | Default | Values |
+| --- | --- | --- |
+| `tone` | `classic` | `classic`, `interior`, `agx`, `aces2` or `neutral` |
+| `ev` | 0 | Exposure compensation from −4 to 4 stops |
+| `automatic`, `centerWeighted` | false, true | Enable eye adaptation and favor the center when metering |
+| `minEV`, `maxEV` | −3, 2 | From −12 to 12 stops, minimum at most maximum |
+| `speedUp`, `speedDown` | 3, 1 | Adaptation to brighter and darker light respectively, 0.05 to 20 stops per second |
+| `lowPercent`, `highPercent` | 10, 90 | Metering percentiles from 0 to 100, at least one point apart in ascending order |
+| `deadband` | 0.1 | From 0 to 2 stops |
+| `temperature`, `tint` | 6500, 0 | White balance from 2000 to 12000 K and tint from −1 to 1 |
+| `contrast`, `saturation` | 1, 1 | From 0 to 2 |
+| `bloom`, `vignette` | 0, 0 | From 0 to 1, with 0 disabling each effect |
+
+These settings can be authored without a live renderer. Use
+[exposure preview commands](ngin-editor-automation.md#inspect-exposure)
+to check availability, freeze adaptation or inspect the histogram.
 
 ## Open and select
 

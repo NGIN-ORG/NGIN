@@ -66,12 +66,21 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the host for version 5.
+creating the context. Rebuild all providers with the host for version 9.
 The host sends `PreviewFrame::weather` by value on each draw. A provider
 that implements those controls sets `PreviewProvider::supportsWeather`.
 The [weather commands](../../../docs/guides/ngin-editor-automation.md)
 are available only during a live draw from a supporting provider.
 Meadow opts in. Briar and the generic cooked preview use their own lighting.
+
+For live [post processing](../../../docs/guides/ngin-editor-commands.md#scene-post-processing),
+set `PreviewProvider::supportsPostProcessing`. Each draw receives a copy of
+`PreviewFrame::postProcessing` including a slider preview during a drag.
+Keep adaptation history in the view. Honor `freezeExposure` and `postDebug`
+for [exposure inspection](../../../docs/guides/ngin-editor-automation.md#inspect-exposure).
+Debug modes 0 through 3 select the normal image, histogram, false color
+and calibration respectively. Providers without this capability leave
+the flag false. The editor can still save the authored settings.
 
 The host supplies a borrowed device, a color target and a rectangle in
 physical pixels with a top-left origin. Submit work on the graphics queue.
@@ -83,12 +92,10 @@ unsupported scene before changing the target. Drain outstanding work in
 `destroy`. The host releases the provider context before its graphics
 device and keeps the library loaded until device teardown completes.
 
-Version 3 requires rebuilding the editor and each provider together. The
-frame includes the effective asset pack and the absolute path of the
+The frame includes the effective asset pack and the absolute path of the
 module selected by the host. A provider can load its staged resources
-relative to this location. Version 3 keeps the inspection view and optional diagnostics
-output. When Details is hidden, the host requests the normal lit view and
-passes a null output. Skip instrumentation in that case. Otherwise fill
+relative to this location. The host also supplies an inspection view and
+optional diagnostics output. Skip instrumentation if the output is null. Otherwise fill
 the counters for this draw and leave `gpuUs` negative when
 timestamps are unavailable. An optional `pick` callback receives a world-space
 ray with unit direction. Return true for a definitive answer, using object

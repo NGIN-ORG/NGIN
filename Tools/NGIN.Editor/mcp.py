@@ -204,6 +204,8 @@ def validate(value, schema, field="arguments", depth=0):
         invalid(f"Unsupported value for {field}")
     if isinstance(value, dict):
         properties = schema.get("properties", {})
+        if len(value) < schema.get("minProperties", 0):
+            invalid(f"Too few properties in {field}")
         for key in schema.get("required", []):
             if key not in value:
                 invalid(f"Missing {field}.{key}")
@@ -293,7 +295,9 @@ class Registry:
                     raise Fault(-32603, "Command conflicts with write context")
                 schema = {**schema, "properties": {**CONTEXT, **props},
                           "required": [*CONTEXT, *schema.get("required", [])]}
-            elif not schema.get("required"):
+                if "minProperties" in schema:
+                    schema["minProperties"] += len(CONTEXT)
+            elif not schema.get("required") and not schema.get("minProperties"):
                 uri = RESOURCE + name
                 self.resources[uri] = {"uri": uri, "name": label[:128], "mimeType": "application/json"}
             self.tools[name] = description(name, label + ". " + command["description"], schema, access)

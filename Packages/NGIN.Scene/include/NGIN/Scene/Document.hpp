@@ -2,6 +2,7 @@
 
 #include <NGIN/Assets/Pack.hpp>
 #include <NGIN/Scene/Landscape.hpp>
+#include <NGIN/Scene/PostProcessing.hpp>
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Math/AffineMatrix.hpp>
 #include <NGIN/Text/String.hpp>
@@ -56,6 +57,7 @@ namespace NGIN::Scene
         Containers::Vector<Object> objects;
         AuthoringData authoring;
         Landscape landscape;
+        PostProcessing postProcessing;
 
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
     };
@@ -64,4 +66,6 @@ namespace NGIN::Scene
     [[nodiscard]] auto Validate(const Document& document, const Assets::PackView* pack = nullptr)
         -> Utilities::Expected<void, Text::String>;
     [[nodiscard]] auto Serialize(const Document& document) -> Utilities::Expected<Text::String, Text::String>;
+    [[nodiscard]] auto SerializePostProcessing(const PostProcessing& settings)
+        -> Utilities::Expected<Text::String, Text::String>;
 }

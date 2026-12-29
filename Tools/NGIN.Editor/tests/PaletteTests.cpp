@@ -64,9 +64,15 @@ namespace
                       "Menu and registry disagree about a command");
                 ++rows;
             }
-            Check(rows == (menu == Action::WindowMenu ? PanelCount + 5 : 9), "Missing menu binding");
+            Check(rows == (menu == Action::WindowMenu ? PanelCount + 6 : 9), "Missing menu binding");
             tap(Key::Escape);
         }
+        open();
+        type(U"inspector.postProcessing");
+        tap(Key::Enter);
+        Check(app.post.open && app.Showing(Panel::Inspector), "Palette did not reveal the scene inspector");
+        tap(Key::Escape);
+        Check(!app.post.open && app.Document().Selected() == selected, "Closing scene settings lost the object selection");
         button(Action::Field);
         tap(Key::F1);
         Check(!palette.Active() && app.Document().Editing(), "Palette interrupted an active inspector edit");

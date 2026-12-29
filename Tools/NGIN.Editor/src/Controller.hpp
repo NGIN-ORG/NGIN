@@ -13,6 +13,7 @@
 #include <NGIN/Editor/Session.hpp>
 #include <NGIN/Editor/PreviewQuery.hpp>
 #include <NGIN/Platform/Input.hpp>
+#include <NGIN/Scene/PostProcessing.hpp>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -71,7 +72,8 @@ namespace NGIN::Editor
         Mode, Snap, EditMenu, Brush, Radius, Wind, Surface, Timeline, AddKey, RemoveKey, Route, ReloadAssets,
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
         Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse, ProjectJob,
-        OpenCopy, ForgetDraft, Palette, ReloadShaders, Author, AdjustAsset, UndoAsset, RedoAsset, SaveAssets, BakeAssets, Count
+        OpenCopy, ForgetDraft, Palette, ReloadShaders, Author, AdjustAsset, UndoAsset, RedoAsset, SaveAssets, BakeAssets,
+        PostInspector, PostControl, Count
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -94,6 +96,12 @@ namespace NGIN::Editor
         CommandRegistry commands;
         Palette palette;
         AssetInspector studio;
+        struct PostTools
+        {
+            bool open{}, advanced{};
+            Scene::PostProcessing preview{};
+        } post;
+        [[nodiscard]] auto PostPreview() const -> const Scene::PostProcessing&;
         [[nodiscard]] auto AuthorMesh() const -> UInt64;
         [[nodiscard]] auto Unsaved() const -> bool { return Document().Dirty() || Scene().recipes.Dirty(); }
         void EditAsset(UInt64 mesh, AssetRecipe recipe);
@@ -141,6 +149,8 @@ namespace NGIN::Editor
         bool landscapeSupported{true};
         PreviewWeather previewWeather{};
         bool supportsWeather{};
+        bool supportsPostProcessing{}, freezeExposure{};
+        unsigned postDebug{};
         PreviewDiagnostics previewStats{};
         std::chrono::steady_clock::time_point lastEditAccepted{};
         double lastLandscapePresentMs{-1};
@@ -279,6 +289,9 @@ namespace NGIN::Editor
         void MenuControls();
         void LandscapeControls();
         void AssetControls(Rect area);
+        void PostControls(Rect area);
+        void PostInput(Control hit, bool held, bool reset);
+        void PostSlide(bool finish, bool cancel, bool reset = false);
         void LandscapeCommand(Action action, UInt64 id);
         void Stamp(Math::Vector2D point);
         void StampTree(Math::Vector2D point);

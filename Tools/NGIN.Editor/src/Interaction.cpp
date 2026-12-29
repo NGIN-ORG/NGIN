@@ -1,4 +1,5 @@
 #include "Controller.hpp"
+#include "PostPanel.hpp"
 #include <NGIN/Text/Unicode/Utf8.hpp>
 #include <algorithm>
 #include <cmath>
@@ -54,6 +55,8 @@ namespace NGIN::Editor
         if (!control.enabled) return Cursor::Arrow;
         if (control.action == Action::DividerDrag)
             return desktop.nodes[control.id].vertical ? Cursor::ResizeVertical : Cursor::ResizeHorizontal;
+        if (control.action == Action::PostControl && PostItem(control.id) >= PostItem::Exposure)
+            return Cursor::ResizeHorizontal;
         if (Dragging() && m_moved) return Cursor::Move;
         if (control.action == Action::Field) return ActiveField() < 0 ? Cursor::ResizeHorizontal : Cursor::Text;
         if (control.action == Action::Rename || (control.action == Action::Find &&
@@ -316,6 +319,51 @@ namespace NGIN::Editor
         Reflow();
     }
 
+    auto Controller::PostPreview() const -> const Scene::PostProcessing&
+    {
+        return m_drag.action == Action::PostControl ? post.preview : Document().Document().postProcessing;
+    }
+
+    void Controller::PostInput(Control hit, bool held, bool reset)
+    {
+        const auto item = PostItem(hit.id);
+        if (item < PostItem::Exposure)
+        {
+            if (reset) return;
+            const auto& button = PostButtons[hit.id];
+            if (item == PostItem::Freeze)
+                commands.RunNative(*this, button.command, std::format(R"({{"frozen":{}}})", !freezeExposure));
+            else commands.RunNative(*this, button.command, button.arguments);
+            Reflow();
+            return;
+        }
+        post.preview = PostPreview();
+        m_drag = hit;
+        PostSlide(!held || reset, false, reset);
+    }
+
+    void Controller::PostSlide(bool finish, bool cancel, bool reset)
+    {
+        if (cancel) { m_drag = {}; return; }
+        const auto item = PostItem(m_drag.id);
+        const auto& field = Slider(item);
+        const auto& box = m_drag.box;
+        const auto t = std::clamp((mouse.X() - box.x - 7) / std::max(1., box.width - 14), 0., 1.);
+        const auto raw = std::lerp(field.low, field.high, t);
+        auto value = reset ? Scene::PostProcessing{}.*field.member :
+                     float(std::clamp(std::round(raw / field.step) * field.step, field.low, field.high));
+        if (item == PostItem::MinEV) value = std::min(value, post.preview.maxEV);
+        if (item == PostItem::MaxEV) value = std::max(value, post.preview.minEV);
+        if (item == PostItem::LowPercent) value = std::min(value, post.preview.highPercent - 1);
+        if (item == PostItem::HighPercent) value = std::max(value, post.preview.lowPercent + 1);
+        post.preview.*field.member = value;
+        if (!finish) return;
+        // Keep the entire gesture transient, then submit one undoable command.
+        m_drag = {};
+        if (value != PostPreview().*field.member)
+            commands.RunNative(*this, "scene.setPostProcessing", std::format(R"({{"{}":{}}})", field.key, value));
+    }
+
     auto Controller::Interact(const Platform::InputFrame& input) -> bool
     {
         const auto pressed = [&](Key k) { return input.Pressed(k); };
@@ -326,6 +374,11 @@ namespace NGIN::Editor
         if (Dragging())
         {
             const bool cancel = pressed(Key::Escape) || !input.focused || input.captureLost;
+            if (m_drag.action == Action::PostControl)
+            {
+                PostSlide(!held, cancel);
+                return true;
+            }
             if (m_drag.action == Action::TileBrush)
             {
                 PaintTiles(!held, cancel);
@@ -412,7 +465,7 @@ namespace NGIN::Editor
             }
             return true;
         }
-        if (studio.mesh && !Playing() && Showing(Panel::Inspector) && pressed(Key::Escape))
+        if ((studio.mesh || post.open) && !Playing() && Showing(Panel::Inspector) && pressed(Key::Escape))
         {
             Invoke(Action::Author);
             return true;
@@ -512,6 +565,11 @@ namespace NGIN::Editor
             Reflow();
         }
         if (click && DoubleClick(hit, input)) return true;
+        if (hit.action == Action::PostControl && hit.enabled && (click || pressed(Key::MouseRight)))
+        {
+            PostInput(hit, held, !click);
+            return true;
+        }
         if (!click || !hit.enabled) return false;
         if (Playing() && hit.action == Action::Select)
         {

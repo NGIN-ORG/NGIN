@@ -1,4 +1,5 @@
 #include "Controller.hpp"
+#include "PostPanel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -134,6 +135,8 @@ namespace NGIN::Editor
             for (int i = 0; i < 3; ++i) add(Action::Mode, v.x + 6 + 34*i, v.y + 4, 32, 30, edit, i);
             add(Action::Snap, v.x + 117, v.y + 4, 34, 30, edit);
             if (camera.orthographic && v.w >= 310) add(Action::TileBrush, v.x + 158, v.y + 4, 64, 30, edit);
+            if (!camera.orthographic && v.w >= (previewAvailable ? 380 : 310))
+                add(Action::PostInspector, v.x + v.w - (previewAvailable ? 219 : 147), v.y + 4, 63, 30, edit);
             if (previewAvailable && !camera.orthographic)
                 add(Action::Preview, v.x + v.w - 151, v.y + 4, 67, 30);
             add(Action::Grid, v.x + v.w - 79, v.y + 4, 34, 30);
@@ -171,6 +174,7 @@ namespace NGIN::Editor
             }
         }
         if (const auto area = Area(Panel::Inspector); area.w && studio.mesh) AssetControls(area);
+        else if (area.w && post.open) PostControls(area);
         else if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
         {
             const auto fields = Properties();
@@ -326,6 +330,74 @@ namespace NGIN::Editor
             }
     }
 
+    void Controller::PostControls(Rect p)
+    {
+        using enum PostItem;
+        const bool edit = !Playing(), live = previewLit && supportsPostProcessing;
+        const bool automatic = PostPreview().automatic;
+        controls.PushBack({Action::Author, 0, {p.x+p.w-75, p.y+8, 63, 28}, edit});
+        // Measure the same rows we will draw so collapsing metering, resizing a
+        // floating window or undoing an automatic exposure edit clamps scrolling.
+        const auto rows = [&](bool emit) {
+            float y = p.y + 60 - inspectorOffset;
+            const auto row = [&](std::initializer_list<PostItem> items, bool advanced = false) {
+                const auto count = float(items.size());
+                const auto w = (p.w - 24 - (count-1)*4) / count;
+                auto x = p.x + 12;
+                const auto start = y;
+                if (!advanced && !PostSection(*items.begin()).empty()) y += 24;
+                if (emit && start >= p.y + 60 && y + 30 <= p.y + p.h)
+                {
+                    for (auto item : items)
+                    {
+                        const auto enabled = edit && (item != Freeze || (live && (automatic || freezeExposure)));
+                        controls.PushBack({advanced ? Action::PostInspector : Action::PostControl,
+                                           advanced ? 1u : UInt64(item), {x, y, w, 30}, enabled});
+                        x += w + 4;
+                    }
+                }
+                y += 34;
+            };
+            row({Natural, Canopy, Night});
+            row({AgX, ACES2, Neutral});
+            row({Classic, Interior});
+            if (live) row({Manual, Automatic, Freeze});
+            else row({Manual, Automatic});
+            row({Exposure});
+            if (automatic)
+            {
+                row({Center}, true);
+                if (post.advanced)
+                {
+                    row({Center, Uniform});
+                    row({MinEV});
+                    row({MaxEV});
+                    row({SpeedUp});
+                    row({SpeedDown});
+                    row({LowPercent});
+                    row({HighPercent});
+                    row({Deadband});
+                }
+            }
+            row({Temperature});
+            row({Tint});
+            row({Contrast});
+            row({Saturation});
+            row({Bloom});
+            row({Vignette});
+            row({Reset});
+            if (live)
+            {
+                row({Normal, Histogram});
+                row({FalseColor, Calibration});
+            }
+            return y - p.y + inspectorOffset + 8;
+        };
+        inspectorLimit = std::max(0.f, rows(false) - p.h);
+        inspectorOffset = std::clamp(inspectorOffset, 0.f, inspectorLimit);
+        rows(true);
+    }
+
     void Controller::MenuControls()
     {
         float y = 46;
@@ -339,6 +411,7 @@ namespace NGIN::Editor
         if (menu == Action::WindowMenu)
         {
             for (int i = 0; i < PanelCount; ++i) append(Action::Show, i);
+            append(Action::PostInspector);
             y += 6;
             append(Action::Arrange, UInt64(Arrangement::Terrain));
             append(Action::Arrange, UInt64(Arrangement::Rendering));
