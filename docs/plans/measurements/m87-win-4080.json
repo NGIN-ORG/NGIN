@@ -1,0 +1,550 @@
+{
+  "date": "2026-12-29",
+  "platform": "Windows x64, NVIDIA GeForce RTX 4080",
+  "driver": "32.0.16.1742",
+  "reviewSource": "13e7465",
+  "filesSha256": {
+    "bin/Engine.Meadow.exe": "dfeb0218839698aaf0333faaeb1be8657b84cb880256a108d43c31aae88eb70b",
+    "bin/NGIN.Editor.exe": "05ea655d69c71198fe22b3277e0d53e0fd4ab4b79851b33dc0cfb06bc21fc7ef",
+    "plugins/Meadow.Preview.dll": "7ff55076b3300f9fb4b6dda79d8fa8f86b01e8c624bfac4821911d967542fce5",
+    "review.scene.json": "16fc0653486826e28b4f29c0ac9f7acda44480c614b7e30a6989e9b90c9f0229"
+  },
+  "description": "D3D12 unpaced 2560x1440. 8 warm-up frames excluded. CPU submission may include waits. GPU samples timed per submitted list. Nearest-rank percentiles. F3 trial medians use the mean of the two center values. Each edit run measures 20 raises or redos on a resident four-tile corner.",
+  "overlayTrailMs": {
+    "off": {
+      "medianOfMedians": 9.54045,
+      "trials": [
+        {
+          "trial": 1,
+          "count": 360,
+          "median": 9.54045,
+          "p95": 11.6608,
+          "p99": 12.7543,
+          "worst": 14.5822
+        },
+        {
+          "trial": 6,
+          "count": 360,
+          "median": 9.4766,
+          "p95": 11.506,
+          "p99": 12.6835,
+          "worst": 15.669
+        },
+        {
+          "trial": 8,
+          "count": 360,
+          "median": 9.7428,
+          "p95": 12.0991,
+          "p99": 13.6331,
+          "worst": 13.9106
+        }
+      ]
+    },
+    "compact": {
+      "medianOfMedians": 9.5533,
+      "trials": [
+        {
+          "trial": 2,
+          "count": 360,
+          "median": 9.5533,
+          "p95": 11.1265,
+          "p99": 12.5779,
+          "worst": 16.4644
+        },
+        {
+          "trial": 5,
+          "count": 360,
+          "median": 9.54255,
+          "p95": 12.0405,
+          "p99": 13.6204,
+          "worst": 16.7042
+        },
+        {
+          "trial": 7,
+          "count": 360,
+          "median": 9.6004,
+          "p95": 10.7024,
+          "p99": 13.2666,
+          "worst": 17.4048
+        }
+      ]
+    },
+    "graph": {
+      "medianOfMedians": 9.5949,
+      "trials": [
+        {
+          "trial": 3,
+          "count": 360,
+          "median": 9.5949,
+          "p95": 12.1084,
+          "p99": 13.402,
+          "worst": 105.116
+        },
+        {
+          "trial": 4,
+          "count": 360,
+          "median": 9.64215,
+          "p95": 11.6343,
+          "p99": 13.395,
+          "worst": 15.7601
+        },
+        {
+          "trial": 9,
+          "count": 360,
+          "median": 9.4247,
+          "p95": 12.4723,
+          "p99": 13.7276,
+          "worst": 30.5306
+        }
+      ]
+    }
+  },
+  "editor": {
+    "D3D12": {
+      "presentMs": {
+        "count": 20,
+        "median": 43.315,
+        "p95": 48.24,
+        "p99": 48.26,
+        "worst": 48.26
+      },
+      "roundTripMs": {
+        "count": 20,
+        "median": 127.115,
+        "p95": 145.57,
+        "p99": 146.78,
+        "worst": 146.78
+      },
+      "presentSamples": [
+        47.58,
+        42.91,
+        41.26,
+        42.93,
+        44.69,
+        41.58,
+        40.8,
+        48.26,
+        43.17,
+        40.9,
+        48.24,
+        42.82,
+        42.07,
+        41.48,
+        46.4,
+        45.42,
+        43.46,
+        45.23,
+        46.75,
+        45.65
+      ],
+      "roundTripSamples": [
+        146.78,
+        126.23,
+        132.21,
+        123.83,
+        138.85,
+        122.95,
+        125.12,
+        137.41,
+        135.84,
+        126.67,
+        145.57,
+        122.32,
+        121.28,
+        123.45,
+        129.61,
+        123.19,
+        125.32,
+        129.85,
+        132.94,
+        127.56
+      ],
+      "providerSample": {
+        "available": true,
+        "capture": 0,
+        "cpuMs": 3.9642,
+        "draws": 393,
+        "editPresentMs": null,
+        "frame": 314,
+        "gpuAge": 1,
+        "gpuTimers": true,
+        "gpuUs": 4791.648,
+        "lightOverflow": null,
+        "missedTimings": 0,
+        "passes": [
+          {
+            "name": "Uploads",
+            "queue": 0,
+            "us": 34.144
+          },
+          {
+            "name": "Near shadow",
+            "queue": 0,
+            "us": 347.136
+          },
+          {
+            "name": "Far shadow",
+            "queue": 0,
+            "us": 746.496
+          },
+          {
+            "name": "Atmosphere",
+            "queue": 0,
+            "us": 83.968
+          },
+          {
+            "name": "Reflection",
+            "queue": 0,
+            "us": 961.5360000000001
+          },
+          {
+            "name": "Direct lighting",
+            "queue": 0,
+            "us": 2569.216
+          },
+          {
+            "name": "Meadow presentation",
+            "queue": 0,
+            "us": 49.152
+          }
+        ],
+        "pending": 0,
+        "provider": "Alder Basin",
+        "residentBytes": 646961024,
+        "revision": 0,
+        "selectedPass": 0,
+        "tested": null,
+        "trees": 3128,
+        "triangles": 3671186,
+        "uploadBytes": 646961024,
+        "visible": 79
+      }
+    },
+    "Vulkan": {
+      "presentMs": {
+        "count": 20,
+        "median": 42.665,
+        "p95": 54.16,
+        "p99": 55.32,
+        "worst": 55.32
+      },
+      "roundTripMs": {
+        "count": 20,
+        "median": 118.815,
+        "p95": 137.74,
+        "p99": 168.42,
+        "worst": 168.42
+      },
+      "presentSamples": [
+        52.01,
+        41.15,
+        49.57,
+        40.69,
+        42.33,
+        52.75,
+        39.76,
+        54.16,
+        55.32,
+        43.38,
+        44.49,
+        40.73,
+        44.38,
+        40.79,
+        41.3,
+        43.0,
+        40.38,
+        40.57,
+        39.3,
+        46.3
+      ],
+      "roundTripSamples": [
+        126.32,
+        117.74,
+        125.75,
+        115.92,
+        118.17,
+        137.74,
+        120.99,
+        168.42,
+        128.4,
+        124.06,
+        116.65,
+        116.87,
+        126.41,
+        115.72,
+        118.18,
+        119.45,
+        114.84,
+        116.29,
+        116.42,
+        122.75
+      ],
+      "providerSample": {
+        "available": true,
+        "capture": 0,
+        "cpuMs": 2.4762,
+        "draws": 397,
+        "editPresentMs": null,
+        "frame": 314,
+        "gpuAge": 2,
+        "gpuTimers": true,
+        "gpuUs": 5395.776,
+        "lightOverflow": null,
+        "missedTimings": 0,
+        "passes": [
+          {
+            "name": "Uploads",
+            "queue": 0,
+            "us": 57.6
+          },
+          {
+            "name": "Near shadow",
+            "queue": 0,
+            "us": 402.30400000000003
+          },
+          {
+            "name": "Far shadow",
+            "queue": 0,
+            "us": 736.576
+          },
+          {
+            "name": "Atmosphere",
+            "queue": 0,
+            "us": 83.136
+          },
+          {
+            "name": "Reflection",
+            "queue": 0,
+            "us": 908.576
+          },
+          {
+            "name": "Direct lighting",
+            "queue": 0,
+            "us": 3157.472
+          },
+          {
+            "name": "Meadow presentation",
+            "queue": 0,
+            "us": 50.112
+          }
+        ],
+        "pending": 0,
+        "provider": "Alder Basin",
+        "residentBytes": 646961024,
+        "revision": 0,
+        "selectedPass": 0,
+        "tested": null,
+        "trees": 3208,
+        "triangles": 4144479,
+        "uploadBytes": 646961024,
+        "visible": 80
+      }
+    }
+  },
+  "firstFlight": {
+    "presentMs": {
+      "count": 10000,
+      "median": 8.5793,
+      "p95": 15.3103,
+      "p99": 18.0691,
+      "worst": 49.0406
+    },
+    "meanFps": 111.363,
+    "first100Ms": {
+      "count": 100,
+      "median": 15.54265,
+      "p95": 19.6911,
+      "p99": 20.903,
+      "worst": 21.6555
+    },
+    "over16_67": 207,
+    "over33_33": 1,
+    "warmup": 8,
+    "points": 80064,
+    "passMs": {
+      "Uploads": {
+        "count": 10000,
+        "median": 0.02557,
+        "p95": 0.137088,
+        "p99": 0.53936,
+        "worst": 1.13978
+      },
+      "Near shadow": {
+        "count": 10000,
+        "median": 0.2263,
+        "p95": 0.548864,
+        "p99": 0.857088,
+        "worst": 1.59334
+      },
+      "Far shadow": {
+        "count": 10000,
+        "median": 0.60723,
+        "p95": 0.927744,
+        "p99": 1.24109,
+        "worst": 1.75923
+      },
+      "Atmosphere": {
+        "count": 10000,
+        "median": 0.05939,
+        "p95": 0.139264,
+        "p99": 0.14848,
+        "worst": 0.569344
+      },
+      "Reflection": {
+        "count": 10000,
+        "median": 1.01478,
+        "p95": 1.92205,
+        "p99": 2.50573,
+        "worst": 3.41402
+      },
+      "Direct lighting": {
+        "count": 10000,
+        "median": 5.41952,
+        "p95": 10.8114,
+        "p99": 11.5763,
+        "worst": 12.5819
+      },
+      "GI surface cache": {
+        "count": 10000,
+        "median": 0.3287,
+        "p95": 1.4336,
+        "p99": 2.14221,
+        "worst": 3.12525
+      },
+      "Meadow presentation": {
+        "count": 10000,
+        "median": 0.40141,
+        "p95": 0.72704,
+        "p99": 0.920576,
+        "worst": 1.73568
+      }
+    },
+    "cpuSubmitMs": {
+      "count": 10000,
+      "median": 8.28945,
+      "p95": 15.0062,
+      "p99": 17.8094,
+      "worst": 48.6286
+    },
+    "buildId": "24c2ff373699251b",
+    "last120MatchReport": true,
+    "traceSha256": "ba79531758c3a89cbf2be29c1fff1e206b4c47ab7e6cc2270c076b0ab0ea1783",
+    "gpuTraceSha256": "ff8aae7d5ae712c3aeb2847a83502b9998c85f31733baee48cbbc25762611730"
+  },
+  "reviewFlight": {
+    "presentMs": {
+      "count": 10000,
+      "median": 8.60475,
+      "p95": 15.4548,
+      "p99": 16.8302,
+      "worst": 28.0783
+    },
+    "meanFps": 111.731,
+    "first100Ms": {
+      "count": 100,
+      "median": 16.08205,
+      "p95": 18.4669,
+      "p99": 19.1228,
+      "worst": 28.0783
+    },
+    "over16_67": 120,
+    "over33_33": 0,
+    "warmup": 8,
+    "points": 80064,
+    "passMs": {
+      "Uploads": {
+        "count": 10000,
+        "median": 0.02541,
+        "p95": 0.134528,
+        "p99": 0.518048,
+        "worst": 0.996448
+      },
+      "Near shadow": {
+        "count": 10000,
+        "median": 0.22426,
+        "p95": 0.526336,
+        "p99": 0.806912,
+        "worst": 1.33427
+      },
+      "Far shadow": {
+        "count": 10000,
+        "median": 0.60723,
+        "p95": 0.907264,
+        "p99": 1.24928,
+        "worst": 1.89235
+      },
+      "Atmosphere": {
+        "count": 10000,
+        "median": 0.05939,
+        "p95": 0.139264,
+        "p99": 0.14848,
+        "worst": 0.592896
+      },
+      "Reflection": {
+        "count": 10000,
+        "median": 1.01069,
+        "p95": 1.96608,
+        "p99": 2.6153,
+        "worst": 3.29933
+      },
+      "Direct lighting": {
+        "count": 10000,
+        "median": 5.39648,
+        "p95": 10.8687,
+        "p99": 11.6398,
+        "worst": 15.3416
+      },
+      "GI surface cache": {
+        "count": 10000,
+        "median": 0.33075,
+        "p95": 1.40186,
+        "p99": 1.95482,
+        "worst": 2.78118
+      },
+      "Meadow presentation": {
+        "count": 10000,
+        "median": 0.39526,
+        "p95": 0.704512,
+        "p99": 0.891904,
+        "worst": 1.32915
+      }
+    },
+    "cpuSubmitMs": {
+      "count": 10000,
+      "median": 8.38705,
+      "p95": 15.2319,
+      "p99": 16.6009,
+      "worst": 27.8414
+    },
+    "buildId": "9fa81884653a6633",
+    "last120MatchReport": true,
+    "traceSha256": "d071348f82abf2718f55bddd0daac21d2b1e1d8745ae05e51a6668366fc29548",
+    "gpuTraceSha256": "6b5d5f4a868528174daac52a143348640043a826903f901ccefd8d06ed817bd0"
+  },
+  "visibleLabelCheck": {
+    "shot": "trail",
+    "width": 1280,
+    "height": 720,
+    "benchmark": 1200,
+    "graph": true,
+    "displayFrame": 261,
+    "age": 3,
+    "completedFrame": 258,
+    "firstInterval": 40,
+    "lastInterval": 260,
+    "rollingFps": 220.78707294685006,
+    "rollingMs": 4.529250678733032,
+    "cpuSubmitMs": 4.6231,
+    "passMs": {
+      "Uploads": 0.027552,
+      "Near shadow": 0.478208,
+      "Far shadow": 0.550912,
+      "Atmosphere": 0.088064,
+      "Reflection": 0.480256,
+      "Direct lighting": 1.80122,
+      "GI surface cache": 0.606208,
+      "Meadow presentation": 0.08704,
+      "Stats UI": 0.003072
+    }
+  }
+}
