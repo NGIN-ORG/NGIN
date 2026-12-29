@@ -6,6 +6,7 @@ namespace Driver = NGIN::Graphics::Vulkan;
 namespace Driver = NGIN::Graphics::D3D12;
 #endif
 #include <NGIN/Renderer/Lighting.hpp>
+#include <NGIN/Renderer/Transparency.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 
 #include <cmath>
@@ -119,6 +120,30 @@ namespace
             Check(clustered == render(0, 0, true), "clustered and exhaustive lighting differ");
         }
         Check(render(0, 0)[center][0] > 0, "all candidates lost");
+        const auto depth = Checked(gpu.CreateTexture({16, 16, Format::D32Float, "Opaque depth"}));
+        auto cmd = Checked(gpu.Record());
+        Checked(cmd.Barrier(target, Access::CopySource, Access::ColorAttachment));
+        Checked(cmd.Barrier(depth, Access::Undefined, Access::DepthWrite));
+        Checked(cmd.BeginRendering(target, {.clearColor = {.25f, .5f, .75f, 1}}, depth));
+        Checked(cmd.EndRendering());
+        Checked(cmd.Barrier(depth, Access::DepthWrite, Access::DepthRead));
+        std::array<float, 3> panes{2, 1, 3};
+        unsigned next = 3;
+        Checked(SortedTransparency(cmd, target, depth, std::span<float>(panes), std::identity{},
+            [&](float z) -> Result<void> {
+                Check(z == float(next--), "incorrect transparent order");
+                return {};
+            }));
+        Check(next == 0, "missing pane");
+        Checked(cmd.Barrier(target, Access::ColorAttachment, Access::CopySource));
+        Checked(cmd.Barrier(read, Access::HostRead, Access::CopyDest));
+        Checked(cmd.CopyTexture(target, read, 256, false));
+        Checked(cmd.Barrier(read, Access::CopyDest, Access::HostRead));
+        Checked(gpu.Wait(Checked(gpu.Submit(Checked(cmd.Close())))));
+        Image preserved;
+        Checked(gpu.Read(read, 0, std::as_writable_bytes(std::span(preserved))));
+        Check(preserved[center] == std::array{.25f, .5f, .75f, 1.f}, "glass discarded opaque color");
+        Checked(gpu.Destroy(depth));
         for (auto handle : {ResourceHandle(upload), ResourceHandle(indices), ResourceHandle(read),
                             ResourceHandle(target), ResourceHandle(pipeline)})
             Checked(gpu.Destroy(handle));

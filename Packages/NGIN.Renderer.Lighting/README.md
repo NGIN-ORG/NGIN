@@ -24,6 +24,11 @@ Zero local lights contribute exactly zero.
    Bind `lights` to t9 and `atlas` to t10 as sampled textures. Include
    [Lighting.hlsli](shaders/Lighting.hlsli) from the material's fragment shader.
 
+A material with exact room or portal boundaries can optionally define
+`NGIN_LIGHT_PATH(receiver, source)` before the include. A false result
+rejects this light on that segment for surfaces and volume samples, including
+the exhaustive path. It does not affect cluster construction or shadow caching.
+
 `LocalLighting` receives a world position, unit shading and geometric normals,
 world-space eye position, linear base color, perceptual roughness and metallic.
 It returns linear outgoing RGB for GGX with Lambert diffuse. `LocalIrradiance`
@@ -62,6 +67,13 @@ zero. This is an analytic local light model with a fixed-width shadow filter.
   device copies for the grid and dirty faces in this call.
 
 ## Verification
+
+[SortedTransparency](include/NGIN/Renderer/Transparency.hpp) records a
+back-to-front pass over a preserved color attachment and read-only depth.
+The caller transitions the images to ColorAttachment and DepthRead, supplies
+a depth key for each piece and binds a premultiplied pipeline inside the draw
+callback. Split intersecting geometry first. After Hours sorts its parallel
+panes along their common normal, so looking along the wall works too.
 
 The standalone build enables CPU coverage and overflow tests. For offscreen
 tests on Windows with both backends and validation available, use

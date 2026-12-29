@@ -129,6 +129,9 @@ float3 NgLocalSum(float3 p, float3 n, float3 geom, float3 v, float3 base, float 
             float3 d = pos.xyz - p;
             float distSq = dot(d, d);
             if (distSq >= pos.w * pos.w) continue;
+#ifdef NGIN_LIGHT_PATH
+            if (!NGIN_LIGHT_PATH(p, pos.xyz)) continue;
+#endif
             float invDist = rsqrt(max(distSq, 1e-10));
             float3 l = d * invDist;
             float nl = volume ? 1 : saturate(dot(n, l));
