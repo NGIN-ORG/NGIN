@@ -33,7 +33,7 @@ namespace NGIN::Editor
     }
 
     inline constexpr std::string_view LightLabels[]{
-        "Previous", "Next", "Add", "Remove", "Enabled", "Spot", "Shadow", "Door", "Surface GI", "Direct only",
+        "Previous", "Next", "Add", "Remove", "Enabled", "Spot", "Shadow", "Door", "Cached GI", "Direct only",
         "Intensity", "Range (m)", "Radius (m)", "Circuit", "World X", "World Y", "World Z",
         "Red", "Green", "Blue", "Aim X", "Aim Y", "Aim Z", "Inner (deg)", "Outer (deg)"
     };

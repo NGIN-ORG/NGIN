@@ -413,12 +413,12 @@ namespace NGIN::Editor
                      return lightingState(app);
                  }, .disabled=[=](const Controller& app) -> std::string {
                      if (app.supportsSurfaceGI && mode != PreviewLighting::Surface && mode != PreviewLighting::Direct)
-                         return "This preview supports surface GI and direct-only lighting";
+                         return "This preview supports cached GI and direct-only lighting";
                      return lightingDisabled(app);
                  }});
         };
         lighting(PreviewLighting::Ambient, "Ambient sky");
-        lighting(PreviewLighting::Surface, "Surface cache");
+        lighting(PreviewLighting::Surface, "Cached diffuse lighting");
         lighting(PreviewLighting::Indirect, "Indirect light only");
         lighting(PreviewLighting::Patches, "Inspect surface patches");
         lighting(PreviewLighting::Direct, "Direct light only");

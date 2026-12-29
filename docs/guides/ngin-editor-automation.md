@@ -117,7 +117,9 @@ to save tone mapping, exposure and grading.
 The [light commands](ngin-editor-commands.md#lights-and-circuits) work
 headlessly and in the native editor. In a lit After Hours preview,
 `view.gi` starts in `surface` mode. Compare `view.gi.direct` with
-`view.gi.surface` using empty arguments. This changes the preview only.
+`view.gi.surface` using empty arguments. The **Cached GI** control uses
+the provider's diffuse cache. After Hours samples a volume of irradiance
+probes, while Meadow samples a surface cache. This changes the preview only.
 The [live test](../../Tools/NGIN.Editor/tests/AfterHours.py) exercises
 the commands on a temporary copy of the scene.
 

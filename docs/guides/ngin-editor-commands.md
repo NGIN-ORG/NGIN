@@ -85,7 +85,7 @@ and that height in metres. With multiple doors pass an explicit object
 ID as a string, such as `{"id":"9001"}`. Save scene edits with Ctrl+S or
 `scene.save`.
 
-With the After Hours live preview, compare **Surface GI** and **Direct
+With the After Hours live preview, compare **Cached GI** and **Direct
 only** without changing scene history. For a reproducible 3D editor
 capture add `--lights-panel` alongside `--capture`.
 
