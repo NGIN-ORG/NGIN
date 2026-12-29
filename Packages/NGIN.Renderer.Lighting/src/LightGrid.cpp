@@ -112,13 +112,14 @@ namespace NGIN::Renderer::Detail
         return {unsigned(right[3]), unsigned(up[3]), unsigned(forward[3]), unsigned(forward[3])};
     }
 
-    auto Bounds::Visible(const Face& face, float shutterY) const -> bool
+    auto Bounds::Visible(const Face& face, Point offset) const -> bool
     {
-        auto relative = Difference(center, face.origin);
-        if (moving) relative[1] += shutterY;
-        Point nearest;
+        Point relative, nearest;
         for (unsigned k = 0; k < 3; ++k)
+        {
+            relative[k] = (center[k] + offset[k]) - face.origin[k];
             nearest[k] = std::max(std::abs(relative[k]) - extent[k], 0.f);
+        }
         if (Dot(nearest, nearest) > face.origin[3] * face.origin[3]) return false;
         const auto inside = [&](const auto& plane) {
             const auto r = extent[0] * std::abs(plane[0]) + extent[1] * std::abs(plane[1]) +

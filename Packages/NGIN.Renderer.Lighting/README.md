@@ -9,13 +9,19 @@ Zero local lights contribute exactly zero.
 
 1. Link `NGIN::Renderer::Lighting` through the package's default library.
    Keep one `NGIN::Renderer::Lighting` instance per independently rendered view.
-2. Call `SetGeometry` with an opaque, world-space triangle list. The optional
-   second argument is the first **vertex** in a suffix that moves vertically.
-   Exclude non-casting glass, emissive sources and alpha cutouts. Supplying no
+2. Call `SetGeometry` with one opaque, world-space triangle list. Put static
+   vertices first, then a group that moves vertically, then a group that
+   translates in XYZ. Pass the first **vertex** of each moving group as
+   the second and third arguments. Each must start on a triangle boundary.
+   Both groups are optional. Pass `~0u` for a missing group. Exclude
+   non-casting glass, emissive sources and alpha cutouts. Supplying no
    triangles leaves every light active but unshadowed.
 3. Before any surface or volume pass, call `Prepare` on a graphics recorder
-   with the light span, camera, frame slot, shadow budget, vertical offset and
-   optional brute-force mode. Use unit camera axes with positive forward
+   with the light span, camera, frame slot, shadow budget, vertical offset,
+   optional brute-force mode and optional XYZ offset. The two world-space
+   offsets are independent deltas from the uploaded positions. Each frame
+   supplies the current values without reuploading the meshes. Rotation and
+   scale changes require new geometry. Use unit camera axes with positive forward
    depth, the tangent of half the vertical field of view and width/height.
    Wait for the selected slot (0 through 2) before reusing its upload buffer.
    Record, submit and sample in order on the same graphics queue. The next
@@ -57,7 +63,8 @@ zero. This is an analytic local light model with a fixed-width shadow filter.
   storage. An empty atlas uses one texel. Spots through 60° half-angle use
   a single 1024² map. Wider spots and points use six 512² maps.
 - The atlas caches reverse-Z faces independently of the camera and emitted
-  color. A moving suffix only invalidates intersecting or vacated faces.
+  color. Each moving group only invalidates intersecting or vacated faces.
+  Geometry outside the camera can still cast a shadow in a visible light.
   All surfaces use deterministic 3 × 3 weighted PCF with a geometric-normal
   offset and receiver-plane depth correction. Volume samples use one tap.
 - `LightStats` reports active light count, occupied clusters, memberships,
@@ -87,4 +94,5 @@ ctest --test-dir build/m89-lighting --output-on-failure
 The GPU tests compare 16 × 16 floating-point readbacks against exhaustive
 shading at 32, 128 and 512 lights. They also check light-off darkness, spot
 and point projections, hot-cache reuse, moving-caster invalidation and
-disabling shadows independently of direct lighting.
+disabling shadows independently of direct lighting. Combined shutter and
+XYZ motion must match a static render of the same translated geometry.

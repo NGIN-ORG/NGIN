@@ -13,23 +13,27 @@ namespace NGIN::Renderer::Detail
     inline constexpr unsigned Height = (Masks + Cells * (Scene::MaxLights / 64)) / Width;
     static_assert(Scene::MaxLights == 512 && Height == 162);
 
+    struct Translation
+    {
+        Point offset{};
+        unsigned first{~0u};
+        auto operator==(const Translation&) const -> bool = default;
+    };
+
     struct Face
     {
         Row origin, right, up, forward, projection;
-        unsigned shutterStart{};
-        float shutterY{};
-        unsigned reserved[2]{};
+        std::array<Translation, 2> motion{};
         auto operator==(const Face&) const -> bool = default;
         [[nodiscard]] auto Rect() const -> Graphics::Rect;
     };
-    static_assert(sizeof(Face) == 96);
+    static_assert(sizeof(Face) == 112);
 
     struct Bounds
     {
         Point center, extent;
         unsigned start{}, count{};
-        bool moving{};
-        [[nodiscard]] auto Visible(const Face& face, float shutterY) const -> bool;
+        [[nodiscard]] auto Visible(const Face& face, Point offset = {}) const -> bool;
     };
 
     // One RGBA32F texel per group of 64 lights per cluster. Each component

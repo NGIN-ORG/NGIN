@@ -29,12 +29,11 @@ namespace NGIN::Renderer
             return std::move(result).value();
         }
 
-        auto Batches(std::span<const Point> vertices, unsigned shutter) -> std::vector<Detail::Bounds>
+        auto Batches(std::span<const Point> vertices, unsigned first, unsigned end) -> std::vector<Detail::Bounds>
         {
             std::vector<Detail::Bounds> batches;
-            for (unsigned first = 0; first < vertices.size();)
+            while (first < end)
             {
-                const auto end = first < shutter ? shutter : unsigned(vertices.size());
                 const auto count = std::min(end - first, 3u * 384);
                 Point lo = vertices[first], hi = lo;
                 for (const auto& p : vertices.subspan(first, count))
@@ -50,7 +49,7 @@ namespace NGIN::Renderer
                     center[k] = std::midpoint(hi[k], lo[k]);
                     extent[k] = std::max(hi[k] - center[k], center[k] - lo[k]) + .0001f;
                 }
-                batches.push_back({center, extent, first, count, first >= shutter});
+                batches.push_back({center, extent, first, count});
                 first += count;
             }
             return batches;
@@ -65,8 +64,9 @@ namespace NGIN::Renderer
         G::Pipeline draw{}, clear{};
         std::array<G::Buffer, Detail::MaxFaces> faceBuffers{};
         std::array<G::Buffer, 3> uploads{};
-        std::vector<Detail::Bounds> batches;
-        unsigned shutter{}, atlasBytes{};
+        std::vector<Detail::Bounds> fixed;
+        std::array<std::vector<Detail::Bounds>, 2> moving;
+        unsigned atlasBytes{};
         bool tableReady{}, atlasReady{};
         Detail::LightGrid grid;
         std::vector<Face> previous;
@@ -89,15 +89,19 @@ namespace NGIN::Renderer
             if (handle.device) (void)gpu.Destroy(handle);
         }
 
-        void Geometry(std::span<const Point> positions, unsigned firstShutter)
+        void Geometry(std::span<const Point> positions, unsigned firstShutter, unsigned firstTranslated)
         {
             static_assert(sizeof(Point) == 12);
-            if (firstShutter == ~0u) firstShutter = unsigned(positions.size());
+            if (firstTranslated == ~0u) firstTranslated = unsigned(positions.size());
+            if (firstShutter == ~0u) firstShutter = firstTranslated;
             if (positions.size() > std::numeric_limits<unsigned>::max() || positions.size() % 3 ||
-                firstShutter > positions.size() || firstShutter % 3)
-                throw std::invalid_argument("Expected complete triangles in both local shadow ranges");
+                firstTranslated > positions.size() || firstShutter > firstTranslated ||
+                firstShutter % 3 || firstTranslated % 3)
+                throw std::invalid_argument("Expected complete triangles in ordered local shadow ranges");
 
-            auto ranges = Batches(positions, firstShutter);
+            auto stationary = Batches(positions, 0, firstShutter);
+            std::array ranges{Batches(positions, firstShutter, firstTranslated),
+                              Batches(positions, firstTranslated, unsigned(positions.size()))};
             G::Buffer points{}, sequential{}, upload{};
             if (!positions.empty())
             {
@@ -132,8 +136,8 @@ namespace NGIN::Renderer
             }
             Release(std::exchange(vertices, points));
             Release(std::exchange(indices, sequential));
-            batches = std::move(ranges);
-            shutter = firstShutter;
+            fixed = std::move(stationary);
+            moving = std::move(ranges);
             previous.clear();
         }
 
@@ -169,20 +173,28 @@ namespace NGIN::Renderer
                 grid.stats.triangles += count / 3;
                 count = 0;
             };
-            for (const auto& batch : batches)
-            {
-                if ((batch.moving && face.shutterStart == ~0u) || !batch.Visible(face, face.shutterY))
+            const auto submit = [&](const auto& batches, Point offset) {
+                for (const auto& batch : batches)
                 {
-                    flush();
-                    continue;
+                    if (!batch.Visible(face, offset))
+                    {
+                        flush();
+                        continue;
+                    }
+                    if (!count) start = batch.start;
+                    count += batch.count;
                 }
-                if (!count) start = batch.start;
-                count += batch.count;
-            }
+            };
+            submit(fixed, {});
+            for (unsigned j = 0; j < moving.size(); ++j)
+                if (face.motion[j].first != ~0u)
+                    submit(moving[j], face.motion[j].offset);
+                else if (!moving[j].empty())
+                    flush();
             flush();
         }
 
-        void Shadows(G::CommandRecorder& cmd, G::Buffer upload, unsigned budget, float offset)
+        void Shadows(G::CommandRecorder& cmd, G::Buffer upload, unsigned budget, float shutterY, Point translation)
         {
             const unsigned width = grid.faces.empty() ? 1 : 6 * Detail::TileSide;
             const unsigned height = grid.faces.empty() ? 1 : (budget + 1) / 2 * 2 * Detail::TileSide;
@@ -196,20 +208,19 @@ namespace NGIN::Renderer
                 previous.clear();
             }
 
+            const std::array offsets{Point{0, shutterY, 0}, translation};
             std::vector<unsigned> dirty;
             for (unsigned i = 0; i < grid.faces.size(); ++i)
             {
                 auto& face = grid.faces[i];
-                // An absent shutter and a closed one have distinct keys.
-                // This also invalidates the last frame in which it was visible.
-                face.shutterStart = ~0u;
-                for (auto it = batches.rbegin(); it != batches.rend() && it->moving; ++it)
-                    if (it->Visible(face, offset))
-                    {
-                        face.shutterStart = shutter;
-                        face.shutterY = offset;
-                        break;
-                    }
+                // Include a group's translation only while it can cast into this face.
+                // An absent group's sentinel also invalidates the face it just vacated.
+                for (unsigned j = 0; j < moving.size(); ++j)
+                {
+                    const auto visible = [&](const auto& batch) { return batch.Visible(face, offsets[j]); };
+                    if (std::ranges::any_of(moving[j], visible))
+                        face.motion[j] = {offsets[j], moving[j].front().start};
+                }
                 if (i < previous.size() && face == previous[i]) continue;
                 dirty.push_back(i);
             }
@@ -257,11 +268,12 @@ namespace NGIN::Renderer
         }
 
         auto Record(G::CommandRecorder& cmd, std::span<const Scene::Light> lights, const LightView& view,
-                    unsigned slot, unsigned budget, float offset, bool brute) -> LightBindings
+                    unsigned slot, unsigned budget, float offset, bool brute, Point translation) -> LightBindings
         {
-            if (slot >= uploads.size() || budget > Detail::ShadowLimit || !std::isfinite(offset))
-                throw std::invalid_argument("Invalid lighting slot, shadow budget or shutter offset");
-            grid.Build(lights, view, batches.empty() ? 0 : budget, brute);
+            if (slot >= uploads.size() || budget > Detail::ShadowLimit || !std::isfinite(offset) ||
+                !std::ranges::all_of(translation, [](float x) { return std::isfinite(x); }))
+                throw std::invalid_argument("Invalid lighting slot, shadow budget or caster offset");
+            grid.Build(lights, view, vertices.device ? budget : 0, brute);
             constexpr auto pitch = Detail::Width * sizeof(Detail::Row);
             constexpr auto capacity = pitch * Detail::Height + Detail::MaxFaces * sizeof(Face);
             auto& upload = uploads[slot];
@@ -274,7 +286,7 @@ namespace NGIN::Renderer
             if (!tableReady) grid.data.resize(Detail::Width * Detail::Height);
             const auto data = std::as_bytes(std::span(grid.data));
             Checked(gpu.Write(upload, 0, data));
-            Shadows(cmd, upload, budget, offset);
+            Shadows(cmd, upload, budget, offset, translation);
             const G::Rect region{0, 0, Detail::Width, unsigned(data.size() / pitch)};
             Checked(cmd.Barrier(table, tableReady ? A::FragmentRead : A::Undefined, A::CopyDest));
             Checked(cmd.CopyTexture(table, upload, pitch, true, region));
@@ -288,15 +300,16 @@ namespace NGIN::Renderer
     Lighting::Lighting(Graphics::Device& device) : m_impl(std::make_unique<Impl>(device)) {}
     Lighting::~Lighting() = default;
 
-    void Lighting::SetGeometry(std::span<const std::array<float, 3>> positions, unsigned firstShutterVertex)
+    void Lighting::SetGeometry(std::span<const std::array<float, 3>> positions, unsigned firstShutterVertex,
+                               unsigned firstTranslatedVertex)
     {
-        m_impl->Geometry(positions, firstShutterVertex);
+        m_impl->Geometry(positions, firstShutterVertex, firstTranslatedVertex);
     }
 
     auto Lighting::Prepare(Graphics::CommandRecorder& cmd, std::span<const Scene::Light> lights,
                            const LightView& view, unsigned slot, unsigned budget,
-                           float shutterYOffset, bool bruteForce) -> LightBindings
+                           float shutterYOffset, bool bruteForce, Point translation) -> LightBindings
     {
-        return m_impl->Record(cmd, lights, view, slot, budget, shutterYOffset, bruteForce);
+        return m_impl->Record(cmd, lights, view, slot, budget, shutterYOffset, bruteForce, translation);
     }
 }

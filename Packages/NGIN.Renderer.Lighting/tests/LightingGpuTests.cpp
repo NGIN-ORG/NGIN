@@ -11,6 +11,7 @@ namespace Driver = NGIN::Graphics::D3D12;
 
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -59,7 +60,9 @@ namespace
         Checked(gpu.Write(upload, 0, std::as_bytes(std::span(triangle))));
         LightStats stats{};
         bool first = true;
-        const auto render = [&](float offset, unsigned budget = 2, bool brute = false) {
+        LightView view{};
+        const auto render = [&](float offset, unsigned budget = 2, bool brute = false,
+                                std::array<float, 3> translation = {}) {
             auto cmd = Checked(gpu.Record());
             if (first)
             {
@@ -67,7 +70,7 @@ namespace
                 Checked(cmd.CopyBuffer(upload, 0, indices, 0, 12));
                 Checked(cmd.Barrier(indices, Access::CopyDest, Access::IndexRead));
             }
-            auto b = lighting.Prepare(cmd, lights, {}, 0, budget, offset, brute);
+            auto b = lighting.Prepare(cmd, lights, view, 0, budget, offset, brute, translation);
             stats = b.stats;
             Checked(cmd.Barrier(target, first ? Access::Undefined : Access::CopySource, Access::ColorAttachment));
             Checked(cmd.BeginRendering(target));
@@ -105,6 +108,45 @@ namespace
         Check(render(0) == unshadowed && stats.unshadowed == 2, "lost direct light without geometry");
         lighting.SetGeometry(wall);
         Check(render(4) == blocked && stats.redrawn == 7, "offset moved static geometry");
+
+        const auto reject = [](auto operation) {
+            try { operation(); }
+            catch (const std::invalid_argument&) { return; }
+            throw std::runtime_error("invalid caster range or offset accepted");
+        };
+        reject([&] { lighting.SetGeometry(wall, 3, 0); });
+        reject([&] { lighting.SetGeometry(wall, 0, 2); });
+        reject([&] { lighting.SetGeometry(wall, 0, 9); });
+        reject([&] { (void)render(0, 2, false, {0, 0, std::numeric_limits<float>::infinity()}); });
+
+        // Two independent movers with the same initial footprint. The second
+        // group must not inherit the shutter offset or stale depth on exit.
+        std::vector<std::array<float, 3>> both(wall.begin(), wall.end());
+        both.insert(both.end(), wall.begin(), wall.end());
+        lighting.SetGeometry(both, 0, unsigned(wall.size()));
+        Check(render(4) == blocked, "lifting shutter also lifted translated caster");
+        Check(render(4, 2, false, {0, 0, -10}) == open && stats.redrawn == 2,
+              "leaving range must clear one spot and one cube face");
+        Check(render(4, 2, false, {0, 0, -11}) == open && !stats.redrawn,
+              "out-of-range motion invalidated unrelated faces");
+        Check(render(0, 2, false, {0, 0, -11}) == blocked, "translation also moved shutter");
+        constexpr std::array shift{.22f, -.1f, -.38f};
+        const auto mixed = render(0, 2, false, shift);
+        Check(mixed != blocked && stats.redrawn == 2, "independent translation failed");
+        view.eye[0] = .25f;
+        Check(render(0, 2, false, shift) == mixed && !stats.redrawn, "camera invalidated moving casters");
+        view = {};
+        const auto shifted = render(4, 2, false, shift);
+        Check(shifted != mixed && shifted != open, "second caster lost under shutter movement");
+        for (std::size_t i = wall.size(); i < both.size(); ++i)
+            for (unsigned j = 0; j < 3; ++j) both[i][j] += shift[j];
+        lighting.SetGeometry(both);
+        Check(render(0) == mixed, "combined shadows diverged from static reference");
+        lighting.SetGeometry(std::span(both).subspan(wall.size()));
+        Check(render(0) == shifted, "XYZ translation diverged from static reference");
+        lighting.SetGeometry(wall, ~0u, 0);
+        Check(render(4, 2, false, shift) == shifted, "translation without shutter failed");
+
         lights.clear();
         Check(render(0) == Image{}, "ambient leakage in darkness");
 

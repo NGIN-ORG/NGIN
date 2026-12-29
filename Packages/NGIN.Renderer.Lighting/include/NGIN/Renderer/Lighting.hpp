@@ -38,11 +38,14 @@ namespace NGIN::Renderer
         explicit Lighting(Graphics::Device& device);
         ~Lighting();
 
-        // Opaque casters only. One optional moving range shares a vertical offset.
-        void SetGeometry(std::span<const std::array<float, 3>> worldTriangles, unsigned firstShutterVertex = ~0u);
+        // Opaque triangles in order: fixed, vertical shutter, translated group.
+        // The last two ranges are optional. Both boundaries are vertex indices.
+        void SetGeometry(std::span<const std::array<float, 3>> worldTriangles, unsigned firstShutterVertex = ~0u,
+                         unsigned firstTranslatedVertex = ~0u);
         [[nodiscard]] auto Prepare(Graphics::CommandRecorder& cmd, std::span<const Scene::Light> lights,
                                    const LightView& view, unsigned slot, unsigned shadowBudget = 4,
-                                   float shutterYOffset = 0, bool bruteForce = false) -> LightBindings;
+                                   float shutterYOffset = 0, bool bruteForce = false,
+                                   std::array<float, 3> translation = {}) -> LightBindings;
 
       private:
         struct Impl;

@@ -104,9 +104,12 @@ namespace
         Check(grid.stats.lights == 8 && grid.stats.faces == 7 && grid.stats.shadowed == 2 &&
               grid.stats.unshadowed == 6, "wrong shadow overflow or inactive count");
         Check(grid.faces[0].Rect().width == 1024 && grid.faces[1].Rect().width == 512, "bad spot resolution");
-        const Bounds blocker{{0, 0, -2}, {.2f, .2f, .2f}, 0, 3, true};
-        Check(blocker.Visible(grid.faces[0], 0) && !blocker.Visible(grid.faces[0], 4), "shutter bounds");
-        Check(blocker.Visible(grid.faces[6], 0) && !blocker.Visible(grid.faces[5], 0), "cube orientation");
+        const Bounds blocker{{0, 0, -2}, {.2f, .2f, .2f}, 0, 3};
+        Check(blocker.Visible(grid.faces[0]) && !blocker.Visible(grid.faces[0], {0, 4, 0}), "shutter bounds");
+        Check(blocker.Visible(grid.faces[6]) && !blocker.Visible(grid.faces[5]), "cube orientation");
+        Check(!blocker.Visible(grid.faces[6], {3, 0, 0}) && blocker.Visible(grid.faces[1], {3, 0, 0}) &&
+              blocker.Visible(grid.faces[5], {0, 0, 4}) && !blocker.Visible(grid.faces[5], {0, 0, 9}),
+              "translated caster bounds");
         grid.Build(lights, {}, 0, true);
         Check(grid.faces.empty() && grid.stats.unshadowed == 8 && grid.data[4][0] == 1, "off and brute");
         grid.Build({}, {}, 0, false);
