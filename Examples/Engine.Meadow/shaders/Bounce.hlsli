@@ -28,9 +28,9 @@ float Random01(inout uint seed)
 
 // No screen-space fallback for occluded hits. Secondary rays see the same
 // triangle materials behind the viewer as they do in the camera frustum.
-float3 Incident(float3 p,float3 d,inout uint seed,out float firstDistance,out float backface)
+float3 IncidentRange(float3 p,float3 d,inout uint seed,out float firstDistance,out float backface,float reach)
 {
-    firstDistance=55;
+    firstDistance=reach;
     backface=0;
     float3 total=0,throughput=1;
 #ifndef PIXEL_REFERENCE
@@ -39,10 +39,13 @@ float3 Incident(float3 p,float3 d,inout uint seed,out float firstDistance,out fl
 #endif
     [loop] for(uint bounce=0;bounce<settings[0].counts.w;++bounce)
     {
-        float lengthLeft=55;
+        float lengthLeft=reach;
         uint hit=TraceScene(p,d,lengthLeft);
         if(hit==Miss)
         {
+            // A short ray leaves the rest of the path to the parent
+            // radiance interval. A miss here must never return sky.
+            if(reach<55) break;
             // Some of the lost skylight scatters back through the leaves.
             // Only a ray that actually reached the sky can contribute here.
             float transmittance=exp2(-CrownDepth(p,d,lengthLeft));
@@ -121,6 +124,11 @@ float3 Incident(float3 p,float3 d,inout uint seed,out float firstDistance,out fl
     }
 #endif
     return min(total,12);
+}
+
+float3 Incident(float3 p,float3 d,inout uint seed,out float firstDistance,out float backface)
+{
+    return IncidentRange(p,d,seed,firstDistance,backface,55);
 }
 
 float3 Incident(float3 p,float3 d,inout uint seed)

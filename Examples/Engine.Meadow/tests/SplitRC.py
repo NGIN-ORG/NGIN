@@ -29,6 +29,8 @@ def main():
             ppm.unlink(missing_ok=True)
             pfm.unlink(missing_ok=True)
             diagnostic = [] if view == "merged" else ["--gi-debug", view]
+            if view == "adaptive":
+                diagnostic = ["--split-contact", "on"]
             command = [args.game, "--" + args.api, "--validation", "--width", str(W), "--height", str(H),
                        "--demo", "sponza", "--probe-room", "uniform", "--aa", "native", "--gi", "indirect",
                        "--indirect", "splitrc", "--split-rays", str(args.rays), *traversal, *diagnostic,
@@ -47,6 +49,13 @@ def main():
                 check(fine > mid > far > 0, f"{view} unexpected occupancy {counts.groups()}")
             check(first == fine * args.rays and first > second > third > 0,
                   f"{view} inconsistent path accounting {counts.groups()}")
+            if view == "adaptive":
+                counts = re.search(r"shortRays=(\d+) shortHits=(\d+)", log)
+                check(counts, "Missing adaptive counters")
+                extra, hits = map(int, counts.groups())
+                check(0 <= hits <= extra <= first, "Invalid adaptive sample accounting")
+                if args.rays >= 8:
+                    check(extra > 0, "No short rays in the uniform test room")
             accounting[view] = (first, second, third)
             data = pfm.read_bytes()
             check(data.startswith(header) and len(data) == len(header) + 12 * W * H, "Invalid native PFM")
@@ -56,6 +65,9 @@ def main():
 
         merged = capture("merged")
         check(merged == capture("merged"), "Identical stills changed with dispatch order")
+        refined = capture("adaptive")
+        check(accounting["merged"] == accounting["adaptive"], "Refinement changed the long rays")
+        check(abs(fmean(region(refined, RECEIVER)) - .4) < .002, "Refinement biased uniform light")
         exact = capture("exact")
         check(accounting["merged"] == accounting["exact"], "Direct integration used a different ray budget")
         near, mid, far = (capture(name) for name in ("near", "mid", "far"))

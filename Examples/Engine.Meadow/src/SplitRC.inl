@@ -69,13 +69,14 @@ struct SplitRC
             return;
         // Count logical payload bytes. Caching, atomic read/modify/write,
         // lookup and gather traffic need hardware counters for DRAM cost.
-        const auto deposits = exact ? 0 : (c[6] + c[7] + c[8] + 3 * c[10]) * sizeof(unsigned);
+        const auto deposits = exact ? 0 : (c[6] + c[7] + c[8] + 3 * c[10] + 2 * c[11] + 3 * c[12]) * sizeof(unsigned);
         std::cout << "Split RC cells=" << c[0] << "/" << Fine << "," << c[1] << "/" << (exact ? 0 : Mid)
                   << "," << c[2] << "/" << (exact ? 0 : Far)
                   << " rejectedSamples=" << c[3] << "," << c[4] << "," << c[5] << " fallbackCells=" << c[9]
                   << " intervalSamples=" << c[6] << "," << c[7] << "," << c[8]
                   << " allocationBytes=" << indexBytes + binBytes + 2 * StatBytes
-                  << " clearBytes=" << clearBytes << " depositBytes=" << deposits << '\n';
+                  << " clearBytes=" << clearBytes << " depositBytes=" << deposits
+                  << " shortRays=" << c[11] << " shortHits=" << c[12] << '\n';
     }
 
     void Prepare(const Camera&, const Lighting& config, CacheConstants& data, bool, bool)
@@ -86,6 +87,7 @@ struct SplitRC
             throw std::invalid_argument("Split RC storage does not match the selected merge mode");
         data.cascade[7][1] = float(config.giDiagnostic);
         data.cascade[0][0] = float(config.splitRays);
+        data.cascade[0][1] = float(config.splitContact && !config.giDiagnostic);
     }
 
     void Record(G::CommandRecorder& cmd, G::Buffer uniforms, G::Texture depth, CacheScreen& s, const RayRegion& rays,

@@ -16,6 +16,7 @@ profiles = {
     "stable": "--indirect surface --surface-filter stable",
     "hybrid": "--indirect hybrid",
     "split": "--indirect splitrc --split-rays 8",
+    "short": "--indirect splitrc --split-rays 8 --split-contact on",
     "exact": "--indirect splitrc --split-rays 8 --split-merge off",
     "split16": "--indirect splitrc --split-rays 16",
     "exact16": "--indirect splitrc --split-rays 16 --split-merge off",

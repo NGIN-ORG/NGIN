@@ -21,9 +21,11 @@ void main(uint slot : SV_DispatchThreadID)
     {
         uint4 v=rcBins[at+i];
         uint through=v.w>>16;
-        sum+=debug==45?float3(through,0,0):float3(v.xyz)/RcFixed;
+        uint count=v.w&255u,extra=(v.w>>8)&255u;
+        float weight=1-float(extra)/max(1u,count);
+        sum+=weight*(debug==45?float3(through,0,0):float3(v.xyz)/RcFixed);
         if(through && complete)
-            sum+=through*asfloat(rcBins[RcAddress(1,mid)+4*i].xyz);
+            sum+=(weight*through)*asfloat(rcBins[RcAddress(1,mid)+4*i].xyz);
     }
     float3 result=sum/settings[0].cascade[0].x;
     if(!complete && debug==0) result=asfloat(original.xyz);

@@ -44,7 +44,7 @@ namespace Meadow
         float hybridDetail{.80f};
         unsigned giDiagnostic{};
         unsigned splitRays{8};
-        bool splitMerge{true};
+        bool splitMerge{true}, splitContact{};
         unsigned probeBudget{1024}, probeLevels{3};
         bool probeScroll{true}, probeRelocate{true}, probeClassify{true}, probeDirectional{true};
         bool tracedLocal{true};

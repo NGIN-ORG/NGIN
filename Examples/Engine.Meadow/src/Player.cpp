@@ -241,11 +241,13 @@ namespace Meadow
                     else
                         o.lighting.probeDirectional = choice("on", "off");
                 }
-                else if (flag == "--split-rays" || flag == "--split-merge")
+                else if (flag == "--split-rays" || flag == "--split-merge" || flag == "--split-contact")
                 {
                     splitOptions = true;
                     if (flag == "--split-rays")
                         o.lighting.splitRays = Number(next(), 1u, 64u);
+                    else if (flag == "--split-contact")
+                        o.lighting.splitContact = choice("on", "off");
                     else
                         o.lighting.splitMerge = choice("on", "off");
                 }
@@ -712,6 +714,8 @@ namespace Meadow
             if (indirect == R::IndirectMode::SplitRC &&
                 (!o.sponza || explicitBounces > 1 || (!o.lighting.splitMerge && o.lighting.giDiagnostic > 40)))
                 throw std::runtime_error("Split RC supports one bounce in Sponza or its rooms. Interval views require merging");
+            if (o.lighting.splitContact && (!o.lighting.splitMerge || o.lighting.giDiagnostic))
+                throw std::runtime_error("Adaptive short rays require merged Split RC without diagnostics");
             if (ddgiOptions && indirect != R::IndirectMode::DDGI)
                 throw std::runtime_error("Cascade probe options require --indirect ddgi");
             if (indirect == R::IndirectMode::DDGI && !o.sponza)
@@ -1668,6 +1672,7 @@ namespace Meadow
             bool hardware = R::UseRayQueries(config.trace, gpu->Info().rayQueries);
             if (config.indirect == R::IndirectMode::SplitRC)
                 std::cout << "Split RC | " << (hardware ? "hardware" : "compute") << " | rays " << config.splitRays
+                          << ", short rays " << (config.splitContact ? "adaptive" : "off")
                           << ", merge " << (config.splitMerge && config.giDiagnostic != 40 ? "on" : "off") << '\n';
             else if (config.indirect == R::IndirectMode::DDGI)
                 std::cout << "DDGI | " << (hardware ? "hardware" : "compute") << " | levels " << config.probeLevels

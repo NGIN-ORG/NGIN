@@ -45,6 +45,7 @@ void main(uint slot : SV_DispatchThreadID)
     float3 origin=s.pos+s.n*OriginBias(s);
     float3 direct=0;
     uint reachesMid=0,reachesFar=0,terminal=0;
+    uint blocked=0,openBins=0;
     // The projected distributions and cut points are independent of frame
     // number. A hit terminates the path even when its radiance is black.
     [loop] for(uint i=0;i<count;i++)
@@ -61,6 +62,9 @@ void main(uint slot : SV_DispatchThreadID)
         reachesFar+=uint(hit>1);
 #else
         uint bin=RcDirection(d);
+        uint bit=1u<<(bin>>4);
+        if(hit==0) blocked|=bit;
+        else openBins|=bit;
         terminal+=uint(hit==0 || (hit==1 && mid!=RcInvalid) || (hit==2 && farCell!=RcInvalid));
         if(debug>=41 && debug<=43 && hit!=debug-41) light=0;
         Deposit(RcAddress(0,slot)+(bin>>4),light,hit>0);
@@ -82,6 +86,32 @@ void main(uint slot : SV_DispatchThreadID)
 #ifdef RC_EXACT
     RcStore(slot,direct/count,s,true);
 #else
+    // Refine only ambiguous octants. A near miss in such a bin always
+    // has an original ray reaching the middle interval. The short rays
+    // cannot create new far samples or change the weight of an octant.
+    uint mixed=blocked&openBins;
+    if(settings[0].cascade[0].y && mixed && farCell!=RcInvalid)
+    {
+        uint extra=0,hitsNear=0;
+        [loop] for(uint j=0;j<count;++j)
+        {
+            float cosine=sqrt(max(.001,(j+frac(offset+.5))/count));
+            float3 d=Direction(s.shading,cosine,phase+2.39996323*j+1.19998162);
+            uint bin=RcDirection(d)>>4;
+            if(!(mixed&(1u<<bin)) || dot(d,s.n)<=0) continue;
+            float depth,backface;
+            float3 light=IncidentRange(origin,d,seed,depth,backface,RcCut.x);
+            uint at=RcAddress(0,slot)+bin;
+            Deposit(at,light,depth>=RcCut.x);
+            // Low byte counts all samples (<=128). The next byte counts
+            // extra samples (<=64), high half counts open rays.
+            InterlockedAdd(rcBins[at].w,256u);
+            ++extra;
+            hitsNear+=uint(depth<RcCut.x);
+        }
+        InterlockedAdd(rcStats[11],extra);
+        InterlockedAdd(rcStats[12],hitsNear);
+    }
     // Preserve the unsplit estimate as a fallback on parent overflow.
     rcBins[RcReference+slot]=uint4(asuint(direct/count),mid);
     InterlockedAdd(rcStats[10],terminal);
