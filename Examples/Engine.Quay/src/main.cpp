@@ -1,4 +1,5 @@
 #include "Quay.hpp"
+#include <NGIN/Renderer/FrameHud.hpp>
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
@@ -311,6 +312,9 @@ namespace Quay
                                                                            : G::WindowSystem::Xcb,
                                    native.display, native.window};
             std::unique_ptr<G::Swapchain> chain;
+            using NGIN::Renderer::StatsView;
+            NGIN::Renderer::FrameHud hud(gpu, o.benchmark || o.replay ? StatsView::Off : StatsView::Compact);
+            bool focused{};
             constexpr unsigned Warmup = 8;
             unsigned limit = o.benchmark ? o.benchmark + Warmup : (o.replay && !o.frames ? Ticks : o.frames);
             unsigned width = 0, height = 0, frames = 0, retries = 0;
@@ -329,6 +333,9 @@ namespace Quay
             while (!limit || frames < limit)
             {
                 const auto keys = window.Poll();
+                if (!o.benchmark && !o.replay && keys.Pressed(Key::F3)) hud.Cycle();
+                if (focused != keys.focused || !keys.width || !keys.height || !chain) hud.Reset();
+                focused = keys.focused;
                 if (keys.quit || keys.Pressed(Key::Escape))
                 {
                     if (o.benchmark)
@@ -410,12 +417,14 @@ namespace Quay
                     pose = walker.Camera();
                 }
                 renderer.Draw(Grade(pose, o), *image);
+                hud.Draw(*image);
                 if (auto shown = chain->Present(); !shown)
                 {
                     recover(shown.error());
                     continue;
                 }
                 const auto completed = Clock::now();
+                hud.Presented(completed);
                 if (o.benchmark && frames >= Warmup)
                     intervals.push_back(std::chrono::duration<double, std::milli>(completed - previous).count());
                 if (o.replay)

@@ -8,6 +8,7 @@
     </Package>
     <Package Name="NGIN.World" Version="0.1" />
     <Package Name="NGIN.Platform" Version="0.1" />
+    <Package Name="NGIN.Renderer.Overlay" Version="0.1" />
     <Package Name="NGIN.Engine" Version="0.1" />
     <Package Name="NGIN.Graphics" Version="0.1" />
     <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />

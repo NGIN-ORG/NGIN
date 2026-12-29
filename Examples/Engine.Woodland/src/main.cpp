@@ -8,6 +8,7 @@
 #endif
 #include <NGIN/IO/FileView.hpp>
 #include <NGIN/Platform/Window.hpp>
+#include <NGIN/Renderer/FrameHud.hpp>
 
 #include <charconv>
 #include <iostream>
@@ -112,6 +113,9 @@ namespace Moss
         auto game = std::make_unique<Game>(level);
         Workshop edit(level);
         auto view = Shot(*game, o);
+        using NGIN::Renderer::StatsView;
+        NGIN::Renderer::FrameHud hud(device, o.replay || o.hidden ? StatsView::Off : StatsView::Compact);
+        bool active{};
         Pad pad;
         bool pending{}, zoom = o.zoom, preview = run.Size() != 0;
         unsigned width{}, height{}, presented{}, retries{}, cursor{};
@@ -134,13 +138,16 @@ namespace Moss
             const auto dt = std::clamp(std::chrono::duration<double>(now - last).count(), 0., .1);
             last = now;
             if (input.quit || input.Pressed(K::Escape)) break;
+            if (!o.replay && input.Pressed(K::F3)) hud.Cycle();
             if (!input.width || !input.height)
             {
+                hud.Reset();
                 std::this_thread::sleep_for(std::chrono::milliseconds(12));
                 continue;
             }
             if (!chain || width != input.width || height != input.height)
             {
+                hud.Reset();
                 retire();
                 width = input.width;
                 height = input.height;
@@ -268,8 +275,12 @@ namespace Moss
             if (!drawing) drawing = std::make_unique<Drawing>(device, image->desc.format, pack, level);
             drawing->Paint(edit.Map());
             drawing->Present(*image, *game, view);
+            if (active != (input.focused && !view.paused)) hud.Reset();
+            active = input.focused && !view.paused;
+            hud.Draw(*image);
             const auto result = chain->Present();
             if (!result) { recover(result.error()); continue; }
+            if (!o.replay) hud.Presented();
             retries = 0;
             ++presented;
         }

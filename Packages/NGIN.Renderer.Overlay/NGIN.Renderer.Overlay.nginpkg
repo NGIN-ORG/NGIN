@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Overlay" Version="0.1.0">
+  <Metadata>
+    <Description>Optional frame statistics overlay for native swapchain images.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="Overlay" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Overlay" Name="NGIN::Renderer::Overlay" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

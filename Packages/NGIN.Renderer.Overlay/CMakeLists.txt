@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.25)
+project(NGIN.Renderer.Overlay VERSION 0.1.0 LANGUAGES CXX)
+
+if(NOT TARGET NGIN::Graphics)
+    add_subdirectory("../NGIN.Graphics" "${CMAKE_CURRENT_BINARY_DIR}/_graphics" EXCLUDE_FROM_ALL)
+endif()
+if(NOT TARGET NGIN::ShaderCompiler::Bundle)
+    add_subdirectory("../NGIN.ShaderCompiler" "${CMAKE_CURRENT_BINARY_DIR}/_shaders" EXCLUDE_FROM_ALL)
+endif()
+
+add_library(NGIN.Renderer.Overlay STATIC src/FrameHud.cpp)
+add_library(NGIN::Renderer::Overlay ALIAS NGIN.Renderer.Overlay)
+target_compile_features(NGIN.Renderer.Overlay PUBLIC cxx_std_23)
+target_include_directories(NGIN.Renderer.Overlay PUBLIC include)
+target_link_libraries(NGIN.Renderer.Overlay PUBLIC NGIN::Graphics)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NGIN_SPIRV_CROSS)
+    set(overlay_options OPENGL)
+endif()
+ngin_compile_shaders(NGIN.Renderer.Overlay ${overlay_options} BUNDLE OverlayShaders
+    shaders/FrameHud.vs.hlsl shaders/FrameHud.ps.hlsl)

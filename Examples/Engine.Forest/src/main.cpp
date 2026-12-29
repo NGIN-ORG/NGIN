@@ -5,6 +5,7 @@
 #include "Renderer.hpp"
 
 #include <NGIN/Platform/Window.hpp>
+#include <NGIN/Renderer/FrameHud.hpp>
 #include <NGIN/Time/MonotonicClock.hpp>
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef NGIN_GRAPHICS_OPENGL
@@ -476,6 +477,9 @@ namespace Forest
             std::optional<Ambience> ambience;
             std::optional<Soak> soak;
             if (o.soakSeconds) soak.emplace(o.soakSeconds, o.memoryMiB, o.soakLog);
+            using NGIN::Renderer::StatsView;
+            NGIN::Renderer::FrameHud hud(device, o.benchmark || soak || o.clean ? StatsView::Off : StatsView::Compact);
+            bool active{};
             unsigned settle = 0;
             if (!limit && !soak && game.Landmarks()) ambience.emplace(*game.Landmarks());
             NGIN::Containers::Vector<double> intervals;
@@ -511,6 +515,7 @@ namespace Forest
                 const auto input = window.Poll();
                 if (input.quit || input.Pressed(P::Key::Escape)) break;
                 if (input.Pressed(P::Key::M)) muted = !muted;
+                if (!o.benchmark && !soak && input.Pressed(P::Key::F3)) hud.Cycle();
                 const auto now = Clock::now();
                 const auto dt = std::chrono::duration<float>(now - last).count();
                 last = now;
@@ -518,12 +523,14 @@ namespace Forest
                     throw std::runtime_error("Window extent changed during benchmark");
                 if (!input.width || !input.height)
                 {
+                    hud.Reset();
                     if (ambience) ambience->Silence();
                     std::this_thread::sleep_for(std::chrono::milliseconds(16));
                     continue;
                 }
                 if (!chain || input.width != width || input.height != height)
                 {
+                    hud.Reset();
                     renderer.Drain();
                     chain.reset();
                     width = input.width;
@@ -538,6 +545,8 @@ namespace Forest
                     chain = Require(std::move(result));
                 }
                 const bool reload = !soak && !o.benchmark && !o.cameraRoute && game.Update(input, dt);
+                if (active != (input.focused && !game.Paused()) || reload) hud.Reset();
+                active = input.focused && !game.Paused();
                 const bool listen = !muted && input.focused && !game.Paused() && !game.Voxel();
                 if (ambience && !listen) ambience->Silence();
                 if (reload)
@@ -580,10 +589,12 @@ namespace Forest
                 if (o.disableCull) frame.culling = false;
                 if (ambience && listen) ambience->Listen(frame);
                 renderer.Present(frame, image);
+                hud.Draw(image);
                 const auto beforePresent = o.trace ? nanoseconds() : 0;
                 auto presented = chain->Present();
                 if (!presented && changed(presented.error())) continue;
                 Require(presented);
+                if (!o.benchmark && !soak) hud.Presented();
                 retries = 0;
                 ++frames;
                 if (soak)
