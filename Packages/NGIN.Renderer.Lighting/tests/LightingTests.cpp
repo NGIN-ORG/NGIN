@@ -1,0 +1,143 @@
+#include "LightGrid.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <stdexcept>
+
+namespace
+{
+    using namespace NGIN::Renderer;
+    using namespace NGIN::Renderer::Detail;
+    using NGIN::Scene::Light;
+
+    void Check(bool success, const char* message)
+    {
+        if (!success) throw std::runtime_error(message);
+    }
+
+    auto InCluster(const LightGrid& grid, unsigned cell, unsigned i) -> bool
+    {
+        const auto group = unsigned(grid.data[1][3]) * cell + i / 64;
+        return unsigned(grid.data[Masks + group][i / 16 % 4]) & (1u << (i % 16));
+    }
+
+    void TestSelection(unsigned count)
+    {
+        std::mt19937 rng{1121};
+        const auto rnd = [&] { return std::uniform_real_distribution<float>(-1, 1)(rng); };
+        const LightView view{{3, 5, -2}, {.8f, 0, -.6f}, {.6f, 0, .8f}, {0, 1, 0}, .64f, 1.8f};
+        const auto sample = [&](float x, float y, float z) {
+            Point p = view.eye;
+            for (unsigned j = 0; j < 3; ++j)
+                p[j] += z * (view.forward[j] + view.tanHalfFov * (view.right[j] * view.aspect * x + view.up[j] * y));
+            return p;
+        };
+        std::vector<Light> lights(count);
+        for (unsigned j = 0; j < count; ++j)
+        {
+            lights[j].id = j + 1;
+            lights[j].position = sample(1.3f * rnd(), 1.3f * rnd(), 12 + 15 * rnd());
+            lights[j].range = 2.5f + 2.4f * rnd();
+            lights[j].spot = j % 3 == 0;
+        }
+        LightGrid grid;
+        grid.Build(lights, view, 0, false);
+        unsigned hits = 0;
+        for (unsigned cell = 0; cell < Cells; ++cell)
+        {
+            const auto layer = cell / (TilesX * TilesY);
+            for (unsigned k = 0; k < 4; ++k)
+            {
+                const auto x = 2 * (cell % TilesX + (k ? .5f + .5f * rnd() : 0)) / TilesX - 1;
+                const auto y = 2 * (cell / TilesX % TilesY + (k ? .5f + .5f * rnd() : 0)) / TilesY - 1;
+                auto depth = std::exp2((layer - 5.f + (k ? .5f + .5f * rnd() : 0)) * .5f);
+                if (k == 3 && !layer) depth = .035f;
+                if (k == 3 && layer == Slices - 1) depth = 60;
+                const auto p = sample(x, y, depth);
+                // The cluster may contain extra candidates, but no receiver may
+                // miss a light that passed the brute-force distance test.
+                for (unsigned i = 0; i < count; ++i)
+                {
+                    float d2 = 0;
+                    for (unsigned j = 0; j < 3; ++j)
+                    {
+                        const float d = p[j] - lights[i].position[j];
+                        d2 += d * d;
+                    }
+                    if (d2 >= lights[i].range * lights[i].range) continue;
+                    ++hits;
+                    Check(InCluster(grid, cell, i), "cluster missed a light");
+                }
+            }
+        }
+        Check(hits > 0 && grid.stats.memberships < Cells * count / 2, "ineffective culling");
+        Check(grid.stats.maskBytes == 16 * Cells * ((count + 63) / 64), "bad mask size");
+        std::printf("%u lights, %u memberships, %u occupied, peak %u, %u inside tests\n",
+                    count, grid.stats.memberships, grid.stats.occupied, grid.stats.peak, hits);
+
+        for (auto& light : lights)
+        {
+            light.position = view.eye;
+            light.range = 80;
+        }
+        grid.Build(lights, view, 0, false);
+        Check(grid.stats.occupied == Cells && grid.stats.peak == count, "overlap overflow");
+        for (unsigned i = 0; i < count; ++i) Check(InCluster(grid, 41, i), "dropped overlapping light");
+    }
+
+    void TestLimits()
+    {
+        LightGrid grid;
+        std::vector<Light> lights(10);
+        for (unsigned i = 0; i < lights.size(); ++i)
+        {
+            lights[i].id = i + 1;
+            lights[i].shadow = true;
+        }
+        lights[0].enabled = false;
+        lights[1].intensity = 0;
+        lights[2].spot = lights[3].spot = true;
+        lights[2].direction = {0, 0, -3};
+        lights[3].outer = 70;
+        grid.Build(lights, {}, 2, false);
+        Check(grid.stats.lights == 8 && grid.stats.faces == 7 && grid.stats.shadowed == 2 &&
+              grid.stats.unshadowed == 6, "wrong shadow overflow or inactive count");
+        Check(grid.faces[0].Rect().width == 1024 && grid.faces[1].Rect().width == 512, "bad spot resolution");
+        const Bounds blocker{{0, 0, -2}, {.2f, .2f, .2f}, 0, 3, true};
+        Check(blocker.Visible(grid.faces[0], 0) && !blocker.Visible(grid.faces[0], 4), "shutter bounds");
+        Check(blocker.Visible(grid.faces[6], 0) && !blocker.Visible(grid.faces[5], 0), "cube orientation");
+        grid.Build(lights, {}, 0, true);
+        Check(grid.faces.empty() && grid.stats.unshadowed == 8 && grid.data[4][0] == 1, "off and brute");
+        grid.Build({}, {}, 0, false);
+        Check(!grid.stats.lights && !grid.stats.peak && !grid.stats.maskBytes, "stale lights");
+
+        const auto reject = [&](LightView view, unsigned budget) {
+            try { grid.Build(lights, view, budget, false); }
+            catch (const std::invalid_argument&) { return; }
+            throw std::runtime_error("invalid input accepted");
+        };
+        reject({}, 9);
+        reject({.up = {1, 0, 0}}, 1);
+        lights.resize(NGIN::Scene::MaxLights + 1);
+        for (unsigned i = 0; i < lights.size(); ++i) lights[i].id = i + 1;
+        reject({}, 1);
+    }
+}
+
+int main()
+{
+    try
+    {
+        TestSelection(32);
+        TestSelection(128);
+        TestSelection(512);
+        TestLimits();
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::fprintf(stderr, "%s\n", error.what());
+        return 1;
+    }
+}

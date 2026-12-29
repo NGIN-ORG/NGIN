@@ -1,0 +1,78 @@
+# NGIN.Renderer.Lighting
+
+An optional clustered forward pass for local point and spot lights. The package
+owns its grid, shadow atlas and caster geometry. Materials retain ownership of
+ambient light, indirect light, environment reflections, emission and compositing.
+Zero local lights contribute exactly zero.
+
+## Recording
+
+1. Link `NGIN::Renderer::Lighting` through the package's default library.
+   Keep one `NGIN::Renderer::Lighting` instance per independently rendered view.
+2. Call `SetGeometry` with an opaque, world-space triangle list. The optional
+   second argument is the first **vertex** in a suffix that moves vertically.
+   Exclude non-casting glass, emissive sources and alpha cutouts. Supplying no
+   triangles leaves every light active but unshadowed.
+3. Before any surface or volume pass, call `Prepare` on a graphics recorder
+   with the light span, camera, frame slot, shadow budget, vertical offset and
+   optional brute-force mode. Use unit camera axes with positive forward
+   depth, the tangent of half the vertical field of view and width/height.
+   Wait for the selected slot (0 through 2) before reusing its upload buffer.
+   Record, submit and sample in order on the same graphics queue. The next
+   `Prepare` overwrites the preceding grid.
+4. Append `LightBindings::layout` to the receiving pipeline's binding layout.
+   Bind `lights` to t9 and `atlas` to t10 as sampled textures. Include
+   [Lighting.hlsli](shaders/Lighting.hlsli) from the material's fragment shader.
+
+`LocalLighting` receives a world position, unit shading and geometric normals,
+world-space eye position, linear base color, perceptual roughness and metallic.
+It returns linear outgoing RGB for GGX with Lambert diffuse. `LocalIrradiance`
+returns cosine-weighted incident light before the BRDF. `FogScattering` takes
+a world position and a unit vector **toward** the eye. Its single-scatter
+source includes the Henyey–Greenstein phase function with g = 0.22. Apply
+medium density, extinction and step length in the integrator.
+
+Intensity sets the scale of the inverse-square term. Finite source radius
+softens its singularity and broadens highlights. The squared range window
+and inner/outer spot half angles in degrees taper direct and volume light to
+zero. This is an analytic local light model with a fixed-width shadow filter.
+
+## Limits and diagnostics
+
+- The camera frustum has 16 × 9 tiles and 16 logarithmic depth slices, with
+  the first covering the eye and the last open ended. CPU sphere tests are
+  conservative for spot cones. No opaque depth is required for translucent
+  or volume receivers. Offscreen samples evaluate every active light.
+- Up to 512 scene lights are accepted. Invalid spans throw before recording.
+  Each group of 64 active lights costs 36 KiB of masks. No per-cell truncation
+  occurs. Brute-force mode bypasses the mask in the fragment shader.
+- Shadow budgets range from 0 to 8, default 4. Active, shadow-enabled lights
+  receive slots in scene order. Further requests still illuminate the scene
+  and increment `unshadowed`. Each pair of slots reserves 12 MiB of D32
+  storage. An empty atlas uses one texel. Spots through 60° half-angle use
+  a single 1024² map. Wider spots and points use six 512² maps.
+- The atlas caches reverse-Z faces independently of the camera and emitted
+  color. A moving suffix only invalidates intersecting or vacated faces.
+  All surfaces use deterministic 3 × 3 weighted PCF with a geometric-normal
+  offset and receiver-plane depth correction. Volume samples use one tap.
+- `LightStats` reports active light count, occupied clusters, memberships,
+  peak candidates, requested shadow overflows, assigned lights, face count,
+  faces redrawn, caster draws and submitted triangles. `maskBytes` measures
+  active masks, `atlasBytes` measures atlas storage, and `bytes` measures
+  device copies for the grid and dirty faces in this call.
+
+## Verification
+
+The standalone build enables CPU coverage and overflow tests. For offscreen
+tests on Windows with both backends and validation available, use
+
+```powershell
+cmake -S Packages/NGIN.Renderer.Lighting -B build/m89-lighting -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_LIGHTING_TEST_D3D12=ON -DNGIN_LIGHTING_TEST_VULKAN=ON
+cmake --build build/m89-lighting
+ctest --test-dir build/m89-lighting --output-on-failure
+```
+
+The GPU tests compare 16 × 16 floating-point readbacks against exhaustive
+shading at 32, 128 and 512 lights. They also check light-off darkness, spot
+and point projections, hot-cache reuse, moving-caster invalidation and
+disabling shadows independently of direct lighting.

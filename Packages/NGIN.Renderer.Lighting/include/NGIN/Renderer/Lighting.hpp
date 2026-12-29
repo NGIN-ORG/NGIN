@@ -1,0 +1,51 @@
+#pragma once
+
+#include <NGIN/Graphics/Graphics.hpp>
+#include <NGIN/Scene/Light.hpp>
+#include <array>
+#include <memory>
+#include <span>
+
+namespace NGIN::Renderer
+{
+    struct LightView
+    {
+        std::array<float, 3> eye{}, forward{0, 0, -1}, right{1, 0, 0}, up{0, 1, 0};
+        float tanHalfFov{1}, aspect{1};
+    };
+
+    struct LightStats
+    {
+        unsigned lights{}, shadowed{}, faces{}, redrawn{}, unshadowed{};
+        unsigned peak{}, memberships{}, occupied{}, bytes{};
+        unsigned maskBytes{}, atlasBytes{}, draws{}, triangles{};
+    };
+
+    struct LightBindings
+    {
+        Graphics::Texture lights, atlas;
+        LightStats stats;
+        static constexpr std::array layout{
+            Graphics::BindingLayout{9, Graphics::BindingType::SampledTexture},
+            Graphics::BindingLayout{10, Graphics::BindingType::SampledTexture}};
+    };
+
+    // Each camera owns one view and atlas. Record and submit in order on
+    // Graphics. The caller waits for the selected slot [0,2] before reuse.
+    class Lighting
+    {
+      public:
+        explicit Lighting(Graphics::Device& device);
+        ~Lighting();
+
+        // Opaque casters only. One optional moving range shares a vertical offset.
+        void SetGeometry(std::span<const std::array<float, 3>> worldTriangles, unsigned firstShutterVertex = ~0u);
+        [[nodiscard]] auto Prepare(Graphics::CommandRecorder& cmd, std::span<const Scene::Light> lights,
+                                   const LightView& view, unsigned slot, unsigned shadowBudget = 4,
+                                   float shutterYOffset = 0, bool bruteForce = false) -> LightBindings;
+
+      private:
+        struct Impl;
+        std::unique_ptr<Impl> m_impl;
+    };
+}
