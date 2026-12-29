@@ -1,13 +1,8 @@
 #include "SurfaceCache.hlsli"
 RWStructuredBuffer<uint> owners : register(u3);
 
-[numthreads(8,8,1)]
-void main(uint2 id : SV_DispatchThreadID)
+void PlacePatch(uint2 id,SamplePoint s)
 {
-    skyView=settings[0].camera;
-    if(any(id>=GridExtent())) return;
-    SamplePoint s=ReadSurface(PixelOf(id));
-    if(!s.key) return;
     // Keep tracing from a real receiver. On curved stone, changing the
     // winning pixel randomly can alternate between two tangent planes
     // and reject a patch's history even with a perfectly stationary view.
@@ -30,4 +25,15 @@ void main(uint2 id : SV_DispatchThreadID)
             break;
         }
     }
+}
+
+[numthreads(8,8,1)]
+void main(uint2 id : SV_DispatchThreadID)
+{
+    skyView=settings[0].camera;
+    if(any(id>=GridExtent())) return;
+    SamplePoint s=ReadSurface(PixelOf(id));
+    if(!s.key) return;
+    PlacePatch(id,s);
+    if(s.parentWeight>0) PlacePatch(id,ParentPatch(s));
 }

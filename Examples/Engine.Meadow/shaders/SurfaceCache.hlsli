@@ -36,7 +36,7 @@ Texture2D<float4> normalMap : register(t2);
 struct SamplePoint
 {
     float3 pos, n, shading;
-    float z, size;
+    float z, size, parentWeight;
     uint key;
     bool stone, crown;
 };
@@ -67,6 +67,7 @@ SamplePoint ReadSurface(uint2 pixel)
     bool stone=IsStone(surface.w);
     s.stone=stone;
     s.crown=IsCrown(surface.w);
+    s.parentWeight=0;
     if(!stone) ndc-=settings[0].jitter.xy;
     float3 dir=skyView.forwardTan.xyz+skyView.forwardTan.w*
        (skyView.rightAspect.xyz*skyView.rightAspect.w*ndc.x+skyView.upDebug.xyz*ndc.y);
@@ -96,11 +97,32 @@ SamplePoint ReadSurface(uint2 pixel)
         float3 parent=floor(s.pos/.16);
         float3 delta=(parent+.5)*.16-skyView.eyeTime.xyz;
         uint h=MixBits(asuint(parent.x)*73856093u ^ asuint(parent.y)*19349663u ^ asuint(parent.z)*83492791u);
-        if(dot(delta,delta)<6.25+13*(h&255u)/255.) s.size=.08;
+        float split2=6.25+13*(h&255u)/255.;
+        if(uint(settings[0].displacement.w)&8u)
+        {
+            // Trace both resolutions in a narrow overlap. The extra 8 cm
+            // on each side warms an incoming cache before it can dominate
+            // and keeps the outgoing cache live on short reversals.
+            float distance=length(delta)-sqrt(split2);
+            if(distance<.32)
+            {
+                s.size=.08;
+                if(distance>-.32) s.parentWeight=max(.0001,smoothstep(-.24,.24,distance));
+            }
+        }
+        else if(dot(delta,delta)<split2) s.size=.08;
     }
     int3 cell=(int3)floor(s.pos/s.size);
     uint hash=PatchKey(cell,s.n,s.size,s.crown);
     s.key=(surface.w>0 && s.z<(stone?55:40)) ? hash : 0;
+    return s;
+}
+
+SamplePoint ParentPatch(SamplePoint s)
+{
+    s.size=.16;
+    s.parentWeight=0;
+    s.key=PatchKey((int3)floor(s.pos/s.size),s.n,s.size,false);
     return s;
 }
 

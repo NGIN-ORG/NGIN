@@ -247,6 +247,9 @@ void main(uint id : SV_DispatchThreadID)
     }
     skyView=settings[0].camera;
     SamplePoint s=ReadSurface(PixelOf(uint2(owner&4095,(owner>>12)&4095)));
+    // Both resolutions can select the same pixel. Trace each under the
+    // key that won this slot, keeping raw histories and guiding separate.
+    if(s.parentWeight>0 && owners[2*id]!=s.key) s=ParentPatch(s);
     uint frame=settings[0].counts.y;
     uint seed=MixBits(s.key+frame*71933u);
     float3 p=s.pos+s.n*OriginBias(s);
