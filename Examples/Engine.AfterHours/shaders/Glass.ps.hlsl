@@ -15,7 +15,7 @@ float4 main(Surface p) : SV_Target0
     float2 tc=p.ndc*p.screen.w*float2(.5,-.5)+.5+n.zy*float2(.034,-.056);
     float2 edge=saturate(30*min(tc,1-tc));
     float3 planar=mirror.SampleLevel(linearClamp,tc,0).rgb;
-    float3 env=Environment(p.pos,reflect(-v,n),rough);
+    float3 env=p.reflections?Environment(p.pos,reflect(-v,n),rough,false):0;
     env=lerp(env,planar,edge.x*edge.y);
     float alpha=saturate(fresnel+.052+.16*streak);
     return float4(light+env*fresnel,alpha);

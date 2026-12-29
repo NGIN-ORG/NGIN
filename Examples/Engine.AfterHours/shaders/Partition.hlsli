@@ -2,7 +2,10 @@
 // analytically as well, including for lights without a shadow-map slot.
 bool ClearPath(float3 p,float3 q,float lift)
 {
-    if((p.z+3.45)*(q.z+3.45)>=0) return true;
+    // Assign points on the dividing plane to a single room. A product
+    // test with >= 0 connects both rooms through a coplanar second hit.
+    if((p.z>=-3.45)==(q.z>=-3.45)) return true;
+    if(lift<=0) return false;
     float2 at=lerp(p.xy,q.xy,(-3.45-p.z)/(q.z-p.z));
     return abs(at.x-2.4)<1 && at.y>=0 && at.y<min(lift,2.38);
 }

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "After Hours - Colour bleed lab",
+  "landscape": {
+    "camera": [
+      {"tick": 0, "x": 0, "y": 1.65, "z": 5.25, "yaw": 0, "pitch": 0, "fov": 0.86},
+      {"tick": 360, "x": 1.4, "y": 1.10, "z": 3.78, "yaw": -0.46, "pitch": -0.09, "fov": 0.9},
+      {"tick": 720, "x": 0, "y": 1.65, "z": 5.25, "yaw": 0, "pitch": 0, "fov": 0.86}
+    ]
+  },
+  "objects": [],
+  "lights": [
+    {"id": 1, "circuit": 1, "position": [0, 3.1, 0.4], "color": [1, 1, 1],
+     "intensity": 12, "radius": 0.04, "range": 40, "shadow": true, "spot": false}
+  ],
+  "postProcessing": {"tone": "agx", "ev": 0}
+}

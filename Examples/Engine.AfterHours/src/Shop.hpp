@@ -32,9 +32,9 @@ namespace AfterHours
         std::vector<Vertex> vertices;
         std::vector<unsigned> indices;
         std::vector<Batch> opaque, glass;
-        std::vector<Vec> casters, triangles;
+        std::vector<Vec> casters, triangles, cartTriangles;
         std::vector<Hit> hits;
-        unsigned shutterStart{};
-        explicit Shop(const std::filesystem::path& directory);
+        unsigned shutterStart{}, cartStart{};
+        explicit Shop(const std::filesystem::path& directory, Settings settings);
     };
 } // namespace AfterHours

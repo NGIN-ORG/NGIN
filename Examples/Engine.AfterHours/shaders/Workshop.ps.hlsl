@@ -28,15 +28,18 @@ Result main(Surface p)
     if(abs(p.pos.z+3.45)<.0002) receiver.z=p.eye.z>-3.45?-3.449:-3.451;
     if(p.light.w==3) receiver.z=p.eye.z>-3.45?-3.41:-3.49;
     float3 direct=LocalLighting(receiver,n,geom,p.eye.xyz,base,rough,arm.b);
-    float3 irradiance=Bounce(receiver,n,p.eye.w);
-    float3 diffuse=base*(1-arm.b)*irradiance;
+    float3 irradiance=Bounce(receiver,n,p.eye.w,p.light.w==4);
     float3 f0=lerp(.04,base,arm.b);
-    float3 spec=f0+(1-f0)*pow(1-saturate(dot(n,v)),5);
-    // Rough conductors reflect a broad lobe. Keep the low frequency
-    // energy when the sharp reflection fades out.
-    float3 reflected=spec*irradiance*smoothstep(.22,.82,rough);
-    if(rough<.83)
-        reflected+=spec*Environment(receiver,reflect(-v,n),rough)*(1-smoothstep(.33,.83,rough));
+    float3 grazing=max(1-rough,f0);
+    float3 spec=f0+(grazing-f0)*pow(1-saturate(dot(n,v)),5);
+    float3 diffuse=(1-spec)*base*(1-arm.b)*irradiance;
+    // Cross-fade filtered directional radiance into the broad irradiance
+    // lobe. The weights sum to one even at intermediate roughness.
+    float broad=smoothstep(.31,.88,rough);
+    float3 reflected=irradiance;
+    if(p.reflections && broad<1)
+        reflected=lerp(Environment(receiver,reflect(-v,n),rough,p.light.w==4),irradiance,broad);
+    reflected*=spec*p.reflections;
     Result o;
     o.color=float4(min(64000,p.light.rgb*arm.a+direct+(diffuse+reflected)*arm.r),1);
 #ifndef REFLECT_WINDOW

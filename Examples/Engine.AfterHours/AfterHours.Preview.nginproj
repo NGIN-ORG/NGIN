@@ -21,6 +21,8 @@
   <Build Conventions="false">
     <Source Include="src/Shop.cpp" />
     <Source Include="src/Renderer.cpp" />
+    <Source Include="src/Software.cpp" />
+    <Source Include="src/ProbeGrid.cpp" />
     <Source Include="preview/Preview.cpp" />
   </Build>
   <Stage>

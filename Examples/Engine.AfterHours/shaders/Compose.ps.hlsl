@@ -13,13 +13,22 @@ float4 main(float4 screen:SV_Position,float2 uv:TEXCOORD0,float3 ray:TEXCOORD1,
     float z=.035/max(.0001,depth.Load(int3(ij,0)));
     float4 material=normals.Load(int3(ij,0));
     float3 color=scene.Load(int3(ij,0)).rgb;
+    // Reverse-Z is affine on a projected plane. Remove the slope so a
+    // floor at grazing incidence does not occlude itself. At a silhouette
+    // select the shallower one-sided derivative.
+    float center=depth.Load(int3(ij,0));
+    float2 low=center-float2(depth.Load(int3(max(0,ij-int2(1,0)),0)),depth.Load(int3(max(0,ij-int2(0,1)),0)));
+    float2 high=float2(depth.Load(int3(min(dim-1,ij+int2(1,0)),0)),depth.Load(int3(min(dim-1,ij+int2(0,1)),0)))-center;
+    float2 slope=float2(abs(low.x)<abs(high.x)?low.x:high.x,abs(low.y)<abs(high.y)?low.y:high.y);
     float contact=0;
     [unroll] for(int j=0;j<12;j++)
     {
         float r=(j+.5)/12;
         float2 dir=float2(sin(j*2.39996),cos(j*2.39996));
         float2 offset=dir*(1+r*min(36,h*.075/max(.3,z)));
-        float delta=z-.035/max(.0001,depth.Load(int3(clamp(int2(screen.xy+offset),0,dim-1),0)));
+        int2 at=clamp(int2(screen.xy+offset),0,dim-1);
+        float expected=.035/max(.0001,center+dot(slope,at-ij));
+        float delta=expected-.035/max(.0001,depth.Load(int3(at,0)));
         contact+=smoothstep(.004+.024*r,.021+.057*r,delta)*(1-smoothstep(.09,.31,delta));
     }
     color*=1-contact*(.78/12);

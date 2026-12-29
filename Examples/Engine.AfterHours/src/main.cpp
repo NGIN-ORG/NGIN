@@ -68,6 +68,8 @@ namespace AfterHours
             std::vector<unsigned> off;
             Path scene, capture, linear;
             Frame frame;
+            Settings settings;
+            bool requireHardware{}, sequence{}, ballPosition{};
         };
 
         auto Load(const Path& path) -> S::Document
@@ -87,7 +89,7 @@ namespace AfterHours
         auto Parse(int argc, char** argv, const Path& directory, S::Document& scene) -> Options
         {
             Options o;
-            o.scene = directory / "after-hours.scene.json";
+
             std::vector<std::pair<std::string_view, std::string_view>> overrides;
             for (int i = 1; i < argc; ++i)
             {
@@ -127,7 +129,42 @@ namespace AfterHours
                 else if (flag == "--shot")
                     o.shot = Number(next(), 0u, 1000000000u);
                 else if (flag == "--supersample")
-                    o.frame.supersample = true;
+                    o.frame.aa = Antialias::Supersample;
+                else if (flag == "--aa")
+                {
+                    const auto mode = next();
+                    if (mode == "off")
+                        o.frame.aa = Antialias::Off;
+                    else if (mode == "spatial")
+                        o.frame.aa = Antialias::Spatial;
+                    else if (mode == "quality")
+                        o.frame.aa = Antialias::Quality;
+                    else if (mode == "ssaa")
+                        o.frame.aa = Antialias::Supersample;
+                    else
+                        throw std::runtime_error("Choose --aa off, spatial, quality or ssaa");
+                }
+                else if (flag == "--traversal")
+                {
+                    const auto mode = next();
+                    if (mode != "auto" && mode != "compute" && mode != "hardware")
+                        throw std::runtime_error("Choose --traversal auto, compute or hardware");
+                    o.settings.compute = mode == "compute";
+                    o.requireHardware = mode == "hardware";
+                }
+                else if (flag == "--lab")
+                    o.settings.lab = true;
+                else if (flag == "--neutral-ball")
+                    o.settings.neutralBall = true;
+                else if (flag == "--ball")
+                {
+                    o.frame.ballX = Number(next(), -1.37f, 1.37f);
+                    o.ballPosition = true;
+                }
+                else if (flag == "--sequence")
+                    o.sequence = true;
+                else if (flag == "--bounces")
+                    o.frame.bounces = Number(next(), 1u, 2u);
                 else if (flag == "--profile")
                     o.profile = true;
                 else if (flag == "--showcase")
@@ -137,7 +174,7 @@ namespace AfterHours
                 else if (flag == "--shadows")
                     o.frame.shadows = Number(next(), 0u, 8u);
                 else if (flag == "--bounce")
-                    o.frame.bounceLights = Number(next(), 0u, 8u);
+                    o.frame.bounceLights = Number(next(), 0u, 512u);
                 else if (flag == "--gi")
                 {
                     const auto mode = next();
@@ -187,6 +224,19 @@ namespace AfterHours
                 throw std::runtime_error("Use separate paths for --capture and --linear");
             if (o.overlap && !o.stress)
                 throw std::runtime_error("--overlap requires --stress");
+            if (o.sequence && (o.capture.empty() || !o.frames || !o.linear.empty()))
+                throw std::runtime_error("Use --sequence with --capture and --frames, without --linear");
+            if (!o.settings.lab && (o.settings.neutralBall || o.ballPosition))
+                throw std::runtime_error("Ball controls require --lab");
+            if (o.settings.lab)
+            {
+                if (o.showcase || o.lamp || o.door)
+                    throw std::runtime_error("Workshop controls are unavailable in the lab");
+                o.frame.fog = false;
+                o.frame.glass = false;
+            }
+            if (o.scene.empty())
+                o.scene = directory / (o.settings.lab ? "bleed.scene.json" : "after-hours.scene.json");
             scene = Load(o.scene);
             o.frame.display.post = scene.postProcessing;
             for (auto [flag, value] : overrides)
@@ -266,6 +316,7 @@ namespace AfterHours
             float lift{}, target{}, clock{};
             double tick{};
             bool tour{}, moved{}, cut{true};
+            Antialias aa{};
 
             Player(const Options& o, const S::Document& document) : options(o), scene(document) { Reset(); }
 
@@ -281,6 +332,7 @@ namespace AfterHours
                 camera = scene.landscape.CameraAt(tick);
                 clock = float(tick / 60);
                 tour = options.tour;
+                aa = options.frame.aa;
                 cut = true;
                 power = options.power;
                 target = lift = options.frame.shutter;
@@ -317,7 +369,9 @@ namespace AfterHours
                         tick = 0;
                     }
                 }
-                if (input.Pressed(Key::O))
+                if (input.Pressed(Key::F4))
+                    aa = aa == Antialias::Supersample ? Antialias::Off : Antialias(unsigned(aa) + 1);
+                if (!options.settings.lab && input.Pressed(Key::O))
                     target = target > Lift / 2 ? 0 : Lift;
                 if (input.Pressed(Key::L))
                     moved = !moved;
@@ -368,6 +422,9 @@ namespace AfterHours
                     lift += std::clamp(target - lift, -dt * 1.5f, dt * 1.5f);
                 }
                 Frame frame = options.frame;
+                frame.aa = aa;
+                if (options.settings.lab && moved)
+                    frame.ballX = -frame.ballX;
                 frame.eye = {camera.x, camera.y, camera.z};
                 frame.forward = Forward(camera);
                 frame.tanHalfFov = std::tan(.5f * camera.fov);
@@ -383,7 +440,7 @@ namespace AfterHours
                 {
                     if (power == Power::Blackout || (power == Power::Emergency && l.circuit != 3))
                         l.enabled = false;
-                    if (moved && l.id == 5)
+                    if (!options.settings.lab && moved && l.id == 5)
                         l.position[0] += 1.4f;
                 }
                 if (animate)
@@ -408,6 +465,21 @@ namespace AfterHours
             }
         };
 
+        auto AaName(Antialias aa) -> const char*
+        {
+            switch (aa)
+            {
+            case Antialias::Spatial:
+                return "SPATIAL";
+            case Antialias::Quality:
+                return "150%";
+            case Antialias::Supersample:
+                return "200%";
+            default:
+                return "OFF";
+            }
+        }
+
         void Summary(const Stats& s, unsigned rebuilds)
         {
             const auto& l = s.local;
@@ -417,12 +489,13 @@ namespace AfterHours
                       << l.shadowed << " shadowed, " << l.unshadowed << " unshadowed, " << l.faces << " faces, "
                       << l.redrawn << " redrawn, " << l.draws << " shadow draws, " << l.triangles
                       << " shadow triangles, " << l.atlasBytes << " atlas bytes | " << s.bounced << " indirect, "
-                      << s.rays << " rays, " << rebuilds << " probe updates\n";
+                      << s.rays << " rays, " << s.peakBounce << " peak per cell, " << s.clippedCells
+                      << " clipped cells, " << rebuilds << " probe updates\n";
         }
 
         void Capture(G::Device& gpu, const Options& o, Player& player, const Path& directory)
         {
-            Renderer renderer(gpu, G::Format::RGBA8, directory);
+            Renderer renderer(gpu, G::Format::RGBA8, directory, o.settings);
             const auto target =
                 Require(gpu.CreateTexture({o.width, o.height, G::Format::RGBA8, "After Hours capture"}));
             const auto pitch = [&](unsigned bytes) { return (o.width * bytes + 255) & ~255u; };
@@ -432,6 +505,27 @@ namespace AfterHours
             };
             const auto rgb = o.capture.empty() ? G::Buffer{} : readback(4);
             const auto linear = o.linear.empty() ? G::Buffer{} : readback(8);
+            const auto writeFrame = [&](std::ostream& out, G::Buffer data, unsigned bytes) {
+                if (bytes == 4)
+                    out << "P6\n" << o.width << ' ' << o.height << "\n255\n";
+                std::vector<char> pixels(std::size_t(pitch(bytes)) * o.height);
+                Require(gpu.Read(data, 0, std::as_writable_bytes(std::span(pixels))));
+                for (unsigned y = 0; y < o.height; ++y)
+                {
+                    char* row = pixels.data() + std::size_t(y) * pitch(bytes);
+                    if (bytes == 4)
+                        for (unsigned x = 1; x < o.width; ++x)
+                            for (unsigned c = 0; c < 3; ++c)
+                                row[x * 3 + c] = row[x * 4 + c];
+                    out.write(row, o.width * (bytes == 4 ? 3 : bytes));
+                }
+            };
+            std::ofstream sequence;
+            if (o.sequence)
+            {
+                sequence.exceptions(std::ios::failbit | std::ios::badbit);
+                sequence.open(o.capture, std::ios::binary);
+            }
             Stats stats;
             unsigned rebuilds{};
             const bool timed = o.profile && gpu.Info().gpuTimestamps;
@@ -447,9 +541,15 @@ namespace AfterHours
             {
                 const bool last = i + 1 == frames;
                 const auto frame = player.Next(1.f / 60, float(o.width) / o.height, i);
-                stats = renderer.Draw(frame, target, o.width, o.height, {0, 0, o.width, o.height},
-                                      i ? G::Access::ColorAttachment : G::Access::Undefined, last ? rgb : G::Buffer{},
-                                      pitch(4), false, last ? linear : G::Buffer{});
+                stats = renderer.Draw(
+                    frame, target, o.width, o.height, {0, 0, o.width, o.height},
+                    i ? (o.sequence ? G::Access::CopySource : G::Access::ColorAttachment) : G::Access::Undefined,
+                    (last || o.sequence) ? rgb : G::Buffer{}, pitch(4), false, last ? linear : G::Buffer{});
+                if (o.sequence)
+                {
+                    renderer.Drain();
+                    writeFrame(sequence, rgb, 4);
+                }
                 rebuilds += stats.rebuilt;
                 flush();
             }
@@ -462,23 +562,17 @@ namespace AfterHours
                     return;
                 std::ofstream out(path, std::ios::binary);
                 out.exceptions(std::ios::failbit | std::ios::badbit);
-                if (bytes == 4)
-                    out << "P6\n" << o.width << ' ' << o.height << "\n255\n";
-                std::vector<char> pixels(std::size_t(pitch(bytes)) * o.height);
-                Require(gpu.Read(data, 0, std::as_writable_bytes(std::span(pixels))));
-                for (unsigned y = 0; y < o.height; ++y)
-                {
-                    char* row = pixels.data() + std::size_t(y) * pitch(bytes);
-                    if (bytes == 4)
-                        for (unsigned x = 1; x < o.width; ++x)
-                            for (unsigned c = 0; c < 3; ++c)
-                                row[x * 3 + c] = row[x * 4 + c];
-                    out.write(row, o.width * (bytes == 4 ? 3 : bytes));
-                }
+                writeFrame(out, data, bytes);
                 out.close();
                 Require(gpu.Destroy(data));
             };
-            save(o.capture, rgb, 4);
+            if (o.sequence)
+            {
+                sequence.close();
+                Require(gpu.Destroy(rgb));
+            }
+            else
+                save(o.capture, rgb, 4);
             save(o.linear, linear, 8);
             Require(gpu.Destroy(target));
             Summary(stats, rebuilds);
@@ -531,7 +625,7 @@ namespace AfterHours
         void Window(G::Device& gpu, const Options& o, Player& player, const Path& directory)
         {
             P::Window::UseMonitorScale();
-            P::Window window(o.width, o.height, "After Hours   /   WASD QE fly   RMB look   T tour   F3 stats");
+            P::Window window(o.width, o.height, "After Hours   /   WASD QE fly   RMB look   T tour   F3 stats   F4 AA");
             const auto native = window.Native();
             G::NativeWindow handle{native.system == P::WindowSystem::Win32 ? G::WindowSystem::Win32
                                                                            : G::WindowSystem::Xcb,
@@ -594,7 +688,7 @@ namespace AfterHours
                 }
                 if (!renderer)
                 {
-                    renderer = std::make_unique<Renderer>(gpu, image->desc.format, directory);
+                    renderer = std::make_unique<Renderer>(gpu, image->desc.format, directory, o.settings);
                     last = Clock::now();
                 }
                 if (o.benchmark && frames == Warmup && gpu.Info().gpuTimestamps)
@@ -620,10 +714,12 @@ namespace AfterHours
                          keys.Pressed(Key::Digit5)))
                     {
                         const auto& light = player.active[player.selected];
-                        const std::string title = "After Hours   /   T tour   O shutter   1-5 circuits   Tab select   "
-                                                  "Space switch   /   Light " +
-                                                  std::to_string(light.id) + "   Circuit " +
-                                                  std::to_string(light.circuit) + (light.enabled ? "   ON" : "   OFF");
+                        const std::string title =
+                            std::string(o.settings.lab ? "Colour lab   /   L move ball   Space lamp   F4 AA"
+                                                       : "After Hours   /   T tour   O shutter   L cart   1-5 circuits "
+                                                         "  Tab select   Space switch   F4 AA") +
+                            "   /   Light " + std::to_string(light.id) + "   Circuit " + std::to_string(light.circuit) +
+                            (light.enabled ? "   ON" : "   OFF");
                         window.SetTitle(title.c_str());
                     }
                     std::vector<std::string> details;
@@ -635,6 +731,9 @@ namespace AfterHours
                                           std::to_string(l.redrawn));
                         details.push_back("BOUNCE " + std::to_string(stats.bounced) + "  RAYS " +
                                           std::to_string(stats.rays));
+                        details.push_back(std::string("AA ") + AaName(frame.aa) +
+                                          (o.settings.compute || !gpu.Info().rayQueries ? "  COMPUTE" : "  HW") +
+                                          "  BOUNCES " + std::to_string(frame.bounces));
                         details.push_back("DRAWS " + std::to_string(stats.draws) + "  TRI " +
                                           std::to_string(stats.triangles));
                     }
@@ -694,12 +793,14 @@ namespace AfterHours
 #else
         auto gpu = Require(G::Vulkan::CreateDevice(o.device));
 #endif
+        if (o.requireHardware && !gpu->Info().rayQueries)
+            throw std::runtime_error("Requested hardware ray queries are unavailable");
         std::cout << "After Hours | " << gpu->Info().adapter << " | "
                   << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | "
                   << NGIN::Renderer::ToneName(o.frame.display.post.tone) << " | "
                   << (o.frame.brute ? "brute force" : "clustered")
-                  << (gpu->Info().rayQueries ? " | ray queries" : " | direct and screen reflections only")
-                  << (o.frame.supersample ? " | 4 samples" : " | native") << '\n';
+                  << (gpu->Info().rayQueries && !o.settings.compute ? " | ray queries" : " | compute traversal")
+                  << " | AA " << AaName(o.frame.aa) << " | " << o.frame.bounces << " diffuse passes" << '\n';
         if (o.device.presentation)
             Window(*gpu, o, player, directory);
         else

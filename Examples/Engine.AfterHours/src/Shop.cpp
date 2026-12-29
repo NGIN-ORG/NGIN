@@ -104,7 +104,8 @@ namespace AfterHours
             std::filesystem::path directory;
             std::map<std::string, Asset> assets;
             std::map<unsigned, std::vector<unsigned>> groups;
-            std::vector<Vec> moving;
+            std::vector<Vec> moving, cartCasters;
+            std::vector<Hit> cartHits;
 
             auto Load(const std::string& id) -> const Asset&
             {
@@ -134,7 +135,13 @@ namespace AfterHours
                 {
                     group.push_back(base + i);
                     if (tag[3] < 0)
+                    {
+                        const Vec p = vertices[base + i].position;
+                        if (!tag[1])
+                            cartCasters.push_back(p);
+                        shop.cartTriangles.push_back(p);
                         continue;
+                    }
                     if (tag[3])
                     {
                         const auto& position = vertices[base + i].position;
@@ -150,7 +157,7 @@ namespace AfterHours
                         shop.triangles.push_back(vertices[base + i].position);
                     }
                 }
-                if (tag[3])
+                if (tag[3] > 0)
                     return; // the moving curtain is intersected analytically
                 for (unsigned i = 0; i < indices.size(); i += 3)
                 {
@@ -170,8 +177,9 @@ namespace AfterHours
                     const auto color = [&](int j) {
                         return std::pow(m.maps[0][offset + j] / 255.f, 2.2f) * (1 - m.maps[2][offset + 2] / 255.f);
                     };
-                    shop.hits.push_back({{n[0], n[1], n[2], tag[1]},
-                                         {color(0), color(1), color(2), tag[2] * m.maps[2][offset + 3] / 255.f}});
+                    (tag[3] < 0 ? cartHits : shop.hits)
+                        .push_back({{n[0], n[1], n[2], tag[1]},
+                                    {color(0), color(1), color(2), tag[2] * m.maps[2][offset + 3] / 255.f}});
                 }
             }
 
@@ -267,7 +275,65 @@ namespace AfterHours
                     {(lo[0] + hi[0]) * .5f, (lo[1] + hi[1]) * .5f, (lo[2] + hi[2]) * .5f});
             }
             void Build();
+            void Lab(bool neutral);
         };
+        // Open-front colour-bleeding control. Dimensions, albedo and emitter
+        // match tools/Cycles.py. It uses the same material, shadow and probe
+        // paths as the shop, including the independent translating mesh.
+        void Workshop::Lab(bool neutral)
+        {
+            const auto swatch = [&](const char* name, unsigned char r, unsigned char g, unsigned char b,
+                                    unsigned char rough = 209, unsigned char metal = 0) {
+                unsigned id = unsigned(shop.materials.size());
+                Material m{1, 1};
+                m.maps[0] = {r, g, b, 255};
+                m.maps[1] = {128, 128, 255, 255};
+                m.maps[2] = {255, rough, metal, 0};
+                shop.materials.push_back(std::move(m));
+                assets.emplace(name, Asset{id});
+                return id;
+            };
+            swatch("white", 214, 214, 214);
+            swatch("red", 181, 47, 37);
+            swatch("green", 47, 157, 72);
+            Panel("white", 1, {-2, 0, -2}, {2, 0, 2});
+            Panel("white", 1, {-2, 3.5f, -2}, {2, 3.5f, 2});
+            Panel("white", 1, {-2, 0, -2}, {2, 3.5f, -2});
+            Panel("red", 1, {-2, 0, -2}, {-2, 3.5f, 2});
+            Panel("green", 1, {2, 0, -2}, {2, 3.5f, 2});
+            const auto sphere = [&](Vec center, float radius, unsigned material, bool movable) {
+                constexpr unsigned slices = 96, rows = slices / 2;
+                std::vector<unsigned> indices;
+                const unsigned base = unsigned(shop.vertices.size());
+                for (unsigned y = 0; y <= rows; ++y)
+                {
+                    float v = float(y) / rows;
+                    float a = Pi * v;
+                    for (unsigned x = 0; x < slices; ++x)
+                    {
+                        float u = float(x) / slices;
+                        float b = 2 * Pi * u;
+                        Vec n{std::sin(a) * std::cos(b), std::cos(a), std::sin(a) * std::sin(b)};
+                        Vec p = center;
+                        for (int i = 0; i < 3; ++i)
+                            p[i] += radius * n[i];
+                        shop.vertices.push_back({p, n, u, v, {0, 0, 0, movable ? -1.f : 0.f}});
+                        if (y == rows)
+                            continue;
+                        const unsigned k = y * slices + x, l = y * slices + (x + 1) % slices;
+                        if (y)
+                            indices.insert(indices.end(), {k, l, k + slices});
+                        if (y + 1 < rows)
+                            indices.insert(indices.end(), {l, l + slices, k + slices});
+                    }
+                }
+                Add(material, indices, base, center);
+            };
+            sphere({-.52f, .62f, .48f}, .62f, swatch("ball", 220, neutral ? 220 : 32, neutral ? 220 : 28), true);
+            sphere({.88f, .55f, -.56f}, .55f, swatch("polished", 200, 200, 200, 41, 255), false);
+            sphere({-1.11f, .40f, -1.05f}, .40f, swatch("rough", 200, 200, 200, 161, 255), false);
+        }
+
         void Workshop::Build()
         {
             constexpr auto brick = "factory_brick", concrete = "dirty_concrete", iron = "rusty_painted_metal";
@@ -429,12 +495,18 @@ namespace AfterHours
         }
     } // namespace
 
-    Shop::Shop(const std::filesystem::path& directory)
+    Shop::Shop(const std::filesystem::path& directory, Settings settings)
     {
         Workshop workshop{*this, directory};
-        workshop.Build();
+        if (settings.lab)
+            workshop.Lab(settings.neutralBall);
+        else
+            workshop.Build();
+        hits.insert(hits.end(), workshop.cartHits.begin(), workshop.cartHits.end());
         shutterStart = unsigned(casters.size());
         casters.insert(casters.end(), workshop.moving.begin(), workshop.moving.end());
+        cartStart = unsigned(casters.size());
+        casters.insert(casters.end(), workshop.cartCasters.begin(), workshop.cartCasters.end());
         for (auto& [mat, group] : workshop.groups)
         {
             opaque.push_back({unsigned(indices.size()), unsigned(group.size()), mat});

@@ -26,6 +26,8 @@
   <Build Conventions="false">
     <Source Include="src/Shop.cpp" />
     <Source Include="src/Renderer.cpp" />
+    <Source Include="src/Software.cpp" />
+    <Source Include="src/ProbeGrid.cpp" />
     <Source Include="src/main.cpp" />
   </Build>
   <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
@@ -36,6 +38,7 @@
     <Directory From="../../build/m89/assets" To="assets" />
     <Directory From="content/signs" To="signs" />
     <File From="content/source/NOTICE.txt" To="NOTICE.txt" />
+    <File From="content/bleed.scene.json" To="bleed.scene.json" />
     <File From="content/after-hours.scene.json" To="after-hours.scene.json" />
     <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />
     <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />

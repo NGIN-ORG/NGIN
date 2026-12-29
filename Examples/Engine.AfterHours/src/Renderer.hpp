@@ -7,26 +7,39 @@ namespace AfterHours
 {
     namespace G = NGIN::Graphics;
     using Vec = std::array<float, 3>;
+    enum class Antialias
+    {
+        Off,
+        Spatial,
+        Quality,
+        Supersample
+    };
+    struct Settings
+    {
+        bool compute{}, lab{}, neutralBall{};
+    };
     struct Frame
     {
         Vec eye{}, forward{0, 0, -1};
         float tanHalfFov{.55f}, time{}, shutter{};
         std::span<const NGIN::Scene::Light> lights;
         NGIN::Renderer::DisplaySettings display{};
-        unsigned shadows{8}, bounceLights{8}, rays{64};
-        bool supersample{}, brute{}, reflections{true}, fog{true}, glass{true};
+        unsigned shadows{8}, bounceLights{512}, rays{64}, bounces{2};
+        Antialias aa{Antialias::Spatial};
+        float ballX{-.52f};
+        bool brute{}, reflections{true}, fog{true}, glass{true};
     };
     struct Stats
     {
         NGIN::Renderer::LightStats local;
-        unsigned triangles{}, draws{}, bounced{}, rays{};
+        unsigned triangles{}, draws{}, bounced{}, rays{}, peakBounce{}, clippedCells{};
         std::uint64_t textureBytes{};
         bool rebuilt{};
     };
     class Renderer
     {
       public:
-        Renderer(G::Device& gpu, G::Format format, const std::filesystem::path& directory);
+        Renderer(G::Device& gpu, G::Format format, const std::filesystem::path& directory, Settings settings = {});
         ~Renderer();
         auto Draw(const Frame& frame, G::Texture target, unsigned width, unsigned height, G::Rect viewport,
                   G::Access before = G::Access::ColorAttachment, G::Buffer readback = {}, unsigned pitch = 0,
