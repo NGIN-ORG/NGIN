@@ -4,8 +4,9 @@
 [Windows experiments and screenshots](../journal/pre-m9.md)
 
 **Follow-up.** [M8.7 results and screenshots](../journal/m87.md) cover
-steps 1–3. The measurements and implementation links below describe the
-original review. Steps 4 and 5 remain proposals.
+steps 1–3. [M8.8](../journal/m88.md) covers the sun shadow study in step 4.
+The measurements and implementation links below describe the original
+review. Step 5 remains a proposal.
 
 **Recommendation.** Keep M8.6.3b surface GI. First fix misleading diagnostics
 and invisible edits. Make everyday navigation comfortable and improve sun

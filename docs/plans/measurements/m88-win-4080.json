@@ -1,0 +1,822 @@
+{
+  "milestone": "M8.8",
+  "date": "2026-12-29",
+  "revision": "6da2bc9",
+  "machine": "Windows 11 x64, i7-13700KF, NVIDIA RTX 4080, 32.0.16.1742, clang-cl Release",
+  "sha256": {
+    "NGIN-M8.8-Windows-x64.zip": "76d3cf028b053f65cc4aeb7b4013d2668b26e464b9299fc85f43495e92e4ccfa",
+    "Review/bin/Engine.Meadow.exe": "9fa56836d705b968662112707be8b8800f0012c18180adb49dfaa9574a2e491c",
+    "Review/bin/NGIN.Editor.exe": "3139cfe7792a9bde2a02956d3b6543d2dc4bd5180473bc21519cbf9c442173de",
+    "Review/plugins/Meadow.Preview.dll": "3dadb82495bedcc4d7cd3a07cc9f27e1cb7640e6dc43fb0d94f4502a601364bc",
+    "Review/content.ngap": "beb4e51e925ac7f683fd205b433602b804e40115b20ba2b2fd39cdd512cd1341",
+    "Review/trees.bin": "cfdaabf8f7a7375722d20c25cd93c29c40dd876c9faab96c5b6267319d885f6d",
+    "Review/sponza.bin": "45cc530d96f987962d95e6bf1ae4ba09020376e3af80b8ae7b45934d23b67d9b",
+    "Review/chapel.bin": "c2c8e28772f47bd5e98ad31e0b9f590a1584414a261e636b8a2b49981df15d85",
+    "../m87/Review/bin/Engine.Meadow.exe": "dfeb0218839698aaf0333faaeb1be8657b84cb880256a108d43c31aae88eb70b"
+  },
+  "method": {
+    "output": "build/m88/<run>.csv and <run>.csv.gpu.csv in the local workspace",
+    "fixed": "--world reach --gi surface --gpu-timings --width 2560 --height 1440",
+    "arguments": "--<api> --shot <shot> --benchmark <frames> --trace <output> <extra>",
+    "warmup": 8,
+    "units": "Milliseconds. Nearest-rank Present percentiles. GPU is the median sum of all GPU pass durations per measured frame. Pass entries are individual medians. First100 is p95 of the first 100 measured intervals.",
+    "api": "hardware ray queries, balanced GI, default quality, overlay off",
+    "initialTrailOrder": [
+      "old-a",
+      "auto-a",
+      "auto-b",
+      "old-b",
+      "old-c",
+      "auto-c"
+    ],
+    "trailOrder": [
+      "old-newa",
+      "sort-a",
+      "sort-b",
+      "old-newb",
+      "old-newc",
+      "sort-c"
+    ],
+    "excluded": "Concurrent M8.7 editor session, preliminary shader profiles and one window resize abort are excluded. Both flight variants include their opening intervals."
+  },
+  "runs": {
+    "old-newa": {
+      "p50": 9.4174,
+      "p95": 10.6833,
+      "p99": 12.243,
+      "gpu": 9.3079,
+      "passes": {
+        "Uploads": 0.0319,
+        "Near shadow": 0.4782,
+        "Far shadow": 0.6175,
+        "Atmosphere": 0.1464,
+        "Reflection": 0.8847,
+        "Direct lighting": 4.8148,
+        "GI surface cache": 1.7377,
+        "Meadow presentation": 0.2867
+      },
+      "first100": 10.6833,
+      "frames": 360,
+      "fps": 106.223,
+      "over16_67": 0,
+      "peak": 13.0307,
+      "presentSha256": "a17550d77464ac7dd9218198972d8e1d6fb8b2696bfbbbd5baa47b6eb4ae4ba7",
+      "gpuSha256": "2273e63095ca594863295724e0a469fd7c38cf856447ad30481a6739ce72ca97",
+      "detailSamples": 0,
+      "allSamples": 2944,
+      "source": "13e7465",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": ""
+    },
+    "sort-a": {
+      "p50": 7.2022,
+      "p95": 8.5558,
+      "p99": 11.2031,
+      "gpu": 7.0657,
+      "passes": {
+        "Uploads": 0.0319,
+        "Detail shadow": 0.1905,
+        "Near shadow": 0.3881,
+        "Far shadow": 0.597,
+        "Atmosphere": 0.1475,
+        "Reflection": 0.7916,
+        "Direct lighting": 2.4955,
+        "GI surface cache": 1.707,
+        "Meadow presentation": 0.1966
+      },
+      "first100": 10.2815,
+      "frames": 360,
+      "fps": 136.841,
+      "over16_67": 0,
+      "peak": 12.6681,
+      "presentSha256": "a5b2dcde505a1770a5c5b2cdf2d2d7d035783fe90b358870b1764485a5c25e27",
+      "gpuSha256": "8fe10853b293b7d2e2c72ca3b6442773df0339600beb79d752cc7f9b99f1e30f",
+      "detailSamples": 360,
+      "allSamples": 3312,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": ""
+    },
+    "sort-b": {
+      "p50": 7.2662,
+      "p95": 8.8403,
+      "p99": 10.9252,
+      "gpu": 7.1473,
+      "passes": {
+        "Uploads": 0.0321,
+        "Detail shadow": 0.1905,
+        "Near shadow": 0.386,
+        "Far shadow": 0.597,
+        "Atmosphere": 0.1454,
+        "Reflection": 0.7916,
+        "Direct lighting": 2.5672,
+        "GI surface cache": 1.6988,
+        "Meadow presentation": 0.1976
+      },
+      "first100": 9.411,
+      "frames": 360,
+      "fps": 137.5,
+      "over16_67": 0,
+      "peak": 14.1629,
+      "presentSha256": "df20580df7654b479d375e2ecc1dd8fda1e8d757ba5d35949688f3153bb26ef0",
+      "gpuSha256": "dd55edc8e897d6c44f2eaddb937b76c4f74d553da5c3223ff5a03f84995f7337",
+      "detailSamples": 360,
+      "allSamples": 3312,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": ""
+    },
+    "old-newb": {
+      "p50": 9.3907,
+      "p95": 10.5438,
+      "p99": 12.3647,
+      "gpu": 9.2622,
+      "passes": {
+        "Uploads": 0.0318,
+        "Near shadow": 0.4803,
+        "Far shadow": 0.6185,
+        "Atmosphere": 0.1475,
+        "Reflection": 0.8878,
+        "Direct lighting": 4.8015,
+        "GI surface cache": 1.7469,
+        "Meadow presentation": 0.2826
+      },
+      "first100": 11.0823,
+      "frames": 360,
+      "fps": 106.766,
+      "over16_67": 0,
+      "peak": 13.099,
+      "presentSha256": "0da1c3157ac783e99e9de02d5aa88959627260708c53843fca0d9f175e426ca3",
+      "gpuSha256": "c1fe9f9a2d46159d38cb47471d72e896bc575f00693053c9fcfd449a500e94bb",
+      "detailSamples": 0,
+      "allSamples": 2944,
+      "source": "13e7465",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": ""
+    },
+    "old-newc": {
+      "p50": 9.3529,
+      "p95": 10.9572,
+      "p99": 12.9563,
+      "gpu": 9.2349,
+      "passes": {
+        "Uploads": 0.0319,
+        "Near shadow": 0.4803,
+        "Far shadow": 0.6205,
+        "Atmosphere": 0.1475,
+        "Reflection": 0.8868,
+        "Direct lighting": 4.82,
+        "GI surface cache": 1.6988,
+        "Meadow presentation": 0.2867
+      },
+      "first100": 11.3384,
+      "frames": 360,
+      "fps": 107.133,
+      "over16_67": 0,
+      "peak": 15.7102,
+      "presentSha256": "4f9eedbd673d6b3eb6afe796a856fcc4eb9454ffd94f1c0b146315c33fbec058",
+      "gpuSha256": "883fd485e80bc7c37f14f43821fc50ff13f69ea3cca245ae3de8ce2b970d6801",
+      "detailSamples": 0,
+      "allSamples": 2944,
+      "source": "13e7465",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": ""
+    },
+    "sort-c": {
+      "p50": 7.2995,
+      "p95": 8.6559,
+      "p99": 10.514,
+      "gpu": 7.1935,
+      "passes": {
+        "Uploads": 0.0319,
+        "Detail shadow": 0.1884,
+        "Near shadow": 0.3871,
+        "Far shadow": 0.597,
+        "Atmosphere": 0.1464,
+        "Reflection": 0.7895,
+        "Direct lighting": 2.5979,
+        "GI surface cache": 1.7111,
+        "Meadow presentation": 0.1976
+      },
+      "first100": 8.5369,
+      "frames": 360,
+      "fps": 136.068,
+      "over16_67": 0,
+      "peak": 11.2582,
+      "presentSha256": "a87e18c63792db38ba80e2638f76fe3e1a4b75ba219862a69bd8ab0e23389d59",
+      "gpuSha256": "f37cef7ca49c20b4677dfbcfa79805c887b093657b3797066ab4a84eec71ff89",
+      "detailSamples": 360,
+      "allSamples": 3312,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": ""
+    },
+    "classic-sorted": {
+      "p50": 6.8489,
+      "p95": 8.464,
+      "p99": 11.2091,
+      "gpu": 6.7745,
+      "passes": {
+        "Uploads": 0.0319,
+        "Near shadow": 0.4004,
+        "Far shadow": 0.599,
+        "Atmosphere": 0.1475,
+        "Reflection": 0.7619,
+        "Direct lighting": 2.3583,
+        "GI surface cache": 1.708,
+        "Meadow presentation": 0.1966
+      },
+      "first100": 8.7518,
+      "frames": 360,
+      "fps": 144.527,
+      "over16_67": 0,
+      "peak": 13.0047,
+      "presentSha256": "2bca52849627cadbaf6378a07126f50802d01b5ad54b2a5cd75d7b3bd2c873db",
+      "gpuSha256": "11039b31c38ff6b01d2039ec8367ec8d753099fee305d74217b90e14458cf792",
+      "detailSamples": 0,
+      "allSamples": 2944,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "--sun-map classic"
+    },
+    "soft-sorted": {
+      "p50": 7.952,
+      "p95": 9.7487,
+      "p99": 12.2212,
+      "gpu": 7.8753,
+      "passes": {
+        "Uploads": 0.032,
+        "Detail shadow": 0.1874,
+        "Near shadow": 0.385,
+        "Far shadow": 0.597,
+        "Atmosphere": 0.1444,
+        "Reflection": 0.7875,
+        "Direct lighting": 3.3341,
+        "GI surface cache": 1.8135,
+        "Meadow presentation": 0.1987
+      },
+      "first100": 10.8648,
+      "frames": 360,
+      "fps": 124.653,
+      "over16_67": 0,
+      "peak": 13.9433,
+      "presentSha256": "85e4751ccd549a0a8995cae136ed4f9c4c8d6790fb1e4168d6f164b53e788676",
+      "gpuSha256": "e4360036805dfc6634d4a2e16c259f72ba4787810c57091a251ece3a8ea3ea85",
+      "detailSamples": 360,
+      "allSamples": 3312,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "--sun-map soft"
+    },
+    "contact-sorted": {
+      "p50": 7.3842,
+      "p95": 9.838,
+      "p99": 11.1398,
+      "gpu": 7.3314,
+      "passes": {
+        "Uploads": 0.032,
+        "Detail shadow": 0.1894,
+        "Near shadow": 0.3871,
+        "Far shadow": 0.598,
+        "Atmosphere": 0.1464,
+        "Reflection": 0.7916,
+        "Direct lighting": 2.6522,
+        "GI surface cache": 1.7367,
+        "Meadow presentation": 0.1987
+      },
+      "first100": 9.9451,
+      "frames": 360,
+      "fps": 133.343,
+      "over16_67": 1,
+      "peak": 28.2037,
+      "presentSha256": "a379074d3ca919fe4ebe4a129c2a908f3dc7ba470717e003a41b009c4519cfe5",
+      "gpuSha256": "46c66bf4c0a01b25c26ff231c06a75669be306d67394cd57c44c3529414788b1",
+      "detailSamples": 360,
+      "allSamples": 3312,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "--contact-trace"
+    },
+    "morph-sorted": {
+      "p50": 7.8076,
+      "p95": 9.9331,
+      "p99": 11.627,
+      "gpu": 7.627,
+      "passes": {
+        "Uploads": 0.0321,
+        "Detail shadow": 0.1894,
+        "Near shadow": 0.385,
+        "Far shadow": 0.599,
+        "Atmosphere": 0.1454,
+        "Reflection": 0.7895,
+        "Direct lighting": 2.7177,
+        "GI surface cache": 1.9804,
+        "Meadow presentation": 0.2253
+      },
+      "first100": 10.6755,
+      "frames": 360,
+      "fps": 128.359,
+      "over16_67": 0,
+      "peak": 12.9326,
+      "presentSha256": "294cfbcbe9030fd66e638a53bae670f0cfe60a8ee8bb514d7cc129529ecf45a4",
+      "gpuSha256": "9835ca8a45564cf97cfb11ab74fc916b604634b4047757a177a93d2a237c46ad",
+      "detailSamples": 360,
+      "allSamples": 3312,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "--aa morph"
+    },
+    "flight-d3d12": {
+      "p50": 9.6578,
+      "p95": 16.9909,
+      "p99": 18.4737,
+      "gpu": 9.4934,
+      "passes": {
+        "Uploads": 0.0252,
+        "Detail shadow": 0.0492,
+        "Near shadow": 0.1679,
+        "Far shadow": 0.5919,
+        "Atmosphere": 0.0594,
+        "Reflection": 1.2308,
+        "Direct lighting": 6.1491,
+        "GI surface cache": 0.342,
+        "Meadow presentation": 0.3328
+      },
+      "first100": 19.8662,
+      "frames": 10000,
+      "fps": 100.332,
+      "over16_67": 601,
+      "peak": 23.4856,
+      "presentSha256": "040dc5a70199e0a17f14d3db52abb68b73b552bdd827828e783bb1b4e5d09807",
+      "gpuSha256": "4231a95f78ad1cdba5600bd03520d6eee7e85bfc0a5767afaf46b86baf8e783d",
+      "detailSamples": 10000,
+      "allSamples": 90072,
+      "openingTenthInWorst5Percent": 495,
+      "source": "7190c93",
+      "api": "D3D12",
+      "shot": "flight",
+      "extra": ""
+    },
+    "flight-vulkan": {
+      "p50": 11.3298,
+      "p95": 18.5189,
+      "p99": 19.6601,
+      "gpu": 11.174,
+      "passes": {
+        "Uploads": 0.0392,
+        "Detail shadow": 0.0478,
+        "Near shadow": 0.1795,
+        "Far shadow": 0.5713,
+        "Atmosphere": 0.0624,
+        "Reflection": 1.6253,
+        "Direct lighting": 7.2022,
+        "GI surface cache": 0.2724,
+        "Meadow presentation": 0.3187
+      },
+      "first100": 20.0234,
+      "frames": 2000,
+      "fps": 87.393,
+      "over16_67": 171,
+      "peak": 21.961,
+      "presentSha256": "2abad9413e807faccf3a62f7223830f91ce2a80a517da5d2e4ba86add7be0e6a",
+      "gpuSha256": "60de4c54bfa80c1411024df02a585d69e58941eb0cce2fe7b610d12bd2ab30fa",
+      "detailSamples": 2000,
+      "allSamples": 18072,
+      "openingTenthInWorst5Percent": 100,
+      "source": "7190c93",
+      "api": "Vulkan",
+      "shot": "flight",
+      "extra": ""
+    },
+    "sorted-flight-d3d12": {
+      "p50": 8.9723,
+      "p95": 12.2889,
+      "p99": 13.5863,
+      "gpu": 8.9876,
+      "passes": {
+        "Uploads": 0.0253,
+        "Detail shadow": 0.0492,
+        "Near shadow": 0.1597,
+        "Far shadow": 0.5868,
+        "Atmosphere": 0.0635,
+        "Reflection": 1.1377,
+        "Direct lighting": 5.6924,
+        "GI surface cache": 0.341,
+        "Meadow presentation": 0.3338
+      },
+      "first100": 11.5169,
+      "frames": 10000,
+      "fps": 114.642,
+      "over16_67": 5,
+      "peak": 17.8909,
+      "presentSha256": "61462a7fc5774cf9fad28d6dd14ff29d339bad39fa6d73b00689634aca6c22ff",
+      "gpuSha256": "533b614f028c9cb160f68ece8408211c113513f84f2063d929e07310854057c2",
+      "detailSamples": 10000,
+      "allSamples": 90072,
+      "openingTenthInWorst5Percent": 40,
+      "source": "6da2bc9",
+      "api": "D3D12",
+      "shot": "flight",
+      "extra": ""
+    },
+    "sorted-flight-vulkan": {
+      "p50": 10.5521,
+      "p95": 14.5299,
+      "p99": 16.3623,
+      "gpu": 10.4817,
+      "passes": {
+        "Uploads": 0.0393,
+        "Detail shadow": 0.0479,
+        "Near shadow": 0.1784,
+        "Far shadow": 0.5764,
+        "Atmosphere": 0.0622,
+        "Reflection": 1.487,
+        "Direct lighting": 6.934,
+        "GI surface cache": 0.2716,
+        "Meadow presentation": 0.3154
+      },
+      "first100": 12.1676,
+      "frames": 2000,
+      "fps": 95.171,
+      "over16_67": 19,
+      "peak": 20.9032,
+      "presentSha256": "0ad2ca72300a8cf606c857f6bed693e9909051ca12c1988ad2b1fb4b98c12214",
+      "gpuSha256": "0af41edf10d9cc45f4a0cae5ef700ee063d53dee3e19f2e054a7d6c679f1c046",
+      "detailSamples": 2000,
+      "allSamples": 18072,
+      "openingTenthInWorst5Percent": 0,
+      "source": "6da2bc9",
+      "api": "Vulkan",
+      "shot": "flight",
+      "extra": ""
+    },
+    "old-a": {
+      "source": "13e7465",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "",
+      "frames": 360,
+      "gpu": 9.2899,
+      "presentSha256": "972700e67d8289328e7ce3ece6bc497f0e17b1229e2aa8e0c50256c83590fa7e",
+      "gpuSha256": "5da4584bb1033684c4e64b4c3d8f4238ed524511cf0837d9a7741988c6a59217"
+    },
+    "auto-a": {
+      "source": "7190c93",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "",
+      "frames": 360,
+      "gpu": 10.09,
+      "presentSha256": "4fefdff25fd61d96727cb346c8a13adf6d9d5f2bba21b0fc98e9e99d95007760",
+      "gpuSha256": "58a4c121531fd0727103cb57230cd75a1e3ae6159a71d16af05202f4d002a5c1"
+    },
+    "auto-b": {
+      "source": "7190c93",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "",
+      "frames": 360,
+      "gpu": 10.216,
+      "presentSha256": "864ad3ce08389e4474a6073f2e135e2c429cf3ee0acc5df8f658fb54a0c3a89a",
+      "gpuSha256": "8ca7a82614cddb63ad22bf5efa1f97ed4105013ff21c36dd43ffdda6943b36d0"
+    },
+    "old-b": {
+      "source": "13e7465",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "",
+      "frames": 360,
+      "gpu": 9.3732,
+      "presentSha256": "33da1a7741fcc85f8707854d5c1a8dbe5031328b97c5c37057b21d0b07f58ec1",
+      "gpuSha256": "06513e491aeb7a2e3dab443f7ac701b6c48d2500fc63160214bedfe22beefb43"
+    },
+    "old-c": {
+      "source": "13e7465",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "",
+      "frames": 360,
+      "gpu": 9.2936,
+      "presentSha256": "312c45a1a89ae5756674fefc8a838f2bbc56bce0e5596153957fe4e1da4b84f7",
+      "gpuSha256": "f1db62606c0c07bdd44c0e57244cb4e87dd6aaf071a65805ac3d50715fe9e078"
+    },
+    "auto-c": {
+      "source": "7190c93",
+      "api": "D3D12",
+      "shot": "trail",
+      "extra": "",
+      "frames": 360,
+      "gpu": 10.1291,
+      "presentSha256": "a87198656f6aacbe47db18d824217b526ed180c7f586a635a6db854450246dfa",
+      "gpuSha256": "82afa7a9db3a63497cff03c5fad2d430d13cc228433609cba6631b6ab8bea742"
+    }
+  },
+  "measurements": {
+    "floor": "D3D12 and Vulkan direct-light 1280x720 paving crossings versus classic 8192, tests/Shadows.py",
+    "floorAbsoluteMedianP95Pixels": {
+      "classic": [
+        8.34,
+        11.85
+      ],
+      "split": [
+        0.28,
+        0.87
+      ],
+      "detail": [
+        0.28,
+        0.87
+      ]
+    },
+    "doorDirectMeanAbsRGB1_2_4_8": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "motion": {
+      "static": [
+        1.218,
+        1.216
+      ],
+      "wind": [
+        1.2575,
+        1.2554
+      ],
+      "cut": [
+        1.5951,
+        1.593
+      ],
+      "reverse": [
+        15.7325,
+        15.439
+      ],
+      "noTemporal": 0.2783,
+      "slow-raw": [
+        0.7321,
+        15.3898
+      ],
+      "slow-color": [
+        1.1631,
+        14.9669
+      ],
+      "wind-raw": [
+        2.0621,
+        11.5627
+      ],
+      "stair-raw": [
+        12.7445,
+        0.0
+      ],
+      "stair-sequence": [
+        3.3796,
+        4.5672
+      ],
+      "floor": [
+        69.6344,
+        2.9844,
+        1.3567,
+        2.5556,
+        1.6489,
+        0.9033
+      ],
+      "reversal": {
+        "reverse": [
+          2.4843,
+          6.3721,
+          7.3101,
+          6.6352
+        ],
+        "reverse-legacy": [
+          2.4324,
+          6.3017,
+          7.1652,
+          6.6156
+        ],
+        "stair-raw": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "stair-sequence": [
+          0.9437,
+          2.1732,
+          2.7733,
+          3.1963
+        ]
+      },
+      "reverseToNative": 6.5983,
+      "reverse-legacyToNative": 6.6535
+    },
+    "motionMethod": "D3D12 640x360 PPM. 8-bit Pillow L, mean absolute differences. static, wind, cut and reverse are the last eight adjacent deltas averaged, current and legacy. noTemporal uses the same window. Other pairs give mean adjacent and first vs last. floor samples x310..339 y310..339 before, +1/2/4/8/16 vs same-index open door. Reversal compares opposing frame pairs at offsets 0,1,3,7 about the midpoint. ToNative averages each of 24 frames against reverse-manual.",
+    "stillLumaDeltas": {
+      "trail-final vs v2-trail-final": 0.00214,
+      "v2-trail-ambient vs v2-mesh": 0.0,
+      "old-trail vs v2-trail-classic": 3.00722,
+      "control vs v2-control": 0.0,
+      "direct vs v2-direct": 0.06166,
+      "v2-control vs v2-direct": 2.21107,
+      "v2-tree-trace vs v2-trail-final": 0.39602,
+      "v2-direct vs v2-morph": 0.44821,
+      "v2-direct vs v2-native": 0.48919,
+      "sun-levels vs v2-sun-levels": 0.0
+    }
+  },
+  "captures": {
+    "v2-direct": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct",
+      "resolution": "1280x720",
+      "ppmSha256": "81e66de937ee3b69befea853725175aa138d5257641c211704e31c8558b1cee5"
+    },
+    "v2-control": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --sun-map classic",
+      "resolution": "1280x720",
+      "ppmSha256": "414589618b242fe0fde69020033e36400c5c3e906e7f4c29ba340f2dd4a9d2e5"
+    },
+    "v2-visibility": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --shadow-view visibility",
+      "resolution": "1280x720",
+      "ppmSha256": "3ac7f062912dfdfb21eaeea775c572c98543d622743bb2895b8ddece9cdbad58"
+    },
+    "v2-softened": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --shadow-view visibility --sun-map soft",
+      "resolution": "1280x720",
+      "ppmSha256": "5e0de64cf6daccb6b306eae9934408af3c02ed9fa3e206719f6cb432612e16f1"
+    },
+    "v2-trail-final": {
+      "flags": "--world reach --shot trail --gi surface --wind 0",
+      "resolution": "1280x720",
+      "ppmSha256": "33984e9f5072a9fde2bbe87a633dd75c4df07933c1c59d4a3d9075b663d97b3c"
+    },
+    "v2-trail-shadow": {
+      "flags": "--world reach --shot trail --wind 0 --shadow-view visibility",
+      "resolution": "1280x720",
+      "ppmSha256": "08a9d8f13fab5b929111ff0511110f013bc240052a3b8d838a37e778dbe10f4c"
+    },
+    "v2-sun-levels": {
+      "flags": "--world reach --shot trail --wind 0 --shadow-view levels",
+      "resolution": "1280x720",
+      "ppmSha256": "d1c4a73d4492c8034ff5c4d2307f4ea71e5ee587e342a39a11aae12936291160"
+    },
+    "v2-door-open": {
+      "flags": "--demo chapel --shot door --door 1 --azimuth 10 --elevation 24 --cloud 0.1",
+      "resolution": "1280x720",
+      "ppmSha256": "c77414eed7242f983ca402a1d5dbd7333dfa2eb482b8e4ed5a3c7f870968489b"
+    },
+    "v2-door-shut": {
+      "flags": "--demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud 0.1",
+      "resolution": "1280x720",
+      "ppmSha256": "8d2e4aeaae0c978d943889543cd7ca6a40a86166ff6f750b4555b369237d0703"
+    },
+    "v2-morph": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --aa morph",
+      "resolution": "1280x720",
+      "ppmSha256": "7daf52c39af3c0c4912cd1249a6d29e303e30a4cab3513787a80c124a9febf26"
+    },
+    "v2-native": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --aa native",
+      "resolution": "1280x720",
+      "ppmSha256": "c5b471dff25cefdcb6a4ef6f8ae9e52031454534b7cd7d10bec6b2263d8961ae"
+    },
+    "v2-tree-trace": {
+      "flags": "--world reach --shot trail --gi surface --wind 0 --contact-trace",
+      "resolution": "1280x720",
+      "ppmSha256": "eeb7e6e300a6f261cdb40e64cf22711692cba5328d3617117466d89420f5104d"
+    },
+    "v2-stair": {
+      "flags": "--demo chapel --shot exterior --elevation 14 --sun-map soft",
+      "resolution": "1280x720",
+      "ppmSha256": "7499c8cd9185a8213e90c0e70cce019d403da9a114e6a07d17a03d0a5924beca"
+    },
+    "v2-weight": {
+      "flags": "--world reach --shot trail --sequence 10 --history-view weight",
+      "resolution": "1280x720",
+      "ppmSha256": "9b26bf805afcd9ffc65953e7c5ab0c0440f1255696e3144cfe846b58ecaaabc3"
+    },
+    "v2-reject": {
+      "flags": "--world reach --shot trail --sequence 10 --history-view rejection --advance .25 --slide .33",
+      "resolution": "1280x720",
+      "ppmSha256": "5437e36c6f77b7beab8818e3424cb9ea1713038233763b77485d6fe2fa2b5f65"
+    },
+    "v2-trail-ambient": {
+      "flags": "--world reach --shot trail --wind 0",
+      "resolution": "1280x720",
+      "ppmSha256": "8375e10e8ebdad6f7b6dda764191fab9aeb1c31cbb9e86345424c75db63e7dcc"
+    },
+    "v2-trail-classic": {
+      "flags": "--world reach --shot trail --wind 0 --sun-map classic",
+      "resolution": "1280x720",
+      "ppmSha256": "47c7770e9bd61023d25cd6bd5d091edca25616a1e680e24cb8ccffd23bb0c69d"
+    },
+    "v2-sponza-classic": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --sun-map classic --shadow-view visibility",
+      "resolution": "1280x720",
+      "ppmSha256": "056dbe7b26d5c9f7d6278204dfb8df35675f240a220672332a402ad149e215fc"
+    },
+    "v2-mesh": {
+      "flags": "--world reach --shot trail --wind 0 --mesh",
+      "resolution": "1280x720",
+      "ppmSha256": "8375e10e8ebdad6f7b6dda764191fab9aeb1c31cbb9e86345424c75db63e7dcc"
+    },
+    "v2-door-reverse": {
+      "flags": "--demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud 0.1 --wind 0 --gi direct --shadow-view visibility --sequence 16 --switch-door",
+      "resolution": "1280x720",
+      "ppmSha256": "06e6fc4e521bd7a56b08483700e4700314b3d0c065805b6c4cd9b35c07f76a31"
+    },
+    "v2-static": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --wind 0",
+      "resolution": "640x360",
+      "ppmSha256": "b7e39d0b297a78b9be06f4936e3601159d217f676790579cd8e190b94149072a"
+    },
+    "v2-static-legacy": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --wind 0 --legacy-history",
+      "resolution": "640x360",
+      "ppmSha256": "0b35a5dbf9afe75db0a4049d9c5e089a2bbe99bad10e6039db17544b4e6c03b5"
+    },
+    "v2-wind": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --advance 0.4",
+      "resolution": "640x360",
+      "ppmSha256": "56e3d7f60e2603de61f30581b2eb9c1ca62250d8eef3b5e976e917e8119b4aa6"
+    },
+    "v2-wind-legacy": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --advance 0.4 --legacy-history",
+      "resolution": "640x360",
+      "ppmSha256": "7e3ee23c9e97c7c1d22744fda0d2fe3ed8fe5875d4ee915dbebf1d20ac646d95"
+    },
+    "v2-cut": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --turn 55 --sequence-path cut",
+      "resolution": "640x360",
+      "ppmSha256": "f61da4f5a85293c1342d1d453a1acef5f101e00329aa5f8752785d2fbc4b6f51"
+    },
+    "v2-cut-legacy": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --turn 55 --sequence-path cut --legacy-history",
+      "resolution": "640x360",
+      "ppmSha256": "b8a286c05d13fe0db3c077b366f54297b0544fe153bec0213a4711141ab79724"
+    },
+    "v2-reverse": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --slide 1.8 --sequence-path reverse",
+      "resolution": "640x360",
+      "ppmSha256": "fa1e40fa98a8a651e2883567d1bc0807df784433c8cd7edf18df7e615d3eb539"
+    },
+    "v2-reverse-legacy": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --slide 1.8 --sequence-path reverse --legacy-history",
+      "resolution": "640x360",
+      "ppmSha256": "91a1eaf48d9fd760676ee5bb5a015f42343f52f355ae0da2590ac2f9f7d847cc"
+    },
+    "v2-slow-raw": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --slide .16 --sequence 32 --shadow-view visibility",
+      "resolution": "640x360",
+      "ppmSha256": "eecfdb31b3101497ffa0bbdc30d7275c8a60a37518e531460064b5c4eeacf393"
+    },
+    "v2-slow-color": {
+      "flags": "--demo sponza --at 2 0 1.52 -85 -38 --gi direct --slide .16 --sequence 32",
+      "resolution": "640x360",
+      "ppmSha256": "f8bac37c092371805eaefa83accc3fb133a541270dd9bdaf7338d9113a20067a"
+    },
+    "v2-wind-raw": {
+      "flags": "--world reach --shot trail --sequence 24 --advance .4 --shadow-view visibility",
+      "resolution": "640x360",
+      "ppmSha256": "aca3720679f12fb0e80ec4195f15f35a626c0a4b73f1991fcbe1992d76a3258e"
+    },
+    "v2-stair-raw": {
+      "flags": "--demo chapel --shot exterior --elevation 14 --sequence 24 --slide .36 --sequence-path reverse --shadow-view visibility",
+      "resolution": "640x360",
+      "ppmSha256": "7787810aa1d892c4637aa9e1b2db52057d71d94b2744c30e35f6ae33e96d000d"
+    },
+    "v2-stair-sequence": {
+      "flags": "--demo chapel --shot exterior --elevation 14 --sequence 24 --slide .36 --sequence-path reverse",
+      "resolution": "640x360",
+      "ppmSha256": "dbf909b59c8da3f8dd9df01b7e40a5c08046ad37ed5dd4256cba175b6abd974e"
+    },
+    "v2-door-opened": {
+      "flags": "--demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud 0.1 --wind 0 --gi surface --switch-door --sequence 32",
+      "resolution": "640x360",
+      "ppmSha256": "3d9aa6babf29e1711f33be204197171ece9f2844e711954806b8fb692f3a5064"
+    },
+    "v2-door-hold": {
+      "flags": "--demo chapel --shot door --door 1 --azimuth 10 --elevation 24 --cloud 0.1 --wind 0 --gi surface --sequence 32",
+      "resolution": "640x360",
+      "ppmSha256": "175daa5b5dc4229d227659d1cf55abd29af0b3afadb408de05afded134182118"
+    },
+    "v2-manual": {
+      "flags": "--world reach --shot trail --wind 0 --sequence 24 --no-temporal --gi surface",
+      "resolution": "640x360",
+      "ppmSha256": "f98168eafc6d7d4690ff4e0a9e705fb3c6c0841730aa1d92c2c50befdc39b115"
+    },
+    "v2-reverse-manual": {
+      "flags": "--world reach --shot trail --gi surface --sequence 24 --slide 1.8 --sequence-path reverse --no-temporal",
+      "resolution": "640x360",
+      "ppmSha256": "5fe9c0599c23c0b8ece7b84ccd62ac4d28248c5dcc7b498598c625a9eafd518b"
+    }
+  }
+}

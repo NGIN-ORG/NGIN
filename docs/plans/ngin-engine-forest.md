@@ -1,10 +1,8 @@
 # NGIN engine roadmap
 
-**[M8.7 is ready for Windows review](../journal/m87.md).** Test the
-four-tile hill, the live frame graph and editor gestures. M8.6.3b remains
-the GI baseline. The next proposed work is [sun shadow quality and
-stability](pre-m9-review.md#4--improve-sun-shadows-without-adding-trails).
-Radiance Cascades remains deferred.
+**[M8.8 is ready for Windows review](../journal/m88.md).** Compare
+the Sponza paving, moving chapel door and Alder Basin trail. M8.6.3b
+remains the GI baseline. Radiance Cascades remains deferred.
 
 For a Windows lighting check, start in
 [the dim Sponza atrium](../journal/m863b.md) and toggle the colored
@@ -26,9 +24,9 @@ Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review M8.7 before the proposed [shadow and dark-room work](pre-m9-review.md) ahead of [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
+| What comes next? | Review M8.8 before the proposed [dark room](pre-m9-review.md#5--test-a-furnished-room-after-closing) ahead of [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -74,6 +72,7 @@ shared contract. A failed gate stays open even when later experiments start.
 | M8 · Large worlds | Expand from a detailed 1 km² sector toward a 15 km² landscape. Test a separate synthetic population at the same extent. | Traverse continuously in both directions, including off-route drops and cold starts. Demonstrate bounded memory, stable detail and measured quality profiles. |
 | M8.6 · Dynamic diffuse light | Trace indirect light from the sun, sky, local and emissive sources. | Change the chapel door, inspect Sponza and walk the trail on both Windows APIs. Compare with a per-pixel control and measure frame cost. |
 | M8.7 · Editor and diagnostics | Edit streamed terrain, inspect real preview work and navigate detached views. | Save a hill and a tree, reopen in the editor and player, account for 10,000 frames and export an issue report. |
+| M8.8 · Sun shadows | Keep close shadows attached through motion and inspect coverage in the player and editor. | Compare the Sponza floor with a fine control, move the chapel door, inspect motion history and time the full flight. |
 | M9 · World authoring | Shape roads, rivers, zones, habitats and landmarks with editable rules. | Reroute a road across tiles, preserve a hand-placed oak, undo and reproduce the cook from a clean checkout. |
 | M10 · Effects authoring | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
 | M11 · Networked game | Run an authoritative multiplayer scenario with optional client prediction. | Two clients interact across streaming boundaries, recover from loss and reconnect to consistent state. The offline game still runs without networking. |
@@ -272,10 +271,16 @@ The [journal](../journal/m87.md) records the failed control, corrected
 world, placement and timing tests. The [live command guide](../guides/ngin-editor-automation.md#inspect-a-streamed-world)
 describes provider counters and editing limits. A working copy can keep
 its streamed identity across renames. Upgrade older Basin copies with the
-root annotation `"meadowBasin": true`. Rebuild both previews for ABI 7.
-The [review](pre-m9-review.md) still has two proposed rendering steps.
-Use the new pass counters in the shadow study. Keep the dark room and
-local light design separate from the terrain work.
+root annotation `"meadowBasin": true`.
+
+### M8.8 Sun shadows and image stability
+
+The [journal](../journal/m88.md) compares the original maps, an indoor
+split and close landscape coverage. [Meadow controls](../../Examples/Engine.Meadow/README.md#sun-shadows)
+include raw sun visibility, overlap, history and spatial comparisons.
+Both native previews need a rebuild for ABI 8. The provider opts in to
+two extra views through `supportsSunViews`. The [existing overlay command](../guides/ngin-editor-automation.md#inspect-a-streamed-world)
+also selects them. The dark-room lighting study remains a separate proposal.
 
 ### M9 through M11
 

@@ -27,6 +27,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.6.3b · Light in the shadows](m863b.md) | Can the dim atrium keep its colored light without visible flicker? |
 | [Before M9 · The shadow edge and the missing tree](pre-m9.md) | What does a sharper shadow cost, and does a saved edit reach the streamed world? |
 | [M8.7 · What the editor can see](m87.md) | Can the world, saved document and live diagnostics agree? |
+| [M8.8 · Where the sunlight starts](m88.md) | Can a close shadow stay attached as the camera and blocker move? |
 
 ## How to keep the record
 
