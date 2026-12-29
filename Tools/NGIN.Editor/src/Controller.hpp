@@ -142,6 +142,8 @@ namespace NGIN::Editor
         PreviewWeather previewWeather{};
         bool supportsWeather{};
         PreviewDiagnostics previewStats{};
+        std::chrono::steady_clock::time_point lastEditAccepted{};
+        double lastLandscapePresentMs{-1};
         std::array<float,2> streamExtent{};
         bool pinnedView{};
         Camera pinnedCamera{};

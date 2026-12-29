@@ -35,7 +35,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto ViewProjection(Viewport) const -> Math::Matrix4F;
         [[nodiscard]] auto Project(Viewport, Math::Vector3D world) const -> Utilities::Optional<Math::Vector2D>;
         [[nodiscard]] auto Pick(Viewport, Math::Vector2D pixel, const World::Snapshot&,
-                                const Assets::PackView&) const -> UInt64;
+                                const Assets::PackView&, F64 maxDistance = 0) const -> UInt64;
 
         void Orbit(Math::Vector2D pixels);
         void Pan(Viewport, Math::Vector2D pixels);

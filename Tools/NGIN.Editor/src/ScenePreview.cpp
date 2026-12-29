@@ -61,6 +61,7 @@ namespace NGIN::Editor
         m_provider = nullptr;
         m_app.groundHeight = nullptr;
         m_app.streamExtent = {};
+        m_app.landscapeSupported = true;
         m_app.pinnedView = false;
         m_app.previewAvailable = m_app.previewLit = false;
     }
@@ -78,12 +79,15 @@ namespace NGIN::Editor
         {
             Release();
             m_app.groundHeight = m_provider->groundHeight;
-            if (m_provider->streamScene && m_app.Document().Document().Name() == m_provider->streamScene)
+            m_app.landscapeSupported = m_provider->supportsLocalLandscape;
+            if (m_provider->streamAnnotation &&
+                m_app.Document().Document().authoring.Annotation(m_provider->streamAnnotation) == "true")
             {
                 if (!m_provider->streamGround || !(m_provider->streamExtent[0] > 0 && m_provider->streamExtent[1] > 0))
                     throw std::runtime_error("Invalid streamed preview provider");
                 m_app.groundHeight = m_provider->streamGround;
                 m_app.streamExtent = m_provider->streamExtent;
+                m_app.landscapeSupported = true;
             }
             m_app.previewAvailable = m_app.previewLit = true;
             const auto& keys = m_app.Document().Document().landscape.camera;
@@ -141,7 +145,7 @@ namespace NGIN::Editor
         const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
             m_app.Document().Document().landscape, {eye.X(), eye.Y(), eye.Z()},
             {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,
-            inspect ? m_app.previewView : PreviewView::Lit, inspect ? &m_app.previewStats : nullptr,
+            inspect ? m_app.previewView : PreviewView::Lit, &m_app.previewStats,
             &m_app.Scene().pack, &m_module, m_app.previewWeather, m_app.Streaming(), pinned,
             {second.X(), second.Y(), second.Z()}, m_app.previewLighting};
         if (auto error = m_provider->draw(m_context, frame)) return Failed(error);

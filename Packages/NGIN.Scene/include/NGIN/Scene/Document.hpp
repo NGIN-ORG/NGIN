@@ -15,6 +15,8 @@ namespace NGIN::Scene
     public:
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return m_name.View(); }
 
+        [[nodiscard]] auto Annotation(std::string_view key) const -> std::string_view;
+
     private:
         friend struct DocumentCodec;
         friend struct Object;

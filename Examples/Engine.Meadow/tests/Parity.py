@@ -46,6 +46,10 @@ with tempfile.TemporaryDirectory(prefix="NGIN Alder ") as folder:
             while not client.state()["result"]["projectPlay"]:
                 check(time.monotonic() < deadline, "Project simulation unavailable")
                 time.sleep(0.05)
+            caps = client.call("scene.landscape.list")["result"]["capabilities"]
+            check(not caps["paintAndTrees"], "Alder Reach advertised unsupported terrain tools")
+            client.write("scene.tree.set", {"id":"42","x":0,"z":0}, fail=True)
+            client.write("scene.landscape.paint", {"strokes":[{"x":0,"z":0,"radius":2,"raise":1}]}, fail=True)
             before = client.call("scene.inspect", {"id": "1"})["result"]
             day = client.call("view.weather")["result"]
             client.write("view.weather.sunset")

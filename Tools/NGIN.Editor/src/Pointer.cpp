@@ -246,6 +246,10 @@ namespace NGIN::Editor
         tip = {command->label, command->shortcut, {}, hit.box};
         switch (hit.action)
         {
+        case Action::Brush:
+            if (hit.id >= 5) tip.reason = "X and Z in [-512, 512) m. Eight per 16 m cell";
+            else if (streamExtent[0]) tip.reason = std::format("X ±{:.0f} m   Z ±{:.0f} m", streamExtent[0], streamExtent[1]);
+            break;
         case Action::Select: tip.label = "Double-click to frame"; break;
         case Action::Asset: tip.label = "Double-click to inspect mesh"; break;
         case Action::Tab: tip.label = "Double-click to maximize or restore"; break;

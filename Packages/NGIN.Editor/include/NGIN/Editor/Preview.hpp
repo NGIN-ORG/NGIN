@@ -32,7 +32,7 @@ namespace NGIN::Editor
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 6;
+        static constexpr std::uint32_t Version = 7;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -47,10 +47,11 @@ namespace NGIN::Editor
         bool supportsWeather{};
         // Optional streamed world within this provider. The project selects its
         // own document, ground query and half-extents in world XZ metres.
-        const char* streamScene{};
+        const char* streamAnnotation{}; // Boolean project annotation on the document.
         float (*streamGround)(float x, float z, const Scene::Landscape&) noexcept{};
         std::array<float,2> streamExtent{};
         bool supportsStreamLighting{};
+        bool supportsLocalLandscape{true};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

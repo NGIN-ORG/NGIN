@@ -665,11 +665,18 @@ namespace NGIN::Editor
                 if (!display) display = std::make_unique<Display>(device, image.desc.format, preview, lighting);
                 if (image.desc.width != width || image.desc.height != height)
                     app.Resize(image.desc.width, image.desc.height);
+                const auto previousRevision = app.previewStats.revision;
                 display->Draw(app, image, G::Access::Present);
                 auto present = chain->Present();
                 if (!present && SurfaceChanged(present.error())) return;
                 Require(present);
                 if (accepted) *accepted = Clock::now();
+                if (app.Streaming() && app.previewStats.revision > previousRevision &&
+                    app.lastEditAccepted != Clock::time_point{})
+                {
+                    app.lastLandscapePresentMs = std::chrono::duration<double, std::milli>(
+                        Clock::now() - app.lastEditAccepted).count();
+                }
                 retries = 0;
                 ++presented;
             }
@@ -978,7 +985,7 @@ namespace NGIN::Editor
                     log.Record("job", Log::LogLevel::Warn, std::format("Job {} still running after 30 seconds", jobSerial));
                 }
                 if (input.Pressed(Platform::Key::F4) && !input.Down(Platform::Key::Alt))
-                    app.message = log.Export() ? "Issue report saved" : "Could not write issue report";
+                    app.commands.RunNative(app, "view.report");
                 preview.Update(drawable ? dt : 0.);
                 lighting.Update(app);
                 if (app.replaceWindows)

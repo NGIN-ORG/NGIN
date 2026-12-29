@@ -120,12 +120,14 @@ namespace NGIN::Graphics
             return text + "]}";
         }
 
+        static auto ExportOnExit() -> bool { return Environment("NGIN_REPORT_ON_EXIT") == "1"; }
+
         auto Export() const noexcept -> bool
         {
             try
             {
-                const auto* dir = std::getenv("NGIN_REPORT_DIR");
-                const auto path = std::filesystem::path(dir ? dir : ".") / std::format("ngin-issue-{}.json", Now());
+                const auto dir = Environment("NGIN_REPORT_DIR");
+                const auto path = std::filesystem::path(dir.empty() ? "." : dir) / std::format("ngin-issue-{}.json", Now());
                 const auto report = Report();
                 std::ofstream output(path, std::ios::noreplace);
                 output << report << '\n';
@@ -137,7 +139,7 @@ namespace NGIN::Graphics
 
         DiagnosticLog()
         {
-            if (const auto* dir = std::getenv("NGIN_LOG_DIR"); dir && *dir)
+            if (const auto dir = Environment("NGIN_LOG_DIR"); !dir.empty())
             {
                 const auto path = std::filesystem::path(dir) / "ngin.log";
                 m_sink = std::make_unique<Log::RotatingFileSink>(Log::RotatingFileSinkOptions{
@@ -161,6 +163,20 @@ namespace NGIN::Graphics
             unsigned width, height;
             double ms;
         };
+
+        static auto Environment(const char* key) -> std::string
+        {
+#ifdef _MSC_VER
+            char* raw{};
+            std::size_t length{};
+            if (_dupenv_s(&raw, &length, key) || !raw) return {};
+            std::unique_ptr<char, decltype(&std::free)> value(raw, std::free);
+            return value.get();
+#else
+            const auto* value = std::getenv(key);
+            return value ? value : "";
+#endif
+        }
 
         static auto Now() -> std::uint64_t
         {

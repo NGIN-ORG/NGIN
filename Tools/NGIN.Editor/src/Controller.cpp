@@ -228,6 +228,12 @@ namespace NGIN::Editor
             PreviewHit hit;
             if (ray && previewPick(previewContext, {{eye.X(), eye.Y(), eye.Z()}, {ray->X(), ray->Y(), ray->Z()}}, hit))
             {
+                if (hit.tree && Streaming())
+                {
+                    const auto p = Math::Vector3D{hit.position[0], hit.position[1], hit.position[2]};
+                    if (const auto nearer = camera.Pick(viewport, point, Snapshot(), m_scene->pack, Math::Distance(p, eye)))
+                        return nearer;
+                }
                 if (!hit.object || Document().Find(hit.object)) previewHit = hit;
                 return previewHit.object;
             }
@@ -372,6 +378,8 @@ namespace NGIN::Editor
         landscapeSupported = true;
         previewLighting = {};
         streamExtent = {};
+        lastLandscapePresentMs = -1;
+        lastEditAccepted = {};
         pinnedView = false;
         previewPick = nullptr;
         previewPlay = nullptr;
@@ -410,6 +418,7 @@ namespace NGIN::Editor
             message = result.error().CStr();
             return false;
         }
+        lastEditAccepted = std::chrono::steady_clock::now();
         if (m_scene->structure != Document().StructureRevision())
         {
             const auto prior = std::move(m_scene->edit.objects);

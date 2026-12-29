@@ -546,6 +546,12 @@ namespace NGIN::Editor
                 if (app.previewLit)
                 {
                     const auto& stats = app.previewStats;
+                    if (stats.hasDraws)
+                    {
+                        item(stats.provider ? stats.provider : "Geometry", std::format("{} draws   CPU {:.2f} ms", stats.draws, stats.cpuMs));
+                        item("GPU work", stats.gpuFrame ? std::format("{:.2f} ms   {} frames ago", stats.gpuUs / 1000., stats.frame - stats.gpuFrame)
+                            : stats.hasGpuTimers ? "Pending" : "Timers unavailable");
+                    }
                     if (app.Streaming())
                     {
                         item(app.pinnedView ? "Two views" : "One view",
@@ -561,7 +567,7 @@ namespace NGIN::Editor
                     item("Submitted", std::format("{} trees   {:.2f} M triangles", stats.trees, stats.triangles / 1e6));
                     item("Residency", std::format("{:.1f} MiB   {} missing", stats.arenaBytes / 1048576., stats.missed));
                     item("Upload", std::format("{:.1f} KiB", stats.uploadBytes / 1024.));
-                    if (stats.gpuUs >= 0) item("GPU time", std::format("{:.2f} ms", stats.gpuUs / 1000.));
+                    if (!stats.hasDraws && stats.gpuUs >= 0) item("GPU time", std::format("{:.2f} ms", stats.gpuUs / 1000.));
                     const auto& hit = app.previewHit;
                     if (hit.object || hit.tree)
                         item(hit.tree ? std::format("Picked tree {}", hit.tree) : std::format("Picked object {}", hit.object),
@@ -1261,7 +1267,8 @@ namespace NGIN::Editor
                 if (hover.action == Action::Field || app.ActiveField() >= 0)
                     tip = "Drag to adjust      Type a value      Enter   Apply      Esc   Cancel";
                 if (app.PaintInScene() && app.viewport.Contains(app.mouse))
-                    tip = "Paint   Drag      Cancel stroke   Esc      Leave brush   B";
+                    tip = app.land.brush >= 5 ? "Planting area   X and Z in [-512, 512) m      Eight per 16 m cell      Esc   Cancel" :
+                        "Paint   Drag      Cancel stroke   Esc      Leave brush   B";
                 if (app.Naming()) tip = "Type a name      Enter   Apply      Esc   Cancel";
                 if (app.Searching() != Panel::Count) tip = "Enter   Select first match      Esc   Clear filter";
                 if (app.flying) tip = "Fly   WASD      Rise / fall   E Q      Speed   Wheel      Release right mouse to stop";

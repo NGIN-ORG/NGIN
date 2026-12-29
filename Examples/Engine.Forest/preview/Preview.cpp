@@ -35,6 +35,7 @@ namespace
             return true;
         }
 
+        std::uint64_t serial{};
         void Draw(const PreviewFrame& source)
         {
             // Previous poses, clock, wind and camera edits never invalidate the static mesh.
@@ -87,6 +88,9 @@ namespace
                 }
                 *source.diagnostics = {stats.active,stats.refined,stats.trees,stats.triangles,
                                        stats.arenaBytes,stats.uploaded,stats.missed,us};
+                source.diagnostics->provider = "Briar";
+                source.diagnostics->frame = ++serial;
+                source.diagnostics->hasGpuTimers = timed;
             }
         }
     };

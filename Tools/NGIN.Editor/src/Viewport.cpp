@@ -166,7 +166,7 @@ namespace NGIN::Editor
     }
 
     auto Camera::Pick(Viewport v, Math::Vector2D pixel, const World::Snapshot& snapshot,
-                      const Assets::PackView& pack) const -> UInt64
+                      const Assets::PackView& pack, F64 maxDistance) const -> UInt64
     {
         if (!v.Contains(pixel) || !(distance > 0)) return 0;
         const auto [right, up, back] = Orientation(*this);
@@ -176,6 +176,7 @@ namespace NGIN::Editor
                                       : Math::Ray3D{Math::Vector3D{}, offset - back};
         const auto eye = Origin();
         auto nearest = Far(*this);
+        if (!orthographic && maxDistance > 0) nearest = std::min(nearest, maxDistance / Math::Length(offset - back));
         UInt64 selected = 0;
         for (const auto& object : snapshot.objects)
         {

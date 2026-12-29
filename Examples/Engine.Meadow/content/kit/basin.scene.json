@@ -1,6 +1,7 @@
 {
   "version": 1,
   "name": "Alder Basin",
+  "meadowBasin": true,
   "landscape": {
     "wind": 1,
     "strokes": [],

@@ -1,3 +1,4 @@
+#include <NGIN/Graphics/DiagnosticLog.hpp>
 #include "Commands.hpp"
 #include "Controller.hpp"
 
@@ -319,8 +320,10 @@ namespace NGIN::Editor
                 Append(strokes, std::format(R"({{"x":{},"z":{},"radius":{},"raise":{},"cover":{},"exclude":{},"biome":"{}"}})",
                     s.x, s.z, s.radius, s.raise, s.cover, s.exclude, Biomes[UIntSize(s.biome)]));
             }
-            return std::format(R"({{"wind":{},"trees":[{}],"treeCount":{},"strokes":[{}],"strokeCount":{}}})",
-                land.wind, trees, land.trees.Size(), strokes, land.strokes.Size());
+            return std::format(R"({{"wind":{},"trees":[{}],"treeCount":{},"strokes":[{}],"strokeCount":{},)"
+                R"("capabilities":{{"paintAndTrees":{},"streamHalfExtent":[{},{}],"treeMin":-512,"treeMaxExclusive":512,"treesPer16m":8}}}})",
+                land.wind, trees, land.trees.Size(), strokes, land.strokes.Size(),
+                app.landscapeSupported && !app.camera.orthographic, app.streamExtent[0], app.streamExtent[1]);
         }
 
         auto CameraKeys(const Controller& app, const Arguments& args) -> std::string
@@ -515,8 +518,21 @@ namespace NGIN::Editor
             auto& doc = app.m_scene->session;
             const auto parent = args.Find("parent") ? Id(args, "parent") : 0;
             const auto name = Name(args);
+            Math::AffineMatrix3D local{};
+            if (args.Find("x") || args.Find("y") || args.Find("z"))
+            {
+                if (parent || !args.Find("mesh")) throw Error("Placement needs an unparented mesh");
+                const auto x = Scalar(args, "x", -1e6, 1e6), z = Scalar(args, "z", -1e6, 1e6);
+                if (app.streamExtent[0] && (std::abs(x) > app.streamExtent[0] || std::abs(z) > app.streamExtent[1]))
+                    throw Error("Placement outside the streamed landscape");
+                const auto y = args.Find("y") ? Scalar(args, "y", -1e6, 1e6) : app.Ground(x, z);
+                local.SetTranslation(Math::Vector3D{x,y,z});
+            }
             if (!args.Find("mesh")) return Publish(app, doc.Create(name, parent));
-            return Publish(app, doc.CreateMesh(app.Scene().pack, {Id(args, "mesh")}, name, parent));
+            const auto mesh = Id(args, "mesh");
+            auto result = Publish(app, doc.CreateMesh(app.Scene().pack, {mesh}, name, parent, local));
+            Graphics::DiagnosticLog::Current().Record("asset", Log::LogLevel::Info, std::format("Placed mesh {}", mesh));
+            return result;
         }
 
         static auto Change(Controller& app, const Arguments& args, Action action) -> std::string
@@ -559,7 +575,12 @@ namespace NGIN::Editor
         {
             auto& doc = app.m_scene->session;
             auto next = doc.Document().landscape;
+            const auto first = next.strokes.Size();
             update(next, args);
+            if (app.streamExtent[0])
+                for (auto i = first; i < next.strokes.Size(); ++i)
+                    if (std::abs(next.strokes[i].x) > app.streamExtent[0] || std::abs(next.strokes[i].z) > app.streamExtent[1])
+                        throw Error("Brush center outside the streamed landscape");
             Require(doc.SetLandscape(std::move(next)));
             app.land.running = false;
             app.land.tick = std::min(app.land.tick, app.TrackLength());
@@ -616,7 +637,9 @@ namespace NGIN::Editor
              .access=Access::Edit, .run=[](Controller& app, const Arguments&) { return SceneCommands::Finish(app, false); }});
 
         add({.id="scene.create", .label="Create object", .description="Add an object and select it.", .access=Access::Edit,
-             .parameters={name,{"parent",Kind::Id,"Parent ID, default 0"},{"mesh",Kind::Id,"Cooked mesh ID, omit for a group"}},
+             .parameters={name,{"parent",Kind::Id,"Parent ID, default 0"},{"mesh",Kind::Id,"Cooked mesh ID, omit for a group"},
+                 {"x",Kind::Number,"Place a root mesh at world X and Z"},{"z",Kind::Number,"World Z"},
+                 {"y",Kind::Number,"Optional height. Defaults to terrain"}},
              .run=SceneCommands::Create});
         const auto change = [&](std::string key, std::string label, std::string description, Action action,
                                 std::vector<Parameter> params, Access access = Access::Edit) {
@@ -653,10 +676,14 @@ namespace NGIN::Editor
              .parameters={offset,limit}, .run=CameraKeys});
         const auto surface = [&](std::string key, std::string label, std::string description, std::vector<Parameter> params,
                                  auto update, Access access = Access::Edit) {
+            const bool terrain = key == "scene.landscape.paint" || key.starts_with("scene.tree.");
             add({.id=std::move(key), .label=std::move(label), .description=std::move(description), .access=access,
                  .parameters=std::move(params), .run=[update](Controller& app, const Arguments& args) {
                      return SceneCommands::Surface(app, args, update);
-                 }, .disabled=ThreeD});
+                 }, .disabled=[terrain](const Controller& app) -> std::string {
+                     if (terrain && !app.landscapeSupported) return "This preview does not support terrain or tree edits";
+                     return ThreeD(app);
+                 }});
         };
         surface("scene.landscape.paint", "Paint landscape", "Append world XZ disks as one undoable stroke.",
             {{"strokes",Kind::Array,"World XZ disks. Radius and raise are in metres. Cover defaults to 1.",true,

@@ -233,14 +233,14 @@ try
     if (inspect) Report(app);
     else if (options.commands.stdio) CommandHost(app, options.commands).Serve();
     else Run(app, options);
-    if (const auto* report = std::getenv("NGIN_REPORT_ON_EXIT"); report && std::string_view(report) == "1")
+    if (NGIN::Graphics::DiagnosticLog::ExportOnExit())
         if (!log.Export()) std::cerr << "Issue report export failed\n";
     return 0;
 }
 catch (const std::exception& e)
 {
     NGIN::Graphics::DiagnosticLog::Current().Record("application", NGIN::Log::LogLevel::Error, e.what());
-    if (const auto* report = std::getenv("NGIN_REPORT_ON_EXIT"); report && std::string_view(report) == "1")
+    if (NGIN::Graphics::DiagnosticLog::ExportOnExit())
         (void)NGIN::Graphics::DiagnosticLog::Current().Export();
     std::cerr << "NGIN.Editor: " << e.what() << '\n';
     return 1;

@@ -5,6 +5,8 @@
 #include "../src/TileStream.hpp"
 #include <NGIN/Editor/Preview.hpp>
 
+#include <chrono>
+#include <deque>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -17,6 +19,7 @@ namespace
 
     struct Preview
     {
+        G::Device& gpu;
         Meadow::Renderer renderer;
         G::Format format;
         std::unique_ptr<Meadow::Game> game;
@@ -26,10 +29,67 @@ namespace
         PreviewLighting lighting{};
         bool loaded{}, lift{}, jump{};
 
-        Preview(G::Device& device, G::Format target) : renderer(device), format(target) {}
+        Preview(G::Device& device, G::Format target) : gpu(device), renderer(device), format(target) {}
+
+        struct Pending
+        {
+            PreviewDiagnostics sample;
+            std::array<G::QueuePoint, 24> points{};
+            unsigned remaining{};
+        };
+        std::deque<Pending> pending;
+        PreviewDiagnostics complete;
+        std::uint64_t serial{}, missed{};
+
+        void Collect(PreviewDiagnostics& stats)
+        {
+            const auto passes = renderer.Timings();
+            if (pending.size() == 32)
+            {
+                missed += pending.front().remaining;
+                pending.pop_front();
+            }
+            if (!passes.empty() && passes.size() <= stats.passes.size())
+            {
+                auto& entry = pending.emplace_back();
+                entry.sample.gpuFrame = serial;
+                entry.sample.gpuUs = 0;
+                entry.remaining = static_cast<unsigned>(passes.size());
+                for (auto& pass : passes)
+                {
+                    const auto i = entry.sample.passCount++;
+                    auto& sample = entry.sample.passes[i];
+                    entry.points[i] = pass.point;
+                    std::snprintf(sample.name, sizeof(sample.name), "%.*s", int(pass.label.size()), pass.label.data());
+                    sample.queue = pass.point.queue;
+                }
+            }
+            else missed += passes.size();
+            const auto ready = gpu.DrainGpuTimings();
+            if (!ready) throw std::runtime_error(ready.error().message);
+            for (auto& sample : *ready)
+                for (auto& entry : pending)
+                    for (unsigned i = 0; i < entry.sample.passCount; ++i)
+                        if (entry.points[i] == sample.point)
+                        {
+                            entry.points[i] = {};
+                            entry.sample.passes[i].us = sample.nanoseconds * .001;
+                            entry.sample.gpuUs += entry.sample.passes[i].us;
+                            if (!--entry.remaining && entry.sample.gpuFrame > complete.gpuFrame)
+                                complete = entry.sample;
+                        }
+            while (!pending.empty() && !pending.front().remaining) pending.pop_front();
+            stats.gpuUs = complete.gpuUs;
+            stats.gpuFrame = complete.gpuFrame;
+            stats.passCount = complete.passCount;
+            stats.passes = complete.passes;
+            stats.missedTimings = missed;
+        }
 
         void Draw(const PreviewFrame& source)
         {
+            const auto begin = std::chrono::steady_clock::now();
+            ++serial;
             if (!loaded)
             {
                 if (!source.module)
@@ -84,14 +144,31 @@ namespace
             frame.weather.ravine = source.streamed;
             frame.secondView = source.secondView;
             frame.secondEye = vector(source.secondEye);
+            if (source.streamed) renderer.SetLandscape(source.landscape);
+            const bool timed = source.diagnostics && gpu.Info().gpuTimestamps && bool(gpu.SetGpuTiming(true));
+            struct Scope
+            {
+                G::Device& gpu;
+                bool enabled;
+                ~Scope() { if (enabled) (void)gpu.SetGpuTiming(false); }
+            } scope{gpu, timed};
+            renderer.Profile(timed);
             renderer.Preview(frame, {source.target, {source.width, source.height, format}, G::Access::ColorAttachment},
                              {source.left, source.top, source.viewWidth, source.viewHeight});
             if (source.diagnostics)
             {
                 PreviewDiagnostics stats{};
+                stats.frame = serial;
+                stats.provider = source.streamed ? "Alder Basin" : "Alder Reach";
+                stats.hasGpuTimers = timed;
+                stats.hasDraws = true;
+                stats.draws = renderer.GeometryDraws();
+                if (timed) Collect(stats);
+                stats.cpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
                 if (source.streamed)
                 {
                     const auto stream = renderer.Streaming();
+                    stats.revision = stream.revision;
                     stats.cells = stream.visible;
                     stats.trees = stream.individual;
                     stats.proxies = stream.proxies;
@@ -193,6 +270,15 @@ namespace
     {
         return Guard([&] { static_cast<Preview*>(ctx)->Draw(frame); });
     }
+    bool Pick(void* ctx, const PreviewRay& ray, PreviewHit& hit) noexcept
+    {
+        try
+        {
+            hit.tree = static_cast<Preview*>(ctx)->renderer.PickTree(ray.origin, ray.direction, hit.position);
+            return hit.tree != 0;
+        }
+        catch (...) { return false; }
+    }
     auto Play(void* ctx, PreviewStep& call) noexcept -> const char*
     {
         return Guard([&] { static_cast<Preview*>(ctx)->Play(call); });
@@ -220,12 +306,13 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         Draw,
         Destroy,
         [](float x, float z, const NGIN::Scene::Landscape&) noexcept { return Meadow::Ground(x, z); },
-        nullptr,
+        Pick,
         Play,
         true,
-        "Alder Basin",
-        [](float x, float z, const NGIN::Scene::Landscape&) noexcept { return Meadow::BasinHeight(x, z); },
+        "meadowBasin",
+        [](float x, float z, const NGIN::Scene::Landscape& edits) noexcept { return Meadow::BasinHeight(x, z, edits); },
         {1536.f, 2560.f},
-        true};
+        true,
+        false};
     return &provider;
 }

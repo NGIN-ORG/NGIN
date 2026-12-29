@@ -1,4 +1,5 @@
 #include "Controller.hpp"
+#include <NGIN/Graphics/DiagnosticLog.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -531,16 +532,51 @@ namespace NGIN::Editor
                  execute(app,A::ProjectJob,UInt64(JobAction::Stop));
                  return Job(app);
              }});
+        add({.id="view.events", .label="Inspect diagnostic events",
+             .parameters={{"minimum",Kind::String,"info, warn or error"},{"subsystem",Kind::String,"Filter by source"}},
+             .run=[](Controller&,const Arguments& args) {
+                 const auto level = args.Find("minimum") ? *args.Find("minimum")->TryString() : "info";
+                 if (level != "info" && level != "warn" && level != "error") throw Error("Unknown severity");
+                 const auto tag = args.Find("subsystem") ? *args.Find("subsystem")->TryString() : "";
+                 auto minimum = level == "warn" ? Log::LogLevel::Warn : level == "error" ? Log::LogLevel::Error : Log::LogLevel::Info;
+                 return std::format(R"({{"events":{}}})", Graphics::DiagnosticLog::Current().Events(minimum, tag));
+             }});
+        add({.id="view.report", .label="Save issue report", .access=Access::Save,
+             .run=[](Controller& app,const Arguments&) -> std::string {
+                 if (!Graphics::DiagnosticLog::Current().Export()) throw Error("Could not write issue report");
+                 app.message = "Issue report saved";
+                 return R"({"saved":true})";
+             }, .shortcut="F4"});
         add({.id="view.diagnostics", .label="Inspect frame metrics",
              .run=[](Controller& app,const Arguments&) {
                  std::string passes;
+                 if (app.previewLit)
+                 {
+                     const auto& s = app.previewStats;
+                     for (unsigned i = 0; i < std::min<std::size_t>(s.passCount, s.passes.size()); ++i)
+                     {
+                         if (i) passes += ',';
+                         const auto& p = s.passes[i];
+                         passes += std::format(R"({{"name":{},"us":{},"queue":{}}})",Quote(p.name),p.us,p.queue);
+                     }
+                     return std::format(R"({{"provider":{},"available":{},"frame":{},"draws":{},"uploadBytes":{},)"
+                         R"("visible":{},"tested":null,"triangles":{},"trees":{},"residentBytes":{},"pending":{},)"
+                         R"("revision":{},"editPresentMs":{},"cpuMs":{},"gpuTimers":{},"gpuUs":{},"gpuAge":{},"missedTimings":{},)"
+                         R"("lightOverflow":null,"passes":[{}],"capture":0,"selectedPass":0}})",
+                         Quote(s.provider ? s.provider : "plugin"), s.frame != 0, s.frame,
+                         s.hasDraws ? std::to_string(s.draws) : "null", s.uploadBytes, s.cells, s.triangles,
+                         s.trees, s.arenaBytes, s.pending, s.revision,
+                         app.lastLandscapePresentMs >= 0 ? std::to_string(app.lastLandscapePresentMs) : "null", s.cpuMs, s.hasGpuTimers,
+                         s.gpuUs >= 0 ? std::to_string(s.gpuUs) : "null",
+                         s.gpuFrame ? std::to_string(s.frame-s.gpuFrame) : "null", s.missedTimings, passes);
+                 }
                  for (const auto& p : app.metrics.passes)
                  {
                      if (!passes.empty()) passes += ',';
                      passes += std::format(R"({{"name":{},"us":{}}})",Quote(p.name),p.us);
                  }
-                 return std::format(R"({{"draws":{},"uploadBytes":{},"visible":{},"tested":{},"passes":[{}],"capture":{},"selectedPass":{}}})",
-                     app.metrics.draws,app.metrics.uploadBytes,app.metrics.visible,app.metrics.tested,passes,app.capture.frame,app.capture.selected);
+                 return std::format(R"({{"provider":"cooked","available":{},"draws":{},"uploadBytes":{},"visible":{},"tested":{},"passes":[{}],"capture":{},"selectedPass":{}}})",
+                     app.metrics.passes.Size() != 0,app.metrics.draws,app.metrics.uploadBytes,app.metrics.visible,app.metrics.tested,passes,app.capture.frame,app.capture.selected);
              }, .disabled=[](const Controller& app){return Unavailable(app,A::Overlay);}});
     }
 }

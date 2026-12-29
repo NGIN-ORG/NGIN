@@ -192,8 +192,13 @@ namespace NGIN::Scene
 
     auto Object::Annotation(std::string_view key) const -> std::string_view
     {
-        const auto members = authoring.m_members.View();
-        if (key == "name" || members.size() <= authoring.m_nameLength + 2) return {};
+        return authoring.Annotation(key);
+    }
+
+    auto AuthoringData::Annotation(std::string_view key) const -> std::string_view
+    {
+        const auto members = m_members.View();
+        if (key == "name" || members.size() <= m_nameLength + 2) return {};
         // The extra members begin with ", ". Replace the comma with the opening
         // brace so source spans in the temporary object also index the original.
         const auto bytes = std::format("{{{}}}", members.substr(1));

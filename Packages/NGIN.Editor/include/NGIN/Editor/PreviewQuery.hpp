@@ -31,6 +31,15 @@ namespace NGIN::Editor
         std::array<unsigned,6> levels{};
         unsigned pages{}, pending{}, evictions{}, transitions{}, selected{}, denied{}, proxies{};
         std::uint64_t peakBytes{};
+        // Optional per-provider telemetry. Passes belong to one complete GPU
+        // frame. Keep the name storage in the ABI, never borrow plugin strings.
+        struct Pass { char name[48]{}; double us{}; std::uint32_t queue{}; };
+        std::array<Pass, 24> passes{};
+        unsigned passCount{};
+        std::uint64_t frame{}, gpuFrame{}, draws{}, revision{}, missedTimings{};
+        double cpuMs{};
+        bool hasDraws{}, hasGpuTimers{};
+        const char* provider{}; // Static until provider unload.
     };
 
     struct PreviewRay
