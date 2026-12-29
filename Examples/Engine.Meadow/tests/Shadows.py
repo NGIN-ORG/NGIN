@@ -92,6 +92,25 @@ def main():
         def live(flags, n=1):
             return capture(flags, n, 640, 360)
 
+        # Count large per-pixel changes in the crown rather than averaging
+        # away a handful of very bright leaf/background swaps across the sky.
+        canopy = "--world reach --at -33 96 7 0 -21 --gi surface --wind 0 --cloud 0 --fog 0 --time 0"
+
+        def flicker(flags):
+            frames = capture(flags, 48, 960, 540)
+            previous = None
+            flashes = 0
+            for frame in frames[23:]:
+                region = b"".join(frame[(y*960+345)*3:(y*960+526)*3] for y in range(170, 405))
+                luma = [(77*r + 150*g + 29*b + 128) >> 8 for r, g, b in zip(region[::3], region[1::3], region[2::3])]
+                if previous is not None:
+                    flashes += sum(abs(a-b) >= 25 for a, b in zip(previous, luma))
+                previous = luma
+            return flashes
+
+        stable, legacy = flicker(canopy), flicker(canopy + " --legacy-history")
+        print(f"Stationary crown flashes, current {stable}, legacy {legacy}", flush=True)
+        require(stable < .5 * legacy, "Lost thin-leaf coverage stability")
         cut = TRAIL + " --sequence-path cut --turn 60"
         weights = live(cut + " --history-view weight", 12)
         require(not any(weights[0]) and not any(weights[6]), "Reused history across a cut")

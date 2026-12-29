@@ -23,6 +23,11 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0,
         float2 before=.5+float2(.5,-.5)*previousSky.xy/previousSky.z;
         motion=float4(before-at.xy/float2(w,h),z,1);
     }
+    // Store the coverage class in the sign of depth. A gap revealing
+    // background this frame can still identify last frame's leaf.
+    bool leaf=motion.w>1;
+    if(leaf) motion.w-=1;
+    float storedDepth=leaf?-z:z;
     float2 uv=at.xy/float2(w,h)+motion.xy;
     // The alpha channel holds the depth of the surface at this tap on
     // the previous frame. Rejected samples start a fresh accumulation.
@@ -32,12 +37,13 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0,
                motion.w<=0 ? float4(.94,.12,.19,1) : float4(.89,.18,.97,1);
 #endif
     if(motion.w<=0 || any(uv<=0) || any(uv>=1))
-        return float4(center,z);
+        return float4(center,storedDepth);
     float4 last=previous.SampleLevel(linearClamp,uv,0);
     // Color can be reconstructed bilinearly. Interpolating a sky depth
     // with a leaf depth would invent a surface that never existed.
     int2 prevPixel=clamp(int2(uv*float2(w,h)),0,int2(w,h)-1);
-    float priorZ=previous.Load(int3(prevPixel,0)).w;
+    float priorDepth=previous.Load(int3(prevPixel,0)).w;
+    float priorZ=abs(priorDepth);
     float confidence=1-smoothstep(.008,.045,abs(priorZ-motion.z)/max(.4,motion.z));
     float speed=length(motion.xy*float2(w,h));
     // At a stationary silhouette, jitter alternates which of two surfaces
@@ -87,6 +93,17 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0,
         float disocclusion=(1-initial)*smoothstep(.15,1.8,speed);
         weight*=1-max(reactive,disocclusion);
         weight*=lerp(1,lerp(.65,1,smoothstep(.45,.94,motion.w)),moving);
+
+        // A thin leaf often misses every neighbour at the next jitter
+        // phase. Accept its integrated coverage in the local colour range
+        // only at subpixel speeds, with separate bounds for real motion.
+        if(leaf || priorDepth<0)
+        {
+            float coverage=(1-smoothstep(.06,.68,speed))*smoothstep(.65,.98,motion.w);
+            float3 bounded=clamp(last.rgb,lo,hi);
+            safe=lerp(safe,bounded,coverage);
+            weight=lerp(weight,.956*(1-reactive),coverage);
+        }
     }
 #ifdef INSPECT_HISTORY
     float3 cause=float3(.12,.77,.44)*weight;
@@ -95,5 +112,5 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0,
     if(initial<.5) cause=float3(.2,.3,1);
     diagnostic=float4(controls.y==1 ? weight.xxx : cause,1);
 #endif
-    return float4(lerp(center,safe,weight),z);
+    return float4(lerp(center,safe,weight),storedDepth);
 }

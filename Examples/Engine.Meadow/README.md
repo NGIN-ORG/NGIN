@@ -49,7 +49,10 @@ Run `python -I Examples/Engine.Meadow/tests/Shadows.py d3d12` or substitute
   large radiance changes in amber, partial coverage in cyan and
   accepted history in green. The colours indicate the test that fired.
   Stationary silhouettes can retain partial coverage after a depth mismatch.
-  `--legacy-history` disables the new weighting for comparisons.
+  `--legacy-history` disables the new weighting for comparisons,
+  including the foliage coverage resolve. Subpixel leaf edges retain
+  locally bounded colour when a gap reveals a different depth. Moving
+  edges lose that extra history by 0.68 pixels per frame.
 - These history views require a window, film or sequence. Single stills,
   quality 0, tile overlays and authored terrain use the spatial path.
   Surface GI keeps its own history.

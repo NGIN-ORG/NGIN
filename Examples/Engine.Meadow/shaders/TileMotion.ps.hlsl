@@ -22,6 +22,9 @@ Result main(Pixel p)
     float2 velocity=before-p.position.xy/p.viewport;
     float coverage=p.emissionMetal.y-p.emissionMetal.x;
     float history=p.surface.x==117?0:.45+.55*coverage;
+    // A unit tag above the normal history range marks alpha-tested
+    // foliage. Preserve the underlying tile fade weight.
+    if(p.surface.x==102 || p.surface.x==114 || p.surface.x==118) history+=1;
     o.motion=z>0?float4(clamp(velocity,-2,2),z,history):0;
     return o;
 }
