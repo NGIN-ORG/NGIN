@@ -24,6 +24,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.6 · Open the doors](m86.md) | How much of the light in an arcade, chapel and forest can we recover from a small set of surface samples? |
 | [M8.6.3 · The striped floor](m86-stability.md) | Why did the stills pass while the live light flickered? |
 | [M8.6.3 · The first two frames](m86-refinements.md) | Can we reduce noise on newly visible surfaces without leaving old light behind? |
+| [M8.6.3b · Light in the shadows](m863b.md) | Can the dim atrium keep its colored light without visible flicker? |
 
 ## How to keep the record
 

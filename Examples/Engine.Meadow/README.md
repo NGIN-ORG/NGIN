@@ -64,6 +64,7 @@ independently of the chapel's `--lamps` control.
 & $game --d3d12 --demo chapel --shot exterior
 & $game --d3d12 --demo sponza --shot arcade
 & $game --d3d12 --demo sponza --shot emission
+& $game --d3d12 --demo sponza --shot shadows
 & $game --d3d12 --demo sponza --at -10 3.9 1.53 80 -2
 & $game --d3d12 --world reach --shot trail --gi surface
 ```
@@ -79,7 +80,7 @@ player demos.
 
 | Option | Selection |
 | --- | --- |
-| `--demo sponza --shot` | `atrium` (default), `arcade`, `gallery` or `emission`. [Crytek Sponza by Frank Meinl, adapted for NGIN under CC BY 3.0](content/sponza-NOTICE.txt). |
+| `--demo sponza --shot` | `atrium` (default), `arcade`, `gallery`, `emission` or `shadows`. The last two include colored globes. Press **L** to toggle them. [Crytek Sponza by Frank Meinl, adapted for NGIN under CC BY 3.0](content/sponza-NOTICE.txt). |
 | `--demo chapel --shot` | `sanctuary` (default), `door` or `exterior`. [Stone and timber sources](content/chapel-NOTICE.txt). |
 | `--door` | Chapel opening fraction from 0 to 1. Set lamp and emissive strengths independently with `--lamps` and `--emission` from 0 to 10. |
 | `--gi` | `ambient`, `surface`, `indirect`, `patches`, `direct` or the still-only `reference`. The false colors identify spatial patches. Black can indicate missing slots or the distance cutoff. |

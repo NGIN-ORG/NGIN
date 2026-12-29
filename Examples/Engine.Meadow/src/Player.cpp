@@ -57,6 +57,7 @@ namespace Meadow
             bool sponza{}, timings{};
             float door{.76f};
             auto Demo() const -> bool { return sponza || stream.chapel; }
+            auto EmissionGallery() const -> bool { return sponza && (shot == "emission" || shot == "shadows"); }
             float progress{};
             bool world{}, custom{}, configured{};
             bool reverse{}, drops{};
@@ -86,6 +87,8 @@ namespace Meadow
                 {
                     if (shot == "emission")
                         return {0, -9.6f, 1.52f, 3.96f, 1.57f, -.043f, 1.08f};
+                    if (shot == "shadows")
+                        return {0, 11.46f, 1.52f, -.17f, -94.42f * .017453293f, -4.4f * .017453293f, 1.08f};
                     if (shot == "gallery")
                         return {0, -8.7f, 5.7f, 3.8f, 1.0472f, -.192f, 1.17f};
                     if (shot == "arcade")
@@ -423,10 +426,10 @@ namespace Meadow
                     throw std::runtime_error("Choose a demo pose without a scene override");
                 if (o.shot.empty() && !o.custom)
                     o.shot = o.sponza ? "atrium" : "sanctuary";
-                if (o.sponza && o.shot == "emission" && !overrideSun)
+                if (o.EmissionGallery() && !overrideSun)
                     o.weather.intensity = .16f;
                 if (!o.custom &&
-                    (o.sponza ? o.shot != "atrium" && o.shot != "gallery" && o.shot != "arcade" && o.shot != "emission"
+                    (o.sponza ? o.shot != "atrium" && o.shot != "gallery" && o.shot != "arcade" && !o.EmissionGallery()
                               : o.shot != "sanctuary" && o.shot != "door" && o.shot != "exterior"))
                     throw std::runtime_error("Invalid demo camera");
             }
@@ -479,8 +482,8 @@ namespace Meadow
             if (o.filmRate && (o.capture.empty() || o.shot != "flight" || o.verify || o.progress != 0))
                 throw std::runtime_error(
                     "Use --film FPS with --shot flight and --capture, without verification or progress");
-            if (o.switchEmission && !o.stream.chapel && !(o.sponza && o.shot == "emission"))
-                throw std::runtime_error("Choose chapel or the Sponza emission camera for --switch-emission");
+            if (o.switchEmission && !o.stream.chapel && !o.EmissionGallery())
+                throw std::runtime_error("Use --switch-emission with chapel or Sponza's emission or shadows shot");
             if (((o.slide || o.turn || o.sunSweep || o.switchEmission) && !o.sequence) ||
                 (o.sequence && (o.capture.empty() || o.filmRate || o.verify || o.replay || o.stream.cold ||
                                 !(o.world || o.sponza) || o.lighting.view == LightingView::Reference)))
@@ -1078,7 +1081,7 @@ namespace Meadow
         if (options.Demo())
         {
             auto models = options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
-            if (options.sponza && options.shot == "emission")
+            if (options.EmissionGallery())
                 AddSponzaEmitters(models, options.lighting);
             for (const auto& model : models.models)
             {
