@@ -38,6 +38,14 @@ Tools that invert a matrix must check for singularity. Keep IDs as integers
 throughout an edit, including values larger than a JavaScript safe integer.
 The C++ model uses zero for absent references. Omit these keys on disk.
 
+## Optional post processing
+
+A top-level `postProcessing` object stores a scene-wide grade and exposure
+policy. See [field defaults and limits](ngin-editor-commands.md#scene-post-processing)
+and [player controls](ngin-post-processing.md). An empty object is valid.
+Saving omits the block when all settings match the defaults. The document
+contains no exposure history, editor debug view or freeze state.
+
 ## Optional landscape edits and camera
 
 The root `landscape` member stores procedural overrides independently of object

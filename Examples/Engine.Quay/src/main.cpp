@@ -33,9 +33,10 @@ namespace Quay
 #ifdef _WIN32
             bool d3d{true};
 #endif
-            bool replay{}, verify{}, headless{}, automatic{true};
+            bool replay{}, verify{}, headless{}, positionExposure{true};
             unsigned width{1600}, height{900}, divisor{2}, benchmark{}, frames{};
             std::string capture, shot;
+            NGIN::Renderer::DisplaySettings display{};
             float wetness{1}, exposure{1}, time{}, bounce{1};
         };
 
@@ -95,8 +96,13 @@ namespace Quay
                     o.bounce = Number(next(), 0.f, 1.f);
                 else if (flag == "--exposure")
                 {
-                    o.automatic = false;
+                    o.positionExposure = false;
                     o.exposure = Number(next(), .01f, 12.f);
+                }
+                else if (i + 1 < argc && o.display.Option(flag, argv[i + 1]))
+                {
+                    if (flag == "--auto-exposure") o.positionExposure = false;
+                    ++i;
                 }
                 else if (flag == "--headless")
                     o.headless = true;
@@ -107,6 +113,8 @@ namespace Quay
                 else
                     throw std::runtime_error("Unknown Quay option " + std::string(flag));
             }
+            if (!o.display.post.Valid())
+                throw std::runtime_error("Invalid post processing settings");
             if (!o.shot.empty() && o.shot != "pier" && o.shot != "door" && o.shot != "bench" && o.shot != "threshold" &&
                 o.shot != "water" && o.shot != "lane")
                 throw std::runtime_error("Choose pier, door, bench, threshold, water or lane");
@@ -242,7 +250,8 @@ namespace Quay
             p.time += o.time;
             p.wetness = o.wetness;
             p.bounce = o.bounce;
-            if (!o.automatic)
+            p.display = o.display;
+            if (!o.positionExposure)
                 p.exposure = o.exposure;
             return p;
         }
@@ -416,7 +425,11 @@ namespace Quay
                         input = {};
                     pose = walker.Camera();
                 }
-                renderer.Draw(Grade(pose, o), *image);
+                pose = Grade(pose, o);
+                if (!o.replay && !o.benchmark)
+                    pose.display.elapsed = float(dt);
+                pose.display.cut = !o.replay && !o.benchmark && keys.focused && keys.Pressed(Key::R);
+                renderer.Draw(pose, *image);
                 hud.Draw(*image);
                 if (auto shown = chain->Present(); !shown)
                 {
@@ -465,6 +478,8 @@ namespace Quay
                   << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | reflection divisor " << o.divisor
                   << '\n';
         Renderer renderer(*gpu, o.divisor);
+        const auto binary = std::filesystem::absolute(argv[0]).parent_path();
+        renderer.SetDisplayDirectory(binary.filename() == "bin" ? binary.parent_path() : binary);
         if (o.device.presentation)
             Window(*gpu, renderer, o, route);
         else

@@ -102,6 +102,7 @@ namespace
             else if (arg == "--verify-play") options.verifyPlay = true;
             else if (arg == "--verify-edit") options.verifyEdit = true;
             else if (arg == "--verify-docking") options.verifyDocking = true;
+            else if (arg == "--post-panel") options.postPanel = true;
             else if (arg == "--terrain-layout") terrain = true;
             else if (arg == "--capture") options.capture = next();
             else if (arg == "--frames")
@@ -123,6 +124,9 @@ namespace
         }
         else if (commands.grants != Access::Read)
             throw std::runtime_error("Access grants require an explicit command host");
+        if (options.postPanel && (options.capture.empty() || flat || options.verify || !options.paletteQuery.empty() ||
+                                  !options.assetPage.empty()))
+            throw std::runtime_error("--post-panel requires a 3D capture without a palette, asset page or verification");
         if (!options.paletteQuery.empty() && (options.capture.empty() || options.verify))
             throw std::runtime_error("--palette requires --capture without verification");
         if (!options.assetPage.empty() && (options.capture.empty() || options.verify || !options.paletteQuery.empty()))

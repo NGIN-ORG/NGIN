@@ -698,9 +698,11 @@ namespace Meadow
                                          BindingLayout{2, BindingType::Sampler}};
         constexpr std::array BackgroundBindings{BindingLayout{0, BindingType::SampledTexture},
                                                 BindingLayout{1, BindingType::Sampler}};
+        constexpr auto Post = NGIN::Renderer::DisplayBindings::layout;
         constexpr std::array ResolveBindings{
             View, BindingLayout{1, BindingType::SampledTexture}, BindingLayout{2, BindingType::Sampler},
-            BindingLayout{3, BindingType::SampledTexture}, BindingLayout{4, BindingType::SampledTexture}};
+            BindingLayout{3, BindingType::SampledTexture}, BindingLayout{4, BindingType::SampledTexture},
+            Post[0], Post[1], Post[2], Post[3]};
     } // namespace
 
 #include "Surfaces.inl"
@@ -710,6 +712,8 @@ namespace Meadow
     struct Renderer::Impl
     {
         G::Device& device;
+        NGIN::Renderer::Display display{device};
+        std::array<float, 3> previousEye{}, previousForward{};
         unsigned side, scale, next{};
         Storage arena;
         G::Pipeline lit, sky, shade, cloudShadow, background, stoneMotion{};
@@ -853,7 +857,7 @@ namespace Meadow
         }
 
         void Render(const Frame& frame, const G::AcquiredImage& output, G::Rect region, Access final,
-                    G::Buffer readback = {}, unsigned pitch = 0)
+                    G::Buffer readback = {}, unsigned pitch = 0, G::Buffer linear = {}, unsigned linearPitch = 0)
         {
             if (!scene)
                 throw std::runtime_error("Load Meadow geometry first");
@@ -878,7 +882,6 @@ namespace Meadow
             if (split)
                 camera.shadow[3] = 8;
             const auto features = unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
-                                  (unsigned(frame.weather.interiorTone) << 2) |
                                   (unsigned((!tiles || tiles->settings.chapel) &&
                                             lighting.view != LightingView::Patches) << 3);
             camera.effects = {float(sunMap), float(frame.debug), float(frame.weather.spatial), float(features)};
@@ -1034,6 +1037,27 @@ namespace Meadow
             begin("Meadow presentation", bool(cache));
             if (history)
                 radiance = history->Resolve(cmd, target, tiles->filter, scene->fullscreen, radiance, slot);
+            if (linear.device)
+            {
+                Check(cmd.Barrier(radiance, Access::FragmentRead, Access::CopySource));
+                Check(cmd.CopyTexture(radiance, linear, linearPitch, false));
+                Check(cmd.Barrier(linear, Access::CopyDest, Access::HostRead));
+                Check(cmd.Barrier(radiance, Access::CopySource, Access::FragmentRead));
+            }
+            auto settings = frame.weather.display;
+            if (frame.debug || camera.effects[1] == 7)
+                settings = {};
+            float distance2{}, cosine{};
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                const auto d = frame.eye[i] - previousEye[i];
+                distance2 += d * d;
+                cosine += frame.forward[i] * previousForward[i];
+            }
+            settings.cut |= frame.settle || target.initial == Access::Undefined || distance2 > 36 || cosine < .6f;
+            previousEye = frame.eye;
+            previousForward = frame.forward;
+            auto fx = display.Prepare(cmd, radiance, width, height, settings, .94f * frame.weather.exposure, next);
             const bool preview = final == Access::ColorAttachment;
             if (output.initial != Access::ColorAttachment)
                 Check(cmd.Barrier(output.texture, output.initial, Access::ColorAttachment));
@@ -1042,7 +1066,8 @@ namespace Meadow
                 Check(cmd.Scissor(region));
             const std::array resources{Binding{slot.camera.gpu}, Binding{radiance},
                                        Binding{.filter = G::Filter::Linear}, Binding{target.depth},
-                                       Binding{target.shadow}};
+                                       Binding{target.shadow}, Binding{fx.parameters}, Binding{fx.lut},
+                                       Binding{fx.meter}, Binding{fx.bloom}};
             Check(cmd.Bind(finish, resources));
             Check(cmd.SetIndexBuffer(scene->fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
@@ -1074,6 +1099,10 @@ namespace Meadow
     }
     Renderer::~Renderer() = default;
 
+    void Renderer::SetDisplayDirectory(const std::filesystem::path& directory)
+    {
+        m_impl->display.SetDirectory(directory);
+    }
     void Renderer::Drain()
     {
         for (auto& slot : m_impl->slots)
@@ -1209,7 +1238,41 @@ namespace Meadow
         m_impl->Render(frame, image, region, Access::ColorAttachment);
     }
 
-    auto Renderer::Capture(const Frame& frame, unsigned width, unsigned height) -> Image
+    namespace
+    {
+        auto DecodeHalf(unsigned bits) -> float
+        {
+            const unsigned exponent = (bits >> 10) & 31, fraction = bits & 1023;
+            if (exponent == 31)
+                throw std::runtime_error("Non-finite pixel in HDR capture");
+            const auto v = exponent ? std::ldexp(float(1024 + fraction), int(exponent) - 25)
+                                    : std::ldexp(float(fraction), -24);
+            return bits & 32768 ? -v : v;
+        }
+
+        void WriteLinear(G::Device& gpu, G::Buffer source, unsigned width, unsigned height, unsigned pitch,
+                         const std::filesystem::path& file)
+        {
+            std::ofstream out(file, std::ios::binary);
+            out.exceptions(std::ios::badbit | std::ios::failbit);
+            out << "PF\n" << width << " " << height << "\n"
+                << (std::endian::native == std::endian::little ? "-1.0\n" : "1.0\n");
+            std::vector<std::uint16_t> half(width * 4);
+            std::vector<float> row(width * 3);
+            // Portable Float Map rows run bottom to top.
+            for (unsigned y = height; y > 0; --y)
+            {
+                Check(gpu.Read(source, std::uint64_t(y - 1) * pitch, std::as_writable_bytes(std::span(half))));
+                for (unsigned x = 0; x < width; ++x)
+                    for (unsigned k = 0; k < 3; ++k)
+                        row[x * 3 + k] = DecodeHalf(half[x * 4 + k]);
+                out.write(reinterpret_cast<const char*>(row.data()), row.size() * sizeof(float));
+            }
+            out.close();
+        }
+    }
+
+    auto Renderer::Capture(const Frame& frame, unsigned width, unsigned height, const std::filesystem::path& hdr) -> Image
     {
         auto& gpu = m_impl->device;
         Storage temporary(gpu);
@@ -1218,9 +1281,17 @@ namespace Meadow
         const auto pitch = (width * 4 + 255) & ~255u;
         auto pixels =
             temporary.Keep(gpu.CreateBuffer({std::uint64_t(pitch) * height, Memory::Readback, "Meadow readback"}));
+        G::Buffer linear{};
+        const unsigned scale = m_impl->scale;
+        const unsigned linearPitch = (width * scale * 8 + 255) & ~255u;
+        if (!hdr.empty())
+            linear = temporary.Keep(gpu.CreateBuffer({std::uint64_t(linearPitch) * height * scale, Memory::Readback,
+                                                      "Linear capture"}));
         m_impl->Render(frame, {image, desc, Access::Undefined}, {0, 0, width, height}, Access::CopySource, pixels,
-                       pitch);
+                       pitch, linear, linearPitch);
         Drain();
+        if (linear.device)
+            WriteLinear(gpu, linear, width * scale, height * scale, linearPitch, hdr);
         Image result{width, height, {}};
         result.rgba.resize(std::size_t(width) * height * 4);
         auto bytes = std::as_writable_bytes(std::span(result.rgba));

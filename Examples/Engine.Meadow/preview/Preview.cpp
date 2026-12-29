@@ -28,6 +28,7 @@ namespace
         std::uint64_t bytes{};
         PreviewLighting lighting{};
         bool loaded{}, lift{}, jump{};
+        std::chrono::steady_clock::time_point lastFrame{};
 
         Preview(G::Device& device, G::Format target) : gpu(device), renderer(device), format(target) {}
 
@@ -95,6 +96,7 @@ namespace
                 if (!source.module)
                     throw std::runtime_error("Missing trusted preview location");
                 const auto kit = source.module->parent_path().parent_path() / "trees.bin";
+                renderer.SetDisplayDirectory(kit.parent_path());
                 if (source.streamed)
                 {
                     Meadow::StreamSettings settings;
@@ -142,6 +144,12 @@ namespace
             frame.weather = {w.azimuth, w.elevation, w.intensity, w.cloud, w.fog, w.wetness,
                              w.exposure, w.wind * source.landscape.wind, w.quality};
             frame.weather.ravine = source.streamed;
+            auto& display = frame.weather.display;
+            display.post = source.postProcessing;
+            display.freeze = source.freezeExposure;
+            display.view = NGIN::Renderer::PostView(source.postDebug);
+            display.elapsed = std::min(.125f, std::chrono::duration<float>(begin - lastFrame).count());
+            lastFrame = begin;
             frame.secondView = source.secondView;
             frame.secondEye = vector(source.secondEye);
             if (source.streamed) renderer.SetLandscape(source.landscape);
@@ -314,6 +322,7 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         {1536.f, 2560.f},
         true,
         false,
+        true,
         true};
     return &provider;
 }

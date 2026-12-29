@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Executable Name="Engine.Meadow" Version="0.1.0">
   <Uses>
+    <Package Name="NGIN.ExampleShaders" Version="0.1">
+      <Library Name="Meadow" />
+    </Package>
+    <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Serialization" />
       <Library Name="IO" />
@@ -39,11 +43,10 @@
   <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
     <File Include="content/kit/*.asset.json" />
   </Generate>
-  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
-    <File Include="shaders/**/*.hlsl" />
-    <File Include="shaders/**/*.hlsli" />
-  </Generate>
   <Stage>
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/aces2.rgba16f" To="aces2.rgba16f" />
     <File From="../../build/players/Engine.Meadow/actions/generated/content.ngap" To="content.ngap" />
     <File From="content/kit/alder.scene.json" To="alder.scene.json" />
     <File From="content/kit/basin.scene.json" To="basin.scene.json" />

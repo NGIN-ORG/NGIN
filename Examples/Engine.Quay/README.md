@@ -6,6 +6,11 @@ It revisits the fishing village, boats and lighthouse of
 [Porto Lume](../Graphics.Harbor/README.md) with its own geometry, camera and
 shaders. The original harbor stays available for regression tests.
 
+Try [the shared display controls](../../docs/guides/ngin-post-processing.md)
+with `--shot bench --tone aces2 --auto-exposure on --ev .6 --bloom .05`.
+An explicit `--auto-exposure` choice replaces the positional exposure of
+the original walk. The default walk is unchanged.
+
 ## Walk the quay
 
 From the repository root in a Windows developer shell with the built CLI,

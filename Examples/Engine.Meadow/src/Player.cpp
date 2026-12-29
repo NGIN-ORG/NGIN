@@ -12,6 +12,7 @@
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #include <NGIN/Graphics/DiagnosticLog.hpp>
 #include <NGIN/Renderer/FrameHud.hpp>
+#include <NGIN/Scene/PostProcessingFields.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
 #endif
@@ -49,7 +50,7 @@ namespace Meadow
             bool d3d{true};
 #endif
             bool replay{}, verify{}, supersample{};
-            std::filesystem::path scene, capture, trace, save{"alder.save"};
+            std::filesystem::path scene, capture, hdr, trace, save{"alder.save"};
             std::string_view shot;
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             unsigned sequence{};
@@ -123,7 +124,8 @@ namespace Meadow
             return value;
         }
 
-        auto Parse(int argc, char** argv, const std::filesystem::path& directory) -> Options
+        auto Parse(int argc, char** argv, const std::filesystem::path& directory,
+                   const NGIN::Scene::PostProcessing& post) -> Options
         {
             Options o;
             // Apply demo defaults first so explicit switches always win.
@@ -153,7 +155,7 @@ namespace Meadow
             bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{},
                 overrideSun{};
             unsigned explicitBounces{}, explicitPatches{};
-            float exposureStops{};
+            o.weather.display.post = post;
             bool overrideResolution{};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
@@ -476,15 +478,10 @@ namespace Meadow
                     o.weather.wetness = Number(next(), 0.f, 1.f);
                 else if (flag == "--exposure")
                     o.weather.exposure = Number(next(), .1f, 6.f);
-                else if (flag == "--ev")
-                {
-                    std::string_view stops = next();
-                    if (stops.starts_with('+') && !stops.starts_with("+-"))
-                        stops.remove_prefix(1);
-                    exposureStops = Number(stops, -4.f, 4.f);
-                }
-                else if (flag == "--tone")
-                    o.weather.interiorTone = choice("interior", "classic");
+                else if (flag == "--capture-hdr")
+                    o.hdr = next();
+                else if (i + 1 < argc && o.weather.display.Option(flag, argv[i + 1]))
+                    ++i;
                 else if (flag == "--gtao")
                     o.weather.interiorOcclusion = choice("on", "off");
                 else if (flag == "--intensity")
@@ -575,7 +572,12 @@ namespace Meadow
                     throw std::runtime_error("Unknown Alder Reach option " + std::string(flag));
             }
             // Explicit limits take precedence regardless of the order of the profile and overrides.
-            o.weather.exposure *= std::exp2(exposureStops);
+            if (!o.weather.display.post.Valid())
+                throw std::runtime_error("Invalid post processing settings");
+            if (!o.hdr.empty() && (o.capture.empty() || o.filmRate || o.sequence || o.verify ||
+                                  o.hdr.extension() != ".pfm" ||
+                                  std::filesystem::weakly_canonical(o.hdr) == std::filesystem::weakly_canonical(o.capture)))
+                throw std::runtime_error("Use --capture-hdr image.pfm with a separate single --capture image.ppm");
             if (o.lighting.stillRays)
                 o.lighting.rays = o.lighting.stillRays;
             if (explicitBounces)
@@ -808,7 +810,7 @@ namespace Meadow
             unsigned index{};
             profile.Enable(renderer, false);
             const auto capture = [&](const Frame& frame, bool warmup = false) {
-                auto result = renderer.Capture(frame, o.width, o.height);
+                auto result = renderer.Capture(frame, o.width, o.height, o.hdr);
                 profile.Record(renderer, warmup ? 0 : index++, warmup, 0, 0);
                 return result;
             };
@@ -864,6 +866,8 @@ namespace Meadow
                             renderer.SetLighting(lighting);
                         }
                     }
+                    frame.weather.display.elapsed = o.filmRate ? 1.f / o.filmRate : 1.f / 60;
+                    frame.weather.display.cut = o.sequencePath == "cut" && i == frames / 2;
                     Write(capture(frame), film);
                 }
                 film.close();
@@ -1039,6 +1043,30 @@ namespace Meadow
                 const auto input = window.Poll();
                 if (!o.benchmark && !o.replay && input.Pressed(Key::F3))
                     hud.Cycle();
+                if (!o.benchmark && !o.replay && input.focused &&
+                    (input.Pressed(Key::F6) || input.Pressed(Key::F7) || input.Pressed(Key::F8) || input.Pressed(Key::F10)))
+                {
+                    auto& display = o.weather.display;
+                    auto& p = display.post;
+                    if (input.Pressed(Key::F6))
+                        p.tone = NGIN::Scene::ToneMapper((unsigned(p.tone) + 1) % NGIN::Scene::ToneNames.size());
+                    if (input.Pressed(Key::F7))
+                    {
+                        p.automatic = !p.automatic;
+                        display.freeze = false;
+                    }
+                    if (input.Pressed(Key::F8) && p.automatic)
+                        display.freeze = !display.freeze;
+                    constexpr std::array views{"Scene", "Histogram", "False color", "Calibration"};
+                    if (input.Pressed(Key::F10))
+                        display.view = NGIN::Renderer::PostView((unsigned(display.view) + 1) % views.size());
+                    notice = std::format("F6 {}  |  F7 {}  |  F8 {}  |  F10 {}", NGIN::Renderer::ToneName(p.tone),
+                                         p.automatic ? "Auto" : "Manual", p.automatic && display.freeze ? "Held" : "Freeze",
+                                         views[unsigned(display.view)]);
+                    noticeEnd = Clock::now() + std::chrono::seconds(3);
+                    std::cout << notice << '\n';
+                    if (!game) window.SetTitle(notice.c_str());
+                }
                 if (!o.benchmark && !o.replay && input.Pressed(Key::F4))
                 {
                     const bool exported = G::DiagnosticLog::Current().Export();
@@ -1272,6 +1300,11 @@ namespace Meadow
                                   : Shot(o, objects, pack, scene, progress, float(seconds),
                                          manual && !o.benchmark ? &pose : nullptr);
                 frame.weather = o.weather;
+                if (!o.benchmark && !o.replay)
+                {
+                    frame.weather.display.elapsed = float(dt);
+                    frame.weather.display.cut = input.Pressed(Key::R) || input.Pressed(Key::F9);
+                }
                 profile.Enable(renderer, hud.Expanded());
                 const auto submitting = Clock::now();
                 renderer.Present(frame, *image);
@@ -1330,9 +1363,9 @@ namespace Meadow
     } // namespace
 
     int Player(int argc, char** argv, const std::filesystem::path& directory, const Snapshot& snapshot,
-               const Pack& pack, const Landscape& landscape)
+               const Pack& pack, const Landscape& landscape, const NGIN::Scene::PostProcessing& post)
     {
-        auto options = Parse(argc, argv, directory);
+        auto options = Parse(argc, argv, directory, post);
         if (options.world && options.stream.authored)
             options.edits = &landscape;
         auto valley = options.weather.ravine && !options.world && !options.sponza ? RavineObjects() : Snapshot{};
@@ -1344,7 +1377,7 @@ namespace Meadow
         log.Configure(argv[0], asset, std::format(
             "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} aa={} contact={} overlay={} "
             "temporal={} reactive={} leafAA={} historyView={} textureMiB={} budgetMiB={} grass={} authored={} "
-            "exposure={} tone={} gtao={} repair={}",
+            "exposure={} tone={} gtao={} repair={} ev={} automatic={} bloom={} postView={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
@@ -1352,12 +1385,14 @@ namespace Meadow
             options.weather.traceContact, options.overlay, options.stream.temporal, options.stream.reactive,
             options.stream.leafAA, options.stream.historyView,
             options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored,
-            options.weather.exposure, options.weather.interiorTone ? "interior" : "classic", options.weather.interiorOcclusion,
-            options.lighting.repair));
+            options.weather.exposure, NGIN::Renderer::ToneName(options.weather.display.post.tone), options.weather.interiorOcclusion,
+            options.lighting.repair, options.weather.display.post.ev, options.weather.display.post.automatic,
+            options.weather.display.post.bloom, unsigned(options.weather.display.view)));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
         log.Device(gpu->Info());
         Renderer renderer(*gpu, options.shadow, options.supersample);
+        renderer.SetDisplayDirectory(directory);
         if (options.Demo())
         {
             auto models = options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);

@@ -59,6 +59,7 @@ more cells or disks.
 
 ## Scene post processing
 
+Open [Post FX](ngin-post-processing.md#author-a-scene) in a 3D viewport.
 Read `scene.postProcessing` to get the complete authored values. Pass only
 the fields to change in `scene.setPostProcessing`. For example, to try AgX
 and bound automatic exposure to a four-stop range, use these arguments.

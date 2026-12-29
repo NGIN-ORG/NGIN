@@ -70,7 +70,7 @@ namespace Quay
             G::Texture shadow;
             std::array<G::Texture, 3> glare;
             Pass stone, water, scene;
-            Access initial{Access::Undefined};
+            Access initial{Access::Undefined}, glareInitial{Access::Undefined};
             Targets(G::Device& gpu, unsigned w, unsigned h, unsigned divisor) : heap(gpu), width(w), height(h)
             {
                 const auto create = [&](unsigned scale) {
@@ -101,8 +101,9 @@ namespace Quay
                                  BindingLayout{3, BindingType::SampledTexture},
                                  BindingLayout{4, BindingType::SampledTexture},
                                  BindingLayout{5, BindingType::Sampler}};
+        constexpr auto Post = NGIN::Renderer::DisplayBindings::layout;
         constexpr std::array Resolve{View, BindingLayout{1, BindingType::SampledTexture}, Lit[2],
-                                     BindingLayout{3, BindingType::Sampler}, Wet[4]};
+                                     BindingLayout{3, BindingType::Sampler}, Wet[4], Post[0], Post[1], Post[2], Post[3]};
         constexpr std::array Blur{Resolve[1], BindingLayout{2, BindingType::Sampler}};
         constexpr Binding Linear{.filter = G::Filter::Linear};
     } // namespace
@@ -110,6 +111,7 @@ namespace Quay
     struct Renderer::Impl
     {
         G::Device& gpu;
+        NGIN::Renderer::Display post{gpu};
         Heap heap;
         std::array<Slot, 3> slots{};
         std::unique_ptr<Targets> targets;
@@ -237,10 +239,11 @@ namespace Quay
             pass(rt.stone, stone, stoneGlass, false);
             pass(rt.water, water, waterGlass, false);
             pass(rt.scene, scene, glass, true);
-            for (unsigned i = 0; i < rt.glare.size(); ++i)
+            const bool legacy = pose.display.post.tone == NGIN::Scene::ToneMapper::Classic && pose.display.post.bloom == 0;
+            for (unsigned i = 0; legacy && i < rt.glare.size(); ++i)
             {
                 auto image = rt.glare[i];
-                Check(cmd.Barrier(image, rt.initial, Access::ColorAttachment));
+                Check(cmd.Barrier(image, rt.glareInitial, Access::ColorAttachment));
                 Check(cmd.BeginRendering(image, {}));
                 Check(cmd.Bind(bloom[i], std::array{Binding{i ? rt.glare[i - 1] : rt.scene.hdr}, Linear}));
                 Check(cmd.SetIndexBuffer(full));
@@ -248,10 +251,15 @@ namespace Quay
                 Check(cmd.EndRendering());
                 Check(cmd.Barrier(image, Access::ColorAttachment, Access::FragmentRead));
             }
+            if (legacy) rt.glareInitial = Access::FragmentRead;
+            auto settings = pose.display;
+            settings.cut |= rt.initial == Access::Undefined;
+            auto fx = post.Prepare(cmd, rt.scene.hdr, width, height, settings, pose.exposure * .833f, next);
             Check(cmd.Barrier(output.texture, output.initial, Access::ColorAttachment));
             Check(cmd.BeginRendering(output.texture, {}));
             Check(cmd.Bind(final, std::array{geometry[0], Binding{rt.scene.hdr}, Binding{rt.scene.depth}, Linear,
-                                             Binding{rt.glare[2]}}));
+                                             Binding{legacy ? rt.glare[2] : rt.scene.hdr}, Binding{fx.parameters},
+                                             Binding{fx.lut}, Binding{fx.meter}, Binding{fx.bloom}}));
             Check(cmd.SetIndexBuffer(full));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
             Check(cmd.EndRendering());
@@ -272,6 +280,10 @@ namespace Quay
     {
     }
     Renderer::~Renderer() = default;
+    void Renderer::SetDisplayDirectory(const std::filesystem::path& path)
+    {
+        m_impl->post.SetDirectory(path);
+    }
     void Renderer::Drain()
     {
         for (auto& slot : m_impl->slots)

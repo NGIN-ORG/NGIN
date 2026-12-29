@@ -1,6 +1,7 @@
 #pragma once
 #include <NGIN/Math/Vector.hpp>
 #include <NGIN/Graphics/Graphics.hpp>
+#include <NGIN/Renderer/Display.hpp>
 #include <array>
 #include <memory>
 #include <vector>
@@ -26,6 +27,7 @@ namespace Quay
     {
         V eye;
         float yaw{}, pitch{}, time{}, opening{}, exposure{1}, wetness{1}, bounce{1};
+        NGIN::Renderer::DisplaySettings display{};
     };
 
     class Renderer
@@ -33,6 +35,7 @@ namespace Quay
       public:
         Renderer(G::Device& device, unsigned reflectionDivisor);
         ~Renderer();
+        void SetDisplayDirectory(const std::filesystem::path& path);
         void Drain();
         void Draw(const Pose& pose, const G::AcquiredImage& output);
         [[nodiscard]] auto Capture(const Pose& pose, unsigned width, unsigned height) -> std::vector<unsigned char>;

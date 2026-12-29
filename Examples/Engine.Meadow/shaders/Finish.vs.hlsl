@@ -1,4 +1,6 @@
 #include "Daylight.hlsli"
+#define POST_VERTEX
+#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Display.hlsli"
 
 StructuredBuffer<Camera> view : register(t0);
 struct Resolve
@@ -9,6 +11,7 @@ struct Resolve
     nointerpolation float4 eyeScale : TEXCOORD2;
     float3 ray : TEXCOORD3;
     Climate climate;
+    DisplayVaryings post;
 };
 
 Resolve main(uint id : SV_VertexID)
@@ -22,5 +25,6 @@ Resolve main(uint id : SV_VertexID)
     o.eyeScale = float4(c.eyeTime.xyz,c.resolution.z);
     o.ray = c.forwardTan.xyz + c.forwardTan.w * (c.upDebug.xyz * xy.y + c.rightAspect.xyz * xy.x * c.rightAspect.w);
     o.climate = ToClimate(c);
+    o.post = ReadDisplay();
     return o;
 }

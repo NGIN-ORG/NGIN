@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <NGIN/Renderer/Display.hpp>
 #include <string_view>
 #include <vector>
 
@@ -53,7 +54,8 @@ namespace Meadow
         SunMap sunMap{SunMap::Auto};
         SpatialFilter spatial{SpatialFilter::Edge};
         bool traceContact{};
-        bool interiorOcclusion{}, interiorTone{};
+        bool interiorOcclusion{};
+        NGIN::Renderer::DisplaySettings display{};
     };
 
     struct Frame
@@ -86,6 +88,7 @@ namespace Meadow
       public:
         explicit Renderer(NGIN::Graphics::Device&, unsigned shadowSize = 2048, bool supersample = false);
         ~Renderer();
+        void SetDisplayDirectory(const std::filesystem::path& directory);
         void Load(const Geometry&);
         void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings,
                        const Geometry* extra = nullptr);
@@ -102,7 +105,8 @@ namespace Meadow
         [[nodiscard]] auto GeometryDraws() const -> std::uint64_t;
         void Present(const Frame&, const NGIN::Graphics::AcquiredImage&);
         void Preview(const Frame&, const NGIN::Graphics::AcquiredImage&, NGIN::Graphics::Rect region);
-        [[nodiscard]] auto Capture(const Frame&, unsigned width, unsigned height) -> Image;
+        [[nodiscard]] auto Capture(const Frame&, unsigned width, unsigned height,
+                                   const std::filesystem::path& hdr = {}) -> Image;
         void Drain();
         [[nodiscard]] auto DetailDraws() const -> std::uint64_t;
         [[nodiscard]] auto ShadowUpdates() const -> std::array<unsigned, 2>;

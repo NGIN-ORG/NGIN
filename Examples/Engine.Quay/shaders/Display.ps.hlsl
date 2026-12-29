@@ -2,6 +2,7 @@ Texture2D<float4> hdr:register(t1);
 Texture2D<float> depth:register(t2);
 SamplerState linearClamp:register(s3);
 Texture2D<float4> bloom:register(t4);
+#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Color.hlsli"
 float3 Read(float2 uv)
 {
     return hdr.SampleLevel(linearClamp,saturate(uv),0).rgb;
@@ -10,7 +11,7 @@ float ViewZ(int2 ij,int2 dims)
 {
     return .04/max(.00001,depth.Load(int3(clamp(ij,0,dims-1),0)));
 }
-float4 main(float4 screen:SV_Position,float3 sampleAt:TEXCOORD0):SV_Target0
+float4 main(float4 screen:SV_Position,float3 sampleAt:TEXCOORD0,nointerpolation DisplayVaryings post):SV_Target0
 {
     float2 uv=sampleAt.xy;
     uint w,h;
@@ -32,12 +33,15 @@ float4 main(float4 screen:SV_Position,float3 sampleAt:TEXCOORD0):SV_Target0
         contact+=smoothstep(.004+.024*r,.027+.115*r,diff)*(1-smoothstep(.22,.62,diff));
     }
     color*=1-contact*(.91/16);
-    color+=bloom.SampleLevel(linearClamp,uv,0).rgb*.134;
-    float2 d=uv-.5;
-    color*=sampleAt.z*(1-.67*dot(d,d))*.833;
-    float luminance=dot(color,float3(.2126,.7152,.0722));
-    color=lerp(color,luminance,.079);
-    float3 film=color*(2.51*color+.03)/(color*(2.43*color+.59)+.14);
+    float base=sampleAt.z*.833;
+    if(post.config.x==0)
+    {
+        if(post.grade.z==0) color+=bloom.SampleLevel(linearClamp,uv,0).rgb*.134;
+        float2 d=uv-.5;
+        if(post.grade.w==0) color*=1-.67*dot(d,d);
+        color=lerp(color,dot(color,Weights709),.079);
+    }
+    float3 film=MapDisplay(color,uv,base,post);
     float grain=frac(52.982*frac(dot(screen.xy,float2(.06711,.00584))));
-    return float4(pow(saturate(film),1/2.2)+(grain-.5)/255,1);
+    return float4(film+(grain-.5)/255,1);
 }

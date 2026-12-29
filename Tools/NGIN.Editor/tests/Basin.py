@@ -83,6 +83,24 @@ def exercise(client):
     if info["gpuTimers"]:
         check(info["passes"] and math.isclose(sum(p["us"] for p in info["passes"]), info["gpuUs"], abs_tol=.001), info)
     print("Provider sample", json.dumps(info))
+    preview = client.call("view.exposure")["result"]
+    check(preview == {"available": True, "frozen": False, "mode": "none"}, preview)
+    client.write("inspector.postProcessing")
+    original = client.call("scene.postProcessing")["result"]
+    before_post = stats()
+    client.write("scene.setPostProcessing", {"tone": "agx", "automatic": True, "bloom": .05})
+    client.write("inspector.postAdvanced")
+    updated = wait_for(lambda s: s["frame"] > before_post["frame"] + 2)
+    check(updated["revision"] == before_post["revision"], "Grading rebuilt the streamed terrain")
+    check(client.call("scene.postProcessing")["result"]["tone"] == "agx", "Preview grade missing")
+    client.write("view.freezeExposure", {"frozen": True})
+    for mode in ("histogram", "falseColor", "calibration", "none"):
+        client.write("view.postDebug", {"mode": mode})
+        check(client.call("view.exposure")["result"] == {**preview, "mode": mode, "frozen": True}, mode)
+    client.write("view.freezeExposure", {"frozen": False})
+    client.write("scene.undo")
+    check(client.call("scene.postProcessing")["result"] == original, "Post settings did not undo")
+    check(not client.state()["result"]["dirty"], "Preview state was persisted")
     caps = client.call("scene.landscape.list")["result"]["capabilities"]
     check(caps["paintAndTrees"] and caps["streamHalfExtent"] == [1536,2560] and caps["treeMaxExclusive"] == 512, caps)
     client.write("scene.landscape.paint", {"strokes": [{"x":1600,"z":0,"radius":8,"raise":4}]}, fail=True)
@@ -141,6 +159,7 @@ def exercise(client):
     client.write("scene.undo")
     client.write("scene.redo")
     client.write("scene.camera.set", {"tick": 900, "x": 4, "y": 21, "z": 8, "yaw": 0, "pitch": 0, "fov": 1})
+    client.write("scene.setPostProcessing", {"tone": "agx", "ev": .5})
     client.write("scene.save")
     check(not client.state()["result"]["dirty"], "Save did not clear scene changes")
 
@@ -196,6 +215,7 @@ with tempfile.TemporaryDirectory(prefix="NGIN Basin ") as folder:
         check(count, result.stdout)
         return int(count.group(1)), out.read_bytes()
 
+    check(saved["postProcessing"]["tone"] == "agx" and saved["postProcessing"]["ev"] == .5, "Post settings lost")
     after = reopen()
     planted_count, planted_pixels = render_player()
     if target:
@@ -210,4 +230,8 @@ with tempfile.TemporaryDirectory(prefix="NGIN Basin ") as folder:
     if target:
         shutil.copyfile(scratch/"reopened.ppm", Path(target)/"base.ppm")
         shutil.copyfile(source, Path(target)/"base.scene.json")
+    del saved["postProcessing"]
+    source.write_text(json.dumps(saved))
+    check(sum(abs(a-b)>5 for a,b in zip(reopen(), clean)) > len(clean)//10, "Reopened provider ignored grade")
+    check(render_player()[1] != clean_pixels, "Player ignored grade")
     print(f"Alder Basin {api} streaming, teleport, pinned view, overlays, GI, save and reload passed")

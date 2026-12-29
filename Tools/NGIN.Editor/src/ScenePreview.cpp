@@ -93,6 +93,7 @@ namespace NGIN::Editor
                 m_app.landscapeSupported = true;
             }
             m_app.supportsSunViews = m_provider->supportsSunViews;
+            m_app.supportsPostProcessing = m_provider->supportsPostProcessing;
             m_app.previewAvailable = m_app.previewLit = true;
             const auto& keys = m_app.Document().Document().landscape.camera;
             if (keys.Size()) m_app.Seek(F64(keys[0].tick));

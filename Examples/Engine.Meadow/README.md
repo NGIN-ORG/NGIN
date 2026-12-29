@@ -5,6 +5,11 @@ chapel doors or explore Sponza. Choose [Alder Basin](#alder-basin) for the M8.5 
 [River Tarn](#river-tarn) for the M7 lighting flight. Launch without a
 shot for the playable M6 course.
 
+Try [AgX, ACES 2 or Neutral](../../docs/guides/ngin-post-processing.md)
+with `--demo sponza --shot arcade --tone agx --auto-exposure on`.
+F6 cycles views, F7 toggles adaptation, F8 holds it and F10 cycles
+diagnostics. Use **Post FX** in the native Basin or Meadow editor.
+
 Walk through a small, enclosed meadow to survey post 06. Lift the wooden
 gate and jump over the fallen alder. Watch the window title for the next
 action. The [M6 journal](../../docs/journal/m6.md) shows the route, the

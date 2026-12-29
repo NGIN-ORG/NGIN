@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Library Name="Meadow.Preview" Version="0.1.0" Kind="Plugin">
   <Uses>
+    <Package Name="NGIN.ExampleShaders" Version="0.1">
+      <Library Name="Meadow" />
+    </Package>
+    <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Serialization" />
       <Library Name="IO" />
@@ -28,11 +32,10 @@
     <Source Include="src/Canopy.cpp" />
     <Source Include="src/TileStream.cpp" />
   </Build>
-  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
-    <File Include="shaders/**/*.hlsl" />
-    <File Include="shaders/**/*.hlsli" />
-  </Generate>
   <Stage>
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/aces2.rgba16f" To="aces2.rgba16f" />
     <File From="content/trees.bin" To="trees.bin" />
     <File From="content/sward.bin" To="sward.bin" />
     <File From="content/outcrop.bin" To="outcrop.bin" />
