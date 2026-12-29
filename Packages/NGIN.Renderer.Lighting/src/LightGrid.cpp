@@ -8,7 +8,6 @@ namespace NGIN::Renderer::Detail
 {
     namespace
     {
-        constexpr float GuardBand = 1 - 8.f / TileSide;
         constexpr float Radians = std::numbers::pi_v<float> / 180.f;
 
         auto Dot(const auto& a, const auto& b) -> float
@@ -82,23 +81,59 @@ namespace NGIN::Renderer::Detail
             return unsigned(std::clamp(std::floor(2 * std::log2(std::max(z, .125f))) + 5.f, 0.f, 15.f));
         }
 
+        // Size against all requested casters, even when a circuit is off.
+        // Toggling a light must not change the resolution of the others.
+        struct Layout
+        {
+            unsigned side, columns, rows;
+        };
+
+        auto Plan(std::span<const Scene::Light> lights, unsigned budget, unsigned requested) -> Layout
+        {
+            if (requested != 512 && requested != 1024 && requested != 2048)
+                throw std::invalid_argument("Invalid shadow resolution");
+            unsigned cubes = 0, spots = 0;
+            for (const auto& light : lights)
+            {
+                if (!light.shadow) continue;
+                if (!light.spot || light.outer > 60)
+                    ++cubes;
+                else
+                    ++spots;
+            }
+            cubes = std::min(cubes, budget);
+            const unsigned faces = cubes * 6 + std::min(spots, budget - cubes);
+            if (requested > TileSide && faces && faces <= 24)
+            {
+                const unsigned side = faces <= 6 ? requested : 1024;
+                // At most six 2048 tiles or twenty-four 1024 tiles.
+                const unsigned columns = std::min(faces, faces <= 6 ? 3u : faces <= 16 ? 4u : 6u);
+                return {side, columns, (faces + columns - 1) / columns};
+            }
+            return {TileSide, 6, (budget + 1) / 2 * 2};
+        }
+
         void AddFaces(std::vector<Face>& faces, const Scene::Light& light, Point direction, unsigned slot,
-                      bool cube, unsigned rows)
+                      bool cube, Layout layout)
         {
             constexpr std::array<Point, 6> axes{{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0},
                                                  {0, 0, 1}, {0, 0, -1}}};
-            const float scale = cube ? GuardBand : GuardBand / std::max(.01f, std::tan(light.outer * Radians));
-            const float side = cube ? TileSide : 2 * TileSide;
-            constexpr float width = 6 * TileSide;
-            const float height = float(rows * 2 * TileSide);
+            const bool packed = layout.side > TileSide;
+            const float guard = 1 - 8.f / layout.side;
+            const float scale = cube ? guard : guard / std::max(.01f, std::tan(light.outer * Radians));
+            const float side = cube || packed ? layout.side : 2 * TileSide;
+            const float width = float(layout.columns * layout.side);
+            const float height = float(layout.rows * layout.side);
             for (unsigned i = 0; i < (cube ? 6u : 1u); ++i)
             {
                 const auto f = cube ? axes[i] : direction;
                 const auto axis = std::abs(f[1]) < .99f ? Point{0, 1, 0} : Point{0, 0, 1};
                 const auto right = Unit(Cross(axis, f));
                 const auto up = Cross(f, right);
-                const float left = float((slot % 2 * 3 + i % 3) * TileSide);
-                const float top = float((slot / 2 * 2 + i / 3) * TileSide);
+                const auto index = unsigned(faces.size());
+                const auto x = packed ? index % layout.columns : slot % 2 * 3 + i % 3;
+                const auto y = packed ? index / layout.columns : slot / 2 * 2 + i / 3;
+                const float left = float(x * layout.side), top = float(y * layout.side);
                 const Row projection{(2 * left + side) / width - 1, 1 - (2 * top + side) / height,
                                      side / width, side / height};
                 faces.push_back({Pack(light.position, light.range), Pack(Scale(right, scale), left),
@@ -142,7 +177,9 @@ namespace NGIN::Renderer::Detail
         faces.clear();
         const auto count = unsigned(std::ranges::count_if(lights, active));
         const auto groups = (count + 63) / 64;
-        const auto rows = (shadowBudget + 1) / 2;
+        const auto layout = Plan(lights, shadowBudget, view.shadowResolution);
+        atlasWidth = layout.columns * layout.side;
+        atlasHeight = layout.rows * layout.side;
         data.assign(Masks + Cells * groups, Row{});
         data[0] = Pack(view.eye, float(count));
         data[1] = Pack(view.forward, float(groups));
@@ -170,7 +207,8 @@ namespace NGIN::Renderer::Detail
                 const bool cube = !light.spot || light.outer > 60;
                 data[start + 3][1] = float(faces.size());
                 data[start + 3][2] = cube ? 2.f : 1.f;
-                AddFaces(faces, light, direction, stats.shadowed++, cube, rows);
+                data[start + 3][3] = view.contactHardening ? light.radius : 0;
+                AddFaces(faces, light, direction, stats.shadowed++, cube, layout);
             }
             else if (light.shadow)
                 ++stats.unshadowed;
@@ -198,6 +236,10 @@ namespace NGIN::Renderer::Detail
         stats.occupied = Cells - unsigned(std::ranges::count(occupancy, 0));
         stats.maskBytes = unsigned(Cells * groups * sizeof(Row));
         stats.faces = unsigned(faces.size());
+        if (faces.empty())
+            atlasWidth = atlasHeight = 1;
+        else
+            stats.shadowResolution = layout.side;
         for (unsigned i = 0; i < stats.faces; ++i)
         {
             data[8 + 3 * i] = faces[i].right;

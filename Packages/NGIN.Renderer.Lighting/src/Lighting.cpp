@@ -66,7 +66,7 @@ namespace NGIN::Renderer
         std::array<G::Buffer, 3> uploads{};
         std::vector<Detail::Bounds> fixed;
         std::array<std::vector<Detail::Bounds>, 2> moving;
-        unsigned atlasBytes{};
+        unsigned atlasWidth{}, atlasHeight{};
         bool tableReady{}, atlasReady{};
         Detail::LightGrid grid;
         std::vector<Face> previous;
@@ -194,16 +194,16 @@ namespace NGIN::Renderer
             flush();
         }
 
-        void Shadows(G::CommandRecorder& cmd, G::Buffer upload, unsigned budget, float shutterY, Point translation)
+        void Shadows(G::CommandRecorder& cmd, G::Buffer upload, float shutterY, Point translation)
         {
-            const unsigned width = grid.faces.empty() ? 1 : 6 * Detail::TileSide;
-            const unsigned height = grid.faces.empty() ? 1 : (budget + 1) / 2 * 2 * Detail::TileSide;
+            const unsigned width = grid.atlasWidth, height = grid.atlasHeight;
             grid.stats.atlasBytes = width * height * 4;
-            if (grid.stats.atlasBytes != atlasBytes)
+            if (width != atlasWidth || height != atlasHeight)
             {
                 auto fresh = Checked(gpu.CreateTexture({width, height, G::Format::D32Float, "Local shadow atlas"}));
                 Release(std::exchange(atlas, fresh));
-                atlasBytes = grid.stats.atlasBytes;
+                atlasWidth = width;
+                atlasHeight = height;
                 atlasReady = false;
                 previous.clear();
             }
@@ -286,7 +286,7 @@ namespace NGIN::Renderer
             if (!tableReady) grid.data.resize(Detail::Width * Detail::Height);
             const auto data = std::as_bytes(std::span(grid.data));
             Checked(gpu.Write(upload, 0, data));
-            Shadows(cmd, upload, budget, offset, translation);
+            Shadows(cmd, upload, offset, translation);
             const G::Rect region{0, 0, Detail::Width, unsigned(data.size() / pitch)};
             Checked(cmd.Barrier(table, tableReady ? A::FragmentRead : A::Undefined, A::CopyDest));
             Checked(cmd.CopyTexture(table, upload, pitch, true, region));

@@ -12,13 +12,17 @@ namespace NGIN::Renderer
     {
         std::array<float, 3> eye{}, forward{0, 0, -1}, right{1, 0, 0}, up{0, 1, 0};
         float tanHalfFov{1}, aspect{1};
+        // 512 retains the standard cube/spot layout. Higher requests share
+        // a 96 MiB ceiling and can fall back to smaller tiles.
+        unsigned shadowResolution{512};
+        bool contactHardening{};
     };
 
     struct LightStats
     {
         unsigned lights{}, shadowed{}, faces{}, redrawn{}, unshadowed{};
         unsigned peak{}, memberships{}, occupied{}, bytes{};
-        unsigned maskBytes{}, atlasBytes{}, draws{}, triangles{};
+        unsigned maskBytes{}, atlasBytes{}, draws{}, triangles{}, shadowResolution{};
     };
 
     struct LightBindings

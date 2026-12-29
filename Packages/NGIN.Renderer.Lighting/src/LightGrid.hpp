@@ -43,6 +43,7 @@ namespace NGIN::Renderer::Detail
         std::vector<Row> data;
         std::vector<Face> faces;
         LightStats stats{};
+        unsigned atlasWidth{}, atlasHeight{};
         void Build(std::span<const Scene::Light> lights, const LightView& view, unsigned shadowBudget,
                    bool bruteForce);
     };

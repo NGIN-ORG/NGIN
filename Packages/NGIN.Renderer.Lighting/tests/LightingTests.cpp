@@ -110,6 +110,46 @@ namespace
         Check(!blocker.Visible(grid.faces[6], {3, 0, 0}) && blocker.Visible(grid.faces[1], {3, 0, 0}) &&
               blocker.Visible(grid.faces[5], {0, 0, 4}) && !blocker.Visible(grid.faces[5], {0, 0, 9}),
               "translated caster bounds");
+        LightView high{};
+        high.shadowResolution = 2048;
+        high.contactHardening = true;
+        grid.Build(lights, high, 1, false);
+        Check(grid.faces[0].Rect().width == 2048 && grid.atlasWidth == 6144 && grid.atlasHeight == 4096,
+              "single light high resolution layout");
+        grid.Build(lights, high, 2, false);
+        Check(grid.stats.shadowResolution == 1024 && grid.faces.size() == 7 &&
+              grid.data[Records + 3][3] == lights[2].radius, "packed quality or source size");
+        for (unsigned i = 0; i < grid.faces.size(); ++i)
+        {
+            const auto r = grid.faces[i].Rect();
+            Check(r.x + r.width <= grid.atlasWidth && r.y + r.height <= grid.atlasHeight, "outside atlas");
+            for (unsigned j = 0; j < i; ++j)
+            {
+                const auto t = grid.faces[j].Rect();
+                Check(r.x != t.x || r.y != t.y, "packed atlas overlap");
+            }
+        }
+        auto mixed = lights;
+        for (auto& light : mixed)
+        {
+            light.enabled = true;
+            light.intensity = 1;
+            light.spot = true;
+            light.direction = {0, 0, -1};
+            light.outer = 45;
+        }
+        mixed.resize(7);
+        mixed.front().spot = false;
+        high.shadowResolution = 1024;
+        grid.Build(mixed, high, 8, false);
+        Check(grid.faces.size() == 12 && grid.atlasWidth == 4096 && grid.atlasHeight == 3072,
+              "mixed point and spot packing");
+        mixed.front().enabled = false;
+        grid.Build(mixed, high, 8, false);
+        Check(grid.faces.size() == 6 && grid.atlasWidth == 4096 && grid.atlasHeight == 3072,
+              "switching a circuit resized the atlas");
+        grid.Build(lights, high, 8, false);
+        Check(grid.stats.shadowResolution == 512 && grid.faces[0].Rect().width == 1024, "over-budget fallback");
         grid.Build(lights, {}, 0, true);
         Check(grid.faces.empty() && grid.stats.unshadowed == 8 && grid.data[4][0] == 1, "off and brute");
         grid.Build({}, {}, 0, false);
@@ -121,6 +161,7 @@ namespace
             throw std::runtime_error("invalid input accepted");
         };
         reject({}, 9);
+        reject({.shadowResolution = 768}, 2);
         reject({.up = {1, 0, 0}}, 1);
         lights.resize(NGIN::Scene::MaxLights + 1);
         for (unsigned i = 0; i < lights.size(); ++i) lights[i].id = i + 1;

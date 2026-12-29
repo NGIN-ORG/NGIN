@@ -99,6 +99,16 @@ namespace
         Check(stats.redrawn > 0 && stats.redrawn < 7, "expected partial atlas update");
         for (auto channel : open[center]) Check(channel > 0 && std::isfinite(channel), "stale or invalid lighting");
         Check(render(0) == blocked, "returning shutter failed to invalidate shadows");
+        view.shadowResolution = 2048;
+        view.contactHardening = true;
+        const auto packed = render(0);
+        Check(stats.redrawn == 7 && stats.shadowResolution == 1024 && packed[center] == Image{}[0] &&
+              packed[0][1] > 0, "packed atlas did not preserve lighting");
+        Check(render(0) == packed && !stats.redrawn, "soft shadow cache changed");
+        render(0, 1);
+        Check(stats.shadowResolution == 2048 && stats.redrawn > 0, "wrong resolution after budget change");
+        view = {};
+        Check(render(0) == blocked, "return to standard layout left stale shadows");
         const auto unshadowed = render(0, 0);
         for (unsigned i = 0; i < open.size(); ++i)
             for (unsigned j = 0; j < 4; ++j)

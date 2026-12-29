@@ -59,14 +59,26 @@ zero. This is an analytic local light model with a fixed-width shadow filter.
   occurs. Brute-force mode bypasses the mask in the fragment shader.
 - Shadow budgets range from 0 to 8, default 4. Active, shadow-enabled lights
   receive slots in scene order. Further requests still illuminate the scene
-  and increment `unshadowed`. Each pair of slots reserves 12 MiB of D32
-  storage. An empty atlas uses one texel. Spots through 60° half-angle use
-  a single 1024² map. Wider spots and points use six 512² maps.
+  and increment `unshadowed`. An empty atlas uses one texel.
+- `LightView::shadowResolution` defaults to 512. The standard layout reserves
+  12 MiB of D32 per pair of slots. Spots through 60° half-angle use one
+  1024² map. Wider spots and points use six 512² maps.
+- Requesting 1024 or 2048 packs individual faces at a common resolution,
+  capped at 96 MiB. Up to six faces can use 2048², up to 24 use 1024²,
+  and heavier layouts use the standard allocation. The count includes
+  disabled casters up to the slot budget, reserving cube faces first to
+  avoid changing quality on circuit switches. `LightStats::shadowResolution`
+  reports the chosen base size, zero with no shadows. Empty slots in the
+  last row count toward `atlasBytes`.
 - The atlas caches reverse-Z faces independently of the camera and emitted
   color. Each moving group only invalidates intersecting or vacated faces.
   Geometry outside the camera can still cast a shadow in a visible light.
-  All surfaces use deterministic 3 × 3 weighted PCF with a geometric-normal
-  offset and receiver-plane depth correction. Volume samples use one tap.
+  The default is deterministic 3 × 3 weighted PCF with a geometric-normal
+  offset and receiver-plane depth correction. Set `LightView::contactHardening`
+  for a nine-tap blocker search and a source-radius-dependent filter with
+  up to 7 × 7 taps on mixed boundaries. This approximates a penumbra with
+  a 3.5 texel support limit. Zero-radius lights use fixed PCF. Volume
+  samples use one tap in either mode.
 - `LightStats` reports active light count, occupied clusters, memberships,
   peak candidates, requested shadow overflows, assigned lights, face count,
   faces redrawn, caster draws and submitted triangles. `maskBytes` measures

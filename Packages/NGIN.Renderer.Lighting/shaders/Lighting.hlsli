@@ -31,7 +31,7 @@ uint NgCubeFace(float3 d)
     return d.z < 0 ? 5 : 4;
 }
 
-float NgShadow(float3 fromLight, float3 geometricNormal, float3 toLight, uint face, uint mode, bool volume)
+float NgShadow(float3 fromLight, float3 geometricNormal, float3 toLight, uint face, uint mode, float radius, bool volume)
 {
     if (!mode) return 1;
     if (mode == 2) face += NgCubeFace(fromLight);
@@ -65,6 +65,44 @@ float NgShadow(float3 fromLight, float3 geometricNormal, float3 toLight, uint fa
     float2 slope = float2(dot(n, r.xyz), -dot(n, u.xyz)) * (2 * nearPlane * invScaleSq / (f.w * plane));
     depth *= 1 + .00008 + min(.0015, .15 * texel) / z;
     float2 fraction = pixel - (float2(center) + .5);
+    float wide = 0, blend = 0;
+    // Estimate blocker separation in light space. With reverse perspective
+    // depth, z_receiver / z_blocker is the ratio of the two depth values.
+    // The guard band covers all seven taps, even at a cube face boundary.
+    [branch] if (radius > 0)
+    {
+        float separation = 0, blockers = 0;
+        [unroll] for (int y = -2; y <= 2; y += 2)
+        [unroll] for (int x = -2; x <= 2; x += 2)
+        {
+            float sampleDepth = ngShadowAtlas.Load(int3(center + int2(x, y), 0));
+            float receiver = max(1e-8, depth + dot(slope, float2(x, y) - fraction));
+            float blocked = sampleDepth > receiver ? 1 : 0;
+            separation += blocked * (sampleDepth / receiver - 1);
+            blockers += blocked;
+        }
+
+        // Retain the centre PCF for thin occluders. Only pay for a wider
+        // footprint near a detected blocker boundary. No frame jitter.
+        float penumbra = (radius / texel) * separation / max(1, blockers);
+        [branch] if (blockers > 0 && blockers < 9 && penumbra > .25)
+        {
+            float support = min(3.5, sqrt(2.25 + penumbra * penumbra));
+            float2 total = 0;
+            [unroll] for (int j = -3; j <= 3; ++j)
+            [unroll] for (int i = -3; i <= 3; ++i)
+            {
+                float2 delta = float2(i, j) - fraction;
+                float w = saturate(1 - dot(delta, delta) / (support * support));
+                float b = ngShadowAtlas.Load(int3(center + int2(i, j), 0));
+                total += float2(b <= depth + dot(slope, delta) ? w : 0, w);
+            }
+            wide = total.x / total.y;
+            blend = smoothstep(.25, 1, penumbra);
+            if (blend >= 1) return wide;
+        }
+    }
+
     float lit = 0;
     // Normalized quadratic B-spline. A continuous 3x3 PCF footprint follows
     // sub-texel motion without rotating noise or a history buffer.
@@ -79,7 +117,7 @@ float NgShadow(float3 fromLight, float3 geometricNormal, float3 toLight, uint fa
         float blocker = ngShadowAtlas.Load(int3(center + int2(i, j), 0));
         lit += blocker <= depth + dot(slope, delta) ? w.x * w.y : 0;
     }
-    return saturate(lit);
+    return lerp(saturate(lit), wide, blend);
 }
 
 float3 NgLocalBRDF(float3 n, float3 v, float3 l, float3 base, float roughness, float metallic, float angularRadius)
@@ -146,7 +184,7 @@ float3 NgLocalSum(float3 p, float3 n, float3 geom, float3 v, float3 base, float 
                 if (t <= 0) continue;
                 cone = t * t * (3 - 2 * t);
             }
-            float shadow = NgShadow(-d, geom, l, uint(options.y), uint(options.z), volume);
+            float shadow = NgShadow(-d, geom, l, uint(options.y), uint(options.z), options.w, volume);
             if (shadow <= 0) continue;
             float4 source = NgLightRow(offset + 1);
             float rangeSq = distSq / (pos.w * pos.w);
