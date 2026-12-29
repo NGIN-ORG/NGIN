@@ -1,0 +1,378 @@
+{
+  "quality": {
+    "arcade": {
+      "crop": [
+        382,
+        167,
+        598,
+        368
+      ],
+      "results": {
+        "reference": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --gi reference --bounces 1",
+            "sha256": "874e010df95f81cc519b01cb4ecb2ac6e243b01baac1c7798c45b6143adac276"
+          },
+          "mean": 41.675442233278055
+        },
+        "direct": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --gi direct --bounces 1 --sequence 4",
+            "sha256": "1dfcef71537ab75ccd277ced8b8fb3fa0c7fbe87038291abf74421ac285f3721"
+          },
+          "mean": 18.329440759167127
+        },
+        "split": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --indirect splitrc --split-rays 8 --bounces 1 --sequence 48",
+            "sha256": "afcd46a54c4179ad8c5e9da1248192b96968ea5b2a2c6c4c86173157817c218e"
+          },
+          "mean": 41.99670628339783,
+          "motion": {
+            "flags": "--demo sponza --shot arcade --indirect splitrc --split-rays 8 --bounces 1 --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "f35750d19dd395efebbbc6dcdd007e56425f0678fd1918ebff5ceb316a79fe11"
+          },
+          "heldFlicker": 0.0,
+          "heldP99": 0.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.0,
+          "matchedP99": 0.0,
+          "jumps": 80285,
+          "brightOutliers": 68,
+          "referenceError": 6.018426386585591,
+          "referenceP95": 18.0,
+          "bias": 0.3212640501197715,
+          "spread": {
+            "8": 5.248339478521495,
+            "16": 4.243783359586122,
+            "32": 3.516955731814379
+          }
+        },
+        "short": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --indirect splitrc --split-rays 8 --split-contact on --bounces 1 --sequence 48",
+            "sha256": "ea376d68eff7fc931437f557c72f29f96c8fd5e0755faa22d95c2933379e4f39"
+          },
+          "mean": 42.09680762852405,
+          "motion": {
+            "flags": "--demo sponza --shot arcade --indirect splitrc --split-rays 8 --split-contact on --bounces 1 --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "1e837fbc2c7769fb8f21a8b43bb26a61486f17c6cea863853a0b97f8cc8081a4"
+          },
+          "heldFlicker": 0.0,
+          "heldP99": 0.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.0,
+          "matchedP99": 0.0,
+          "jumps": 81124,
+          "brightOutliers": 79,
+          "referenceError": 6.001612308826239,
+          "referenceP95": 18.0,
+          "bias": 0.42136539524599226,
+          "spread": {
+            "8": 5.229781317166694,
+            "16": 4.198555991796897,
+            "32": 3.4654986974286333
+          }
+        }
+      }
+    },
+    "gallery": {
+      "crop": [
+        365,
+        155,
+        592,
+        358
+      ],
+      "results": {
+        "reference": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --gi reference --bounces 1",
+            "sha256": "5afca496718236d18fbf1545138c73d1b582adffbea7ff6b1a506bad508f2db2"
+          },
+          "mean": 17.900197478353334
+        },
+        "direct": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --gi direct --bounces 1 --sequence 4",
+            "sha256": "ba75fee7f1450ae6495c72fd0edcdde5a9e43f05e36f3c94d0c08197116e20e4"
+          },
+          "mean": 11.110935092554415
+        },
+        "split": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --indirect splitrc --split-rays 8 --bounces 1 --sequence 48",
+            "sha256": "51532bc819a052309e1e7779018951cdb5768ad51ed9bc4c6aa489ae84c65287"
+          },
+          "mean": 19.01095896356416,
+          "motion": {
+            "flags": "--demo sponza --shot gallery --indirect splitrc --split-rays 8 --bounces 1 --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "aaba8962595276c789bd78ee56446da4dac683f8334221da7f661820aef5c55f"
+          },
+          "heldFlicker": 0.0,
+          "heldP99": 0.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.0,
+          "matchedP99": 0.0,
+          "jumps": 19123,
+          "brightOutliers": 238,
+          "referenceError": 3.399687506781537,
+          "referenceP95": 13.0,
+          "bias": 1.1107614852108245,
+          "spread": {
+            "8": 5.354600557660209,
+            "16": 4.597751669760525,
+            "32": 3.5217206795174705
+          }
+        },
+        "short": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --indirect splitrc --split-rays 8 --split-contact on --bounces 1 --sequence 48",
+            "sha256": "9e24e3c398cac6c2e474381a1dcb5528fbdad96e550129d9a53914f18ea54b5c"
+          },
+          "mean": 19.02539007400013,
+          "motion": {
+            "flags": "--demo sponza --shot gallery --indirect splitrc --split-rays 8 --split-contact on --bounces 1 --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "462822a735ba9e5ca9d58919e3092cfdfb8b50855253f973471bcb8d84cb4f73"
+          },
+          "heldFlicker": 0.0,
+          "heldP99": 0.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.0,
+          "matchedP99": 0.0,
+          "jumps": 19194,
+          "brightOutliers": 229,
+          "referenceError": 3.4025303270328333,
+          "referenceP95": 13.0,
+          "bias": 1.1251925956467959,
+          "spread": {
+            "8": 5.340338256778052,
+            "16": 4.582116441422002,
+            "32": 3.5103194004338762
+          }
+        }
+      }
+    }
+  },
+  "gpu": {
+    "split": {
+      "steady": {
+        "flags": "--d3d12 --demo sponza --shot arcade --indirect splitrc --split-rays 8 --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+        "firstMs": 7.227393999999999,
+        "totalMs": {
+          "median": 1.975805,
+          "p95": 3.4755089999999993,
+          "worst": 4.242432
+        },
+        "passesMs": {
+          "Split RC setup": {
+            "median": 0.001024,
+            "p95": 0.001024,
+            "worst": 0.001024
+          },
+          "Split RC clear": {
+            "median": 0.024064000000000002,
+            "p95": 0.02698239999999998,
+            "worst": 0.233472
+          },
+          "Split RC index": {
+            "median": 0.8627199999999999,
+            "p95": 1.6871914999999997,
+            "worst": 2.37158
+          },
+          "Split RC trace": {
+            "median": 0.151552,
+            "p95": 1.6314329999999997,
+            "worst": 2.06336
+          },
+          "Split RC far": {
+            "median": 0.006144,
+            "p95": 0.008192,
+            "worst": 0.01024
+          },
+          "Split RC middle": {
+            "median": 0.008192,
+            "p95": 0.010291199999999999,
+            "worst": 0.011264
+          },
+          "Split RC near": {
+            "median": 0.018432,
+            "p95": 0.027648,
+            "worst": 0.029696
+          },
+          "Split RC resolve": {
+            "median": 0.566784,
+            "p95": 1.6891375,
+            "worst": 1.72851
+          }
+        },
+        "events": [
+          "Split RC cells=32358/65536,4511/16384,658/4096 rejectedSamples=3914,0,0 fallbackCells=0 intervalSamples=258864,218242,190577 allocationBytes=26902656 clearBytes=25854016 depositBytes=5777100 shortRays=0 shortHits=0"
+        ]
+      },
+      "comparison": {
+        "flags": "--d3d12 --demo sponza --shot arcade --bounces 1 --indirect splitrc --split-rays 8 --sequence 48 --width 960 --height 540  --gpu-timings",
+        "firstMs": 0.297984,
+        "totalMs": {
+          "median": 0.25036800000000003,
+          "p95": 2.0571154000000003,
+          "worst": 2.1903360000000003
+        },
+        "passesMs": {
+          "Split RC setup": {
+            "median": 0.001024,
+            "p95": 0.001024,
+            "worst": 0.002048
+          },
+          "Split RC clear": {
+            "median": 0.019456,
+            "p95": 0.022118399999999965,
+            "worst": 0.237568
+          },
+          "Split RC index": {
+            "median": 0.033792,
+            "p95": 1.4329894999999988,
+            "worst": 1.96608
+          },
+          "Split RC trace": {
+            "median": 0.113664,
+            "p95": 0.12840959999999998,
+            "worst": 1.73261
+          },
+          "Split RC far": {
+            "median": 0.006144,
+            "p95": 0.006144,
+            "worst": 0.006144
+          },
+          "Split RC middle": {
+            "median": 0.007168,
+            "p95": 0.009216,
+            "worst": 0.009216
+          },
+          "Split RC near": {
+            "median": 0.011264,
+            "p95": 0.012288,
+            "worst": 0.017408
+          },
+          "Split RC resolve": {
+            "median": 0.057344,
+            "p95": 0.12165119999999652,
+            "worst": 1.90259
+          }
+        },
+        "events": [
+          "Split RC cells=19929/65536,3542/16384,594/4096 rejectedSamples=12,0,0 fallbackCells=0 intervalSamples=159432,137825,119790 allocationBytes=26902656 clearBytes=25854016 depositBytes=3581372 shortRays=0 shortHits=0"
+        ]
+      }
+    },
+    "short": {
+      "steady": {
+        "flags": "--d3d12 --demo sponza --shot arcade --indirect splitrc --split-rays 8 --split-contact on --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+        "firstMs": 3.4754500000000004,
+        "totalMs": {
+          "median": 1.885694,
+          "p95": 3.4417095,
+          "worst": 3.524606
+        },
+        "passesMs": {
+          "Split RC setup": {
+            "median": 0.001024,
+            "p95": 0.001024,
+            "worst": 0.002048
+          },
+          "Split RC clear": {
+            "median": 0.024576,
+            "p95": 0.027699199999999997,
+            "worst": 0.03584
+          },
+          "Split RC index": {
+            "median": 0.349184,
+            "p95": 1.584181,
+            "worst": 1.63533
+          },
+          "Split RC trace": {
+            "median": 0.177152,
+            "p95": 1.436875,
+            "worst": 1.46944
+          },
+          "Split RC far": {
+            "median": 0.006144,
+            "p95": 0.007168,
+            "worst": 0.01024
+          },
+          "Split RC middle": {
+            "median": 0.008192,
+            "p95": 0.010291199999999999,
+            "worst": 0.011264
+          },
+          "Split RC near": {
+            "median": 0.018432,
+            "p95": 0.023552,
+            "worst": 0.027648
+          },
+          "Split RC resolve": {
+            "median": 0.526336,
+            "p95": 1.6717804999999997,
+            "worst": 1.77766
+          }
+        },
+        "events": [
+          "Split RC cells=32358/65536,4511/16384,658/4096 rejectedSamples=3914,0,0 fallbackCells=0 intervalSamples=258864,218242,190577 allocationBytes=26902656 clearBytes=25854016 depositBytes=6109868 shortRays=26635 shortHits=9974"
+        ]
+      },
+      "comparison": {
+        "flags": "--d3d12 --demo sponza --shot arcade --bounces 1 --indirect splitrc --split-rays 8 --split-contact on --sequence 48 --width 960 --height 540  --gpu-timings",
+        "firstMs": 0.314368,
+        "totalMs": {
+          "median": 0.272896,
+          "p95": 0.5648894999999967,
+          "worst": 1.8831339999999996
+        },
+        "passesMs": {
+          "Split RC setup": {
+            "median": 0.001024,
+            "p95": 0.001075199999999997,
+            "worst": 0.002048
+          },
+          "Split RC clear": {
+            "median": 0.019456,
+            "p95": 0.045055999999999416,
+            "worst": 1.61075
+          },
+          "Split RC index": {
+            "median": 0.032768,
+            "p95": 0.03701759999999999,
+            "worst": 1.42643
+          },
+          "Split RC trace": {
+            "median": 0.137216,
+            "p95": 0.14356479999999996,
+            "worst": 0.149504
+          },
+          "Split RC far": {
+            "median": 0.00512,
+            "p95": 0.006195199999999997,
+            "worst": 0.009216
+          },
+          "Split RC middle": {
+            "median": 0.007168,
+            "p95": 0.009216,
+            "worst": 0.011264
+          },
+          "Split RC near": {
+            "median": 0.011264,
+            "p95": 0.012390399999999994,
+            "worst": 0.014336
+          },
+          "Split RC resolve": {
+            "median": 0.058368,
+            "p95": 0.060416,
+            "worst": 0.062464
+          }
+        },
+        "events": [
+          "Split RC cells=19929/65536,3542/16384,594/4096 rejectedSamples=12,0,0 fallbackCells=0 intervalSamples=159432,137825,119790 allocationBytes=26902656 clearBytes=25854016 depositBytes=3779888 shortRays=16263 shortHits=5701"
+        ]
+      }
+    }
+  }
+}

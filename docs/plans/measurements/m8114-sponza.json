@@ -76,27 +76,27 @@
       "stable": {
         "held": {
           "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --surface-filter stable --sequence 48",
-          "sha256": "8c27f5f39a02283b6e92935715bf0b0dc700cbaa3807264fbe9263fab2fc53ec"
+          "sha256": "697613721ae528cb352f90de6f150bb96056eb245316135d5cc8c448d6ecf163"
         },
-        "mean": 14.94605693091166,
+        "mean": 14.949810132171558,
         "motion": {
           "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
-          "sha256": "011db9d4c6c0258c10d6e5b11f4d8e03bebc746fac6f0d5da29b606645a77417"
+          "sha256": "4884268d2014948a049d7a028d6bd0a5bc6b7f62031687a33896c1a61f9d081d"
         },
-        "heldFlicker": 0.008073299711993437,
+        "heldFlicker": 0.007721481605278126,
         "heldP99": 0.0,
         "heldJumps": 0,
-        "matchedPoseError": 0.194213855608869,
+        "matchedPoseError": 0.1891809680806178,
         "matchedP99": 1.0,
         "jumps": 0,
         "brightOutliers": 0,
-        "referenceError": 1.5642901298166083,
+        "referenceError": 1.565717818139001,
         "referenceP95": 4.0,
-        "bias": 0.0874422301374702,
+        "bias": 0.09119543139736834,
         "spread": {
-          "8": 0.5555124688328682,
-          "16": 0.4078309497483713,
-          "32": 0.3371504692647264
+          "8": 0.5590069786421386,
+          "16": 0.4125173993585326,
+          "32": 0.34119658347463167
         }
       },
       "ddgi4096": {
@@ -308,27 +308,27 @@
       "stable": {
         "held": {
           "flags": "--demo sponza --shot atrium --indirect surface --surface-filter stable --sequence 48",
-          "sha256": "e44bfaeeda1f4b86975f5f64041f3ae0b28252a9549470e3840d441aabb6d76b"
+          "sha256": "d66196b5b894c6ae4aee7ae7edb0faca1c16bfba3936c0f93587e6a4c0ca8a52"
         },
         "mean": 11.33169073079387,
         "motion": {
           "flags": "--demo sponza --shot atrium --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
-          "sha256": "4d63f34397ec82aeb2709f04eac5b48524af3732bd4ad07686b40a603bf036b4"
+          "sha256": "860f9a1151107a91d71bedfc297e14b405396ca58593e9e8967a597b7d9e9377"
         },
-        "heldFlicker": 0.006474503364420911,
+        "heldFlicker": 0.006267853367520661,
         "heldP99": 0.0,
         "heldJumps": 0,
-        "matchedPoseError": 0.20523497429327026,
+        "matchedPoseError": 0.20080268510761784,
         "matchedP99": 2.0,
-        "jumps": 1122,
+        "jumps": 1130,
         "brightOutliers": 0,
-        "referenceError": 0.8927216281476371,
+        "referenceError": 0.8942985265855221,
         "referenceP95": 2.0,
         "bias": -0.07864780958951363,
         "spread": {
-          "8": 0.4466546042974315,
-          "16": 0.35642604796415295,
-          "32": 0.24177416186525283
+          "8": 0.44867546827330823,
+          "16": 0.35800441506765346,
+          "32": 0.2432895321376444
         }
       },
       "ddgi4096": {
@@ -540,27 +540,27 @@
       "stable": {
         "held": {
           "flags": "--demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48",
-          "sha256": "a83a2981e20bba6881ba5cdc474f52e3f301b3f31e2c58f9ad40e665f7f42065"
+          "sha256": "7bedba2342099541466b2417dbdf290b7e411f03d3446a324e018150c0e0b0e5"
         },
-        "mean": 44.84685369449051,
+        "mean": 44.847751980836556,
         "motion": {
           "flags": "--demo sponza --shot arcade --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
-          "sha256": "27c50f22e62a7f3466bf370813d5f17a568300676d9dff5c6dde7f2b3fdac494"
+          "sha256": "5a4c96560ef31cc4587cabf15d4154dcd6cc7f7df9ed8ec8836d5ba40c1f4c20"
         },
-        "heldFlicker": 0.018906364236166835,
+        "heldFlicker": 0.018122499806820142,
         "heldP99": 1.0,
-        "heldJumps": 19,
-        "matchedPoseError": 0.7548382060888971,
+        "heldJumps": 17,
+        "matchedPoseError": 0.7469570869930184,
         "matchedP99": 5.0,
-        "jumps": 40530,
+        "jumps": 40535,
         "brightOutliers": 32,
-        "referenceError": 3.015086604016952,
+        "referenceError": 3.015846692463608,
         "referenceP95": 10.0,
-        "bias": -0.05216970702045329,
+        "bias": -0.05127142067440575,
         "spread": {
-          "8": 2.3560468053493575,
-          "16": 1.2057800140541406,
-          "32": 0.542705531379841
+          "8": 2.3557233320261677,
+          "16": 1.204640797978258,
+          "32": 0.5375391556526636
         }
       },
       "ddgi4096": {
@@ -772,27 +772,27 @@
       "stable": {
         "held": {
           "flags": "--demo sponza --shot gallery --indirect surface --surface-filter stable --sequence 48",
-          "sha256": "3a56aaeef3cfde4ec4811fae7887b2f89f354535e36d2acc5bee00fd419d4948"
+          "sha256": "83a760b8caa8ac70765513fec92fd5a9286c8868198f44a6c298bcf6408a116a"
         },
-        "mean": 20.22966081465246,
+        "mean": 20.224018575985763,
         "motion": {
           "flags": "--demo sponza --shot gallery --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
-          "sha256": "75532f37c15abf4aa0a3ca5a0a5af921e75377e750ff4dbf55f8934bed5d7eed"
+          "sha256": "3da1e9ddbbb9679f2cc7ee85e71dab570303409f24cf4a7d49aaad931976c823"
         },
-        "heldFlicker": 0.00859426353734763,
+        "heldFlicker": 0.00816444535603856,
         "heldP99": 0.0,
         "heldJumps": 1,
-        "matchedPoseError": 0.24861656648076214,
+        "matchedPoseError": 0.24341919663201753,
         "matchedP99": 3.0,
-        "jumps": 10322,
+        "jumps": 10319,
         "brightOutliers": 0,
-        "referenceError": 1.6165230789262386,
+        "referenceError": 1.6172609101364988,
         "referenceP95": 6.0,
-        "bias": -0.0061413597795186734,
+        "bias": -0.011783598446214275,
         "spread": {
-          "8": 1.4848003888316923,
-          "16": 1.23281513260304,
-          "32": 0.8251507177711261
+          "8": 1.4819216608285701,
+          "16": 1.2284559974977873,
+          "32": 0.8200849495307609
         }
       },
       "ddgi4096": {

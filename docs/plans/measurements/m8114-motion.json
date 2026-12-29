@@ -1,0 +1,229 @@
+{
+  "device": "Windows RTX 4080, inline queries, 8-bit display luma",
+  "turn": {
+    "d3d12": {
+      "surface": {
+        "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect surface",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "e807bcf4912bab132fc79a1929f9eed8cd820e1b9cebfbc25d823f132bcc2f02",
+        "return": 1.3725835675705467,
+        "p99": 9.0
+      },
+      "stable": {
+        "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect surface --surface-filter stable",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "ceb327917276d80e1c57a037f3f6af2ab85596e86b8ca6af801fd439e7995fe1",
+        "return": 0.938586791776896,
+        "p99": 7.0
+      },
+      "ddgi4096": {
+        "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "20575bfddff78558e2fa4de75b246e366be65eebb61f82ba1d2276fdadc3d359",
+        "return": 1.2122223600088184,
+        "p99": 7.0
+      },
+      "gtao": {
+        "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail gtao",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "9d1d9f7708b6818f6f9b0a604fb5d5d76a43b931187c5ce7ac8bb1817303af39",
+        "return": 1.2080233134920635,
+        "p99": 7.0
+      },
+      "filtered": {
+        "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail filtered",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "0e1faeb31e984d4378de7acd537bc5f69d6652145424b5b2c400e049ec803363",
+        "return": 1.2084745645943562,
+        "p99": 7.0
+      },
+      "visibility": {
+        "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail visibility",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "33ab93d394628edc4a4fe63961f02a9bc5f13ed31796586c1cfeafa75010ec57",
+        "return": 1.2057928929673722,
+        "p99": 7.0
+      },
+      "ssilvb": {
+        "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "7517054efaab55d8549c65025ff896deb4b7ad4fb938ea75929a656fe1741081",
+        "return": 1.2058049492945326,
+        "p99": 7.0
+      }
+    },
+    "vulkan": {
+      "surface": {
+        "flags": "--vulkan --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect surface",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "780955942ff02cd7fc8aacfac06b49212ce0fb1132d4222a44cd23adc1fc1e06",
+        "return": 1.3864827904541446,
+        "p99": 9.0
+      },
+      "stable": {
+        "flags": "--vulkan --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect surface --surface-filter stable",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "06dbafd8ad058589918ece4041039cbe368a45435a2eace12cfaf1d84bf91261",
+        "return": 0.9377807401895943,
+        "p99": 6.0
+      },
+      "ddgi4096": {
+        "flags": "--vulkan --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "eaed479334b97cf13b72b72902a43d6a7f54b00f5cd6d4eb0fe4ae51373326cd",
+        "return": 1.2135003306878307,
+        "p99": 7.0
+      },
+      "gtao": {
+        "flags": "--vulkan --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail gtao",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "f4d2b0b968e34c4e35e8a854bab89e762213978749bb06af1b251ea1467c0993",
+        "return": 1.2094184027777777,
+        "p99": 7.0
+      },
+      "filtered": {
+        "flags": "--vulkan --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail filtered",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "b3d07700fd6094b85aebeff1189c275650bed2c5e3bb064ca05453119fa4c9b3",
+        "return": 1.209802482914462,
+        "p99": 7.0
+      },
+      "visibility": {
+        "flags": "--vulkan --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail visibility",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "9cdd5e64712e02f11850a5486603c62160ca2e30de9da43d9b831668d0e6e0fa",
+        "return": 1.2070054150132274,
+        "p99": 7.0
+      },
+      "ssilvb": {
+        "flags": "--vulkan --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+        "crop": [
+          168,
+          102,
+          392,
+          246
+        ],
+        "sha256": "e4c0d7ffce8ba0df7f637e9616aefe9e2fc6b130b12f8fa9d3a401e17d0b00f3",
+        "return": 1.2070088596781305,
+        "p99": 7.0
+      }
+    }
+  },
+  "settled": {
+    "surface": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface",
+      "sha256": "8cd651705856c022b734abdbb26bc39eee9ffce01036b88e9f29f051214b23a3",
+      "heldFlicker": [
+        0.09226768050997965,
+        0.015325264928313515,
+        0.010921554559746579,
+        0.010431981150198574
+      ]
+    },
+    "stable": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface --surface-filter stable",
+      "sha256": "f4a527bd846521ae89245ff30df517eecffa20f487a347cc72d755bd4741c075",
+      "heldFlicker": [
+        0.05879046454096735,
+        0.0073769254593855,
+        0.006435023464239088,
+        0.005968483037923072
+      ]
+    },
+    "ddgi4096": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect ddgi --probe-budget 4096",
+      "sha256": "0d75eae5de9ca8a14a3adc6dcc832fc04ae051280f2a8ab74e0ff293ba8d79ee",
+      "heldFlicker": [
+        0.38596468014537244,
+        0.015091994715155507,
+        0.0,
+        0.0
+      ]
+    },
+    "ssilvb": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+      "sha256": "3e260e914c253ff255df48e56d2c8a17867659a5b6d7caccd953270443b5250f",
+      "heldFlicker": [
+        0.3849409375502315,
+        0.014980260243306714,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "priorWarmup": {
+    "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface --surface-filter stable",
+    "sha256": "67ab549cd7dbc3b5ed0c7487450a9e72eb7c88c1e8a583ced6543506e1ddc009",
+    "heldFlicker": [
+      0.059307481505004526,
+      0.011502279775276493,
+      0.009660131180190459,
+      0.00951752270954134
+    ]
+  }
+}

@@ -1,0 +1,1922 @@
+{
+  "device": "Windows RTX 4080, desktop in use, inline queries, ms, discard first eight frames",
+  "review": {
+    "d3d12": {
+      "surface": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 2.75354,
+          "totalMs": {
+            "median": 4.49843,
+            "p95": 5.945501499999998,
+            "worst": 6.71642
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 4.49843,
+              "p95": 5.945501499999998,
+              "worst": 6.71642
+            }
+          },
+          "events": []
+        }
+      },
+      "stable": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 8.76646,
+          "totalMs": {
+            "median": 4.220415,
+            "p95": 5.935206499999999,
+            "worst": 7.13011
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 4.220415,
+              "p95": 5.935206499999999,
+              "worst": 7.13011
+            }
+          },
+          "events": []
+        }
+      },
+      "4096": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 0.868352,
+          "totalMs": {
+            "median": 1.845247,
+            "p95": 2.1469695,
+            "worst": 4.431876
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.14336,
+              "p95": 0.14975999999999998,
+              "worst": 0.154624
+            },
+            "DDGI resolve": {
+              "median": 1.703935,
+              "p95": 2.0123135000000003,
+              "worst": 4.28442
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "ssilvb": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 4.9336400000000005,
+          "totalMs": {
+            "median": 3.3899540000000004,
+            "p95": 5.265821399999999,
+            "worst": 5.458944
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.145408,
+              "p95": 0.1636863999999995,
+              "worst": 0.359424
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.0
+            },
+            "DDGI contacts": {
+              "median": 1.53395,
+              "p95": 1.8070544999999998,
+              "worst": 1.86163
+            },
+            "DDGI reconstruction": {
+              "median": 1.71059,
+              "p95": 3.339012,
+              "worst": 3.52563
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      }
+    },
+    "vulkan": {
+      "surface": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect surface --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 4.09187,
+          "totalMs": {
+            "median": 3.00016,
+            "p95": 5.855331,
+            "worst": 6.25997
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 3.00016,
+              "p95": 5.855331,
+              "worst": 6.25997
+            }
+          },
+          "events": []
+        }
+      },
+      "stable": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 7.86419,
+          "totalMs": {
+            "median": 3.076115,
+            "p95": 5.227250499999999,
+            "worst": 5.60038
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 3.076115,
+              "p95": 5.227250499999999,
+              "worst": 5.60038
+            }
+          },
+          "events": []
+        }
+      },
+      "4096": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 0.780384,
+          "totalMs": {
+            "median": 1.760178,
+            "p95": 2.4429244,
+            "worst": 3.808414
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.129216,
+              "p95": 0.133944,
+              "worst": 0.139072
+            },
+            "DDGI resolve": {
+              "median": 1.63741,
+              "p95": 2.310262,
+              "worst": 3.67971
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "ssilvb": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 1.477088,
+          "totalMs": {
+            "median": 2.619396,
+            "p95": 5.234520499999999,
+            "worst": 6.49703
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.129232,
+              "p95": 0.1345328,
+              "worst": 0.138944
+            },
+            "DDGI resolve": {
+              "median": 6.4e-05,
+              "p95": 6.4e-05,
+              "worst": 6.4e-05
+            },
+            "DDGI contacts": {
+              "median": 1.2913299999999999,
+              "p95": 1.891349,
+              "worst": 1.93466
+            },
+            "DDGI reconstruction": {
+              "median": 1.456785,
+              "p95": 3.308849999999999,
+              "worst": 4.47594
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      }
+    }
+  },
+  "events": {
+    "surface": {
+      "cut": {
+        "flags": "--d3d12 --demo sponza --shot arcade --sequence-path cut --slide 3 --indirect surface --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 1.78074,
+        "totalMs": {
+          "median": 0.39936,
+          "p95": 1.9539474999999997,
+          "worst": 2.52723
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.39936,
+            "p95": 1.9539474999999997,
+            "worst": 2.52723
+          }
+        },
+        "events": [],
+        "switchMs": 0.874496
+      },
+      "sun": {
+        "flags": "--d3d12 --demo sponza --shot arcade --sun-sweep 4 --indirect surface --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 2.33165,
+        "totalMs": {
+          "median": 0.34816,
+          "p95": 1.819799,
+          "worst": 2.09101
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.34816,
+            "p95": 1.819799,
+            "worst": 2.09101
+          }
+        },
+        "events": [],
+        "switchMs": 0.356352
+      },
+      "door": {
+        "flags": "--d3d12 --demo sponza --probe-room divider --door 1 --switch-door --gi indirect --indirect surface --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.31744,
+        "totalMs": {
+          "median": 0.214976,
+          "p95": 0.33059839999999885,
+          "worst": 2.4791
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.214976,
+            "p95": 0.33059839999999885,
+            "worst": 2.4791
+          }
+        },
+        "events": [],
+        "switchMs": 1.66912,
+        "displayMeans": [
+          159.143,
+          159.424,
+          159.804,
+          160.098,
+          160.38,
+          160.502,
+          160.572,
+          160.617,
+          160.66,
+          160.697,
+          160.717,
+          160.716,
+          160.698,
+          160.664,
+          160.617,
+          160.567,
+          160.515,
+          160.448,
+          160.387,
+          160.347,
+          160.316,
+          160.296,
+          160.281,
+          160.289,
+          160.296,
+          160.305,
+          160.318,
+          160.332,
+          160.343,
+          160.349,
+          160.349,
+          160.355,
+          160.364,
+          160.368,
+          160.381,
+          160.393,
+          160.413,
+          160.425,
+          160.432,
+          160.429,
+          160.43,
+          160.424,
+          160.42,
+          160.415,
+          160.402,
+          160.394,
+          160.391,
+          160.383,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "recovery90": 1
+      },
+      "off": {
+        "flags": "--d3d12 --demo sponza --probe-room uniform --switch-emission --gi indirect --indirect surface --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.169984,
+        "totalMs": {
+          "median": 0.169984,
+          "p95": 0.17607679999999998,
+          "worst": 0.18432
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.169984,
+            "p95": 0.17607679999999998,
+            "worst": 0.18432
+          }
+        },
+        "events": [],
+        "switchMs": 0.18432,
+        "displayMeans": [
+          220.906,
+          220.903,
+          220.906,
+          220.911,
+          220.917,
+          220.918,
+          220.92,
+          220.921,
+          220.921,
+          220.92,
+          220.92,
+          220.919,
+          220.918,
+          220.918,
+          220.918,
+          220.917,
+          220.916,
+          220.914,
+          220.914,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.912,
+          220.912,
+          220.912,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.914,
+          220.915,
+          220.915,
+          220.914,
+          220.914,
+          220.914,
+          220.914,
+          220.914,
+          220.915,
+          220.916,
+          220.917,
+          220.918,
+          220.918,
+          220.919,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "recovery90": 1
+      },
+      "on": {
+        "flags": "--d3d12 --demo sponza --probe-room uniform --emission 0 --switch-emission --gi indirect --indirect surface --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.190464,
+        "totalMs": {
+          "median": 0.169984,
+          "p95": 0.17848319999999998,
+          "worst": 1.92102
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.169984,
+            "p95": 0.17848319999999998,
+            "worst": 1.92102
+          }
+        },
+        "events": [],
+        "switchMs": 0.171008,
+        "displayMeans": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          220.906,
+          220.903,
+          220.906,
+          220.911,
+          220.917,
+          220.918,
+          220.92,
+          220.921,
+          220.921,
+          220.92,
+          220.92,
+          220.919,
+          220.918,
+          220.918,
+          220.918,
+          220.917,
+          220.916,
+          220.914,
+          220.914,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.912,
+          220.912,
+          220.912,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.913,
+          220.914,
+          220.915,
+          220.915,
+          220.914,
+          220.914,
+          220.914,
+          220.914,
+          220.914,
+          220.915,
+          220.916,
+          220.917,
+          220.918,
+          220.918,
+          220.919
+        ],
+        "recovery90": 1
+      }
+    },
+    "stable": {
+      "cut": {
+        "flags": "--d3d12 --demo sponza --shot arcade --sequence-path cut --slide 3 --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 5.15379,
+        "totalMs": {
+          "median": 0.416768,
+          "p95": 1.9413024999999995,
+          "worst": 3.68538
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.416768,
+            "p95": 1.9413024999999995,
+            "worst": 3.68538
+          }
+        },
+        "events": [],
+        "switchMs": 3.68538
+      },
+      "sun": {
+        "flags": "--d3d12 --demo sponza --shot arcade --sun-sweep 4 --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 4.32538,
+        "totalMs": {
+          "median": 0.345088,
+          "p95": 1.7819634999999998,
+          "worst": 2.33984
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.345088,
+            "p95": 1.7819634999999998,
+            "worst": 2.33984
+          }
+        },
+        "events": [],
+        "switchMs": 0.345088
+      },
+      "door": {
+        "flags": "--d3d12 --demo sponza --probe-room divider --door 1 --switch-door --gi indirect --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 1.67424,
+        "totalMs": {
+          "median": 0.23603200000000002,
+          "p95": 1.6536089999999986,
+          "worst": 2.24051
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.23603200000000002,
+            "p95": 1.6536089999999986,
+            "worst": 2.24051
+          }
+        },
+        "events": [],
+        "switchMs": 1.84832,
+        "displayMeans": [
+          160.357,
+          159.948,
+          159.629,
+          159.408,
+          159.159,
+          159.093,
+          159.121,
+          159.2,
+          159.243,
+          159.312,
+          159.325,
+          159.309,
+          159.304,
+          159.296,
+          159.288,
+          159.272,
+          159.262,
+          159.254,
+          159.246,
+          159.24,
+          159.235,
+          159.23,
+          159.23,
+          159.232,
+          159.235,
+          159.241,
+          159.247,
+          159.258,
+          159.259,
+          159.257,
+          159.255,
+          159.254,
+          159.253,
+          159.251,
+          159.25,
+          159.25,
+          159.254,
+          159.253,
+          159.25,
+          159.243,
+          159.238,
+          159.227,
+          159.212,
+          159.205,
+          159.196,
+          159.192,
+          159.189,
+          159.183,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "recovery90": 1
+      },
+      "off": {
+        "flags": "--d3d12 --demo sponza --probe-room uniform --switch-emission --gi indirect --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.201728,
+        "totalMs": {
+          "median": 0.17152,
+          "p95": 0.192512,
+          "worst": 0.52736
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.17152,
+            "p95": 0.192512,
+            "worst": 0.52736
+          }
+        },
+        "events": [],
+        "switchMs": 0.18944,
+        "displayMeans": [
+          220.934,
+          220.931,
+          220.931,
+          220.934,
+          220.937,
+          220.941,
+          220.944,
+          220.948,
+          220.948,
+          220.948,
+          220.948,
+          220.949,
+          220.948,
+          220.949,
+          220.949,
+          220.95,
+          220.95,
+          220.949,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.951,
+          220.95,
+          220.95,
+          220.951,
+          220.951,
+          220.951,
+          220.951,
+          220.952,
+          220.952,
+          220.951,
+          220.951,
+          220.951,
+          220.951,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.949,
+          220.949,
+          220.949,
+          220.948,
+          220.948,
+          220.948,
+          220.948,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "recovery90": 1
+      },
+      "on": {
+        "flags": "--d3d12 --demo sponza --probe-room uniform --emission 0 --switch-emission --gi indirect --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.217088,
+        "totalMs": {
+          "median": 0.172032,
+          "p95": 0.19005439999999996,
+          "worst": 0.748544
+        },
+        "passesMs": {
+          "GI surface cache": {
+            "median": 0.172032,
+            "p95": 0.19005439999999996,
+            "worst": 0.748544
+          }
+        },
+        "events": [],
+        "switchMs": 0.191488,
+        "displayMeans": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          220.934,
+          220.931,
+          220.931,
+          220.934,
+          220.937,
+          220.941,
+          220.944,
+          220.948,
+          220.948,
+          220.948,
+          220.948,
+          220.949,
+          220.948,
+          220.949,
+          220.949,
+          220.95,
+          220.95,
+          220.949,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.951,
+          220.95,
+          220.95,
+          220.951,
+          220.951,
+          220.951,
+          220.951,
+          220.952,
+          220.952,
+          220.951,
+          220.951,
+          220.951,
+          220.951,
+          220.95,
+          220.95,
+          220.95,
+          220.95,
+          220.949,
+          220.949,
+          220.949,
+          220.948,
+          220.948,
+          220.948,
+          220.948
+        ],
+        "recovery90": 1
+      }
+    },
+    "ssilvb": {
+      "cut": {
+        "flags": "--d3d12 --demo sponza --shot arcade --sequence-path cut --slide 3 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.47206400000000004,
+        "totalMs": {
+          "median": 0.25907199999999997,
+          "p95": 1.7687591999999999,
+          "worst": 1.87392
+        },
+        "passesMs": {
+          "DDGI trace": {
+            "median": 0.14284799999999997,
+            "p95": 1.6468519999999995,
+            "worst": 1.7664
+          },
+          "DDGI resolve": {
+            "median": 0.0,
+            "p95": 0.0,
+            "worst": 0.0
+          },
+          "DDGI contacts": {
+            "median": 0.045056,
+            "p95": 0.050841599999999994,
+            "worst": 1.47354
+          },
+          "DDGI reconstruction": {
+            "median": 0.063488,
+            "p95": 1.2429337999999968,
+            "worst": 1.62918
+          }
+        },
+        "events": [
+          "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+          "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+        ],
+        "switchMs": 1.570818
+      },
+      "sun": {
+        "flags": "--d3d12 --demo sponza --shot arcade --sun-sweep 4 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.283648,
+        "totalMs": {
+          "median": 0.258048,
+          "p95": 1.6645093999999991,
+          "worst": 3.078148
+        },
+        "passesMs": {
+          "DDGI trace": {
+            "median": 0.143872,
+            "p95": 0.7006207999999963,
+            "worst": 1.4848
+          },
+          "DDGI resolve": {
+            "median": 0.0,
+            "p95": 0.0,
+            "worst": 0.0
+          },
+          "DDGI contacts": {
+            "median": 0.049152,
+            "p95": 1.440918999999999,
+            "worst": 2.86618
+          },
+          "DDGI reconstruction": {
+            "median": 0.065536,
+            "p95": 0.07029759999999999,
+            "worst": 0.091136
+          }
+        },
+        "events": [
+          "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+          "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 8, path ceiling 262144, scroll 0"
+        ],
+        "switchMs": 0.262144
+      },
+      "door": {
+        "flags": "--d3d12 --demo sponza --probe-room divider --door 1 --switch-door --gi indirect --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.18841599999999997,
+        "totalMs": {
+          "median": 0.171008,
+          "p95": 0.181248,
+          "worst": 0.224256
+        },
+        "passesMs": {
+          "DDGI trace": {
+            "median": 0.07168,
+            "p95": 0.0774656,
+            "worst": 0.124928
+          },
+          "DDGI resolve": {
+            "median": 0.0,
+            "p95": 0.0,
+            "worst": 0.001024
+          },
+          "DDGI contacts": {
+            "median": 0.041984,
+            "p95": 0.043008,
+            "worst": 0.047104
+          },
+          "DDGI reconstruction": {
+            "median": 0.058368,
+            "p95": 0.062464,
+            "worst": 0.063488
+          }
+        },
+        "switchMs": 0.224256,
+        "displayMeans": [
+          161.095,
+          155.856,
+          161.996,
+          161.996,
+          161.996,
+          161.996,
+          161.996,
+          161.996,
+          161.56,
+          163.418,
+          162.876,
+          163.022,
+          161.455,
+          159.631,
+          159.252,
+          159.42,
+          160.147,
+          160.047,
+          160.375,
+          161.265,
+          161.431,
+          161.815,
+          161.362,
+          161.248,
+          161.212,
+          161.316,
+          161.144,
+          161.26,
+          161.26,
+          161.269,
+          161.269,
+          160.586,
+          160.132,
+          160.021,
+          159.794,
+          159.262,
+          159.312,
+          159.944,
+          159.803,
+          159.729,
+          159.477,
+          159.581,
+          159.464,
+          159.058,
+          158.701,
+          158.758,
+          158.898,
+          158.66,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "recovery90": 1,
+        "firstAndLastEvents": [
+          "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+          "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+        ]
+      },
+      "off": {
+        "flags": "--d3d12 --demo sponza --probe-room uniform --switch-emission --gi indirect --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.12288000000000002,
+        "totalMs": {
+          "median": 0.099328,
+          "p95": 0.10818559999999999,
+          "worst": 0.12185599999999999
+        },
+        "passesMs": {
+          "DDGI trace": {
+            "median": 0.050176,
+            "p95": 0.057344,
+            "worst": 0.063488
+          },
+          "DDGI resolve": {
+            "median": 0.0,
+            "p95": 0.0,
+            "worst": 0.0
+          },
+          "DDGI contacts": {
+            "median": 0.017408,
+            "p95": 0.018432,
+            "worst": 0.019456
+          },
+          "DDGI reconstruction": {
+            "median": 0.032768,
+            "p95": 0.03584,
+            "worst": 0.04096
+          }
+        },
+        "events": [
+          "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+          "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+        ],
+        "switchMs": 0.090112,
+        "displayMeans": [
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          191.74,
+          0.606,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "recovery90": 3
+      },
+      "on": {
+        "flags": "--d3d12 --demo sponza --probe-room uniform --emission 0 --switch-emission --gi indirect --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+        "firstMs": 0.124928,
+        "totalMs": {
+          "median": 0.100352,
+          "p95": 0.1071616,
+          "worst": 0.12185599999999999
+        },
+        "passesMs": {
+          "DDGI trace": {
+            "median": 0.050176,
+            "p95": 0.057344,
+            "worst": 0.06144
+          },
+          "DDGI resolve": {
+            "median": 0.0,
+            "p95": 0.0,
+            "worst": 0.0
+          },
+          "DDGI contacts": {
+            "median": 0.017408,
+            "p95": 0.018432,
+            "worst": 0.019456
+          },
+          "DDGI reconstruction": {
+            "median": 0.032768,
+            "p95": 0.03584,
+            "worst": 0.057344
+          }
+        },
+        "events": [
+          "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+          "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+        ],
+        "switchMs": 0.091136,
+        "displayMeans": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          92.276,
+          220.946,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972,
+          220.972
+        ],
+        "recovery90": 3
+      }
+    }
+  },
+  "priorToMaturePatchChange": {
+    "d3d12": {
+      "surface": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 11.7187,
+          "totalMs": {
+            "median": 2.7827200000000003,
+            "p95": 6.0420095,
+            "worst": 7.2151
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 2.7827200000000003,
+              "p95": 6.0420095,
+              "worst": 7.2151
+            }
+          },
+          "events": []
+        }
+      },
+      "spatial": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --surface-filter spatial --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 7.13011,
+          "totalMs": {
+            "median": 4.2537,
+            "p95": 6.149066999999998,
+            "worst": 7.28371
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 4.2537,
+              "p95": 6.149066999999998,
+              "worst": 7.28371
+            }
+          },
+          "events": []
+        }
+      },
+      "stable": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 4.49229,
+          "totalMs": {
+            "median": 3.30701,
+            "p95": 6.059263999999999,
+            "worst": 6.56896
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 3.30701,
+              "p95": 6.059263999999999,
+              "worst": 6.56896
+            }
+          },
+          "events": []
+        }
+      },
+      "4096": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 2.8456900000000003,
+          "totalMs": {
+            "median": 1.3639679999999998,
+            "p95": 2.2656494999999994,
+            "worst": 3.29216
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.144384,
+              "p95": 0.4234751999999999,
+              "worst": 1.34758
+            },
+            "DDGI resolve": {
+              "median": 1.21856,
+              "p95": 2.1056985,
+              "worst": 2.23642
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "gtao": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail gtao --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 4.17997,
+          "totalMs": {
+            "median": 2.3895020000000002,
+            "p95": 3.8349864,
+            "worst": 3.98643
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.144384,
+              "p95": 0.14873599999999998,
+              "worst": 1.48685
+            },
+            "DDGI resolve": {
+              "median": 2.2456300000000002,
+              "p95": 3.6866049999999997,
+              "worst": 3.69562
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "filtered": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail filtered --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 3.74579,
+          "totalMs": {
+            "median": 3.604988,
+            "p95": 3.920543499999999,
+            "worst": 5.432320000000001
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.145408,
+              "p95": 0.1496576,
+              "worst": 1.89747
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.0
+            },
+            "DDGI contacts": {
+              "median": 0.5324800000000001,
+              "p95": 1.5191535,
+              "worst": 1.79712
+            },
+            "DDGI reconstruction": {
+              "median": 2.095615,
+              "p95": 3.4678235,
+              "worst": 3.51744
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "visibility": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail visibility --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 2.760706,
+          "totalMs": {
+            "median": 3.797505,
+            "p95": 5.281837599999999,
+            "worst": 5.808122
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.144384,
+              "p95": 1.362432,
+              "worst": 1.64659
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.0
+            },
+            "DDGI contacts": {
+              "median": 1.233921,
+              "p95": 1.7470939999999993,
+              "worst": 1.9671
+            },
+            "DDGI reconstruction": {
+              "median": 2.1063650000000003,
+              "p95": 3.6035055,
+              "worst": 3.69971
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "ssilvb": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 5.70778,
+          "totalMs": {
+            "median": 3.807233,
+            "p95": 5.4757903,
+            "worst": 5.635066
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.144384,
+              "p95": 0.21447669999999647,
+              "worst": 1.39674
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.001024
+            },
+            "DDGI contacts": {
+              "median": 1.55392,
+              "p95": 1.8335229999999998,
+              "worst": 1.86778
+            },
+            "DDGI reconstruction": {
+              "median": 2.1734400000000003,
+              "p95": 3.671042,
+              "worst": 3.75091
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      }
+    },
+    "vulkan": {
+      "surface": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect surface --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 2.57213,
+          "totalMs": {
+            "median": 3.308865,
+            "p95": 5.621687499999999,
+            "worst": 6.46963
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 3.308865,
+              "p95": 5.621687499999999,
+              "worst": 6.46963
+            }
+          },
+          "events": []
+        }
+      },
+      "spatial": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect surface --surface-filter spatial --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 3.24464,
+          "totalMs": {
+            "median": 3.1682750000000004,
+            "p95": 6.126653999999999,
+            "worst": 6.94989
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 3.1682750000000004,
+              "p95": 6.126653999999999,
+              "worst": 6.94989
+            }
+          },
+          "events": []
+        }
+      },
+      "stable": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 5.29939,
+          "totalMs": {
+            "median": 3.08614,
+            "p95": 6.4745545,
+            "worst": 6.60058
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 3.08614,
+              "p95": 6.4745545,
+              "worst": 6.60058
+            }
+          },
+          "events": []
+        }
+      },
+      "4096": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 0.7784639999999999,
+          "totalMs": {
+            "median": 1.7473610000000002,
+            "p95": 3.4018902,
+            "worst": 3.7393620000000003
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.128432,
+              "p95": 0.1348848,
+              "worst": 0.142528
+            },
+            "DDGI resolve": {
+              "median": 1.612705,
+              "p95": 3.270487,
+              "worst": 3.61533
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "gtao": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail gtao --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 1.955932,
+          "totalMs": {
+            "median": 2.0365089999999997,
+            "p95": 2.7274560999999986,
+            "worst": 3.709758
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.12824,
+              "p95": 0.136464,
+              "worst": 0.13728
+            },
+            "DDGI resolve": {
+              "median": 1.9136449999999998,
+              "p95": 2.5909664999999986,
+              "worst": 3.58019
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "filtered": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail filtered --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 2.896128,
+          "totalMs": {
+            "median": 2.8533720000000002,
+            "p95": 4.346045099999999,
+            "worst": 5.354144
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.129664,
+              "p95": 0.1359216,
+              "worst": 1.65158
+            },
+            "DDGI resolve": {
+              "median": 6.4e-05,
+              "p95": 6.4e-05,
+              "worst": 9.6e-05
+            },
+            "DDGI contacts": {
+              "median": 0.117872,
+              "p95": 1.4677,
+              "worst": 1.62515
+            },
+            "DDGI reconstruction": {
+              "median": 2.102175,
+              "p95": 3.7267464999999995,
+              "worst": 4.06397
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "visibility": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail visibility --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 5.586944,
+          "totalMs": {
+            "median": 2.413375,
+            "p95": 5.583173499999999,
+            "worst": 6.318872
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.12912,
+              "p95": 0.1402544,
+              "worst": 0.199552
+            },
+            "DDGI resolve": {
+              "median": 6.4e-05,
+              "p95": 6.4e-05,
+              "worst": 6.4e-05
+            },
+            "DDGI contacts": {
+              "median": 1.23627,
+              "p95": 1.9259605,
+              "worst": 1.96701
+            },
+            "DDGI reconstruction": {
+              "median": 1.475085,
+              "p95": 3.8560999999999996,
+              "worst": 4.41622
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "ssilvb": {
+        "steady": {
+          "flags": "--vulkan --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 2.701726,
+          "totalMs": {
+            "median": 3.20258,
+            "p95": 5.142348399999999,
+            "worst": 5.611198
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.128288,
+              "p95": 0.1327104,
+              "worst": 0.137472
+            },
+            "DDGI resolve": {
+              "median": 6.4e-05,
+              "p95": 9.6e-05,
+              "worst": 0.000128
+            },
+            "DDGI contacts": {
+              "median": 1.261345,
+              "p95": 1.8658709999999996,
+              "worst": 2.0121
+            },
+            "DDGI reconstruction": {
+              "median": 1.7420200000000001,
+              "p95": 3.5273179999999997,
+              "worst": 3.7681
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1198,6 +1198,23 @@ namespace Meadow
                 : o.weather.ravine
                     ? "River Tarn  |  WASD move   RMB look   Q/E descend / rise   G walk   Shift fast   R reset"
                     : "Alder Reach";
+            const auto indoorTitle = [&]()
+            {
+                auto name = std::string(IndirectName(o.lighting));
+                if (o.lighting.indirect == R::IndirectMode::DDGI)
+                    name += std::string(" + ") + ContactNames[unsigned(o.weather.contact)] + "   N contact";
+                else if (o.lighting.indirect == R::IndirectMode::SurfaceCache)
+                {
+                    constexpr std::array filters{"original", "spatial", "stable"};
+                    name += std::string(" ") + filters[unsigned(o.weather.surfaceFilter)] + "   B filter";
+                }
+                else if (o.lighting.indirect == R::IndirectMode::SplitRC && o.lighting.splitContact)
+                    name += " + adaptive short rays";
+                return name + "  |  P surface/probes   C DDGI   H hybrid   V Split RC   I lighting   R reset";
+            };
+            if (o.sponza && o.probeRoom.empty() && !o.lighting.sphereEmitters &&
+                o.lighting.view == LightingView::Surface)
+                title = "Sponza  |  WASD move   RMB look   " + indoorTitle();
             P::Window window(o.width, o.height, title.c_str());
             const auto native = window.Native();
             const G::NativeWindow handle{native.system == P::WindowSystem::Win32 ? G::WindowSystem::Win32
@@ -1440,8 +1457,8 @@ namespace Meadow
                                 o.lighting.giDiagnostic = 0;
                                 o.overlay = 0;
                                 renderer.SetLighting(o.lighting);
-                                title = std::string(IndirectName(o.lighting)) + "  |  P switch GI   I lighting" +
-                                        (o.Demo() ? "   H hybrid" : "") + (o.sponza ? "   C DDGI   V Split RC" : "");
+                                title = o.sponza ? indoorTitle() : std::string(IndirectName(o.lighting)) +
+                                        "  |  P switch GI   I lighting" + (o.Demo() ? "   H hybrid   B filter" : "");
                                 window.SetTitle(title.c_str());
                             }
                             if (input.Pressed(Key::N) && o.sponza && o.lighting.indirect == R::IndirectMode::DDGI &&
@@ -1449,16 +1466,19 @@ namespace Meadow
                             {
                                 const auto next = (unsigned(o.weather.contact) + 1) % ContactNames.size();
                                 o.weather.contact = Weather::Contact(next);
-                                title = std::string("DDGI  |  ") + ContactNames[next] + "   N next contact   P surface";
+                                title = indoorTitle();
                                 window.SetTitle(title.c_str());
                             }
                             if (input.Pressed(Key::B) && o.Demo() && o.lighting.indirect == R::IndirectMode::SurfaceCache &&
-                                o.lighting.adaptiveFilter && o.lighting.stochasticGather && o.lighting.history >= 8)
+                                o.lighting.view == LightingView::Surface && !o.overlay && o.lighting.adaptiveFilter &&
+                                o.lighting.stochasticGather && o.lighting.history >= 8)
                             {
                                 using Filter = Weather::SurfaceFilter;
                                 bool stable = o.weather.surfaceFilter != Filter::Stable;
                                 o.weather.surfaceFilter = stable ? Filter::Stable : Filter::Original;
-                                window.SetTitle(stable ? "Surface GI  |  Stable   B original" : "Surface GI  |  Original   B stable");
+                                title = o.sponza ? indoorTitle() : stable ? "Surface GI  |  Stable   B original"
+                                                                         : "Surface GI  |  Original   B stable";
+                                window.SetTitle(title.c_str());
                             }
                             if (input.Pressed(Key::I))
                             {

@@ -417,6 +417,11 @@ void main(uint id : SV_DispatchThreadID)
                 // Let the estimate settle before enabling long averaging.
                 // Otherwise the first bright path can dominate the display.
                 blend=lerp(.45,.065,smoothstep(5,16,value.originAge.w));
+                // Once another 32 updates have confirmed a noisy patch,
+                // decouple its displayed response from isolated late paths.
+                // Keep feeding the independent raw estimator, even at rest.
+                if(uint(settings[0].displacement.w)&8u)
+                    blend=lerp(blend,1./48,smoothstep(32,64,value.originAge.w));
             }
         }
         value.response=float4(estimate,noise);
