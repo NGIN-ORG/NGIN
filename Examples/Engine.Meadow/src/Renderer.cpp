@@ -887,7 +887,14 @@ namespace Meadow
             const auto& weather = frame.weather;
             if (!NGIN::Scene::ValidLights(weather.localLights))
                 throw std::invalid_argument("Invalid Meadow scene lights");
-            const auto transport = TransportLights(lighting, weather);
+            auto transport = TransportLights(lighting, weather);
+            // Keep the other providers' bounce counts across live switches.
+            if (transport.indirect == IndirectMode::SplitRC)
+            {
+                transport.bounces = 1;
+                if (!transport.splitMerge)
+                    transport.giDiagnostic = 40;
+            }
             auto camera = MakeCamera(frame, region, desc);
             if (tiles)
                 camera.shadow[3] = 42;
@@ -1083,7 +1090,8 @@ namespace Meadow
             auto radiance = target.hdr;
             if (cache)
             {
-                begin(transport.indirect == IndirectMode::DDGI ? "DDGI trace"
+                begin(transport.indirect == IndirectMode::SplitRC ? "Split RC setup"
+                      : transport.indirect == IndirectMode::DDGI ? "DDGI trace"
                       : transport.indirect == IndirectMode::Hybrid ? "GI hybrid"
                       : transport.indirect == IndirectMode::IrradianceProbes ? "GI irradiance probes" : "GI surface cache",
                       true);
@@ -1227,7 +1235,8 @@ namespace Meadow
             ((r.tiles && !r.tiles->settings.chapel) || settings.view == LightingView::Reference || settings.repair ||
              !(settings.hybridDetail >= 0 && settings.hybridDetail <= 1)))
             throw std::invalid_argument("Hybrid GI needs an interior, detail 0 to 1 and no reference or repair");
-        if ((settings.indirect == IndirectMode::IrradianceProbes || settings.indirect == IndirectMode::DDGI) &&
+        if ((settings.indirect == IndirectMode::IrradianceProbes || settings.indirect == IndirectMode::DDGI ||
+             settings.indirect == IndirectMode::SplitRC) &&
             (settings.view == LightingView::Patches || settings.view >= LightingView::Reference || settings.repair))
             throw std::invalid_argument("Patch diagnostics, reference and repair require a surface cache");
         if (!settings.history || settings.history > 96 || !settings.rays || settings.rays > 64 ||
@@ -1236,7 +1245,7 @@ namespace Meadow
             throw std::runtime_error("Invalid surface cache budgets");
         if (settings.view == LightingView::Ambient || settings.trace != r.lighting.trace ||
             settings.indirect != r.lighting.indirect || settings.repair != r.lighting.repair ||
-            settings.giDiagnostic != r.lighting.giDiagnostic ||
+            settings.giDiagnostic != r.lighting.giDiagnostic || settings.splitMerge != r.lighting.splitMerge ||
             settings.probeDensity != r.lighting.probeDensity ||
             (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
             settings.capacity != r.lighting.capacity || settings.quarterResolution != r.lighting.quarterResolution)

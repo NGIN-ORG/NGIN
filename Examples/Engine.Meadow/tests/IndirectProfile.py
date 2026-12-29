@@ -13,6 +13,11 @@ from Hybrid import game
 profiles = {
     "surface": "--indirect surface",
     "hybrid": "--indirect hybrid",
+    "split": "--indirect splitrc --split-rays 8",
+    "exact": "--indirect splitrc --split-rays 8 --split-merge off",
+    "split16": "--indirect splitrc --split-rays 16",
+    "exact16": "--indirect splitrc --split-rays 16 --split-merge off",
+    "exact24": "--indirect splitrc --split-rays 24 --split-merge off",
     "ddgi": "--indirect ddgi",
     "fixed": "--indirect ddgi --probe-levels 1",
     "broad": "--indirect ddgi --probe-levels 1 --probe-directional off",
@@ -29,7 +34,11 @@ def stats(samples):
 def measure(args, folder, mode, workload):
     width, height, frames = 2560, 1440, 48
     options = "--shot arcade"
-    if workload != "steady":
+    if workload == "comparison":
+        # Match Hybrid.py's daylight crop runs, including the default AA.
+        width, height = 960, 540
+        options += " --bounces 1"
+    elif workload != "steady":
         width, height, frames = 640, 360, 96
         options = {
             "off": "--probe-room uniform --switch-emission",
@@ -42,8 +51,9 @@ def measure(args, folder, mode, workload):
         options += " --gi indirect"
     capture = folder / "test.ppm"
     trace = folder / "trace"
+    aa = "" if workload == "comparison" else "--aa native"
     flags = (f"--{args.api} --demo sponza {options} {profiles[mode]} --sequence {frames} "
-             f"--width {width} --height {height} --aa native --gpu-timings")
+             f"--width {width} --height {height} {aa} --gpu-timings")
     proc = subprocess.run([args.game, *flags.split(), "--capture", capture, "--trace", trace],
                           text=True, capture_output=True, timeout=300)
     log = proc.stdout + proc.stderr
@@ -62,7 +72,7 @@ def measure(args, folder, mode, workload):
     result = {"flags": flags, "firstMs": total[0], "totalMs": stats(total[settled]),
               "passesMs": {k: stats(v[settled]) for k, v in passes.items()},
               "events": [line for line in log.splitlines() if line.startswith(("DDGI | frame", "Split RC cells="))]}
-    if workload != "steady":
+    if workload not in ("steady", "comparison"):
         result["switchMs"] = total[frames // 2]
     if workload in ("off", "on", "door"):
         header = f"P6\n{width} {height}\n255\n".encode()
@@ -90,7 +100,7 @@ if __name__ == "__main__":
     parser.add_argument("--game", type=Path, default=game)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--modes", nargs="+", choices=profiles, default=["surface", "hybrid", "ddgi"])
-    parser.add_argument("--workloads", nargs="+", choices=("steady", "on", "off", "door", "sun", "cut"),
+    parser.add_argument("--workloads", nargs="+", choices=("steady", "comparison", "on", "off", "door", "sun", "cut"),
                         default=["steady"])
     args = parser.parse_args()
     args.out.parent.mkdir(parents=True, exist_ok=True)

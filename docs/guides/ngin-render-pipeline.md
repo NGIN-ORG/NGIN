@@ -47,6 +47,11 @@ In Sponza and the three [test rooms](../journal/m811.md), press **C** or use
 `--indirect ddgi --probe-budget 4096` to try the scrolling irradiance fields.
 Press **P** to return to the surface cache. Use `--probe-room divider --door 1`
 instead of a shot and press **O** to close the door or **L** to change emission.
+Press **V** for one-bounce Split RC. Compare against `--indirect splitrc --split-merge off`
+for the same rays or `--indirect surface --bounces 1` for the standard cache.
+The viewer keeps the original bounce count when switching back. Both experiments
+support `--traversal compute`. They are confined to Sponza and its test rooms.
+
 For offscreen measurements `--sequence N --capture frames.ppm --gpu-timings --trace run`
 writes `run.gpu.csv` with GPU timestamps per pass and frame. Sequence captures
 include all frames, including startup. Keep the CSV separate from the capture.

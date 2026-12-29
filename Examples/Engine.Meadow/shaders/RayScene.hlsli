@@ -1,3 +1,9 @@
+// A surface-offset ray may legitimately hit adjacent trim before
+// travelling a millimetre. Keep the existing cutoff for other callers.
+#ifndef NGIN_TRACE_MIN
+#define NGIN_TRACE_MIN .001
+#endif
+
 #ifdef HARDWARE_TRACE
 #define NGIN_INLINE_QUERY
 #endif
@@ -19,7 +25,7 @@ RaytracingAccelerationStructure scene : register(t7);
 uint TraceScene(float3 from,float3 dir,inout float distance)
 {
     uint primitive;
-    NgQuery(scene,from,dir,.001,false,distance,primitive);
+    NgQuery(scene,from,dir,NGIN_TRACE_MIN,false,distance,primitive);
     return primitive;
 }
 #else
@@ -33,7 +39,7 @@ uint TraceScene(float3 from,float3 dir,inout float distance)
     [loop] while(index<(uint)settings[0].strengths.w)
     {
         Node node=tree[index];
-        bool inside=NgHitBox(node.lo-from,node.hi-from,inv,.001,distance);
+        bool inside=NgHitBox(node.lo-from,node.hi-from,inv,NGIN_TRACE_MIN,distance);
         uint count=node.next&7u;
         index=(!inside || count) ? node.next>>3 : index+1;
         if(!inside) continue;
@@ -42,7 +48,7 @@ uint TraceScene(float3 from,float3 dir,inout float distance)
             uint id=node.first+j;
             Triangle t=triangles[id];
             float d;
-            if(NgHitTriangle(from,dir,t.a,t.edge1,t.edge2,1e-9,0,d) && d>.001 && d<distance)
+            if(NgHitTriangle(from,dir,t.a,t.edge1,t.edge2,1e-9,0,d) && d>NGIN_TRACE_MIN && d<distance)
             {
                 hit=id;
                 distance=d;

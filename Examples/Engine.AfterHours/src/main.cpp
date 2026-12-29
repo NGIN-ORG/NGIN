@@ -140,7 +140,8 @@ namespace AfterHours
                 {
                     o.pipeline.indirect = NGIN::Renderer::ParseIndirect(next());
                     if (o.pipeline.indirect == NGIN::Renderer::IndirectMode::Hybrid ||
-                        o.pipeline.indirect == NGIN::Renderer::IndirectMode::DDGI)
+                        o.pipeline.indirect == NGIN::Renderer::IndirectMode::DDGI ||
+                        o.pipeline.indirect == NGIN::Renderer::IndirectMode::SplitRC)
                         throw std::invalid_argument("After Hours supports --indirect off, surface or probes");
                 }
                 else if (flag == "--local")

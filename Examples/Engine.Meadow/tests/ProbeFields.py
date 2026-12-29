@@ -65,6 +65,14 @@ def main():
                              ("--indirect surface --hybrid-detail 0", "--hybrid-detail requires"),
                              ("--indirect hybrid --hybrid-detail 1.1", "Invalid numeric option"),
                              ("--indirect surface --probe-density 2", "--probe-density 2 requires"),
+                             ("--indirect ddgi --probe-levels 0", "Invalid numeric option"),
+                             ("--indirect ddgi --probe-budget 30721", "Invalid numeric option"),
+                             ("--indirect surface --probe-scroll on", "Cascade probe options require"),
+                             ("--indirect ddgi --gi-debug mix", "Choose a --gi-debug"),
+                             ("--indirect splitrc --bounces 2", "Split RC supports one bounce"),
+                             ("--indirect splitrc --split-merge off --gi-debug far", "Interval views require"),
+                             ("--indirect splitrc --split-rays 65", "Invalid numeric option"),
+                             ("--indirect hybrid --split-rays 1", "Split options require"),
                              ("--indirect probes --probe-rays 513", "Invalid numeric option")):
             run("--demo sponza " + flags, reject=error)
 

@@ -25,6 +25,11 @@ modes = {
     "denseProbes": "--indirect probes --probe-density 2",
     "detail": "--indirect hybrid --probe-density 2 --hybrid-detail 0.6",
     "moreRays": "--indirect hybrid --probe-density 2 --probe-rays 256",
+    "split": "--indirect splitrc --split-rays 8",
+    "exact": "--indirect splitrc --split-rays 8 --split-merge off",
+    "split16": "--indirect splitrc --split-rays 16",
+    "exact16": "--indirect splitrc --split-rays 16 --split-merge off",
+    "exact24": "--indirect splitrc --split-rays 24 --split-merge off",
     "ddgi": "--indirect ddgi",
     "ddgi4096": "--indirect ddgi --probe-budget 4096",
     "ddgi32": "--indirect ddgi --probe-rays 32",
@@ -45,6 +50,8 @@ header = f"P6\n{W} {H}\n255\n".encode()
 def capture(args, scratch, name, mode, slide):
     pose, (x0, y0, x1, y1) = views[name]
     flags = f"--demo sponza {pose} {modes[mode]}"
+    if args.one_bounce:
+        flags += " --bounces 1"
     frames = 65 if slide else 1 if mode == "reference" else 4 if mode == "direct" else 48
     if slide:
         flags += " --slide .35 --sequence-path reverse"
@@ -54,7 +61,8 @@ def capture(args, scratch, name, mode, slide):
     path.unlink(missing_ok=True)
     command = [str(args.game), "--" + args.api, "--width", str(W), "--height", str(H), *flags.split()]
     run = subprocess.run([*command, "--capture", path], capture_output=True, timeout=180, text=True)
-    marker = ("DDGI |" if "--indirect ddgi" in flags else
+    marker = ("Split RC |" if "--indirect splitrc" in flags else
+              "DDGI |" if "--indirect ddgi" in flags else
               "Hybrid GI |" if "--indirect hybrid" in flags else
               "Irradiance probes |" if "--indirect probes" in flags else
               "Reference |" if mode == "reference" else "Surface cache |")
@@ -115,8 +123,11 @@ if __name__ == "__main__":
     parser.add_argument("--game", type=Path, default=game)
     parser.add_argument("--api", choices=("d3d12", "vulkan"), default="d3d12")
     parser.add_argument("--views", nargs="+", choices=views, default=list(views))
-    parser.add_argument("--modes", nargs="+", choices=list(modes)[:-2], default=list(modes)[:-2])
+    parser.add_argument("--modes", nargs="+", choices=list(modes)[:-2], default=["surface", "hybrid", "dense"])
+    parser.add_argument("--one-bounce", action="store_true", help="Match the Split RC bounce limit in the reference")
     args = parser.parse_args()
+    if any("--indirect splitrc" in modes[mode] for mode in args.modes) and not args.one_bounce:
+        parser.error("Use --one-bounce for comparisons including Split RC")
     args.out.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(prefix="NGIN hybrid ") as folder:
         results = {view: measure(args, Path(folder), view) for view in args.views}

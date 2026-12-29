@@ -1,10 +1,15 @@
 # NGIN engine roadmap
 
-**[M8.10 shared 3D rendering is ready for Windows review](../journal/m810.md).**
-Try [the same lighting controls](../guides/ngin-render-pipeline.md) in Sponza,
+**[M8.11.1–3 lighting experiments are ready for Windows review](../journal/m811.md).**
+Surface GI remains the indoor default. Compare hybrid (**H**), DDGI (**C**)
+and one-bounce Split RC (**V**) in Sponza. **P** returns to the surface
+cache and then fixed probes. [The GI plan](m811-gi-review.md) pauses here
+before contact experiments, provider selection and M9.
+
+For the [M8.10 shared renderer kit](../journal/m810.md),
+try [the same lighting controls](../guides/ngin-render-pipeline.md) in Sponza,
 the woodland chapel, Alder Basin and After Hours. Compare both GI methods
 with **P** in launchers 01 and 10. Save a light edit in 03 and run 04.
-M9 awaits review. Radiance Cascades remains deferred.
 
 For a Windows lighting check, start in
 [the dim Sponza atrium](../journal/m863b.md) and toggle the colored

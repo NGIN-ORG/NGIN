@@ -293,7 +293,8 @@ namespace AfterHours
         {
             if (reflectionSize != 128 && reflectionSize != 256)
                 throw std::invalid_argument("Invalid reflection resolution");
-            if (settings.indirect == IndirectMode::Hybrid || settings.indirect == IndirectMode::DDGI)
+            if (settings.indirect == IndirectMode::Hybrid || settings.indirect == IndirectMode::DDGI ||
+                settings.indirect == IndirectMode::SplitRC)
                 throw std::invalid_argument("This indirect mode requires the Meadow renderer");
             if (settings.switchable && settings.indirect == IndirectMode::Off)
                 throw std::invalid_argument("Live GI selection requires an initial diffuse provider");

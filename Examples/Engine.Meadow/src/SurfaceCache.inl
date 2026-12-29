@@ -193,6 +193,7 @@ namespace
     };
 
 #include "DDGI.inl"
+#include "SplitRC.inl"
 
     struct SurfaceCache
     {
@@ -204,6 +205,7 @@ namespace
         bool reference{}, regionChanged{}, haveHits{}, indoor{}, patches{}, probes{}, hybrid{};
         std::unique_ptr<ProbeAtlas> atlas;
         std::unique_ptr<DDGI> ddgi;
+        std::unique_ptr<SplitRC> splitRC;
         std::array<Row, 4> ddgiBounds{};
         bool cascades{};
         G::Buffer owners{}, hits{}, winners{}, proposals{};
@@ -231,7 +233,13 @@ namespace
                     throw std::invalid_argument("DDGI requires architectural receivers");
                 ddgi = std::make_unique<DDGI>(gpu, hardware);
             }
-            cascades = bool(ddgi);
+            if (settings.indirect == Mode::SplitRC)
+            {
+                if (!hasRooms)
+                    throw std::invalid_argument("Split RC requires architectural receivers");
+                splitRC = std::make_unique<SplitRC>(gpu, hardware, settings.giDiagnostic == 40);
+            }
+            cascades = ddgi || splitRC;
             hybrid = settings.indirect == Mode::Hybrid;
             if (hybrid && !hasRooms)
                 throw std::invalid_argument("Hybrid GI requires architectural receivers");
@@ -556,6 +564,8 @@ namespace
             data.cascade[7] = {float(regionChanged), float(config.giDiagnostic), float(fieldAge), 0};
             if (ddgi)
                 ddgi->Prepare(camera, config, data, lightingChanged, still);
+            if (splitRC)
+                splitRC->Prepare(camera, config, data, lightingChanged, still);
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -601,6 +611,8 @@ namespace
                 Check(cmd.Barrier(s.irradiance, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
             if (ddgi)
                 ddgi->Record(cmd, uniforms, target.depth, s, *rays, camera, config, data, lightingChanged, still, slot, finishPass);
+            else if (splitRC)
+                splitRC->Record(cmd, uniforms, target.depth, s, *rays, camera, config, data, lightingChanged, still, finishPass);
             else if (reference)
             {
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{rays->hits}, Binding{rays->trace},
