@@ -14,6 +14,7 @@ struct Surface
     nointerpolation float4 light : TEXCOORD3;
     nointerpolation float4 eye : TEXCOORD4;
     nointerpolation float reflections : TEXCOORD6;
+    nointerpolation uint smoothProbes : TEXCOORD7;
 };
 
 float3 Ray(float2 uv,Camera c)

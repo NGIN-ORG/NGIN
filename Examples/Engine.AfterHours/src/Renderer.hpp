@@ -17,6 +17,8 @@ namespace AfterHours
     struct Settings
     {
         bool compute{}, lab{}, neutralBall{};
+        bool smoothProbes{true};
+        unsigned reflectionSize{128};
     };
     struct Frame
     {
@@ -26,6 +28,8 @@ namespace AfterHours
         NGIN::Renderer::DisplaySettings display{};
         unsigned shadows{8}, bounceLights{512}, rays{64}, bounces{2};
         Antialias aa{Antialias::Spatial};
+        unsigned shadowResolution{1024};
+        bool softShadows{true};
         float ballX{-.52f};
         bool brute{}, reflections{true}, fog{true}, glass{true};
     };

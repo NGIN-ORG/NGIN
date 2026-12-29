@@ -38,8 +38,13 @@ float3 Environment(float3 p,float3 r,float rough,bool lab)
     float3 ray=p+r*max(0,min(t.x,min(t.y,t.z)))-ProbeCenter(tile,lab);
     ray/=max(1e-5,dot(abs(ray),1));
     float2 uv=(ray.z<0?OctWrap(ray.xy):ray.xy)*.5+.5;
-    float level=clamp(rough*3.6-.41,0,2);
-    float2 coord=clamp(uv,.004,.996);
+    // Blend in the filtered lobe sooner for polished surfaces. Clamp to
+    // half a texel at either capture resolution.
+    float level=clamp(rough*3.4-.09,0,2);
+    uint size,height;
+    captures.GetDimensions(size,height);
+    float inset=.5/size;
+    float2 coord=clamp(uv,inset,1-inset);
     coord.y=(coord.y+tile+9*min(1,floor(level)))/27;
     return lerp(captures.SampleLevel(linearClamp,coord,0).rgb,
                 captures.SampleLevel(linearClamp,coord+float2(0,1./3.),0).rgb,

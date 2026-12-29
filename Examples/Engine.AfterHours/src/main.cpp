@@ -171,6 +171,24 @@ namespace AfterHours
                     o.showcase = o.tour = true;
                 else if (flag == "--tour")
                     o.tour = true;
+                else if (flag == "--shadow-size")
+                {
+                    const auto size = Number(next(), 512u, 2048u);
+                    if (size != 512 && size != 1024 && size != 2048)
+                        throw std::runtime_error("Choose --shadow-size 512, 1024 or 2048");
+                    o.frame.shadowResolution = size;
+                }
+                else if (flag == "--fixed-shadows")
+                    o.frame.softShadows = false;
+                else if (flag == "--linear-probes")
+                    o.settings.smoothProbes = false;
+                else if (flag == "--reflection-size")
+                {
+                    const auto size = Number(next(), 128u, 256u);
+                    if (size != 128 && size != 256)
+                        throw std::runtime_error("Choose --reflection-size 128 or 256");
+                    o.settings.reflectionSize = size;
+                }
                 else if (flag == "--shadows")
                     o.frame.shadows = Number(next(), 0u, 8u);
                 else if (flag == "--bounce")
@@ -488,9 +506,9 @@ namespace AfterHours
                       << " memberships, " << l.occupied << " occupied, " << l.maskBytes << " mask bytes | "
                       << l.shadowed << " shadowed, " << l.unshadowed << " unshadowed, " << l.faces << " faces, "
                       << l.redrawn << " redrawn, " << l.draws << " shadow draws, " << l.triangles
-                      << " shadow triangles, " << l.atlasBytes << " atlas bytes | " << s.bounced << " indirect, "
-                      << s.rays << " rays, " << s.peakBounce << " peak per cell, " << s.clippedCells
-                      << " clipped cells, " << rebuilds << " probe updates\n";
+                      << " shadow triangles, " << l.atlasBytes << " atlas bytes, " << l.shadowResolution
+                      << " cube size | " << s.bounced << " indirect, " << s.rays << " rays, " << s.peakBounce
+                      << " peak per cell, " << s.clippedCells << " clipped cells, " << rebuilds << " probe updates\n";
         }
 
         void Capture(G::Device& gpu, const Options& o, Player& player, const Path& directory)
@@ -728,7 +746,7 @@ namespace AfterHours
                         const auto& l = stats.local;
                         details.push_back("LIGHTS " + std::to_string(l.lights) + "  PEAK " + std::to_string(l.peak));
                         details.push_back("SHADOWS " + std::to_string(l.shadowed) + "  REDRAW " +
-                                          std::to_string(l.redrawn));
+                                          std::to_string(l.redrawn) + "  SIZE " + std::to_string(l.shadowResolution));
                         details.push_back("BOUNCE " + std::to_string(stats.bounced) + "  RAYS " +
                                           std::to_string(stats.rays));
                         details.push_back(std::string("AA ") + AaName(frame.aa) +

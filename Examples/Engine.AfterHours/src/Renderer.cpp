@@ -214,6 +214,9 @@ namespace AfterHours
         ProbeGrid assignment;
         bool hardware{}, lab{}, scratchReady{};
         unsigned fixedCount{};
+        static constexpr unsigned Columns = 18 * 24;
+        const unsigned reflectionSize;
+        const bool smoothProbes;
         G::AccelerationStructure room;
         G::Texture field, first, captures, raw;
         Camera last{};
@@ -266,8 +269,11 @@ namespace AfterHours
             material = {};
         }
         Impl(G::Device& device, Format format, const std::filesystem::path& directory, Settings settings)
-            : gpu(device), hardware(gpu.Info().rayQueries && !settings.compute), lab(settings.lab)
+            : gpu(device), hardware(gpu.Info().rayQueries && !settings.compute), lab(settings.lab),
+              reflectionSize(settings.reflectionSize), smoothProbes(settings.smoothProbes)
         {
+            if (reflectionSize != 128 && reflectionSize != 256)
+                throw std::invalid_argument("Invalid reflection resolution");
             post.SetDirectory(directory);
             const auto code = [&](const char* name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
             constexpr auto hdr = Format::RGBA16Float;
@@ -345,10 +351,12 @@ namespace AfterHours
             full = upload(tri, Access::IndexRead);
             vertices = upload(shop.vertices, Access::VertexRead);
             indices = upload(shop.indices, Access::IndexRead);
-            field = heap.Keep(gpu.CreateTexture({432, 96, Format::RGBA32Float, "Irradiance and moments", true}));
-            first = heap.Keep(gpu.CreateTexture({432, 96, Format::RGBA32Float, "First diffuse bounce", true}));
-            captures = heap.Keep(gpu.CreateTexture({128, 3456, Format::RGBA32Float, "Shop reflections", true}));
-            raw = heap.Keep(gpu.CreateTexture({128, 1152, Format::RGBA32Float, "Unfiltered radiance", true}));
+            field = heap.Keep(gpu.CreateTexture({Columns, 96, Format::RGBA32Float, "Irradiance and moments", true}));
+            first = heap.Keep(gpu.CreateTexture({Columns, 96, Format::RGBA32Float, "First diffuse bounce", true}));
+            captures = heap.Keep(gpu.CreateTexture(
+                {reflectionSize, 27 * reflectionSize, Format::RGBA32Float, "Shop reflections", true}));
+            raw = heap.Keep(gpu.CreateTexture(
+                {reflectionSize, 9 * reflectionSize, Format::RGBA32Float, "Unfiltered radiance", true}));
             constexpr std::array blur{Tex(0), BindingLayout{1, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
             filter = Create({.compute = code("Filter.cs"), .bindings = blur, .label = "Reflection filter"});
             probes = Create({.compute = code(hardware ? "Probes.ray.cs" : "Traverse.cs"),
@@ -386,7 +394,9 @@ namespace AfterHours
                 Check(gpu.Wait(s.last));
             Check(gpu.Collect());
             const bool changed = assignment.Update(f.lights, f.rays || f.reflections ? f.bounceLights : 0u);
-            const Camera c = MakeCamera(f, width, height, r, lab, fixedCount, unsigned(assignment.active.size()));
+            Camera c = MakeCamera(f, width, height, r, lab, fixedCount, unsigned(assignment.active.size()));
+            // Fixed for the renderer lifetime, like the reflection atlas.
+            c.quality[3] = float(smoothProbes);
             const auto submit = [&](G::CommandRecorder& cmd) { return Check(gpu.Submit(Check(cmd.Close()))); };
             auto record = [&](const char* name) { return Check(gpu.Record(G::Queue::Graphics, name)); };
             auto shadows = record("Local shadows");
@@ -404,10 +414,10 @@ namespace AfterHours
             }
             Check(
                 shadows.Barrier(s.packet, Access::CopyDest, stats.rebuilt ? Access::ComputeRead : Access::VertexRead));
-            auto b =
-                lighting.Prepare(shadows, f.lights,
-                                 {f.eye, f.forward, XYZ(c.rightAspect), XYZ(c.upDoor), f.tanHalfFov, c.rightAspect[3]},
-                                 next, f.shadows, f.shutter, f.brute, XYZ(c.options));
+            auto b = lighting.Prepare(shadows, f.lights,
+                                      {f.eye, f.forward, XYZ(c.rightAspect), XYZ(c.upDoor), f.tanHalfFov,
+                                       c.rightAspect[3], f.shadowResolution, f.softShadows},
+                                      next, f.shadows, f.shutter, f.brute, XYZ(c.options));
             stats.local = b.stats;
             stats.bounced = f.rays ? assignment.used : 0;
             stats.peakBounce = assignment.peak;
@@ -429,7 +439,7 @@ namespace AfterHours
                         inputs.push_back(Binding{software});
                     inputs.push_back(Binding{grid});
                     Check(trace.Bind(second ? rebound : probes, inputs));
-                    Check(trace.Dispatch(432, glossy ? 8 + 16 * 9 : 8));
+                    Check(trace.Dispatch(Columns, glossy ? 8 + (reflectionSize / 8) * 9 : 8));
                 };
                 const bool twice = f.bounces == 2 && f.rays;
                 if (twice)
@@ -443,7 +453,7 @@ namespace AfterHours
                 solve(field, twice, true);
                 Check(trace.Barrier(raw, Access::ComputeWrite, Access::ComputeRead));
                 Check(trace.Bind(filter, std::array{Binding{raw}, Binding{captures}}));
-                Check(trace.Dispatch(16, 144));
+                Check(trace.Dispatch(reflectionSize / 8, (reflectionSize / 8) * 9));
                 for (auto image : {field, captures})
                     Check(trace.Barrier(image, Access::ComputeWrite, Access::FragmentRead));
                 Check(trace.Barrier(s.packet, Access::ComputeRead, Access::VertexRead));

@@ -4,7 +4,8 @@ A radio repair shop after closing. Follow the soldering bench into a dark storer
 then look back through a rain-streaked shop window. The [M8.9 journal](../../docs/journal/m89.md)
 records the original lighting experiments. [M8.9.1](../../docs/journal/m891.md)
 follows the shaded side of the bin through the material cook and the indirect
-lighting passes. The example uses its own player and a native
+lighting passes. [M8.9.2](../../docs/journal/m892.md) examines shadow
+resolution and visible probe boundaries. The example uses its own player and a native
 [preview provider](preview/Preview.cpp). Neither runtime depends on the editor.
 
 ## Walk through the shop
@@ -16,6 +17,11 @@ a CPU acceleration structure and trace it in a compute shader when the
 device lacks ray queries. Expect more startup time and slower light changes
 on that path. Static cameras and camera movement reuse the same lighting
 until the scene changes.
+
+**13 - Shadow detail** starts at the reported close-up. Press **L** to
+move the sphere and **R** to restore the pose. **14 - Control** uses the
+same camera and AA with a 512² fixed filter and linear probe interpolation.
+This comparison uses the current renderer for both runs.
 
 **12 - Lamp and bin** starts at the reported angle with normal exposure.
 **9 - Colour lab** and **10 - Neutral lab** compare paint with identical
@@ -34,6 +40,7 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 & $shop --shot 1100 --backend vulkan
 & $shop --showcase --traversal compute --aa quality
 & $shop --lab --width 1024 --height 768 --gi reference
+& $shop --lab --neutral-ball --shot 600 --width 856 --height 562 --gi reference --aa quality
 ./Tools/NGIN.Editor/Open-Editor.ps1 -Scene AfterHours -Api d3d12 -NoBuild
 ```
 
@@ -87,7 +94,7 @@ $ngin = './build/dev/Tools/NGIN.CLI/ngin.exe'
 ```
 
 After staging, `python -B Examples/Engine.AfterHours/tools/Review.py` assembles
-a standalone Windows directory and ZIP in `build/m891`. It refuses to overwrite
+a standalone Windows directory and ZIP in `build/m892`. It refuses to overwrite
 an existing kit. The kit shares one copy of the scanned materials between
 the player and plugin.
 
@@ -99,6 +106,10 @@ the player and plugin.
 | `--shot N`, `--tour`, `--showcase` | Pick a tick, run the camera path, run camera plus lighting cues |
 | `--door`, `--lamp X`, `--off N`, `--emergency`, `--blackout` | Set initial shutter, cart X coordinate, disabled circuit or power state |
 | `--shadows 0..8`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Defaults are 8 and 512 |
+| `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 12 shop faces into 48 MiB. Higher requests share a 96 MiB cap. F3 reports the chosen base size |
+| `--fixed-shadows` | Replace distance-dependent softening with the fixed 3 × 3 filter |
+| `--linear-probes` | Use cheaper trilinear weights instead of smoothing across cell boundaries |
+| `--reflection-size 128` or `256` | Directional reflection tile side. The default 128 costs less when lights move |
 | `--bounces 1` or `--bounces 2` | Number of diffuse solves when GI is on. Two by default |
 | `--traversal auto`, `compute`, `hardware` | Automatic selection, force compute, or require inline ray queries |
 | `--lab`, `--neutral-ball`, `--ball X` | Load the colour lab, optionally switch to neutral paint or position the ball between −1.37 and 1.37 metres |
@@ -119,10 +130,17 @@ for GPU and startup resources.
 ```powershell
 python -B Examples/Engine.AfterHours/tools/TestLighting.py --backend d3d12 --stress
 python -B Examples/Engine.AfterHours/tools/TestAA.py --backend vulkan
+python -B Examples/Engine.AfterHours/tools/TestContact.py --backend d3d12
 python -I Tools/NGIN.Editor/tests/AfterHours.py vulkan
 & $shop --shot 620 --door --frames 4 --profile --capture open.ppm --linear open.rgba16f
 & $shop --width 2560 --height 1440 --showcase --benchmark 240
 ```
+
+The [contact test](tools/TestContact.py) compares a strip around the
+sphere shadow to the visible fraction of the light disc. It also checks
+for abrupt changes in the gradient under the sphere. The default filter
+has a 3.5 texel support limit. Large emitters can still look too sharp.
+The lab and workshop use shadow maps on both traversal paths.
 
 The [shared lighting package](../../Packages/NGIN.Renderer.Lighting/README.md)
 documents light limits, shadow resolution and standalone tests. This room

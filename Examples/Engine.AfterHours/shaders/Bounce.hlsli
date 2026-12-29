@@ -1,34 +1,56 @@
-float3 Bounce(float3 p,float3 n,float door,bool lab)
+// Convolve the linear tent with a short box. Only the neighbourhood
+// of a knot needs a third sample. The weight and its derivative agree
+// at both ends of each quadratic shoulder.
+static const float Shoulder=.19;
+float3 ProbeWeights(float3 t)
+{
+    float3 d=abs(t);
+    float3 edge=max(0,1+Shoulder-d);
+    float3 center=max(0,Shoulder-d);
+    return lerp(1-d,edge*edge/(4*Shoulder),step(1-Shoulder,d))-center*center/(2*Shoulder);
+}
+
+float3 Bounce(float3 p,float3 n,float door,bool lab,bool smoothProbes)
 {
     float3 origin=FieldOrigin(lab), spacing=FieldStep(lab);
     if(any(p<origin-.4) || any(p>origin+Last*spacing+.4)) return 0;
-    float3 g=clamp((p+.17*spacing*n-origin)/spacing,0,Last-.001);
-    int3 base=int3(g);
-    float3 f=g-base;
+    float3 g=clamp((p+.17*spacing*n-origin)/spacing,0,Last);
+    // A clipped support on a boundary plane is renormalized by the weight sum.
+    float radius=smoothProbes?Shoulder:0;
+    int3 base=max(0,int3(floor(g-radius)));
+    int3 end=min(Last,int3(ceil(g+radius)));
     int3 face=int3(0,2,4)+int3(n.x<0,n.y<0,n.z<0);
     float3 total=0;
     float sum=0;
-    [unroll] for(int i=0;i<8;i++)
+    [loop] for(int z=base.z;z<=end.z;++z)
+    [loop] for(int y=base.y;y<=end.y;++y)
+    [loop] for(int x=base.x;x<=end.x;++x)
     {
-        int3 offset=int3(i&1,(i>>1)&1,i>>2);
-        int3 k=base+offset;
-        float3 delta=origin+spacing*k-p;
-        float3 t=lerp(1-f,f,offset);
+        int3 k=int3(x,y,z);
+        float3 t=smoothProbes?ProbeWeights(g-k):1-abs(g-k);
+        float3 target=origin+spacing*k;
+        float3 delta=target-p;
         float w=t.x*t.y*t.z*saturate(.6+dot(delta,n)*2);
-        if(!ClearPath(p,p+delta,door)) w=0;
+        if(w<=0 || !ClearPath(p,target,door)) continue;
+
+        // Blend directional visibility continuously. Selecting only the
+        // longest axis changes the occlusion abruptly on cell diagonals.
         int2 uv=int2(k.x+k.z*18,k.y*12);
-        float3 axis=abs(delta);
-        int j=axis.x>axis.y && axis.x>axis.z?0:axis.y>axis.z?1:2;
-        int2 vis=uv+int2(0,4*j+2*(delta[j]>0));
-        float mean=field.Load(int3(vis,0)).a;
-        float2 info=field.Load(int3(vis+int2(0,1),0)).rg;
-        float variance=max(.001,info.x-mean*mean);
-        w*=info.y;
-        float d=max(0,length(delta)-mean);
-        w*=variance/(variance+d*d);
-        float3 radiance=0;
-        [unroll] for(int l=0;l<3;l++)
-            radiance+=field.Load(int3(uv+int2(0,face[l]*2),0)).rgb*n[l]*n[l];
+        float3 mean,variance,radiance=0;
+        float confidence=1;
+        [unroll] for(int axis=0;axis<3;axis++)
+        {
+            int row=4*axis+2*(delta[axis]>0)+1;
+            float3 info=field.Load(int3(uv+int2(0,row),0)).xyz;
+            mean[axis]=info.z;
+            variance[axis]=info.x;
+            confidence=info.y;
+            radiance+=field.Load(int3(uv+int2(0,face[axis]*2),0)).rgb*n[axis]*n[axis];
+        }
+        float d2=dot(delta,delta);
+        float3 beyond=max(0,sqrt(d2)-mean);
+        float3 vis=variance/(variance+beyond*beyond);
+        w*=confidence*(d2>.000001?dot(vis,delta*delta)/d2:1);
         total+=radiance*w;
         sum+=w;
     }

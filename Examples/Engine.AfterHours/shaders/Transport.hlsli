@@ -109,12 +109,12 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
 #ifdef REBOUND
     // One additional diffuse reflection from the first, immutable solve.
     // Rebuild on every change instead of feeding the previous frame back.
-    irradiance+=Bounce(at,n,c.upDoor.w,c.quality.y!=0);
+    irradiance+=Bounce(at,n,c.upDoor.w,c.quality.y!=0,c.quality.w!=0);
 #endif
     return irradiance*h.albedoAndEmission.rgb+(reflection?source:0);
 }
 
-// One group per half-metre sample. No screen history, sample jitter or
+// One group per diffuse probe. No screen history, sample jitter or
 // dependence on the camera. Six lobes carry irradiance/pi and distance moments.
 groupshared float4 energy[64];
 groupshared float3 moments[64];
@@ -123,17 +123,19 @@ void main(uint3 group : SV_GroupID,uint lane : SV_GroupIndex)
 {
     if(group.y>=8)
     {
-        if(group.x>=16) return;
-        uint tile=(group.y-8)/16;
-        uint2 ij=uint2(group.x*8+(lane&7),((group.y-8)%16)*8+lane/8);
-        float2 s=(ij+.5)/64-1;
+        uint size,height;
+        specular.GetDimensions(size,height);
+        if(group.x>=size/8) return;
+        uint tile=(group.y-8)/(size/8);
+        uint2 ij=uint2(group.x*8+(lane&7),((group.y-8)%(size/8))*8+lane/8);
+        float2 s=(ij+.5)*(2./size)-1;
         float3 d=float3(s,1-abs(s.x)-abs(s.y));
         if(d.z<0) d.xy=OctWrap(d.xy);
         float distance,inside;
         float3 color=0;
         distance=0;
         if(view[0].features.w) color=Trace(ProbeCenter(tile,view[0].quality.y!=0),normalize(d),distance,true,inside);
-        specular[ij+uint2(0,128*tile)]=float4(color,distance);
+        specular[ij+uint2(0,size*tile)]=float4(color,distance);
         return;
     }
     bool lab=view[0].quality.y!=0;
@@ -176,9 +178,12 @@ void main(uint3 group : SV_GroupID,uint lane : SV_GroupIndex)
         {
             float norm=rcp(max(.0001,energy[0].w));
             uint2 uv=uint2(group.x,group.y*12+face*2);
-            cache[uv]=float4(energy[0].rgb,moments[0].x)*norm;
+            cache[uv]=float4(energy[0].rgb*norm,1);
             float confidence=1-smoothstep(.57,.84,moments[0].z/max(1,count));
-            cache[uv+uint2(0,1)]=float4(moments[0].y*norm,confidence,0,0);
+            float mean=moments[0].x*norm;
+            // Compute variance once per refresh, shared by every receiver.
+            float variance=max(.001,moments[0].y*norm-mean*mean);
+            cache[uv+uint2(0,1)]=float4(variance,confidence,mean,0);
         }
         GroupMemoryBarrierWithGroupSync();
     }

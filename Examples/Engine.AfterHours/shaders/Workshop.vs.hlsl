@@ -27,6 +27,7 @@ Surface main(uint index : SV_VertexID)
     o.uv=v.b.zw;
     o.eye=float4(c.eyeTime.xyz,c.upDoor.w);
     o.reflections=c.features.w;
+    o.smoothProbes=uint(c.quality.w);
     o.light=float4(c.bulb[uint(v.tags.y)].rgb*v.tags.z,v.tags.w>0?3:(c.quality.y?4:v.tags.x));
     return o;
 }

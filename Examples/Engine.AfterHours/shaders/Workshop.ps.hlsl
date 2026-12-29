@@ -28,7 +28,7 @@ Result main(Surface p)
     if(abs(p.pos.z+3.45)<.0002) receiver.z=p.eye.z>-3.45?-3.449:-3.451;
     if(p.light.w==3) receiver.z=p.eye.z>-3.45?-3.41:-3.49;
     float3 direct=LocalLighting(receiver,n,geom,p.eye.xyz,base,rough,arm.b);
-    float3 irradiance=Bounce(receiver,n,p.eye.w,p.light.w==4);
+    float3 irradiance=Bounce(receiver,n,p.eye.w,p.light.w==4,p.smoothProbes!=0);
     float3 f0=lerp(.04,base,arm.b);
     float3 grazing=max(1-rough,f0);
     float3 spec=f0+(grazing-f0)*pow(1-saturate(dot(n,v)),5);
