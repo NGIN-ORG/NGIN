@@ -16,6 +16,10 @@ selected assets. The staging manifest uses the default output directory,
 `build/m89/assets` (about 1.51 GiB). Use `--out <folder>` for a separate
 experiment. The tests read the full cook at its default location.
 
+After updating from M8.9, run the **full** cook again before staging either
+player or editor. `--offline` works with the existing source cache. The old
+model packs used an unbound texture channel as ambient occlusion.
+
 [Assets.json](../content/source/Assets.json) locks the glTF, buffers, texture
 maps and droplet archive by URL, byte count and checksum. The Poly Haven MD5
 values come from the provider's [file API](https://polyhaven.com/our-api).
@@ -44,10 +48,33 @@ endian. Names occupy 96 bytes, UTF-8 encoded and zero padded.
   Vertices store position XYZ, normal XYZ and UV as floats. Unsigned indices
   are part-relative triangle lists. A surface has one material and no parts.
 
-The cook restores source opacity maps missing in glTF JPEGs, restores the
-speaker normal, and takes the strongest linear emission channel for tintable
-lamp masks. Secondary materials listed in `halfSize` use a half-resolution
-level. For rain on glass, base alpha carries normalized droplet height.
+## Material audit
+
+The 35 pinned glTF sets contain 57 material records. None declares
+`occlusionTexture`, so their cooked occlusion is 255 (unoccluded).
+In particular, the red channel in the bin and speaker maps is nearly black.
+The [glTF material specification](https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/Specification.adoc#additional-textures-occlusion)
+binds roughness through green and metalness through blue. Only an explicit
+occlusion binding makes red meaningful, even when both slots use the same
+image. Its linear strength interpolates from unoccluded to the sampled red
+value. The six standalone surface scans explicitly declare packed ARM and
+retain their authored red channels.
+
+The cook multiplies roughness and metalness by their material factors.
+The hanging lamp cover has a constant linear base colour, converted to
+sRGB for the pack. Textured colours in this set have unit RGB factors.
+Texture coordinates use the first UV set. The 56 bound normals have unit
+scale and the speaker uses the original normal supplied separately.
+The cook rejects unsupported UV transforms, tints and normal scales.
+
+The nine masked or blended materials get their missing opacity from the
+original sources and keep the base alpha factor. AHM1 carries this mask
+but has no per-material blend mode, transmission, IOR or specular extension
+fields. The shop controls lamp intensity and tint, using the strongest
+linear emission channel as its fixture mask. Secondary materials listed in
+`halfSize` use a half-resolution level.
+
+For rain on glass, base alpha carries normalized droplet height.
 Wrapped differences of the original 16-bit relief provide smooth normals at
 a stronger scale than the supplied 8-bit normal allows.
 

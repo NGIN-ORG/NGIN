@@ -125,7 +125,7 @@ def mask(image):
 
 
 def model_material(source, record, gltf, mat):
-    """Resolve the glTF subset in this selection. The supplied ARM includes baked AO."""
+    """Resolve the glTF bindings used by the shop into the runtime's packed maps."""
     name = mat['name']
     pbr = mat['pbrMetallicRoughness']
     channels = record.get('channels', {}).get(name, {})
@@ -136,6 +136,8 @@ def model_material(source, record, gltf, mat):
         return rgba(image)
 
     def texture(slot):
+        if slot.get('texCoord', 0) != 0 or 'KHR_texture_transform' in slot.get('extensions', {}):
+            raise ValueError(f'{name} requires unsupported UV mapping')
         info = gltf['textures'][slot['index']]
         return pixels(Image.open(source / gltf['images'][info['source']]['uri']))
 
@@ -144,6 +146,8 @@ def model_material(source, record, gltf, mat):
     if 'normal' in channels:
         normal = pixels(Image.open(source / channels['normal']))
     else:
+        if mat['normalTexture'].get('scale', 1.) != 1.:
+            raise ValueError(f'Unsupported normal scale in {name}')
         normal = texture(mat['normalTexture'])
     h, w = normal.shape[:2]
     factor = pbr.get('baseColorFactor', [1., 1., 1., 1.])
@@ -164,6 +168,19 @@ def model_material(source, record, gltf, mat):
         arm = texture(pbr['metallicRoughnessTexture'])
     else:
         arm = np.full((h, w, 4), 255, np.uint8)
+    # glTF only binds G and B for metallicRoughnessTexture. Even a file
+    # named "_arm" may contain a completely black, unused red channel.
+    if 'occlusionTexture' in mat:
+        slot = mat['occlusionTexture']
+        strength = slot.get('strength', 1.)
+        if not 0 <= strength <= 1:
+            raise ValueError(f'Invalid occlusion strength in {name}')
+        red = texture(slot)[:, :, 0]
+        if red.shape != (h, w):
+            red = np.asarray(Image.fromarray(red).resize((w, h), Image.Resampling.BOX))
+        arm[:, :, 0] = np.rint(255. + strength * (red.astype(np.float32) - 255.))
+    else:
+        arm[:, :, 0] = 255
     arm[:, :, 1] = np.rint(arm[:, :, 1] * pbr.get('roughnessFactor', 1.))
     arm[:, :, 2] = np.rint(arm[:, :, 2] * pbr.get('metallicFactor', 1.))
     if 'emissiveTexture' in mat:

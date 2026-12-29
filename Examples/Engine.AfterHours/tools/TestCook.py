@@ -9,10 +9,38 @@ import unittest
 
 import numpy as np
 
-from Cook import ASSETS, EXAMPLE, fetch, parts
+from Cook import ASSETS, EXAMPLE, fetch, model_material, parts
 
 
 class AssetTest(unittest.TestCase):
+    def test_occlusion_bindings(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = Path(root)
+            # Red is unused unless a separate glTF occlusion slot binds it.
+            maps = {'normal': [127, 128, 255], 'rust_arm': [0, 100, 160], 'ao': [55, 179, 218]}
+            for name, rgb in maps.items():
+                (source / name).write_bytes(b'P6\n1 1\n255\n' + bytes(rgb))
+            gltf = dict(textures=[dict(source=i) for i in range(len(maps))],
+                        images=[dict(uri=name) for name in maps])
+            pbr = dict(metallicRoughnessTexture=dict(index=1), roughnessFactor=.5, metallicFactor=.25)
+            mat = dict(name='bin', pbrMetallicRoughness=pbr, normalTexture=dict(index=0))
+
+            def packed(**slots):
+                _, _, normal, arm = model_material(source, {}, gltf, dict(mat, **slots))
+                np.testing.assert_array_equal(normal[0, 0], [127, 128, 255, 255])
+                return arm[0, 0].tolist()
+
+            self.assertEqual(packed(), [255, 50, 40, 0])
+            self.assertEqual(packed(occlusionTexture=dict(index=1)), [0, 50, 40, 0])
+            self.assertEqual(packed(occlusionTexture=dict(index=2, strength=.5)), [155, 50, 40, 0])
+            self.assertEqual(packed(occlusionTexture=dict(index=2, strength=0)), [255, 50, 40, 0])
+            with self.assertRaisesRegex(ValueError, 'occlusion strength'):
+                packed(occlusionTexture=dict(index=1, strength=1.1))
+            with self.assertRaisesRegex(ValueError, 'UV mapping'):
+                packed(occlusionTexture=dict(index=1, texCoord=1))
+            with self.assertRaisesRegex(ValueError, 'normal scale'):
+                packed(normalTexture=dict(index=0, scale=.5))
+
     def test_bad_cache(self):
         with tempfile.TemporaryDirectory() as root:
             data = Path(root) / 'source'
@@ -64,6 +92,12 @@ class AssetTest(unittest.TestCase):
                         self.assertEqual([w, h], report['dimensions'][i])
                         self.assertIn((w, h), [(1024, 1024), (2048, 2048)])
                         maps = np.frombuffer(f.read(w*h*12), dtype=np.uint8).reshape((3, -1, 4))
+                        if 'gltf' in info:
+                            # No material in the pinned glTF set binds occlusion.
+                            self.assertEqual(maps[2, :, 0].min(), 255, mat)
+                        elif 'arm' in info:
+                            # The standalone materials explicitly specify packed AO.
+                            self.assertGreater(np.ptp(maps[2, :, 0]), 0, mat)
                         if name == 'rain_glass' or 'alpha' in info.get('channels', {}).get(mat, {}):
                             self.assertGreater(np.ptp(maps[0, :, 3]), 0)
                         emissive = mat in {'mounted_fluorescent_lights_glass', 'industrial_caged_sconce',
