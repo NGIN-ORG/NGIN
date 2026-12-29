@@ -80,8 +80,17 @@ namespace Meadow
             return {x, y, z, key, unsigned(occupied), biome};
         }
 
-        // The same half-open owner is used by every raster LOD and the ray
-        // scene. Identity, not position or stroke order, seeds the silhouette.
+        // Use the entire persistent ID so moving a tree preserves its shape.
+        auto Plant(const NGIN::Scene::TreePlacement& t, const Landscape& edits) -> Site
+        {
+            const auto key = Mix(unsigned(t.id) ^ Mix(unsigned(t.id >> 32) + 0x7ad23f59u));
+            const auto biome = t.species == NGIN::Scene::Tree::Spruce ? Biome::Spruce
+                               : t.species == NGIN::Scene::Tree::Birch ? Biome::Birch
+                                                                       : Biome::Autumn;
+            return {t.x, BasinHeight(t.x, t.z, edits), t.z, key, 1, biome, t.scale};
+        }
+
+        // The same half-open owner is used by every raster LOD and the ray scene.
         template <class Visit> void Planted(const Tile& tile, const Landscape* edits, Visit visit)
         {
             if (!edits)
@@ -90,11 +99,7 @@ namespace Meadow
             {
                 if (t.x < tile.x || t.x >= tile.x + tile.size || t.z < tile.z || t.z >= tile.z + tile.size)
                     continue;
-                const auto key = Mix(unsigned(t.id) ^ Mix(unsigned(t.id >> 32) + 0x7ad23f59u));
-                const auto biome = t.species == NGIN::Scene::Tree::Spruce ? Biome::Spruce
-                                   : t.species == NGIN::Scene::Tree::Birch ? Biome::Birch
-                                                                           : Biome::Autumn;
-                visit(Site{t.x, BasinHeight(t.x, t.z, *edits), t.z, key, 1, biome, t.scale});
+                visit(Plant(t, *edits));
             }
         }
 
@@ -608,6 +613,19 @@ namespace Meadow
             }
         }
 
+        void PlantedGeometry(Stand& meshes, const Site& site, const Tile& tile, CrownMode mode, const Landscape* edits)
+        {
+            const auto tree = Sapling(site, false);
+            if (tile.level < 2)
+                Mature(meshes, tree, tile.level == 0, edits);
+            else
+            {
+                Envelope bounds;
+                bounds.Insert(tree);
+                Proxy(meshes.crown, bounds, mode, tile.size / 32);
+            }
+        }
+
         void StressGrove(Stand& meshes, const Site& site)
         {
             // The synthetic population is a dense nursery. Unlike the
@@ -635,6 +653,14 @@ namespace Meadow
             }
         }
     } // namespace
+
+    void BuildPlantedTree(const Tile& tile, Geometry& geometry, CrownMode mode, const NGIN::Scene::TreePlacement& tree,
+                          const Landscape& edits)
+    {
+        Stand meshes;
+        PlantedGeometry(meshes, Plant(tree, edits), tile, mode, &edits);
+        meshes.Append(geometry);
+    }
 
     auto CountStems(const Tile& tile, bool stress, bool chapel, const Landscape* edits) -> unsigned
     {
@@ -742,20 +768,12 @@ namespace Meadow
                 }
             }
         Planted(tile, edits, [&](const Site& site) {
-            const auto tree = Sapling(site, false);
+            PlantedGeometry(meshes, site, tile, mode, edits);
             ++total;
             if (tile.level < 2)
-            {
-                Mature(meshes, tree, tile.level == 0, edits);
                 ++counters.individual;
-            }
             else
-            {
-                Envelope bounds;
-                bounds.Insert(tree);
-                Proxy(meshes.crown, bounds, mode, tile.size / 32);
                 ++counters.proxies;
-            }
         });
         meshes.Append(geometry);
         if (stats)

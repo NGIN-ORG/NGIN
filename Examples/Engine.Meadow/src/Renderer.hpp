@@ -70,6 +70,8 @@ namespace Meadow
                        const Geometry* extra = nullptr);
         void SetLighting(const Lighting&);
         void SetLandscape(const NGIN::Scene::Landscape&);
+        [[nodiscard]] auto PickTree(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
+                                    std::array<double, 3>& position) const -> std::uint64_t;
         void ReplaceArchitecture(const Geometry&);
         [[nodiscard]] auto Streaming() const -> StreamStats;
         // The host enables and drains device timestamps. Points refer to the

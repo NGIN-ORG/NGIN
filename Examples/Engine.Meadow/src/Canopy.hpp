@@ -30,4 +30,8 @@ namespace Meadow
                                    const NGIN::Scene::Landscape* edits = nullptr) -> unsigned;
     void BuildCanopyProxy(const Tile& tile, Model& trunks, Model& crowns, bool stress, bool chapel,
                           const NGIN::Scene::Landscape* edits = nullptr);
+    // Reconstruct just one planted tree for a CPU query without retaining
+    // a second copy of uploaded mesh data on every page.
+    void BuildPlantedTree(const Tile& tile, Geometry& geometry, CrownMode mode, const NGIN::Scene::TreePlacement& tree,
+                          const NGIN::Scene::Landscape& edits);
 } // namespace Meadow

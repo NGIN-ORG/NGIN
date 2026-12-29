@@ -1098,6 +1098,12 @@ namespace Meadow
         }
     }
 
+    auto Renderer::PickTree(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
+                            std::array<double, 3>& position) const -> std::uint64_t
+    {
+        return m_impl->tiles ? m_impl->tiles->stream.PickTree(origin, direction, position) : 0;
+    }
+
     void Renderer::OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings, const Geometry* extra)
     {
         auto next = std::make_unique<TileRenderer>(m_impl->device, kit, settings);

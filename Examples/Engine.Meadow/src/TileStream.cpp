@@ -2,6 +2,7 @@
 #include "Basin.hpp"
 
 #include <NGIN/Execution/ThreadPoolScheduler.hpp>
+#include <NGIN/Math/Vector.hpp>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -497,6 +498,91 @@ namespace Meadow
     auto TileStream::Landscape() const -> std::shared_ptr<const NGIN::Scene::Landscape>
     {
         return m_impl->recipe;
+    }
+    auto TileStream::PickTree(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
+                              std::array<double, 3>& position) const -> std::uint64_t
+    {
+        const auto& stream = *m_impl;
+        if (!stream.recipe || stream.draws.empty() || !stream.recipe->trees.Size())
+            return 0;
+        using V = NGIN::Math::Vector3D;
+        const V eye{origin[0], origin[1], origin[2]}, ray{direction[0], direction[1], direction[2]};
+        if (!(std::abs(NGIN::Math::Dot(ray, ray) - 1) < .001))
+            return 0;
+        double nearest = std::numeric_limits<double>::infinity();
+        std::uint64_t id = 0;
+        const double horizontal = ray.X() * ray.X() + ray.Z() * ray.Z();
+        for (const auto& tree : stream.recipe->trees)
+        {
+            // Reject distant stems before reconstructing any geometry. This
+            // radius includes the longest oblique crown cards and root flares.
+            const double x = eye.X() - tree.x, z = eye.Z() - tree.z;
+            const double t = horizontal ? std::clamp(-(x * ray.X() + z * ray.Z()) / horizontal, 0., nearest) : 0.;
+            if (std::hypot(x + t * ray.X(), z + t * ray.Z()) > 22 * tree.scale + 3)
+                continue;
+            // At a dithered transition choose the representation covering
+            // the interval midpoint. Test leaf cards as resting triangles.
+            const auto part = std::ranges::find_if(stream.draws, [&](const TileView& v) {
+                const auto& tile = stream.pages[v.index].tile;
+                return v.lower <= .5f && v.upper > .5f && tree.x >= tile.x && tree.x < tile.x + tile.size &&
+                       tree.z >= tile.z && tree.z < tile.z + tile.size;
+            });
+            if (part == stream.draws.end())
+                continue;
+            Geometry geometry;
+            BuildPlantedTree(stream.pages[part->index].tile, geometry, stream.settings.crowns, tree, *stream.recipe);
+            for (const auto& mesh : geometry.models)
+            {
+                auto point = [&](std::size_t i) {
+                    const auto& p = mesh.vertices[mesh.indices[i]];
+                    return V{p.x, p.y, p.z};
+                };
+                for (std::size_t i = 0; i < mesh.indices.size(); i += 3)
+                {
+                    const auto a = point(i), b = point(i + 1) - a, c = point(i + 2) - a;
+                    const auto p = NGIN::Math::Cross(ray, c);
+                    const auto det = NGIN::Math::Dot(b, p);
+                    if (std::abs(det) < 1.e-10)
+                        continue;
+                    const auto u = NGIN::Math::Dot(eye - a, p) / det;
+                    if (u < 0 || u > 1)
+                        continue;
+                    const auto q = NGIN::Math::Cross(eye - a, b);
+                    const auto v = NGIN::Math::Dot(ray, q) / det;
+                    if (v < 0 || u + v > 1)
+                        continue;
+                    const auto distance = NGIN::Math::Dot(c, q) / det;
+                    if (distance > .045 && distance < nearest)
+                    {
+                        nearest = distance;
+                        id = tree.id;
+                    }
+                }
+            }
+        }
+        if (!id)
+            return 0;
+        // The edited fine surface is affine between grid lines and the
+        // x-z diagonals. Testing each crossing catches thin raised ridges.
+        auto buried = [&](double t) {
+            const auto p = eye + ray * t;
+            return p.Y() < std::max(0.f, BasinHeight(float(p.X()), float(p.Z()), *stream.recipe));
+        };
+        auto blocked = [&](double a, double d) {
+            if (std::abs(d) < 1.e-10)
+                return false;
+            const double first = (d > 0 ? std::floor(a) + 1 : std::ceil(a) - 1) - a;
+            for (double t = first / d; t < nearest; t += 1 / std::abs(d))
+                if (buried(t))
+                    return true;
+            return false;
+        };
+        if (buried(0) || buried(nearest) || blocked(eye.X(), ray.X()) || blocked(eye.Z(), ray.Z()) ||
+            blocked(eye.X() - eye.Z(), ray.X() - ray.Z()))
+            return 0;
+        for (unsigned i = 0; i < 3; ++i)
+            position[i] = origin[i] + direction[i] * nearest;
+        return id;
     }
     auto TileStream::Step(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool
     {

@@ -153,6 +153,12 @@ namespace
         const auto updated = stream.Stats();
         Check(updated.revision == 1 && updated.loads - before.loads < before.pages, "Global invalidation");
         Check(stream.Landscape()->trees.Size() == 1, "Stream borrowed caller's document");
+        const auto eye = std::array<double, 3>{0, BasinHeight(0, 0) + 4.5, -6};
+        std::array<double, 3> hit{};
+        const auto picked = stream.PickTree(eye, {0, 0, 1}, hit);
+        Check(picked == 0x1234567800000042ull && std::abs(hit[2]) < 1.5,
+              "Tree pick lost committed ID or location");
+        Check(!stream.PickTree(eye, {0, 0, -1}, hit), "Picked a tree behind the camera");
         unsigned changed = 0;
         for (auto [key, hash] : original)
         {
@@ -174,16 +180,24 @@ namespace
         Check(clean.Stats().logical == updated.logical && reopened == pages, "Local rebuild differs from clean cook");
         stream.SetLandscape({});
         Settle(stream, install);
+        Check(!stream.PickTree(eye, {0, 0, 1}, hit), "Undo left a stale tree in picker");
         Check(pages == original && stream.Stats().logical == before.logical && stream.Stats().resident == before.resident,
               "Undo failed to restore page contents or accounting");
         stream.SetLandscape(Recipe());
         Settle(stream, install);
         Check(reopened == pages && stream.Stats().revision == 3, "Redo diverged");
+        const auto upload = [](const TilePayload&) { return std::make_unique<TileStorage>(); };
+        auto blocked = Recipe();
+        blocked.strokes.PushBack({0, -3, 1.5f, 8});
+        stream.SetLandscape(blocked);
+        Settle(stream, upload);
+        Check(!stream.PickTree(eye, {0, 0, 1}, hit), "Tree pick passed through raised terrain");
+        stream.SetLandscape(Recipe());
+        Settle(stream, upload);
 
         std::array<double, 20> ms;
         const auto change = Recipe();
         const Landscape clear;
-        const auto upload = [](const TilePayload&) { return std::make_unique<TileStorage>(); };
         for (unsigned i = 0; i < ms.size(); ++i)
         {
             const auto start = Clock::now();

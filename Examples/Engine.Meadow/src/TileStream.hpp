@@ -87,6 +87,9 @@ namespace Meadow
         // Compare geometry inputs only. Workers retain an immutable snapshot.
         auto SetLandscape(const NGIN::Scene::Landscape& edits) -> bool;
         auto Landscape() const -> std::shared_ptr<const NGIN::Scene::Landscape>;
+        // Last submitted terrain recipe, at rest. Unit ray in world space.
+        [[nodiscard]] auto PickTree(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
+                                    std::array<double, 3>& position) const -> std::uint64_t;
         // Wait-free selection. A parent is always retained when children
         // are absent. First arrival and camera cuts may settle explicitly.
         auto Step(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool;
