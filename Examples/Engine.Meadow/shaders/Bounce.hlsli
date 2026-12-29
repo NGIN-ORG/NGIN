@@ -57,7 +57,7 @@ float3 Incident(float3 p,float3 d,inout uint seed)
             break;
         }
         float3 n=dot(t.n,d)<0?t.n:-t.n;
-        p+=d*lengthLeft+n*.004;
+        p+=d*lengthLeft+n*HitBias(p,d,lengthLeft);
         throughput*=clamp(albedo,0,.92);
         float3 lighting=LocalLight(p,n);
         float sunDistance=60;
@@ -158,7 +158,7 @@ void main(uint id : SV_DispatchThreadID)
     SamplePoint s=ReadSurface(PixelOf(uint2(owner&4095,(owner>>12)&4095)));
     uint frame=settings[0].counts.y;
     uint seed=MixBits(s.key+frame*71933u);
-    float3 p=s.pos+s.n*.014;
+    float3 p=s.pos+s.n*OriginBias(s);
     uint count=settings[0].strengths.z==4 ? 0 : settings[0].counts.z;
     Patch old=(Patch)0;
     if(frame>0) old=History(s);
@@ -214,7 +214,7 @@ void main(uint id : SV_DispatchThreadID)
         // Fold a quarter of the primary samples through the leaf. Keep
         // the fit in receiver coordinates and preserve the path budget.
         bool back=s.crown && ((i+frame+scramble)&3u)==0;
-        float3 light=Incident(back?s.pos-s.n*.014:p,back?-d:d,seed);
+        float3 light=Incident(back?s.pos-s.n*OriginBias(s):p,back?-d:d,seed);
         if(back) light*=float3(.82,1,.49);
         // Anchor the linear directional fit to 2*cos(theta) at the sampled
         // normal. Reusing the fit for adjacent normals remains approximate.

@@ -1,5 +1,9 @@
 // The forward pass still owns the BRDF and the atmosphere. Export only
 // the diffuse response to unit incident light, and the oriented normal.
+#ifdef GI_STONE
+#include "SurfaceNormals.hlsli"
+static float3 receiverPlane;
+#endif
 static float4 receiverNormal;
 static float4 receiverColor;
 
@@ -17,7 +21,7 @@ float Receiver(float3 n, float3 albedo, float distance, bool leaf)
     // Architectural meshes have no raster jitter. Their ray scene covers
     // the whole building, including both ends of the Sponza galleries.
     float weight=1-smoothstep(44,55,distance);
-    receiverNormal=float4(.5+.5*n,.8);
+    receiverNormal=StoneNormals(receiverPlane,n);
 #else
     float weight=1-smoothstep(24,40,distance);
     receiverNormal=float4(.5+.5*n,leaf ? .5 : 1);

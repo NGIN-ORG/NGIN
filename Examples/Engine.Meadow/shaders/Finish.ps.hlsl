@@ -128,9 +128,22 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
     }
     float grain = frac(52.982 * frac(dot(position.xy,float2(0.06711,0.00584))));
     c += Sunlight(eyeScale.xyz,ray,EyeDepth(int2(uv * size),int2(size)),grain);
-    // Fixed exposure and a soft shoulder. Preserve hue in deep shadows.
+    // Exposure is fixed across the view, including bright exterior
+    // openings. Camera movement cannot pump the brightness of a room.
     c *= 0.94 * skyView.params.z;
     float3 film = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);
+    [branch] if((uint(skyView.effects.w)&4u)!=0)
+    {
+        // Map the toe using luminance so low, coloured bounce keeps
+        // its channel ratios. Exact black stays black. Rejoin the
+        // original channel-wise shoulder before reaching daylight.
+        float y=max(0,Luma(c));
+        float gain=1+.42*(1-smoothstep(.01,.19,y));
+        float t=y*gain;
+        float slope=gain*(2.51*t+.03)/(t*(2.43*t+.59)+.14);
+        float toe=1-smoothstep(.035,.22,max(c.r,max(c.g,c.b)));
+        film=lerp(film,c*slope,toe);
+    }
     float3 display = pow(saturate(film), 1 / 2.2);
     return float4(display + (grain - 0.5) / 255,1);
 }

@@ -41,6 +41,6 @@ void main(uint2 id : SV_DispatchThreadID)
     if(any(id>=GridExtent())) return;
     SamplePoint s=ReadSurface(PixelOf(id));
     float3 light=0;
-    if(s.key) light=LocalLight(s.pos+s.n*.014,s.n);
+    if(s.key) light=LocalLight(s.pos+s.n*OriginBias(s),s.shading);
     local[id]=float4(light,s.key!=0);
 }

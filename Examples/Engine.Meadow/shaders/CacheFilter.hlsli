@@ -28,7 +28,7 @@ void main(uint2 id : SV_DispatchThreadID)
             int2 q=PixelOf(h);
             float4 red=source.Load(int3(h,0));
             float depth=.045/max(depthMap.Load(int3(q,0)),1e-8);
-            float3 n=normalMap.Load(int3(q,0)).xyz*2-1;
+            float3 n=GeometryNormal(normalMap.Load(int3(q,0)));
             float2 delta=float2(q)-float2(pixel);
             float3 d=(depth-s.z)*dir+depth*(delta.x*toX+delta.y*toY);
             float normalWeight=saturate(3*dot(n,s.n)-2);

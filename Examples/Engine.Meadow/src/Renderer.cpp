@@ -877,9 +877,10 @@ namespace Meadow
                                detail ? 8.f : 0.f};
             if (split)
                 camera.shadow[3] = 8;
-            camera.effects = {float(sunMap), float(frame.debug), float(frame.weather.spatial),
-                              float(frame.weather.traceContact)};
-            if (tiles && tiles->settings.historyView && !frame.settle)
+            const auto features = unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
+                                  (unsigned(frame.weather.interiorTone) << 2);
+            camera.effects = {float(sunMap), float(frame.debug), float(frame.weather.spatial), float(features)};
+            if ((tiles && tiles->settings.historyView && !frame.settle) || lighting.view >= LightingView::Missing)
                 camera.effects[1] = 7;
             camera.resolution[2] = float(scale);
             camera.resolution[3] = float(side);

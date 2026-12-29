@@ -22,7 +22,11 @@ namespace Meadow
         Indirect,
         Patches,
         Direct,
-        Reference
+        Reference,
+        Missing,
+        Rejection,
+        Confidence,
+        Bias
     };
 
     struct LocalLight

@@ -18,18 +18,20 @@ void main(uint2 pixel : SV_DispatchThreadID)
         result[pixel]=0;
         return;
     }
-    float3 pos=s.pos+s.n*.014;
+    float3 pos=s.pos+s.n*OriginBias(s);
     uint seed=MixBits(pixel.x+pixel.y*Extent().x);
     float phase=6.283185*Random01(seed);
     float offset=Random01(seed);
     float3 sum=0;
     [loop] for(uint i=0;i<128;i++)
     {
-        float3 d=Direction(s.n,sqrt((i+offset)/128),phase+2.399963*i);
+        float3 d=Direction(s.shading,sqrt((i+offset)/128),phase+2.399963*i);
         bool back=s.crown && (i%4)==0;
-        float3 light=Incident(back?s.pos-s.n*.014:pos,back?-d:d,seed);
+        float3 light=0;
+        if(!s.stone || dot(d,s.n)>0)
+            light=Incident(back?s.pos-s.n*OriginBias(s):pos,back?-d:d,seed);
         sum+=back?light*float3(.82,1,.49):light;
     }
     float share=IndirectShare(normalMap.Load(int3(pixel,0)).w);
-    result[pixel]=float4(sum*(share/128)+LocalLight(pos,s.n),s.z);
+    result[pixel]=float4(sum*(share/128)+LocalLight(pos,s.shading),s.z);
 }

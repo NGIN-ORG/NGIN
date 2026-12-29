@@ -1,6 +1,8 @@
 #include "TreeLight.hlsli"
+#include "SurfaceNormals.hlsli"
 
 Texture2D<float> depthMap : register(t1);
+#include "InteriorOcclusion.hlsli"
 Texture2D<float4> normalMap : register(t2);
 Texture2D<float4> albedo : register(t3);
 Texture2D<float4> direct : register(t4);
@@ -43,7 +45,8 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             nointerpolation float3 dx : TEXCOORD3,nointerpolation float3 dy : TEXCOORD4,
             nointerpolation uint shift : TEXCOORD5,
             nointerpolation float4 sun : TEXCOORD6,
-            nointerpolation float3 power : TEXCOORD7) : SV_Target0
+            nointerpolation float4 power : TEXCOORD7,
+            nointerpolation float3 origin : TEXCOORD8) : SV_Target0
 {
     int2 pixel=int2(position.xy);
     float4 response=albedo.Load(int3(pixel,0));
@@ -55,15 +58,24 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     if(info.z==3) return float4(irradiance.Load(int3(center,0)).rgb,1);
     float z=.045/max(depthMap.Load(int3(pixel,0)),1e-8);
     float4 normal=normalMap.Load(int3(pixel,0));
-    float3 n=normalize(normal.xyz*2-1);
+    bool stone=IsStone(normal.w);
+    float3 n=normalize(GeometryNormal(normal));
+    if(info.z>=6 && !stone) return float4(0,0,0,1);
+    if(info.z==9)
+    {
+        float bias=PositionError(origin+ray*z,z)/.003;
+        return float4(bias,0,1-bias,1);
+    }
     [branch] if(sun.w>0 && z<10 && forward.a>0 && (info.z==1 || info.z==4))
     {
         float visibilityLoss=.58*Contact(position.xy,info.xy,z,ray,n,dx,dy,sun.xyz);
         // No post-tonemap multiplier. Leave emissive geometry, specular,
         // lamp lighting and all indirect transport alone.
-        base=max(0,base-visibilityLoss*response.rgb*response.a*power*forward.a);
+        base=max(0,base-visibilityLoss*response.rgb*response.a*power.rgb*forward.a);
     }
-    float4 basis=float4(1,n);
+    float4 basis=float4(1,MaterialNormal(normal));
+    float3 rejected=0;
+    float4 nearby=0;
     float3 sum=0;
     float weight=0;
 #ifdef RESOLVE_LOCAL
@@ -82,13 +94,31 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         int2 q=min((h<<shift)+radius,last);
         float4 red=irradiance.Load(int3(h,0));
         float otherZ=.045/max(depthMap.Load(int3(q,0)),1e-8);
-        float3 other=normalMap.Load(int3(q,0)).xyz*2-1;
+        float4 encoded=normalMap.Load(int3(q,0));
+        float3 other=GeometryNormal(encoded);
         float2 delta=float2(q-pixel);
         float3 d=(otherZ-z)*ray+otherZ*(delta.x*dx+delta.y*dy);
         float tolerance=.012+z*info.w*(6*radius)/info.y+.08*abs(otherZ-z);
         float error=abs(dot(n,d))/tolerance;
-        float w=rcp(1+error*error*3)*saturate((dot(n,other)-.55)*2.3);
-        w*=abs(otherZ-z)<.15+.12*z;
+        bool sameDepth=abs(otherZ-z)<.15+.12*z;
+        float angle=dot(n,other);
+        float w=rcp(1+error*error*3)*saturate((angle-.55)*2.3);
+        if(stone)
+        {
+            // Validate both planes. A nearby wall just behind a pillar
+            // can otherwise be mistaken for an extension of its face.
+            float separation=max(abs(dot(d,n)),abs(dot(d,other)));
+            float width=.004+.0009*z*radius;
+            float compatible=saturate((angle-.68)*4)*(1-smoothstep(width,3*width,separation));
+            w*=IsStone(encoded.w)?compatible:0;
+        }
+        w*=sameDepth;
+        if(info.z==7)
+        {
+            if(!sameDepth) rejected.x+=1;
+            else if(w<.001) rejected.y+=1;
+            else if(red.x<0) rejected.z+=1;
+        }
 #ifdef RESOLVE_LOCAL
         // A narrow reconstruction preserves slivers of light under curtains.
         // A missing indirect patch must not hide a valid local-light sample.
@@ -99,13 +129,59 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         w/=1+(.55/(radius*radius))*dot(delta,delta);
         float4 green=irradiance.Load(int3(h+plane,0));
         float4 blue=irradiance.Load(int3(h+plane*2,0));
-        sum+=w*float3(dot(red,basis),dot(green,basis),dot(blue,basis));
+        float3 light=float3(dot(red,basis),dot(green,basis),dot(blue,basis));
+        sum+=w*light;
+        // A thin bevel can have no matching face on the coarse grid.
+        // Estimate only the local energy scale from adjoining surfaces.
+        if(stone && red.x>=0 && IsStone(encoded.w))
+        {
+            float support=saturate(1-abs(otherZ-z)/(.04+.012*z));
+            nearby+=float4(clamp(light,0,.12),1)*support;
+        }
         weight+=w;
     }
-    float3 fallback=info.z==4?0:ambient*(normal.w<.75?.57:.22)*(.74+.26*n.y);
+    if(info.z==7) return float4(rejected/9,1);
+    float support=weight;
+    // Search beyond the original nine taps only on a poorly supported
+    // full-resolution receiver. Reject samples across intervening geometry.
+    [branch] if(stone && support<.12)
+    {
+        [loop] for(int i=0;i<16;++i)
+        {
+            int t=i&3;
+            int2 offset=i<4?int2(t-2,-2):i<8?int2(2,t-2):i<12?int2(2-t,2):int2(-2,2-t);
+            int2 h=clamp(center+offset,int2(0,0),last>>shift);
+            int2 q=min((h<<shift)+radius,last);
+            float4 encoded=normalMap.Load(int3(q,0));
+            float3 other=GeometryNormal(encoded);
+            if(!IsStone(encoded.w) || dot(n,other)<.84) continue;
+            float otherZ=.045/max(depthMap.Load(int3(q,0)),1e-8);
+            float mid=.045/max(depthMap.Load(int3((q+pixel)/2,0)),1e-8);
+            if(abs(otherZ-z)>.12+.09*z || mid+.018+.004*z<min(otherZ,z)) continue;
+            float2 delta=float2(q-pixel);
+            float3 d=(otherZ-z)*ray+otherZ*(delta.x*dx+delta.y*dy);
+            float span=.006+.001*z*radius;
+            float w=saturate(1-max(abs(dot(n,d)),abs(dot(other,d)))/span);
+            float4 red=irradiance.Load(int3(h,0));
+            if(w<=0 || red.x<0) continue;
+            float4 green=irradiance.Load(int3(h+plane,0));
+            float4 blue=irradiance.Load(int3(h+plane*2,0));
+            w*=.16*saturate(1-support/.12);
+            sum+=w*float3(dot(red,basis),dot(green,basis),dot(blue,basis));
+            weight+=w;
+        }
+    }
+    if(info.z==6) return float4(weight<=.001,support<=.001 && weight>.001,0,1);
+    float confidence=saturate(weight*1.6);
+    if(info.z==8) return float4(confidence.xxx,1);
+    float3 fallback=ambient*(normal.w<.75?.57:.22)*(.74+.26*n.y);
+    if(stone) fallback=.48*nearby.rgb/max(1,nearby.w);
     float3 light=weight>.001?max(0,sum/max(.001,weight)):fallback;
+    if(info.z==4) light=0;
     if(info.z==2) return float4(light,1);
     light*=IndirectShare(normal.w);
+    [branch] if(power.w>0 && info.z==1 && stone && z<14)
+        light*=InteriorVisibility(pixel,info.xy,z,ray,n,dx,dy);
 #ifdef RESOLVE_LOCAL
     light+=lamps.rgb/max(.001,lamps.a);
 #endif

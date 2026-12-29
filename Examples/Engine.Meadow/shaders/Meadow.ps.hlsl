@@ -328,6 +328,11 @@ float4 main(Pixel p) : SV_Target0
     if (model >= 400)
         return float4(ApplyAir(base,p.camera.xyz,p.world),1);
 #ifdef GI_RECEIVER
+#ifdef GI_STONE
+    // A flat plane is invariant under material detail and camera motion.
+    receiverPlane=dot(plane,plane)>1e-22 ? normalize(plane) : surfaceNormal;
+    if(dot(receiverPlane,eye)<0) receiverPlane=-receiverPlane;
+#endif
     float weight=Receiver(normal,base*(1-metal)*ao,distance,foliage);
 #ifdef WORLD_TILE
     // Retain broad sky and ground fill at every distance. The traced

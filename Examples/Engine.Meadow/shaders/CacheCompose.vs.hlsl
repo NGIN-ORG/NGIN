@@ -5,15 +5,18 @@ float4 main(uint id : SV_VertexID,out nointerpolation float4 info : TEXCOORD0,
             out nointerpolation float3 dx : TEXCOORD3, out nointerpolation float3 dy : TEXCOORD4,
             nointerpolation out uint shift : TEXCOORD5,
             nointerpolation out float4 sun : TEXCOORD6,
-            nointerpolation out float3 power : TEXCOORD7) : SV_Position
+            nointerpolation out float4 power : TEXCOORD7,
+            out nointerpolation float3 origin : TEXCOORD8) : SV_Position
 {
     skyView=settings[0].camera;
+    uint features=uint(skyView.effects.w);
     sun=float4(dot(Sun,skyView.rightAspect.xyz),dot(Sun,skyView.upDebug.xyz),
-               dot(Sun,skyView.forwardTan.xyz),skyView.effects.w);
-    power=SunlightColor();
+               dot(Sun,skyView.forwardTan.xyz),float(features&1u));
+    power=float4(SunlightColor(),float((features>>1)&1u));
     shift=GridShift();
     info=float4(Extent(),settings[0].strengths.z,skyView.forwardTan.w);
     ambient=AmbientSky();
+    origin=skyView.eyeTime.xyz;
     float2 pos=float2(id==1 ? 3 : -1,id==2 ? 3 : -1);
     float3 right=skyView.rightAspect.xyz*skyView.rightAspect.w*info.w;
     float3 up=skyView.upDebug.xyz*info.w;

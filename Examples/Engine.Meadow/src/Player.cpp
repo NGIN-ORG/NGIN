@@ -153,6 +153,7 @@ namespace Meadow
             bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{},
                 overrideSun{};
             unsigned explicitBounces{}, explicitPatches{};
+            float exposureStops{};
             bool overrideResolution{};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
@@ -200,8 +201,17 @@ namespace Meadow
                         o.lighting.view = LightingView::Direct;
                     else if (mode == "reference")
                         o.lighting.view = LightingView::Reference;
+                    else if (mode == "missing")
+                        o.lighting.view = LightingView::Missing;
+                    else if (mode == "rejection")
+                        o.lighting.view = LightingView::Rejection;
+                    else if (mode == "confidence")
+                        o.lighting.view = LightingView::Confidence;
+                    else if (mode == "bias")
+                        o.lighting.view = LightingView::Bias;
                     else
-                        throw std::runtime_error("Choose ambient, surface, indirect, patches, direct or reference");
+                        throw std::runtime_error("Choose ambient, surface, indirect, patches, direct, reference, "
+                                                 "missing, rejection, confidence or bias for --gi");
                 }
                 else if (flag == "--tracer")
                 {
@@ -464,6 +474,17 @@ namespace Meadow
                     o.weather.wetness = Number(next(), 0.f, 1.f);
                 else if (flag == "--exposure")
                     o.weather.exposure = Number(next(), .1f, 6.f);
+                else if (flag == "--ev")
+                {
+                    std::string_view stops = next();
+                    if (stops.starts_with('+') && !stops.starts_with("+-"))
+                        stops.remove_prefix(1);
+                    exposureStops = Number(stops, -4.f, 4.f);
+                }
+                else if (flag == "--tone")
+                    o.weather.interiorTone = choice("interior", "classic");
+                else if (flag == "--gtao")
+                    o.weather.interiorOcclusion = choice("on", "off");
                 else if (flag == "--intensity")
                 {
                     overrideSun = true;
@@ -552,6 +573,7 @@ namespace Meadow
                     throw std::runtime_error("Unknown Alder Reach option " + std::string(flag));
             }
             // Explicit limits take precedence regardless of the order of the profile and overrides.
+            o.weather.exposure *= std::exp2(exposureStops);
             if (o.lighting.stillRays)
                 o.lighting.rays = o.lighting.stillRays;
             if (explicitBounces)
@@ -631,6 +653,10 @@ namespace Meadow
             if (o.weather.traceContact && o.lighting.view != LightingView::Surface &&
                 o.lighting.view != LightingView::Direct)
                 throw std::runtime_error("Use --contact-trace with --gi surface or direct");
+            if (o.weather.interiorOcclusion && (!o.Demo() || o.lighting.view != LightingView::Surface || o.overlay))
+                throw std::runtime_error("Use --gtao on with --demo sponza or chapel and --gi surface without overlays");
+            if (o.lighting.view >= LightingView::Missing && (o.overlay || o.stream.historyView || o.verify))
+                throw std::runtime_error("Use GI inspection views without overlays, history inspection or --verify");
             if (o.switchDoor && !o.stream.chapel)
                 throw std::runtime_error("Use --switch-door with --demo chapel");
             if ((o.stream.historyView || !o.stream.reactive) &&
@@ -1308,14 +1334,16 @@ namespace Meadow
                            options.world && !options.stream.authored ? directory / "basin.scene.json" : options.scene;
         log.Configure(argv[0], asset, std::format(
             "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} aa={} contact={} overlay={} "
-            "temporal={} reactive={} leafAA={} historyView={} textureMiB={} budgetMiB={} grass={} authored={}",
+            "temporal={} reactive={} leafAA={} historyView={} textureMiB={} budgetMiB={} grass={} authored={} "
+            "exposure={} tone={} gtao={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
             options.weather.quality, options.shadow, unsigned(options.weather.sunMap), unsigned(options.weather.spatial),
             options.weather.traceContact, options.overlay, options.stream.temporal, options.stream.reactive,
             options.stream.leafAA, options.stream.historyView,
-            options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored));
+            options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored,
+            options.weather.exposure, options.weather.interiorTone ? "interior" : "classic", options.weather.interiorOcclusion));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
         log.Device(gpu->Info());

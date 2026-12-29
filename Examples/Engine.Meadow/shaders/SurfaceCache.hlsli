@@ -1,5 +1,6 @@
 #include "Daylight.hlsli"
 #include "TreeLight.hlsli"
+#include "SurfaceNormals.hlsli"
 
 struct Lamp { float4 positionRange, colorRadius; };
 struct Settings
@@ -38,11 +39,32 @@ uint MixBits(uint h)
 
 struct SamplePoint
 {
-    float3 pos, n;
+    float3 pos, n, shading;
     float z, size;
     uint key;
     bool stone, crown;
 };
+
+float OriginBias(SamplePoint s)
+{
+    return s.stone ? PositionError(s.pos,s.z) : .014;
+}
+
+float HitBias(float3 from,float3 dir,float distance)
+{
+    return PositionError(from+dir*distance,distance);
+}
+
+uint PatchKey(int3 cell,float3 n,float size,bool crown)
+{
+    // Center a bin on zero. Small normal map changes around a principal
+    // axis should not alternate between four unrelated surface histories.
+    uint3 axis=(uint3)clamp(round(n*1.8)+2,0,4);
+    uint bin=axis.x+5*axis.y+25*axis.z+(crown?128:0);
+    uint hash=MixBits(asuint(cell.x)*73856093u ^ asuint(cell.y)*19349663u ^
+                      asuint(cell.z)*83492791u ^ (bin<<24) ^ asuint(size));
+    return hash|0x80000000u;
+}
 
 uint2 Extent()
 {
@@ -57,14 +79,15 @@ SamplePoint ReadSurface(uint2 pixel)
     float depth=depthMap.Load(int3(pixel,0));
     s.z=.045/max(depth,1e-8);
     float2 ndc=(float2(pixel)+.5)/float2(Extent())*float2(2,-2)+float2(-1,1);
-    bool stone=surface.w>.75 && surface.w<.9;
+    bool stone=IsStone(surface.w);
     s.stone=stone;
     s.crown=IsCrown(surface.w);
     if(!stone) ndc-=settings[0].jitter.xy;
     float3 dir=skyView.forwardTan.xyz+skyView.forwardTan.w*
        (skyView.rightAspect.xyz*skyView.rightAspect.w*ndc.x+skyView.upDebug.xyz*ndc.y);
     s.pos=skyView.eyeTime.xyz+dir*s.z;
-    s.n=normalize(surface.xyz*2-1);
+    s.n=normalize(GeometryNormal(surface));
+    s.shading=MaterialNormal(surface);
     // Keep fine patches close to the camera. Broader bins on two-sided
     // plants limit churn as the wind moves individual leaves.
     // Anchor architectural patches in world space even as the viewer turns.
@@ -91,13 +114,8 @@ SamplePoint ReadSurface(uint2 pixel)
         if(dot(delta,delta)<6.25+13*(h&255u)/255.) s.size=.08;
     }
     int3 cell=(int3)floor(s.pos/s.size);
-    // Center a bin on zero. Small normal map changes around a principal
-    // axis should not alternate between four unrelated surface histories.
-    uint3 axis=(uint3)clamp(round(s.n*1.8)+2,0,4);
-    uint bin=axis.x+5*axis.y+25*axis.z+(s.crown?128:0);
-    uint hash=MixBits(asuint(cell.x)*73856093u ^ asuint(cell.y)*19349663u ^
-                      asuint(cell.z)*83492791u ^ (bin<<24) ^ asuint(s.size));
-    s.key=(surface.w>0 && s.z<(stone?55:40)) ? (hash|0x80000000u) : 0;
+    uint hash=PatchKey(cell,s.n,s.size,s.crown);
+    s.key=(surface.w>0 && s.z<(stone?55:40)) ? hash : 0;
     return s;
 }
 

@@ -53,6 +53,7 @@ namespace Meadow
         SunMap sunMap{SunMap::Auto};
         SpatialFilter spatial{SpatialFilter::Edge};
         bool traceContact{};
+        bool interiorOcclusion{}, interiorTone{};
     };
 
     struct Frame
