@@ -1,8 +1,9 @@
 # NGIN engine roadmap
 
-**[M8.9.2 After Hours is ready for Windows review](../journal/m892.md).**
-[Open the colour lab](../../Examples/Engine.AfterHours/README.md), compare
-Shadow detail and Control at the same camera, then move the ball with L.
+**[M8.10 shared 3D rendering is ready for Windows review](../journal/m810.md).**
+Try [the same lighting controls](../guides/ngin-render-pipeline.md) in Sponza,
+the woodland chapel, Alder Basin and After Hours. Compare both GI methods
+with **P** in launchers 01 and 10. Save a light edit in 03 and run 04.
 M9 awaits review. Radiance Cascades remains deferred.
 
 For a Windows lighting check, start in
@@ -25,7 +26,7 @@ Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M8.10 shared 3D rendering](../journal/m810.md), [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
 | What comes next? | Review [After Hours](../journal/m892.md) before [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
@@ -80,6 +81,7 @@ shared contract. A failed gate stays open even when later experiments start.
 | M8.9 · After Hours | Light a furnished radio repair shop with switchable circuits, diffuse probes and wet glass. | Check the isolated lamp through the shutter, switch off the reflected sign and reopen a saved light edit. |
 | M8.9.1 · Indirect lighting and AA | Correct cooked occlusion, move a shadow caster, compare compute and inline traversal and test colour transfer. | Check the lamp-side view without fog, compare a white floor against Cycles and replay the moving bench at four AA settings. |
 | M8.9.2 · Shadow detail | Separate shadow resolution and softening from the reconstruction of indirect light. | Compare the sphere shadow to a disc light, measure the grid lines and check the workshop cost. |
+| M8.10 · Shared 3D rendering | Choose diffuse transport, local lighting, traversal, shadows and sampling per view. | Switch GI in Sponza and After Hours, check the unchanged controls, then save an editor light edit and replay it. |
 | M9 · World authoring | Shape roads, rivers, zones, habitats and landmarks with editable rules. | Reroute a road across tiles, preserve a hand-placed oak, undo and reproduce the cook from a clean checkout. |
 | M10 · Effects authoring | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
 | M11 · Networked game | Run an authoritative multiplayer scenario with optional client prediction. | Two clients interact across streaming boundaries, recover from loss and reconnect to consistent state. The offline game still runs without networking. |
@@ -341,6 +343,16 @@ unchanged. [Windows results](measurements/m892-win-4080.json) include
 the cost of wider interpolation and a direct shadow ray experiment.
 The penumbra is still bounded and colour transfer in deep shade remains
 weaker than the offline reference. Adaptive spatial subdivision remains open.
+
+### M8.10 Shared 3D rendering
+
+The [journal](../journal/m810.md) compares the original frames, two diffuse
+providers, red paint against Cycles and the cost of switching a live preview.
+The [guide](../guides/ngin-render-pipeline.md) identifies the shared modules,
+the two remaining frame loops and the [Windows measurements](measurements/m810-win-4080.json).
+Meadow still limits bounce to four local point lights. Thin-wall visibility,
+selective relighting and testing physical hardware without inline ray
+queries remain open. The next milestone awaits review.
 
 ### M9 through M11
 

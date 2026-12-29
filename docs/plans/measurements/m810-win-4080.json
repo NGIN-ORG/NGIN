@@ -1,0 +1,493 @@
+{
+  "build": "1ed279994342680c35032d95baa78163c353517d",
+  "baseline": "d3c7cdb6bfd0ff5f9de9aae858e03d1972ca30b3",
+  "date": "2026-12-29",
+  "machine": "Shared Windows 11 Pro x64, i7-13700KF, GeForce RTX 4080 16 GB, driver 617.42, Release clang-cl",
+  "method": "One run per case, no frame pacing. 8 warm-ups then 160 presents. Hardware ray queries. Treat the results as samples under variable desktop load. Individual timings exclude editor and startup.",
+  "kit": {
+    "file": "NGIN-M8.10-Windows-x64.zip",
+    "sha256": "e02a79a515edc9001ad0c5ac555f5dd252f8dcbbb333cbfa2b62ba18fdd21f75",
+    "files": 114,
+    "bytes": 850516376
+  },
+  "benchmarks": {
+    "gallery-d3d12-probes": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot emission --gpu-timings --local clustered --tone agx --width 1600 --height 900 --benchmark 160 --aa spatial --indirect probes",
+      "output": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 27 instances",
+        "Irradiance probes | hardware | rays 64",
+        "Sponza 1600x900 | 8 warm-up frames, 160 unpaced Present intervals | 401.683 fps | p50 2.321 ms, p95 3.4365 ms, p99 5.2487 ms, max 24.7968 ms",
+        "GPU frames | 160 measured, 8 warm-up, 0 incomplete",
+        "Atmosphere GPU | samples 160 of 160, p50 0.059392 ms, p95 0.06656 ms",
+        "Direct lighting GPU | samples 160 of 160, p50 1.80531 ms, p95 2.41562 ms",
+        "Far shadow GPU | samples 79 of 79, p50 0.039936 ms, p95 0.04096 ms",
+        "GI irradiance probes GPU | samples 160 of 160, p50 0.142336 ms, p95 0.146432 ms",
+        "Local shadows GPU | samples 160 of 160, p50 0.005728 ms, p95 0.00656 ms",
+        "Meadow presentation GPU | samples 160 of 160, p50 0.1024 ms, p95 0.105472 ms",
+        "Near shadow GPU | samples 160 of 160, p50 0.139264 ms, p95 0.14336 ms",
+        "Uploads GPU | samples 160 of 160, p50 0.002048 ms, p95 0.003072 ms",
+        "Clustered local | 4 lights, 4 shadowed, 24 faces, 100663296 atlas bytes, 0 redrawn",
+        "Sun shadow updates | near 168, distant 80",
+        "Detail shadow draws per frame | 0",
+        "Scene triangles submitted per frame across all views | 647237"
+      ]
+    },
+    "gallery-d3d12-surface": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot emission --gpu-timings --local clustered --tone agx --width 1600 --height 900 --benchmark 160 --aa spatial --indirect surface",
+      "output": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 27 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8, twice that on masonry), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+        "Sponza 1600x900 | 8 warm-up frames, 160 unpaced Present intervals | 243.636 fps | p50 4.1739 ms, p95 5.5442 ms, p99 6.0857 ms, max 6.9698 ms",
+        "GPU frames | 160 measured, 8 warm-up, 0 incomplete",
+        "Atmosphere GPU | samples 160 of 160, p50 0.060416 ms, p95 0.067584 ms",
+        "Direct lighting GPU | samples 160 of 160, p50 1.81248 ms, p95 2.49549 ms",
+        "Far shadow GPU | samples 79 of 79, p50 0.039936 ms, p95 0.044032 ms",
+        "GI dispatch and composite GPU | samples 160 of 160, p50 1.68755 ms, p95 2.22515 ms",
+        "Local shadows GPU | samples 160 of 160, p50 0.005824 ms, p95 0.006688 ms",
+        "Meadow presentation GPU | samples 160 of 160, p50 0.118784 ms, p95 0.120832 ms",
+        "Near shadow GPU | samples 160 of 160, p50 0.142336 ms, p95 0.407552 ms",
+        "Uploads GPU | samples 160 of 160, p50 0.003072 ms, p95 0.004096 ms",
+        "Clustered local | 4 lights, 4 shadowed, 24 faces, 100663296 atlas bytes, 0 redrawn",
+        "Sun shadow updates | near 168, distant 80",
+        "Detail shadow draws per frame | 0",
+        "Scene triangles submitted per frame across all views | 647237"
+      ]
+    },
+    "gallery-vulkan-probes": {
+      "command": "Engine.Meadow.exe --vulkan --demo sponza --shot emission --gpu-timings --local clustered --tone agx --width 1600 --height 900 --benchmark 160 --aa spatial --indirect probes",
+      "output": [
+        "Sponza | NVIDIA GeForce RTX 4080 | Vulkan | 27 instances",
+        "Irradiance probes | hardware | rays 64",
+        "Sponza 1600x900 | 8 warm-up frames, 160 unpaced Present intervals | 325.792 fps | p50 3.0812 ms, p95 3.969 ms, p99 4.0907 ms, max 5.0057 ms",
+        "GPU frames | 160 measured, 8 warm-up, 0 incomplete",
+        "Atmosphere GPU | samples 160 of 160, p50 0.061696 ms, p95 0.066048 ms",
+        "Direct lighting GPU | samples 160 of 160, p50 2.00234 ms, p95 2.67536 ms",
+        "Far shadow GPU | samples 79 of 79, p50 0.04112 ms, p95 0.042112 ms",
+        "GI irradiance probes GPU | samples 160 of 160, p50 0.150528 ms, p95 0.152224 ms",
+        "Local shadows GPU | samples 160 of 160, p50 0.004672 ms, p95 0.005152 ms",
+        "Meadow presentation GPU | samples 160 of 160, p50 0.102752 ms, p95 0.103712 ms",
+        "Near shadow GPU | samples 160 of 160, p50 0.136224 ms, p95 0.140288 ms",
+        "Uploads GPU | samples 160 of 160, p50 0.193088 ms, p95 0.990784 ms",
+        "Clustered local | 4 lights, 4 shadowed, 24 faces, 100663296 atlas bytes, 0 redrawn",
+        "Sun shadow updates | near 168, distant 80",
+        "Detail shadow draws per frame | 0",
+        "Scene triangles submitted per frame across all views | 647237"
+      ]
+    },
+    "gallery-vulkan-surface": {
+      "command": "Engine.Meadow.exe --vulkan --demo sponza --shot emission --gpu-timings --local clustered --tone agx --width 1600 --height 900 --benchmark 160 --aa spatial --indirect surface",
+      "output": [
+        "Sponza | NVIDIA GeForce RTX 4080 | Vulkan | 27 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8, twice that on masonry), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+        "Sponza 1600x900 | 8 warm-up frames, 160 unpaced Present intervals | 232.951 fps | p50 4.3194 ms, p95 5.051 ms, p99 5.4471 ms, max 5.721 ms",
+        "GPU frames | 160 measured, 8 warm-up, 0 incomplete",
+        "Atmosphere GPU | samples 160 of 160, p50 0.062272 ms, p95 0.065568 ms",
+        "Direct lighting GPU | samples 160 of 160, p50 1.72131 ms, p95 2.27894 ms",
+        "Far shadow GPU | samples 79 of 79, p50 0.041408 ms, p95 0.042112 ms",
+        "GI dispatch and composite GPU | samples 160 of 160, p50 1.84189 ms, p95 2.3792 ms",
+        "Local shadows GPU | samples 160 of 160, p50 0.004576 ms, p95 0.005056 ms",
+        "Meadow presentation GPU | samples 160 of 160, p50 0.105632 ms, p95 0.107424 ms",
+        "Near shadow GPU | samples 160 of 160, p50 0.138016 ms, p95 0.139296 ms",
+        "Uploads GPU | samples 160 of 160, p50 0.098304 ms, p95 0.294976 ms",
+        "Clustered local | 4 lights, 4 shadowed, 24 faces, 100663296 atlas bytes, 0 redrawn",
+        "Sun shadow updates | near 168, distant 80",
+        "Detail shadow draws per frame | 0",
+        "Scene triangles submitted per frame across all views | 647237"
+      ]
+    },
+    "shop-d3d12-probes": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --showcase --width 1600 --height 900 --benchmark 160 --aa spatial --indirect probes",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+        "1600x900 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 38 probe updates",
+        "8 warm-up, 160 presents | 335.215 fps | p50 2.8845 ms, p95 4.4794 ms, p99 6.9188 ms, worst 7.8732 ms at measured frame 42 | peak lights 11, shadow redraws 196",
+        "GPU Contact and gloss | 160 samples, mean 0.0717504 ms, min 0.047104 ms, max 0.1024 ms",
+        "GPU Exposure and bloom | 160 samples, mean 0.047785 ms, min 0.021504 ms, max 0.787776 ms",
+        "GPU Film | 160 samples, mean 0.0602752 ms, min 0.039936 ms, max 0.0768 ms",
+        "GPU Local shadows | 160 samples, mean 0.0629468 ms, min 0.005664 ms, max 1.01997 ms",
+        "GPU Probe refresh | 38 samples, mean 0.619682 ms, min 0.333824 ms, max 1.30048 ms",
+        "GPU Sorted glass | 160 samples, mean 0.0417216 ms, min 0.001024 ms, max 0.172032 ms",
+        "GPU Volume | 160 samples, mean 0.106234 ms, min 0.01536 ms, max 0.164864 ms",
+        "GPU Window reflection | 160 samples, mean 0.350488 ms, min 0.11776 ms, max 1.40595 ms",
+        "GPU Workshop opaque | 160 samples, mean 1.23914 ms, min 0.242688 ms, max 2.94912 ms"
+      ]
+    },
+    "shop-d3d12-surface": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --showcase --width 1600 --height 900 --benchmark 160 --aa spatial --indirect surface",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+        "1600x900 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 38 probe updates | 41770 surface patches",
+        "8 warm-up, 160 presents | 176.943 fps | p50 5.2171 ms, p95 9.4126 ms, p99 10.4574 ms, worst 10.4675 ms at measured frame 86 | peak lights 11, shadow redraws 196",
+        "GPU Contact and gloss | 160 samples, mean 0.0705216 ms, min 0.048128 ms, max 0.113664 ms",
+        "GPU Exposure and bloom | 160 samples, mean 0.0380692 ms, min 0.024576 ms, max 0.29008 ms",
+        "GPU Film | 160 samples, mean 0.0587712 ms, min 0.04096 ms, max 0.093184 ms",
+        "GPU Local shadows | 160 samples, mean 0.0702104 ms, min 0.005664 ms, max 0.832896 ms",
+        "GPU Sorted glass | 160 samples, mean 0.0420224 ms, min 0.001024 ms, max 0.177152 ms",
+        "GPU Surface refresh | 38 samples, mean 3.59494 ms, min 2.09408 ms, max 4.59264 ms",
+        "GPU Volume | 160 samples, mean 0.103648 ms, min 0.01536 ms, max 0.176128 ms",
+        "GPU Window reflection | 160 samples, mean 0.940813 ms, min 0.118784 ms, max 2.57434 ms",
+        "GPU Workshop opaque | 160 samples, mean 3.14168 ms, min 0.83456 ms, max 6.88538 ms"
+      ]
+    },
+    "shop-vulkan-probes": {
+      "command": "Engine.AfterHours.exe --backend vulkan --showcase --width 1600 --height 900 --benchmark 160 --aa spatial --indirect probes",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+        "1600x900 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 38 probe updates",
+        "8 warm-up, 160 presents | 383.312 fps | p50 2.521 ms, p95 4.2929 ms, p99 4.5361 ms, worst 4.8731 ms at measured frame 82 | peak lights 11, shadow redraws 196",
+        "GPU Contact and gloss | 160 samples, mean 0.064481 ms, min 0.047232 ms, max 0.07888 ms",
+        "GPU Exposure and bloom | 160 samples, mean 0.0612348 ms, min 0.023424 ms, max 1.20045 ms",
+        "GPU Film | 160 samples, mean 0.0524264 ms, min 0.038688 ms, max 0.069536 ms",
+        "GPU Local shadows | 160 samples, mean 0.0779906 ms, min 0.005888 ms, max 1.27318 ms",
+        "GPU Probe refresh | 38 samples, mean 0.712152 ms, min 0.365664 ms, max 1.56563 ms",
+        "GPU Sorted glass | 160 samples, mean 0.0416624 ms, min 0.0016 ms, max 0.181664 ms",
+        "GPU Volume | 160 samples, mean 0.104521 ms, min 0.016992 ms, max 0.144032 ms",
+        "GPU Window reflection | 160 samples, mean 0.291019 ms, min 0.121664 ms, max 1.3193 ms",
+        "GPU Workshop opaque | 160 samples, mean 1.27256 ms, min 0.228832 ms, max 2.78176 ms"
+      ]
+    },
+    "shop-vulkan-surface": {
+      "command": "Engine.AfterHours.exe --backend vulkan --showcase --width 1600 --height 900 --benchmark 160 --aa spatial --indirect surface",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+        "1600x900 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 38 probe updates | 41770 surface patches",
+        "8 warm-up, 160 presents | 172.397 fps | p50 5.264 ms, p95 9.4217 ms, p99 10.0465 ms, worst 11.3396 ms at measured frame 109 | peak lights 11, shadow redraws 196",
+        "GPU Contact and gloss | 160 samples, mean 0.0669384 ms, min 0.049568 ms, max 0.515008 ms",
+        "GPU Exposure and bloom | 160 samples, mean 0.0315562 ms, min 0.023936 ms, max 0.295488 ms",
+        "GPU Film | 160 samples, mean 0.0635532 ms, min 0.038528 ms, max 0.50832 ms",
+        "GPU Local shadows | 160 samples, mean 0.106811 ms, min 0.005792 ms, max 1.22896 ms",
+        "GPU Sorted glass | 160 samples, mean 0.0419318 ms, min 0.001632 ms, max 0.186208 ms",
+        "GPU Surface refresh | 38 samples, mean 3.65293 ms, min 2.70426 ms, max 4.1703 ms",
+        "GPU Volume | 160 samples, mean 0.103174 ms, min 0.01728 ms, max 0.14704 ms",
+        "GPU Window reflection | 160 samples, mean 0.870131 ms, min 0.123008 ms, max 2.81811 ms",
+        "GPU Workshop opaque | 160 samples, mean 2.87509 ms, min 0.773664 ms, max 4.98854 ms"
+      ]
+    }
+  },
+  "preservation": {
+    "arcade": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot arcade --tone agx --rays 8 --width 1120 --height 630 --capture frame.ppm",
+      "baseline_ppm": "a3db80b73ea99c4221f48cc7933ecc993f5e5efcd05fcf39804fdd87bede40b0",
+      "current_ppm": "a3db80b73ea99c4221f48cc7933ecc993f5e5efcd05fcf39804fdd87bede40b0",
+      "pixels_changed": 0,
+      "max_channel_step": 0,
+      "channel_mae": 0.0
+    },
+    "chapel": {
+      "command": "Engine.Meadow.exe --d3d12 --demo chapel --shot sanctuary --tone agx --rays 8 --width 1120 --height 630 --capture frame.ppm",
+      "baseline_ppm": "c8985320c0f38f2b3e3109e7dcaa2805cb705cfe274858ddbb7a6df93e3a6b40",
+      "current_ppm": "c8985320c0f38f2b3e3109e7dcaa2805cb705cfe274858ddbb7a6df93e3a6b40",
+      "pixels_changed": 0,
+      "max_channel_step": 0,
+      "channel_mae": 0.0
+    },
+    "lab": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --lab --shot 600 --neutral-ball --gi reference --aa quality --width 856 --height 562 --capture frame.ppm",
+      "baseline_ppm": "cf82493bd75697a8ea6db6725a4a14a45cc569bfa4d5e5f86f1ff905c5176564",
+      "current_ppm": "cf82493bd75697a8ea6db6725a4a14a45cc569bfa4d5e5f86f1ff905c5176564",
+      "pixels_changed": 0,
+      "max_channel_step": 0,
+      "channel_mae": 0.0
+    },
+    "land": {
+      "command": "Engine.Meadow.exe --d3d12 --world reach --shot trail --gi surface --tone agx --rays 4 --width 1120 --height 630 --capture frame.ppm",
+      "baseline_ppm": "2151b39baecce1c28237b416e8e1051a22991c1cb8bcee2d0709e71d47d348fe",
+      "current_ppm": "2151b39baecce1c28237b416e8e1051a22991c1cb8bcee2d0709e71d47d348fe",
+      "pixels_changed": 0,
+      "max_channel_step": 0,
+      "channel_mae": 0.0
+    },
+    "lights": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot emission --tone agx --rays 8 --width 1120 --height 630 --capture frame.ppm",
+      "baseline_ppm": "14424ec8043001da01a2ca8f791a3a9d2e6dd0b5d67a238861e1ddd0561d023a",
+      "current_ppm": "14424ec8043001da01a2ca8f791a3a9d2e6dd0b5d67a238861e1ddd0561d023a",
+      "pixels_changed": 0,
+      "max_channel_step": 0,
+      "channel_mae": 0.0
+    },
+    "metal": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --shot 455 --width 1120 --height 630 --capture frame.ppm",
+      "baseline_ppm": "eaf86b1231e5852655162ebb5fe61ee7d1d7988bb7196b213acaa077fa88c8c1",
+      "current_ppm": "eaf86b1231e5852655162ebb5fe61ee7d1d7988bb7196b213acaa077fa88c8c1",
+      "pixels_changed": 0,
+      "max_channel_step": 0,
+      "channel_mae": 0.0
+    },
+    "shop": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --shot 0 --width 1120 --height 630 --capture frame.ppm",
+      "baseline_ppm": "2facc4aa0d2d4d49854d40c6e7642f9bec4f7de05016c682cf064dcc846d192a",
+      "current_ppm": "0f0916b1954676a54773529f48262e9f7ce658e7973419ba24810d7dcc2e6c7f",
+      "pixels_changed": 2,
+      "max_channel_step": 1,
+      "channel_mae": 9.448223733938019e-07
+    }
+  },
+  "figures": {
+    "sponza-editor": {
+      "command": "03 - Sponza editor.cmd --capture frame.ppm",
+      "png_sha256": "d4dc0bc83946c7e9c50d12809ef58fc92755debbd2ad65c462a4b98911e4b0ff",
+      "ppm_sha256": "75cd346f97c15aeb40d10fca5d1f475db3ba71afef469fb1f7424fe6708e916b"
+    },
+    "chapel-editor": {
+      "command": "07 - Chapel editor.cmd --capture frame.ppm",
+      "png_sha256": "775045463b71a7485d47809c851627a1e8fd4e26490238b5602ff4c7bfba5c2e",
+      "ppm_sha256": "27f5cc5135d46c0c23ba48a74a65076431e6de9a7ae53f1e7e11d518940aa842"
+    },
+    "basin-editor": {
+      "command": "09 - Basin editor.cmd --capture frame.ppm",
+      "png_sha256": "464750286e4a628206e44c13529c60b26ccf3582faffea6b99833bc54f531019",
+      "ppm_sha256": "c118f63809b17798c0bcd0aeae77dc818c7c0cc94c97be15ccf6d47ab4605441"
+    },
+    "workshop-editor": {
+      "command": "12 - Workshop editor.cmd --capture frame.ppm",
+      "png_sha256": "bdbcfa89d6fdb8b78c0a079c7ca10113b9eaff51515aa5f1dbc625522619dd10",
+      "ppm_sha256": "f5eea1dbb53ad661f42a3a788debe1249dab681c8387a5d77499bc359249acb0"
+    },
+    "gallery-surface": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot emission --tone agx --rays 8 --local clustered --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "2fa662432ced3a48cf77d8c34dbd881456d4583cb8f0d53c0d58abbccfdbbb11",
+      "ppm_sha256": "2fdee312616d20904269006bd59845097e88a80f91688bcd3795e62c7cf1cca5"
+    },
+    "gallery-probes": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot emission --tone agx --rays 8 --local clustered --indirect probes --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "d5fcbd4cee9ef6e969461649a0b24d0bee1b2a3f1ecf4fc3b9869c864a3f2a6c",
+      "ppm_sha256": "0c83b5f2b0b78e16176bf742600546343bb10e11b8f6f1807726d0d2180839ca"
+    },
+    "arcade-surface": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot arcade --tone agx --rays 8 --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "7880919a4d917a077eee25a4227c512f151da42d41ee2f81d528e9b1656cd47d",
+      "ppm_sha256": "a3db80b73ea99c4221f48cc7933ecc993f5e5efcd05fcf39804fdd87bede40b0"
+    },
+    "arcade-probes": {
+      "command": "Engine.Meadow.exe --d3d12 --demo sponza --shot arcade --tone agx --rays 8 --indirect probes --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "8c688e191e2c607d07bfd50b4c0abd3d434858580c52d03a7e2acddb646f1892",
+      "ppm_sha256": "ed462ca6e58c0bacab9d030498695d92b6a4bcc800a0fd91e123eaf83665a797"
+    },
+    "workshop-surface": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --shot 0 --indirect surface --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "f63c34cdf32780cdb667118f512cb62ffdf931489e966402dff8cc6c29e80857",
+      "ppm_sha256": "6f5cb054d161f7a4e8729117b3b5728f41022cd76b6a88c9b912eb55ae63bd8a"
+    },
+    "workshop-probes": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --shot 0 --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "b908afeb8eee7d4da85f436f48627d40daede50dd70f62f03ebd8c0b41718099",
+      "ppm_sha256": "0f0916b1954676a54773529f48262e9f7ce658e7973419ba24810d7dcc2e6c7f"
+    },
+    "lab-surface": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --lab --shot 600 --neutral-ball --gi reference --aa quality --indirect surface --width 856 --height 562 --capture frame.ppm",
+      "png_sha256": "b149182f054613856112b8b3ac3f5f29c8241d18c5ed583f34b25065863a57ea",
+      "ppm_sha256": "e8cbff87dbd8e56222212babd26fae855d48bc87e6ce640fc12e3190d50c3912"
+    },
+    "lab-probes": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --lab --shot 600 --neutral-ball --gi reference --aa quality --width 856 --height 562 --capture frame.ppm",
+      "png_sha256": "d1807a29cc1280dfe223b5e494bdc500181fc8abe7dc6bf044994d29f18f605c",
+      "ppm_sha256": "cf82493bd75697a8ea6db6725a4a14a45cc569bfa4d5e5f86f1ff905c5176564"
+    },
+    "bank": {
+      "command": "Engine.Meadow.exe --d3d12 --world reach --shot bank --tone agx --indirect probes --aa spatial --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "2df650e8fd14a074795d8c0ab9169ee4a6e3ff6ff211dd28d39a5f9236d8d48d",
+      "ppm_sha256": "71a7a5da01fa8b795e8387568b6a44a7752cf5361c567782f1a9cd472d9fa360"
+    },
+    "chapel": {
+      "command": "Engine.Meadow.exe --d3d12 --demo chapel --shot sanctuary --tone agx --indirect probes --local clustered --aa spatial --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "7cf18c1d8b72499be2f0ce36ce75b629b64511fa2bc93f95d9c0a9c5df518d64",
+      "ppm_sha256": "54393008a36a873d3b4c1994b11c821673928a5fd7049eea5f154037f810bfd6"
+    },
+    "window": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --shot 1100 --aa quality --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "59c32999fbecc27282cd8f94989c70719e9e2f9d7d8dce0f0fe29864c586a416",
+      "ppm_sha256": "b0fa941c3e54ce76f3bcb572a8dfe5d2126eccb9cf73f0ad4b43f89a11f4ec32"
+    },
+    "workshop-before": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --frames 3 --shot 0 --width 1120 --height 630 --capture frame.ppm",
+      "png_sha256": "37e10304dea461ebf1086dd457c57d54111c59b30c39d78d1967827e8260313f",
+      "ppm_sha256": "2facc4aa0d2d4d49854d40c6e7642f9bec4f7de05016c682cf064dcc846d192a"
+    },
+    "probes-red": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --lab --indirect probes --gi reference --frames 3 --width 512 --height 384 --capture frame.ppm --linear frame.bin",
+      "png_sha256": "e4279ad56995a8f9a1766df818db1c4d0a3197254fe24ceff3a8282c5e5d293d",
+      "ppm_sha256": "d0e73121c47ce0865337bdf91fac8352fe3e85a60836bbcaae4973881acde305"
+    },
+    "surface-red": {
+      "command": "Engine.AfterHours.exe --backend d3d12 --lab --indirect surface --gi reference --frames 3 --width 512 --height 384 --capture frame.ppm --linear frame.bin",
+      "png_sha256": "13d2a386e7d9084afdd8eb028d46ee57411502f6d26599b56a65ea7a12ecbbb3",
+      "ppm_sha256": "8eea63f5cb40ab3db6e53ea6a51f91c66cff229f476d67589c255d4fc093bedf"
+    }
+  },
+  "transport": {
+    "d3d12": {
+      "meadow": [
+        "Clustered lighting, shadow budgets, filter, frame reuse and relighting passed on d3d12",
+        "Arcade probe contribution 30.196 display codes",
+        "Hardware/compute indirect MAE 0.0114 display codes",
+        "Globe indirect change 27.083 display codes",
+        "Chapel and terrain indirect means 56.21, 138.99",
+        "Probe field checks passed d3d12"
+      ],
+      "after_hours_before_hot_switch": {
+        "width": 640,
+        "height": 360,
+        "compute_mae": 9.812069711861787e-08,
+        "surface_compute_mae": 3.0464596218532988e-09,
+        "floor": {
+          "red": [
+            0.023868387395685368,
+            0.0151095910505815,
+            0.008090634779496626
+          ],
+          "neutral": [
+            0.023868387395685368,
+            0.017617000233043325,
+            0.01023428656838157
+          ],
+          "moved": [
+            0.500244140625,
+            0.4470059481534091,
+            0.43919677734375
+          ]
+        },
+        "surface_floor": {
+          "red": [
+            0.025500973788174716,
+            0.012262543764981357,
+            0.005181629007512873
+          ],
+          "neutral": [
+            0.025500973788174716,
+            0.01872092160311612,
+            0.011504476720636541
+          ]
+        }
+      }
+    },
+    "vulkan": {
+      "meadow": [
+        "Clustered lighting, shadow budgets, filter, frame reuse and relighting passed on vulkan",
+        "Arcade probe contribution 30.257 display codes",
+        "Hardware/compute indirect MAE 0.0115 display codes",
+        "Globe indirect change 27.085 display codes",
+        "Chapel and terrain indirect means 56.22, 138.78",
+        "Probe field checks passed vulkan"
+      ],
+      "after_hours_before_hot_switch": {
+        "width": 640,
+        "height": 360,
+        "compute_mae": 1.2305599671823007e-07,
+        "surface_compute_mae": 3.0574975190339266e-09,
+        "floor": {
+          "red": [
+            0.023868387395685368,
+            0.0151095910505815,
+            0.008090634779496626
+          ],
+          "neutral": [
+            0.023868387395685368,
+            0.017617000233043325,
+            0.01023428656838157
+          ],
+          "moved": [
+            0.500244140625,
+            0.4470059481534091,
+            0.43919677734375
+          ]
+        },
+        "surface_floor": {
+          "red": [
+            0.025500973788174716,
+            0.012262543764981357,
+            0.005181629007512873
+          ],
+          "neutral": [
+            0.025500973788174716,
+            0.01872092160311612,
+            0.011504476720636541
+          ]
+        }
+      }
+    }
+  },
+  "lab": {
+    "method": "Same M8.9.1 Cycles 512 spp, 8 bounces. Full-frame MAE on linear RGB before tone mapping. R/G uses mean channels at y[345,357), x[194,218). D3D12 512x384, --lab --gi reference --frames 3 with or without --neutral-ball.",
+    "red": {
+      "surface": {
+        "file": "surface-red.bin",
+        "sha256": "1b8f04872c467a99a510414b864a11cc4875dc8a6bbb8f25f8d358892fbe56e4",
+        "ratio": 1.9995605803168266,
+        "mae": 0.04898833947672235
+      },
+      "probes": {
+        "file": "probes-red.bin",
+        "sha256": "8635dc3935b17fc8700fcf83e4b3bc50d6cbcb3028c9b1b2efafcf66a53756ca",
+        "ratio": 1.5396551555212998,
+        "mae": 0.04624092898734614
+      },
+      "cycles": {
+        "file": "../m891/cycles-red.rgb32f",
+        "sha256": "2d00e7d421a353ae4b8e44cc0f4312568a85a415f1fc64116094a3bec970ca54",
+        "ratio": 2.6856928942431058,
+        "mae": 0.0
+      }
+    },
+    "neutral": {
+      "surface": {
+        "file": "surface-neutral.bin",
+        "sha256": "403090451d960e8734ec13f1e3b23577f4b0acf57f7d5a9d1975fa83171230f4",
+        "ratio": 1.3416618599660695,
+        "mae": 0.053358288735313425
+      },
+      "probes": {
+        "file": "probes-neutral.bin",
+        "sha256": "165ae4c8328aab6a4360b3ceb21f57703d012807880e1fa36dd26fff4c50a360",
+        "ratio": 1.3296810343581464,
+        "mae": 0.05042223205140011
+      },
+      "cycles": {
+        "file": "../m891/cycles-neutral.rgb32f",
+        "sha256": "5e613bc9f542555bba8637e6743a72ce8df61bfceff075af51a4a0e15e46d86b",
+        "ratio": 1.2782023999644558,
+        "mae": 0.0
+      }
+    }
+  },
+  "editor": {
+    "method": "Single command sequence per API. Time from before issuing both live writes to observing a successful preview more than one frame past the previous poll. Includes IPC and polling delay. The commands also change AA.",
+    "reload": [
+      "d3d12 Workshop surface quality command to preview 4.687 s",
+      "d3d12 Workshop probes off command to preview 4.204 s",
+      "d3d12 Workshop probes spatial command to preview 0.187 s",
+      "vulkan Workshop surface quality command to preview 4.453 s",
+      "vulkan Workshop probes off command to preview 3.437 s",
+      "vulkan Workshop probes spatial command to preview 0.172 s"
+    ],
+    "resident": [
+      "d3d12 Workshop surface quality command to preview 0.188 s",
+      "d3d12 Workshop probes off command to preview 0.172 s",
+      "d3d12 Workshop surface spatial command to preview 0.172 s",
+      "d3d12 Workshop probes spatial command to preview 0.172 s",
+      "vulkan Workshop surface quality command to preview 0.172 s",
+      "vulkan Workshop probes off command to preview 0.171 s",
+      "vulkan Workshop surface spatial command to preview 0.172 s",
+      "vulkan Workshop probes spatial command to preview 0.187 s"
+    ],
+    "meadow": [
+      "d3d12 Sponza probes quality command to preview 0.265 s",
+      "d3d12 Sponza surface off command to preview 0.25 s",
+      "d3d12 Sponza probes spatial command to preview 0.219 s",
+      "d3d12 Woodland chapel probes quality command to preview 0.343 s",
+      "d3d12 Woodland chapel surface off command to preview 0.343 s",
+      "d3d12 Woodland chapel probes spatial command to preview 0.312 s",
+      "d3d12 Alder Basin probes quality command to preview 0.422 s",
+      "d3d12 Alder Basin surface off command to preview 0.406 s",
+      "d3d12 Alder Basin probes spatial command to preview 0.391 s",
+      "vulkan Sponza probes quality command to preview 0.234 s",
+      "vulkan Sponza surface off command to preview 0.219 s",
+      "vulkan Sponza probes spatial command to preview 0.219 s",
+      "vulkan Woodland chapel probes quality command to preview 0.25 s",
+      "vulkan Woodland chapel surface off command to preview 0.234 s",
+      "vulkan Woodland chapel probes spatial command to preview 0.219 s",
+      "vulkan Alder Basin probes quality command to preview 0.25 s",
+      "vulkan Alder Basin surface off command to preview 0.234 s",
+      "vulkan Alder Basin probes spatial command to preview 0.218 s"
+    ]
+  }
+}

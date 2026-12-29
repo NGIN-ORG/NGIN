@@ -15,6 +15,9 @@ closed-shutter test, the reflected sign and worst-case light overlap.
 cache, compares against Cycles and tests moving shadows, AA and compute traversal.
 [M8.9.2](../journal/m892.md) revisits local shadow edges, probe interpolation
 and the cost of tracing soft shadows on the lab floor.
+[M8.10](../journal/m810.md) shares lighting and view controls across the
+two scene families. Use the [current rendering guide](../guides/ngin-render-pipeline.md)
+for supported options and limits.
 The measurements and implementation links below describe the original review.
 
 **Recommendation.** Keep M8.6.3b surface GI. First fix misleading diagnostics
