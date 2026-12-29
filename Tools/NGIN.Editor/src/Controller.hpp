@@ -114,8 +114,10 @@ namespace NGIN::Editor
         [[nodiscard]] auto Playing() const -> bool { return bool(m_play); }
         [[nodiscard]] auto NeedsContinuousFrames() const -> bool
         {
-            return Playing() || land.running || flying || Document().Editing() || Dragging();
+            return Playing() || land.running || PointerCaptured() || speedHint > 0 || Document().Editing() || Dragging() ||
+                   (m_hover.action != Action::None && tip.label.empty());
         }
+        [[nodiscard]] auto PointerCaptured() const -> bool { return m_pointer != Pointer::Idle; }
         [[nodiscard]] auto Hit(Math::Vector2D point) const -> Control;
         [[nodiscard]] auto Scene() const -> const OpenScene& { return *m_scene; }
         [[nodiscard]] auto Document() const -> const Session& { return m_scene->session; }
@@ -136,6 +138,7 @@ namespace NGIN::Editor
         PreviewView previewView{};
         PreviewLighting previewLighting{};
         bool supportsStreamLighting{};
+        bool landscapeSupported{true};
         PreviewWeather previewWeather{};
         bool supportsWeather{};
         PreviewDiagnostics previewStats{};
@@ -168,6 +171,21 @@ namespace NGIN::Editor
         Drop drop;
         Tool tool{};
         bool snap{}, draggingTab{};
+        struct Hint
+        {
+            std::string label, shortcut, reason;
+            Viewport anchor;
+        } tip;
+        struct Context
+        {
+            struct Item { std::string label, shortcut, command, arguments; };
+            std::vector<Item> items;
+            Rect bounds;
+            int host{-1}, selected{-1};
+            [[nodiscard]] auto Row(int index) const -> Rect;
+            [[nodiscard]] auto Hit(Math::Vector2D point) const -> int;
+        } context;
+        F64 speedHint{};
         UIntSize assetScroll{};
         float inspectorOffset{}, inspectorLimit{}, detailsOffset{}, detailsLimit{};
         UInt64 tintOwner{};
@@ -268,6 +286,19 @@ namespace NGIN::Editor
         bool m_tileOverflow{};
         void Select(UInt64 id, bool extend);
         auto Interact(const Platform::InputFrame& input) -> bool;
+        enum class Pointer { Idle, Fly, Orbit, Pan, Context };
+        Pointer m_pointer{};
+        bool m_travelled{};
+        Control m_targetControl{}, m_hover{}, m_click{};
+        F64 m_dwell{};
+        Math::Vector2D m_pressPoint{}, m_clickPoint{};
+        std::chrono::steady_clock::time_point m_clickTime{};
+        auto Navigate(const Platform::InputFrame& input, F64 dt) -> bool;
+        void OpenContext(Control target, Math::Vector2D point);
+        auto ContextInput(const Platform::InputFrame& input) -> bool;
+        void Hover(const Platform::InputFrame& input, F64 dt);
+        auto DoubleClick(Control target, const Platform::InputFrame& input) -> bool;
+        [[nodiscard]] auto Placement(UInt64 mesh, Math::Vector2D point) const -> std::string;
         auto NameInput(const Platform::InputFrame& input) -> bool;
         void PlaceAsset(UInt64 mesh, Math::Vector2D point);
         void EditCommand(Action action, UInt64 id);

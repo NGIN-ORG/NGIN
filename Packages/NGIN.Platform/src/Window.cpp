@@ -202,9 +202,7 @@ namespace NGIN::Platform
                 state.MoveTo(static_cast<F32>(GET_X_LPARAM(lParam)), static_cast<F32>(GET_Y_LPARAM(lParam)));
                 return 0;
             case WM_CAPTURECHANGED:
-                state.Set(Key::MouseLeft, false);
-                state.Set(Key::MouseRight, false);
-                state.Set(Key::MouseMiddle, false);
+                state.LoseCapture();
                 return 0;
             case WM_MOUSEWHEEL:
                 state.wheel += static_cast<F32>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA;

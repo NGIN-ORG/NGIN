@@ -52,6 +52,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto List() const -> const std::vector<Command>& { return m_commands; }
         [[nodiscard]] auto Reason(const Controller& app, const Command& command) const -> std::string;
         auto Run(Controller& app, std::string_view id) -> bool;
+        auto RunNative(Controller& app, std::string_view id, std::string_view arguments = "{}") -> bool;
         [[nodiscard]] auto Binding(Action action, UInt64 id = 0) const -> const Command*;
         void Invoke(Controller& app, Action action, UInt64 id);
         auto Dispatch(Controller& app, std::string_view request, Access grants, std::string_view client) -> std::string;
@@ -69,6 +70,7 @@ namespace NGIN::Editor
             std::string client, requestId, request, response;
         };
         auto Find(std::string_view id) const -> const Command*;
+        auto RunLocal(Controller& app, std::string_view id, std::string_view arguments, bool palette) -> bool;
         void Synchronize(const Controller& app);
         auto Catalog(const Controller& app, Access grants) const -> std::string;
         auto State(const Controller& app) const -> std::string;

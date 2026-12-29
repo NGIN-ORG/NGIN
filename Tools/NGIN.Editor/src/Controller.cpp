@@ -353,6 +353,11 @@ namespace NGIN::Editor
         m_lastCommit = {};
         ++m_generation;
         active = index;
+        m_pointer = Pointer::Idle;
+        m_click = m_hover = {};
+        context = {};
+        tip = {};
+        speedHint = 0;
         land = {};
         tileBrush = erasing = false;
         capture = {};
@@ -364,6 +369,7 @@ namespace NGIN::Editor
         supportsWeather = false;
         previewWeather = {};
         supportsStreamLighting = false;
+        landscapeSupported = true;
         previewLighting = {};
         streamExtent = {};
         pinnedView = false;
@@ -907,11 +913,21 @@ namespace NGIN::Editor
         const auto pressed = [&](Key k) { return input.Pressed(k); };
         const auto down = [&](Key k) { return input.Down(k); };
         commands.Expire(*this);
-        if (inputHost != host && Document().Editing() && !commands.Previewing()) Abort();
-        inputHost = host;
+        const bool changedWindow = inputHost != host;
+        if (changedWindow && Document().Editing() && !commands.Previewing()) Abort();
         mouse = Vector2D{input.mouseX / scale, input.mouseY / scale};
-        const bool wasFlying = flying;
+        Hover(input, dt);
+        inputHost = host;
         flying = false;
+        speedHint = std::max(0., speedHint - dt);
+        if (changedWindow || !input.focused || input.quit || input.captureLost)
+        {
+            m_pointer = Pointer::Idle;
+            speedHint = 0;
+            context = {};
+            m_click = {};
+        }
+        if (input.wheel || (!input.Presses().empty() && !pressed(Key::MouseLeft))) m_click = {};
         if (commands.paired && down(Key::Control) && down(Key::Shift) && pressed(Key::F12))
         {
             commands.Run(*this, "editor.disconnect");
@@ -923,7 +939,8 @@ namespace NGIN::Editor
             else if (input.focused && pressed(Key::Enter)) commands.AcceptPreview(*this);
             if (!input.quit) return;
         }
-        if (palette.Update(*this, input)) return;
+        if (ContextInput(input)) return;
+        if (!PointerCaptured() && palette.Update(*this, input)) return;
         if ((m_naming || m_search != Panel::Count) && NameInput(input)) return;
         if (input.quit && Recovering()) Invoke(Action::Cancel);
         if (input.quit && !Prompt())
@@ -934,7 +951,7 @@ namespace NGIN::Editor
             else Invoke(Action::Close);
             return;
         }
-        if (!input.focused && Document().Editing()) { Abort(); return; }
+        if ((!input.focused || input.captureLost) && Document().Editing()) { Abort(); return; }
         if (Prompt())
         {
             if (pressed(Key::Escape)) Invoke(Action::Cancel);
@@ -962,21 +979,9 @@ namespace NGIN::Editor
             }
             if (!Finish()) return;
         }
+        if (Navigate(input, dt)) return;
         if (pressed(Key::F8)) { Invoke(Action::Preview); return; }
         if (down(Key::Control) && down(Key::Shift) && pressed(Key::F5)) { Invoke(Action::ReloadShaders); return; }
-        if (!Playing() && !camera.orthographic && input.focused && !Dragging() && menu == Action::None &&
-            viewport.Contains(mouse) && down(Key::Shift) && down(Key::MouseRight))
-        {
-            land.running = false;
-            flying = true;
-            flightSpeed = std::clamp(flightSpeed * std::exp2(.5 * input.wheel), .5, 128.);
-            const auto axis = [&](Key plus, Key minus) { return double(down(plus)) - double(down(minus)); };
-            const Vector3D direction{axis(Key::D, Key::A), axis(Key::E, Key::Q), axis(Key::W, Key::S)};
-            const auto travel = flightSpeed * std::clamp(dt, 0., .1);
-            const auto delta = wasFlying ? Vector2D{input.deltaX / scale, input.deltaY / scale} : Vector2D{};
-            camera.Fly(delta, direction, travel);
-            return;
-        }
         if (Interact(input)) return;
         if (land.running)
         {
@@ -1039,8 +1044,8 @@ namespace NGIN::Editor
         {
             if (input.wheel) camera.ZoomAt(viewport, mouse, input.wheel);
             const auto delta = Vector2D{input.deltaX / scale, input.deltaY / scale};
-            if (down(Key::MouseMiddle) || (camera.orthographic && down(Key::MouseRight))) camera.Pan(viewport, delta);
-            else if (down(Key::MouseRight)) camera.Orbit(delta);
+            if (down(Key::MouseMiddle) || (Playing() && camera.orthographic && down(Key::MouseRight))) camera.Pan(viewport, delta);
+            else if (Playing() && down(Key::MouseRight)) camera.Orbit(delta);
         }
     }
 }

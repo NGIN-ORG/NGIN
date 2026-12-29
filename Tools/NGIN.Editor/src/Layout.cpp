@@ -84,13 +84,13 @@ namespace NGIN::Editor
                 add(Action::DividerDrag, bar.x, bar.y, bar.w, bar.h, true, i);
                 continue;
             }
-            const auto tab = std::min(124.f, (r.w - 58) / float(group.tabs.Size()));
+            const auto tab = std::min(124.f, (r.w - TabTools) / float(group.tabs.Size()));
             for (UIntSize j = 0; j < group.tabs.Size(); ++j)
                 add(Action::Tab, r.x + j * tab, r.y, tab, TabHeight, true, UInt64(group.tabs[j]));
             const auto activeTab = UInt64(group.active);
-            add(host ? Action::DockBack : Action::Float, r.x + r.w - 58, r.y, 20, TabHeight, true, activeTab);
-            add(Action::Maximize, r.x + r.w - 38, r.y, 19, TabHeight, true, activeTab);
-            add(Action::Hide, r.x + r.w - 19, r.y, 19, TabHeight, true, activeTab);
+            add(host ? Action::DockBack : Action::Float, r.x + r.w - TabTools, r.y, TabButton, TabHeight, true, activeTab);
+            add(Action::Maximize, r.x + r.w - 2*TabButton, r.y, TabButton, TabHeight, true, activeTab);
+            add(Action::Hide, r.x + r.w - TabButton, r.y, TabButton, TabHeight, true, activeTab);
             panels[int(group.active)] = {r.x, r.y + TabHeight, r.w, r.h - TabHeight};
         }
 

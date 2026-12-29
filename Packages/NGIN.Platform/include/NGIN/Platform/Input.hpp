@@ -25,6 +25,7 @@ namespace NGIN::Platform
     {
         bool quit = false;
         bool focused = false;
+        bool captureLost = false; // Held mouse buttons were cancelled by the window system.
         UInt32 width = 0, height = 0;
         F32 mouseX = 0, mouseY = 0; // Client pixels from the top left.
         F32 deltaX = 0, deltaY = 0, wheel = 0; // Positive wheel moves up.
@@ -83,6 +84,7 @@ namespace NGIN::Platform
 
         constexpr void BeginFrame() noexcept
         {
+            captureLost = false;
             m_characters = 0;
             m_count = 0;
             m_overflow = false;
@@ -91,8 +93,17 @@ namespace NGIN::Platform
             deltaX = deltaY = dragX = dragY = wheel = 0;
         }
 
+        constexpr void LoseCapture() noexcept
+        {
+            captureLost |= Down(Key::MouseLeft) || Down(Key::MouseMiddle) || Down(Key::MouseRight);
+            Set(Key::MouseLeft, false);
+            Set(Key::MouseRight, false);
+            Set(Key::MouseMiddle, false);
+        }
+
         constexpr void LoseFocus() noexcept
         {
+            LoseCapture();
             m_characters = 0;
             focused = false;
             m_tracking = false;

@@ -11,6 +11,9 @@ Select **Latch gate** in the hierarchy. Object 1 uses mesh 109. Choose
 **Material**, **Graph** or **Mesh** below the tint controls in the Inspector.
 The same pages are available from **F1** through `assets.material`,
 `assets.graph` and `assets.mesh`. **Object** returns to the scene controls.
+Double-click a mesh in **Assets** to inspect it directly, even when the
+selected scene object uses a different mesh. The equivalent command is
+`assets.open` with a decimal mesh ID, for example `{"mesh":"109"}`.
 
 Asset edits affect **every use of the mesh** in the current document. Use
 the object tint for a single instance. Try a roughness edit and compare the

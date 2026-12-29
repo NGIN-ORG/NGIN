@@ -16,6 +16,7 @@ namespace NGIN::Editor
     constexpr int WindowCount = PanelCount + 1;
     constexpr int NodeCount = 2 * PanelCount - 1;
     constexpr float TabHeight = 32, Toolbar = 48, Footer = 25, Divider = 5;
+    constexpr float TabButton = 24, TabTools = 3 * TabButton;
 
     [[nodiscard]] auto TitleOf(Panel panel) -> std::string_view;
 

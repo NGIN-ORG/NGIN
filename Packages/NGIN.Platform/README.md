@@ -67,6 +67,10 @@ recreate the swapchain when the drawable extent changes.
 - `Down` is the end-of-poll state. `Pressed` and `Released` record transitions,
   so a quick tap can produce both in one frame. Keyboard auto-repeat leaves
   the key held. Losing focus cancels pending presses and releases held controls.
+- `captureLost` distinguishes a cancelled pointer gesture from a normal
+  button release. Win32 sets it when another window takes capture with a
+  button still down. `LoseCapture()` releases the mouse buttons without
+  changing keyboard focus. `BeginFrame()` clears the flag.
 - `Presses()` borrows the first 32 down transitions in order, including
   repeated taps. Check `PressesOverflowed()` before accepting a numeric edit.
   Backspace, minus, period and comma are logical keys. This API has no IME.

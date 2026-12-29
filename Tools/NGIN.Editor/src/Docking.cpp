@@ -15,7 +15,6 @@ namespace NGIN::Editor
     namespace
     {
         constexpr float Guard = .05f;
-        constexpr float Tools = 58;
         struct Size { float w, h; };
 
         auto Minimum(const DockNode& node) -> Size
@@ -33,7 +32,7 @@ namespace NGIN::Editor
                 if (tab == Panel::Assets) size.h = std::max(size.h, TabHeight + 46 + 43);
                 if (tab == Panel::Tree) size.h = std::max(size.h, TabHeight + 46 + 28);
             }
-            size.w = std::max(size.w, float(node.tabs.Size()) * 68 + Tools);
+            size.w = std::max(size.w, float(node.tabs.Size()) * 68 + TabTools);
             return size;
         }
 
@@ -352,7 +351,7 @@ namespace NGIN::Editor
             if (!n.Group() || !r.Contains(x, y)) continue;
             if (y < r.y + TabHeight)
             {
-                const auto tab = std::min(124.f, (r.w - Tools) / float(n.tabs.Size()));
+                const auto tab = std::min(124.f, (r.w - TabTools) / float(n.tabs.Size()));
                 auto slot = std::min(n.tabs.Size(), UIntSize((x - r.x) / tab + .5f));
                 return {host, i, Zone::Tab, slot < n.tabs.Size() ? n.tabs[slot] : Panel::Count,
                         {r.x + slot * tab, r.y, 3, TabHeight}};

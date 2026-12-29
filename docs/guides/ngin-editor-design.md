@@ -46,13 +46,20 @@ The tradeoffs below are design judgments based on documented workflows.
 
 The [Unity flythrough](https://docs.unity3d.com/6000.0/Documentation/Manual/SceneViewNavigation.html)
 and [Unreal camera controls](https://dev.epicgames.com/documentation/en-us/unreal-engine/viewport-controls-in-unreal-engine)
-let an artist look around at eye level while moving with WASD. NGIN reserves
-right drag for its existing orbit tool. Holding Shift with that gesture
-changes the pivot to the camera eye and makes E and Q change altitude.
-Wheel input then adjusts flight speed. The speed readout is visible only
-during flight. Releasing Shift returns the same camera to orbit control.
+let an artist look around at eye level while moving with WASD. In the NGIN
+perspective viewport hold right mouse to fly, use E and Q for altitude and
+scroll to change speed. A brief readout shows metres per second. Hold Shift
+before the right drag to orbit. Releasing without moving, flying or scrolling
+opens a context menu. The originating window keeps the gesture until release,
+Escape or loss of focus or capture.
 For close work, ordinary zoom keeps the point on the focus plane beneath
 the cursor in both perspective and orthographic views.
+
+Hover help belongs to the window under the pointer. Disabled controls include
+a reason. Double-click a hierarchy row to frame the object, an asset to
+inspect the mesh, or a tab to maximize or restore its group. Shift+F10 opens
+the same menu as a right-click at the pointer. Command arguments use stable
+object and asset IDs, and a placement remains one undo step.
 
 ## Changing tasks
 

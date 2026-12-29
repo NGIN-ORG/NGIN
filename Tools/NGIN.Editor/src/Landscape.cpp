@@ -19,7 +19,7 @@ namespace NGIN::Editor
 
     auto Controller::PaintInScene() const -> bool
     {
-        if (!land.paintScene || Playing() || camera.orthographic || InspectMesh()) return false;
+        if (!landscapeSupported || !land.paintScene || Playing() || camera.orthographic || InspectMesh()) return false;
         return Showing(Panel::Landscape);
     }
 
@@ -75,7 +75,10 @@ namespace NGIN::Editor
         if (!p.w || camera.orthographic || p.h < 360 || p.w < 216) return;
         const auto x = p.x + 12, w = p.w - 24;
         const auto add = [&](Action a, float u, float v, float width, float height, UInt64 id = 0, bool enable = true) {
-            controls.PushBack({a, id, {x + u, p.y + v, width, height}, !Playing() && enable});
+            const auto requiresTerrain = a == Action::Brush || a == Action::TerrainMode || a == Action::Surface ||
+                                         a == Action::Strength || a == Action::Radius;
+            controls.PushBack({a, id, {x + u, p.y + v, width, height},
+                               !Playing() && enable && (landscapeSupported || !requiresTerrain)});
         };
         for (UInt64 i = 0; i < 8; ++i)
             add(Action::Brush, w * .25f * (i % 4), 11 + 30 * (i / 4), w * .25f, 27, i);
@@ -118,6 +121,12 @@ namespace NGIN::Editor
     void Controller::LandscapeCommand(Action action, UInt64 id)
     {
         if (camera.orthographic || Playing()) return;
+        if (!landscapeSupported && (action == Action::TerrainMode || action == Action::Brush ||
+                                    action == Action::Radius || action == Action::Strength))
+        {
+            message = "Terrain painting is unavailable in this preview";
+            return;
+        }
         const bool running = land.running;
         land.running = false;
         if (action == Action::TerrainMode)
@@ -236,6 +245,12 @@ namespace NGIN::Editor
 
     void Controller::Stamp(Math::Vector2D point)
     {
+        if (!landscapeSupported) { message = "Terrain and tree editing unavailable in this preview"; return; }
+        if (streamExtent[0] && (std::abs(point.X()) > streamExtent[0] || std::abs(point.Y()) > streamExtent[1]))
+        {
+            message = "Brush center outside the streamed landscape";
+            return;
+        }
         if (land.brush >= 5) { StampTree(point); return; }
         auto& disks = land.preview.strokes;
         const auto stamp = [&](Math::Vector2D at) {

@@ -225,7 +225,7 @@ to start with the terrain layout and ignore saved preferences.
 | Drag a hierarchy row | Drop on a parent or on empty hierarchy space to keep world pose while changing parent. |
 | W, E, R | Move, rotate or scale the selection about the active pivot in world axes. |
 | X | Toggle 0.25 m, 15 degree and 10 percent snapping for the gizmo. |
-| Drag an Assets row into Scene | Place a mesh. Select an asset and click the inspector mesh field to replace the current one. |
+| Drag an Assets row into Scene | Place a mesh. In a terrain preview the pivot rests on the ground at the snapped XZ position. A ray that misses the ground leaves the scene unchanged. Select an asset and click the inspector mesh field to replace the current one. |
 | Click a field, type, Enter or Tab | Apply a local value. Tab advances to the next field. |
 | Drag a field horizontally | Preview values and commit one command on release. Escape cancels. |
 | Tint and opacity | Click the swatch to choose a hue, drag in the square for saturation and value, or change opacity on the checkerboard strip. Esc cancels a drag. Tab cycles numeric linear RGBA fields between 0 and 1. The 2D renderer blends alpha and the 3D renderer uses ordered coverage. |
@@ -235,8 +235,11 @@ to start with the terrain layout and ignore saved preferences.
 | Ctrl+F | Find an object by name or ID, including children in collapsed branches. Hover over Assets first to filter meshes. Enter selects the first match. Esc clears the active search. |
 | Ctrl+R | Reload an externally recooked asset pack. Works during play and preserves edits and history. |
 | Ctrl+Shift+R | Preview edits to the current project's asset sources in memory. Ctrl+R restores the disk pack. |
-| Right drag, middle drag, wheel | Orbit in 3D or pan in 2D, pan in either view, zoom around the cursor. |
-| Shift + right mouse in perspective | Look around from the current eye. Use WASD to fly, E and Q to rise and descend. The wheel changes flight speed from 0.5 to 128 m/s. |
+| Hold right mouse in perspective | Look around, use WASD to fly and E/Q to rise or descend. Scroll to adjust speed from 0.5 to 128 m/s. Release or press Esc to stop. |
+| Shift + right drag, middle drag, wheel | Orbit in perspective, pan in either view, zoom around the cursor. Right drag also pans in 2D. |
+| Right-click or Shift+F10 over a row or viewport | Show actions for that object, mesh or scene location. Use the arrow keys and Enter to choose one. Esc dismisses the menu. Right-clicking a member preserves the group selection. |
+| Double-click a hierarchy row, mesh or tab | Frame the object, open the Mesh inspector or maximize/restore the panel group. |
+| Hover a control | After 450 ms, show the command, any shortcut and why a disabled control is unavailable. Works in detached panels too. |
 | F8 | Switch between the cooked mesh and lit rendering when a scene preview provider is available. |
 | F, G | Frame the selected mesh or scene, toggle the work grid. |
 | F5, Space, F6 | Start or stop play, pause or resume, pause and advance one tick. |

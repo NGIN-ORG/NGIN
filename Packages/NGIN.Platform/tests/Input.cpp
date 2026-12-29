@@ -73,6 +73,25 @@ namespace
     }
     static_assert(OrderedKeys());
 
+    constexpr auto Capture() -> bool
+    {
+        InputFrame input;
+        input.focused = true;
+        input.Set(Key::MouseRight, true);
+        input.Set(Key::MouseRight, false);
+        input.LoseCapture(); // Normal release also triggers WM_CAPTURECHANGED.
+        if (input.captureLost) return false;
+        input.BeginFrame();
+        input.Set(Key::MouseRight, true);
+        input.Set(Key::MouseLeft, true);
+        input.LoseCapture();
+        if (!input.focused || !input.captureLost || !input.Released(Key::MouseRight) ||
+            !input.Released(Key::MouseLeft)) return false;
+        input.BeginFrame();
+        return !input.captureLost && !input.Down(Key::MouseRight);
+    }
+    static_assert(Capture());
+
     constexpr auto Characters() -> bool
     {
         InputFrame input;

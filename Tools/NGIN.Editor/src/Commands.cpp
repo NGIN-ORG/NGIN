@@ -249,27 +249,40 @@ namespace NGIN::Editor
 
     auto CommandRegistry::Run(Controller& app, std::string_view id) -> bool
     {
+        return RunLocal(app, id, "{}", true);
+    }
+
+    auto CommandRegistry::RunNative(Controller& app, std::string_view id, std::string_view arguments) -> bool
+    {
+        return RunLocal(app, id, arguments, false);
+    }
+
+    auto CommandRegistry::RunLocal(Controller& app, std::string_view id, std::string_view arguments, bool palette) -> bool
+    {
         const auto* command = Find(id);
         if (!command || m_executing) return false;
-        app.message = Reason(app, *command);
+        app.message = palette ? Reason(app, *command) : Blocked(app, *command);
         if (!app.message.empty()) return false;
         try
         {
+            const auto parsed = Json::Parse(arguments);
+            if (!parsed || !parsed->Root().TryObject()) throw std::runtime_error("Expected command arguments");
+            const auto args = *parsed->Root().TryObject();
+            Validate(*command, args);
             m_executing = true;
-            const auto empty = Json::Parse("{}");
-            const auto result = command->run(app, *empty->Root().TryObject());
+            const auto result = command->run(app, args);
             if (command->access == Access::Read) app.message = result.substr(0, 160);
             m_executing = false;
             Synchronize(app);
             if (command->access != Access::Read) ++m_revision;
-            Record(id, "palette", true);
+            Record(id, palette ? "palette" : "native", true);
             return true;
         }
         catch (const std::exception& e)
         {
             m_executing = false;
             app.message = e.what();
-            Record(id, "palette", false);
+            Record(id, palette ? "palette" : "native", false);
             return false;
         }
     }
@@ -394,6 +407,8 @@ namespace NGIN::Editor
                     return fail("conflict", "State changed. Inspect the document again.");
                 if (Previewing() && client != m_owner) return fail("busy", "Another client owns the preview");
                 if (app.palette.Active()) return fail("busy", "The command palette is open");
+                if (app.PointerCaptured() || app.context.host >= 0)
+                    return fail("busy", "Finish the current pointer gesture or context menu first");
             }
             if (auto reason = Blocked(app, *command); !reason.empty()) return fail("unavailable", reason);
             Validate(*command, *args->TryObject());

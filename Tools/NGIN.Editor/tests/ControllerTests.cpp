@@ -26,6 +26,189 @@ namespace
         throw std::runtime_error("Missing enabled control");
     }
 
+    void Gestures(const char* pack, const char* content)
+    {
+        const auto root = std::filesystem::path(content);
+        Containers::Vector<Source> sources;
+        sources.PushBack({"Grove", {root / "grove.scene.json",pack}, Pipeline::ThreeD});
+        sources.PushBack({"Checker", {root / "quad.scene.json",pack}, Pipeline::TwoD});
+        Controller app(std::move(sources));
+        InputFrame input;
+        input.focused = true;
+        const auto send = [&](double dt = 1./60) { app.Update(input, dt); input.BeginFrame(); };
+        const auto key = [&](Key k) { input.Set(k,true); input.Set(k,false); send(); };
+        const auto move = [&](Math::Vector2D p) { input.MoveTo(float(p.X() * app.scale), float(p.Y() * app.scale)); };
+        const auto click = [&](Action action, UInt64 id = 0) {
+            move(Button(app, action, id));
+            key(Key::MouseLeft);
+        };
+        const auto doubleClick = [&](Action action, UInt64 id) { click(action,id); click(action,id); };
+        const auto drag = [&](UInt64 mesh, Math::Vector2D end) {
+            move(Button(app,Action::Asset,mesh));
+            input.Set(Key::MouseLeft,true);
+            send();
+            move(end);
+            send();
+            input.Set(Key::MouseLeft,false);
+            send();
+        };
+        const auto center = [&] {
+            auto v = app.viewport;
+            return Math::Vector2D{v.x + v.width/2, v.y + v.height/2};
+        };
+        const auto right = [&](Action action, UInt64 id) {
+            move(Button(app,action,id));
+            key(Key::MouseRight);
+        };
+        const auto& doc = app.Document();
+        const auto before = app.camera;
+        for (const auto& c : app.controls)
+            if (c.action == Action::Undo) move(Math::Vector2D{c.box.x+5,c.box.y+5});
+        send();
+        send(.44);
+        Check(app.tip.label.empty(), "Hover opened before delay");
+        send(.02);
+        Check(app.tip.label == "Undo" && app.tip.reason == "Nothing to undo" && !app.tip.shortcut.empty(),
+              "Disabled tooltip missing action, reason or keys");
+        key(Key::Shift);
+        Check(app.tip.label.empty(), "Input retained tooltip");
+
+        move(center());
+        input.Set(Key::Shift,true);
+        input.Set(Key::MouseRight,true);
+        send();
+        move(center() + Math::Vector2D{20,0});
+        send();
+        Check(app.camera.yaw != before.yaw && app.camera.focus == before.focus && !app.flying, "Shift orbit");
+        input.Set(Key::MouseRight,false);
+        input.Set(Key::Shift,false);
+        send();
+        Check(app.context.host == -1, "Orbit release opened a menu");
+
+        app.Invoke(Action::Float, UInt64(Panel::View));
+        const auto floating = app.desktop.HostOf(Panel::View);
+        app.UseWindow(floating);
+        for (const float scale : {1.f,1.25f,1.5f,2.f})
+        {
+            app.desktop.windows[floating].bounds.scale = scale;
+            app.Resize(900,650);
+            move(Button(app,Action::Mode,2));
+            send();
+            send(.5);
+            Check(app.tip.label == "Scale tool" && app.tip.shortcut == "R" && app.inputHost == floating,
+                  "Detached scale tooltip or DPI conversion");
+        }
+        move(center());
+        input.Set(Key::MouseRight,true);
+        send();
+        input.wheel = 100;
+        move(Math::Vector2D{-30,50});
+        input.Set(Key::W,true);
+        input.Set(Key::E,true);
+        send();
+        Check(app.PointerCaptured() && app.flying && app.flightSpeed == 128 && app.speedHint > 0 &&
+              app.tool == Tool::Move && app.camera.distance == before.distance, "Flight capture or wheel clamp");
+        input.wheel = -100;
+        send();
+        Check(app.flightSpeed == .5, "Flight minimum speed");
+        input.Set(Key::E,false);
+        input.Set(Key::W,false);
+        key(Key::Escape);
+        Check(!app.PointerCaptured() && !app.flying && app.context.host == -1, "Escape did not release flight");
+        input.Set(Key::MouseRight,false);
+        send();
+        move(center());
+        input.Set(Key::MouseRight,true);
+        send();
+        input.LoseCapture();
+        send();
+        Check(!app.flying && app.context.host == -1 && !app.PointerCaptured(), "Capture loss opened a menu");
+        input.Set(Key::MouseRight,true);
+        input.wheel = 2;
+        send();
+        input.Set(Key::MouseRight,false);
+        send();
+        Check(app.context.host == -1, "Wheel release opened a menu");
+        key(Key::MouseRight);
+        Check(app.context.host == floating && !app.context.items.empty(), "Detached viewport context");
+        key(Key::Escape);
+        doubleClick(Action::Tab,UInt64(Panel::View));
+        Check(app.desktop.windows[floating].maximized >= 0, "Double click did not maximize");
+        doubleClick(Action::Tab,UInt64(Panel::View));
+        Check(app.desktop.windows[floating].maximized < 0, "Double click did not restore");
+        app.Invoke(Action::ResetLayout);
+        app.camera = before;
+        doubleClick(Action::Select,3);
+        Check(doc.Selected() == 3 && app.camera.focus != before.focus, "Hierarchy double click did not frame");
+        input.Set(Key::Control,true);
+        click(Action::Select,2);
+        input.Set(Key::Control,false);
+        right(Action::Select,3);
+        Check(app.selection.Size() == 2 && app.Selected(3) && app.context.host == 0 &&
+              app.context.items.size() == 1, "Right click replaced group or exposed a single-object edit");
+        key(Key::Escape);
+        right(Action::Select,4);
+        Check(doc.Selected() == 4 && app.selection.Size() == 1, "Right click did not target row");
+        const auto count = app.Snapshot().objects.Size();
+        for (const auto& item : app.context.items)
+        {
+            key(Key::Down);
+            if (item.command == "scene.duplicate") break;
+        }
+        key(Key::Enter);
+        Check(app.context.host < 0 && app.Snapshot().objects.Size() == count+1, "Keyboard context action");
+        click(Action::Undo);
+        Check(!doc.Dirty(), "One context edit needed multiple undos");
+        click(Action::Tab,UInt64(Panel::Assets));
+        doubleClick(Action::Asset,101);
+        Check(app.studio.mesh == 101 && app.studio.page == AssetPage::Mesh && !doc.Dirty(),
+              "Double click opened the selected object's mesh instead of the asset");
+        key(Key::Escape);
+        right(Action::Asset,102);
+        Check(app.context.host == 0 && app.asset == 102, "Asset context");
+        const auto row = app.context.Row(0);
+        move(Math::Vector2D{row.x+10,row.y+10});
+        key(Key::MouseLeft);
+        Check(app.studio.mesh == 102 && app.context.host == -1, "Pointer context action");
+        key(Key::Escape);
+
+        app.camera = before;
+        app.snap = true;
+        app.groundHeight = [](float x,float z,const Scene::Landscape&) { return .32f + .1f*x - .25f*z; };
+        drag(101,center());
+        Check(app.Snapshot().objects.Size() == count+1, "Slope placement failed");
+        const auto& pose = doc.Find(doc.Selected())->local;
+        Check(std::abs(pose(1,3) - app.Ground(float(pose(0,3)),float(pose(2,3)))) < 1e-5,
+              "Dropped mesh missed the ground after horizontal snap");
+        click(Action::Undo);
+        Check(!doc.Dirty(), "Slope drop undo");
+        app.landscapeSupported = false;
+        app.Invoke(Action::Show,UInt64(Panel::Landscape));
+        key(Key::B);
+        Check(!app.PaintInScene(), "Unsupported provider accepted painting");
+        for (const auto& c : app.controls)
+            if (c.action == Action::Surface || c.action == Action::Brush) Check(!c.enabled,"Unsupported brush enabled");
+
+        app.Invoke(Action::Project,1);
+        move(center());
+        const auto flat = app.camera;
+        input.Set(Key::MouseRight,true);
+        send();
+        move(center() + Math::Vector2D{21,12});
+        send();
+        input.Set(Key::MouseRight,false);
+        send();
+        Check(app.context.host == -1 && app.camera.focus != flat.focus && !app.flying, "2D pan changed modes");
+        app.Invoke(Action::Tab,UInt64(Panel::Assets));
+        app.snap = false;
+        const auto at = app.camera.Placement(app.viewport,center());
+        drag(101,center());
+        const auto& checker = app.Document();
+        Check(checker.Dirty() && Math::Distance(checker.Find(checker.Selected())->local.Translation(),at) < 1e-4,
+              "2D mesh placement moved off plane");
+        app.Invoke(Action::Undo);
+    }
+
     void Test(const char* pack, const char* content, const char* scratch)
     {
         namespace fs = std::filesystem;
@@ -92,7 +275,6 @@ namespace
         key(Key::F8);
         Check(!app.previewLit && !app.previewContext && !app.previewPick, "Preview shortcut");
         move(Math::Vector2D{600,430});
-        input.Set(Key::Shift, true);
         input.Set(Key::MouseRight, true);
         input.Set(Key::W, true);
         input.Set(Key::E, true);
@@ -705,6 +887,7 @@ int main(int argc, char** argv)
 try
 {
     Check(argc == 4, "Expected pack, scenes and scratch");
+    Gestures(argv[1], argv[2]);
     Test(argv[1], argv[2], argv[3]);
     return 0;
 }

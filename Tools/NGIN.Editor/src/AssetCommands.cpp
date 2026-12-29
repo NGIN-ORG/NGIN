@@ -227,6 +227,20 @@ namespace NGIN::Editor
              },.action=A::AdjustAsset});
 
         const Parameter mesh{"mesh",Kind::Id,"Cooked mesh ID as decimal string",true};
+        add({.id="assets.open", .label="Inspect mesh", .access=Access::Edit,
+             .parameters={mesh},
+             .run=[](Controller& app, const Arguments& args) {
+                 const auto id = Target(app,args);
+                 AssetInspector next{AssetPage::Mesh,id};
+                 next.Refresh(app);
+                 app.studio = std::move(next);
+                 app.asset = id;
+                 app.inspectorOffset = 0;
+                 app.tintOwner = 0;
+                 app.desktop.Show(Panel::Inspector);
+                 app.Reflow();
+                 return Status(app);
+             }});
         add({.id="material.inspect", .label="Inspect instance and graph values",
              .parameters={mesh,{"search",Kind::String,"Filter intermediate values by node ID substring"}},
              .run=MaterialState});

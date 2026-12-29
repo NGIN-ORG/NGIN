@@ -48,6 +48,8 @@ namespace NGIN::Editor
         using Platform::Cursor;
         if (palette.Visible(*this)) return palette.Cursor(*this);
         if (host != inputHost) return Cursor::Arrow;
+        if (context.host == host) return context.Hit(mouse) >= 0 ? Cursor::Hand : Cursor::Arrow;
+        if (PointerCaptured()) return Cursor::Arrow;
         const auto control = Dragging() ? m_drag : Hit(mouse);
         if (!control.enabled) return Cursor::Arrow;
         if (control.action == Action::DividerDrag)
@@ -268,11 +270,9 @@ namespace NGIN::Editor
             return;
         }
         if (!viewport.Contains(point)) return;
-        auto at = camera.Placement(viewport, point);
-        if (snap) for (UIntSize i = 0; i < 3; ++i) at[i] = std::round(at[i] * 4) / 4;
-        Math::AffineMatrix3D local;
-        local.SetTranslation(at);
-        Apply(m_scene->session.CreateMesh(m_scene->pack, {mesh}, std::format("Mesh {}", mesh), 0, local));
+        const auto args = Placement(mesh, point);
+        if (args.empty()) message = "Drop the mesh on visible terrain";
+        else commands.RunNative(*this, "scene.create", args);
     }
 
     auto Controller::HoverTile() const -> Utilities::Optional<Session::Tile>
@@ -325,7 +325,7 @@ namespace NGIN::Editor
         const auto x = float(mouse.X()), y = float(mouse.Y());
         if (Dragging())
         {
-            const bool cancel = pressed(Key::Escape) || !input.focused;
+            const bool cancel = pressed(Key::Escape) || !input.focused || input.captureLost;
             if (m_drag.action == Action::TileBrush)
             {
                 PaintTiles(!held, cancel);
@@ -337,6 +337,7 @@ namespace NGIN::Editor
                 return true;
             }
             m_moved = m_moved || Math::Distance(mouse, m_grab) > 5;
+            if (m_moved || cancel) m_click = {};
             if (m_moved && !cancel && m_drag.action == Action::DividerDrag)
                 desktop.Resize(host, int(m_drag.id), x, y);
             else if (m_moved && !cancel)
@@ -374,7 +375,12 @@ namespace NGIN::Editor
                 {
                     const int from = host;
                     UseWindow(drop.host);
-                    if (m_drag.action == Action::Asset && !held) PlaceAsset(m_drag.id, point);
+                    if (m_drag.action == Action::Asset && !held)
+                    {
+                        const auto mesh = m_drag.id;
+                        m_drag = {};
+                        PlaceAsset(mesh, point);
+                    }
                     if (m_drag.action == Action::Select)
                     {
                         const auto row = Hit(point);
@@ -460,7 +466,7 @@ namespace NGIN::Editor
                 return true;
             }
         }
-        if (hit.action == Action::Surface && hit.enabled)
+        if (hit.action == Action::Surface && !Playing())
         {
             if (input.Down(Key::MouseMiddle) || input.wheel)
             {
@@ -505,6 +511,7 @@ namespace NGIN::Editor
                 detailsOffset = std::clamp(detailsOffset - input.wheel * 44, 0.f, detailsLimit);
             Reflow();
         }
+        if (click && DoubleClick(hit, input)) return true;
         if (!click || !hit.enabled) return false;
         if (Playing() && hit.action == Action::Select)
         {

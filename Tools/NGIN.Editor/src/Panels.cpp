@@ -194,7 +194,7 @@ namespace NGIN::Editor
                         if (p.w > occupied + 112)
                         {
                             const auto camera = app.camera.orthographic ? "Orthographic" : "Perspective";
-                            const auto text = app.flying ? std::format("Fly   {:.1f} m/s", app.flightSpeed) :
+                            const auto text = app.flying ? std::string("Fly") :
                                 app.Playing() ? std::format("{}   /   {}", app.paused ? "Paused" : "Play",
                                                      app.Snapshot().tick) : std::string(camera);
                             Label(p.x + (app.camera.orthographic ? 238 : 168), p.y + 10, p.w - occupied, text,
@@ -677,15 +677,32 @@ namespace NGIN::Editor
             {
                 const auto x = float(c.box.x), y = float(c.box.y), a = float(c.box.width), b = float(c.box.height);
                 const auto cx = x + a / 2, cy = y + b / 2;
-                const bool over = c.enabled && app.inputHost == app.host && app.Hit(app.mouse).action == c.action &&
+                const bool over = c.enabled && app.inputHost == app.host && app.context.host < 0 && !app.PointerCaptured() &&
+                                  app.Hit(app.mouse).action == c.action &&
                                   c.box.Contains(app.mouse) && app.menu == Action::None && !app.palette.Active();
                 const auto ink = c.enabled ? (over ? White : Muted) : Ink(0x606660);
                 const auto accent = c.enabled ? Gold : Dim;
                 const auto caption = [&](std::string_view text, Color color, float size = 13) {
                     Label(x, cy - size * .72f, a, text, color, size, true, TextAlignment::Center);
                 };
+                // Place each mark on the same 18 dp grid, with its centre aligned
+                // to the current monitor rather than the primary display.
+                const auto ox = std::round(cx * app.scale) / app.scale;
+                const auto oy = std::round(cy * app.scale) / app.scale;
+                constexpr float weight = 1.7f;
                 const auto line = [&](float u, float v, float s, float t, Color color) {
-                    Stroke(cx + u, cy + v, cx + s, cy + t, color, 1.45f);
+                    Stroke(ox + u, oy + v, ox + s, oy + t, color, weight);
+                };
+                const auto arc = [&](float radius, float from, float to, Color color) {
+                    constexpr auto turn = std::numbers::pi_v<float> / 180.f;
+                    const int steps = std::max(1, int(std::ceil(std::abs(to - from) / 15.f)));
+                    for (int i = 0; i < steps; ++i)
+                    {
+                        const float a = std::lerp(from, to, float(i) / steps) * turn;
+                        const float b = std::lerp(from, to, float(i + 1) / steps) * turn;
+                        line(radius * std::cos(a), radius * std::sin(a),
+                             radius * std::cos(b), radius * std::sin(b), color);
+                    }
                 };
                 if (over) Box(x, y, a, b, Hover, 2);
                 auto icon = c.action;
@@ -770,13 +787,13 @@ namespace NGIN::Editor
                 case Action::Brush:
                 {
                     constexpr std::string_view brushes[]{"Raise", "Lower", "Grow", "Clear", "Biome", "Plant", "Move", "Erase"};
-                    if (app.land.brush == c.id) Box(x,y,a,b,Selected,2);
+                    if (c.enabled && app.land.brush == c.id) Box(x,y,a,b,Selected,2);
                     caption(brushes[c.id], app.land.brush == c.id ? accent : ink, 12);
                     break;
                 }
                 case Action::TerrainMode:
                     if (app.PaintInScene()) Box(x,y,a,b,Selected,2);
-                    caption("Scene brush", app.PaintInScene() ? accent : ink, 12);
+                    caption(app.landscapeSupported ? "Scene brush" : "Read only", app.PaintInScene() ? accent : ink, 12);
                     break;
                 case Action::MapOrigin: caption("Origin", ink, 12); break;
                 case Action::MapCamera: caption("Eye", ink, 12); break;
@@ -811,18 +828,24 @@ namespace NGIN::Editor
                     break;
                 }
                 case Action::Float:
-                    line(-6,-4,-1,-4,ink); line(-6,-4,-6,6,ink); line(-6,6,4,6,ink);
-                    line(4,6,4,1,ink); line(-1,1,6,-6,ink); line(1,-6,6,-6,ink); line(6,-6,6,-1,ink);
+                    Box(ox-7,oy-3,10,10,ink,1,weight);
+                    Box(ox-4,oy-8,12,12,over ? Hover : Rail);
+                    line(-1,1,7,-7,ink); line(0,-7,7,-7,ink); line(7,-7,7,0,ink);
                     break;
                 case Action::DockBack:
-                    line(-6,-5,-6,5,ink); line(-3,0,6,0,ink); line(-3,0,1,-4,ink); line(-3,0,1,4,ink);
+                    line(-7,-7,-7,7,ink); line(-4,0,7,0,ink); line(-4,0,1,-5,ink); line(-4,0,1,5,ink);
                     break;
                 case Action::Maximize:
-                    Box(cx - 5, cy - 5, 10, 10, ink, 0, 1.4f);
-                    if (app.desktop.windows[app.host].maximized >= 0) Box(cx - 2, cy - 2, 4, 4, ink);
+                    if (app.desktop.windows[app.host].maximized < 0) Box(ox-6,oy-6,12,12,ink,1,weight);
+                    else
+                    {
+                        line(-3,-4,-3,-7,ink); line(-3,-7,7,-7,ink);
+                        line(7,-7,7,3,ink); line(7,3,4,3,ink);
+                        Box(ox-7,oy-3,10,10,ink,1,weight);
+                    }
                     break;
                 case Action::Hide: case Action::ClearMesh: case Action::ClearFind:
-                    line(-4,-4,4,4,ink); line(4,-4,-4,4,ink); break;
+                    line(-5,-5,5,5,ink); line(5,-5,-5,5,ink); break;
                 case Action::Fold:
                     if (app.Scene().folded.Contains(c.id))
                     {
@@ -892,14 +915,16 @@ namespace NGIN::Editor
                     }
                     else if (c.id == 1)
                     {
-                        Box(cx-7,cy-7,14,14,color,7,1.5f);
-                        line(1,-7,7,-7,color); line(7,-7,5,-2,color);
+                        arc(7, -15, 235, color);
+                        line(-4,-6,-5,-1,color); line(-4,-6,1,-6,color);
+                        Box(ox-2,oy-2,4,4,color,2);
                     }
                     else
                     {
-                        Box(cx-7,cy+1,6,6,color,0,1.4f); Box(cx+2,cy-7,5,5,color,0,1.4f);
-                        line(-1,1,2,-2,color); line(-7,-6,-7,-2,color); line(6,2,6,6,color);
-                        line(-7,-6,-3,-6,color); line(6,6,2,6,color);
+                        line(-7,-7,7,-7,color); line(7,-7,7,7,color);
+                        line(-7,-7,-7,7,color); line(-7,7,7,7,color);
+                        Box(ox-7,oy+1,6,6,color);
+                        line(-1,1,4,-4,color); line(0,-4,4,-4,color); line(4,-4,4,0,color);
                     }
                     break;
                 }
@@ -910,9 +935,13 @@ namespace NGIN::Editor
                 case Action::Snap:
                 {
                     const auto color = app.snap ? Gold : ink;
-                    Box(cx-6,cy-7,12,14,color,6,2);
-                    Box(cx-8,cy-8,16,8,over ? Hover : Pane);
-                    for (int i : {-6,6}) { line(i,0,i,-4,color); line(i,-7,i,-6,color); }
+                    arc(7,0,180,color);
+                    arc(3,0,180,color);
+                    for (int s : {-1,1})
+                    {
+                        line(s*7,0,s*7,-7,color); line(s*3,0,s*3,-7,color);
+                        line(s*7,-7,s*3,-7,color); line(s*7,-3,s*3,-3,color);
+                    }
                     break;
                 }
                 case Action::Frame:
@@ -974,15 +1003,17 @@ namespace NGIN::Editor
                     }
                     break;
                 case Action::Reload:
-                case Action::Reset:
-                    for (int i = 0; i < 13; ++i)
+                    arc(7, 195, 335, ink); arc(7, 15, 155, ink);
+                    for (int s : {-1,1})
                     {
-                        const float t = -1.6f + .38f*i;
-                        Stroke(cx + 6*std::cos(t), cy + 6*std::sin(t),
-                               cx + 6*std::cos(t+.38f), cy + 6*std::sin(t+.38f), ink);
+                        line(s*6.5f,-s*3.f,s*6.5f,-s*8.f,ink);
+                        line(s*6.5f,-s*3.f,s*1.5f,-s*3.f,ink);
                     }
-                    Stroke(cx - 7, cy - 5, cx - 6, cy + 1, ink);
-                    Stroke(cx - 6, cy + 1, cx - 1, cy - 3, ink);
+                    break;
+                case Action::Reset:
+                    line(-8,-3,2,-3,ink); line(-8,-3,-3,-8,ink); line(-8,-3,-3,2,ink);
+                    line(2,-3,6,1,ink); line(6,1,6,3,ink);
+                    line(6,3,3,6,ink); line(3,6,-5,6,ink);
                     break;
                 case Action::Matrix:
                     Box(x, y, a, b, over ? Hover : Rail, 4);
@@ -1151,9 +1182,9 @@ namespace NGIN::Editor
                 const auto hover = app.Hit(app.mouse);
                 std::string_view tip = app.camera.orthographic ? "Pan   Right drag      Zoom   Wheel      Focus   F" :
                     app.previewAvailable ? (app.previewLit ?
-                        "Orbit   Right drag     Fly   Shift + Right     Focus   F     Edit mesh   F8" :
-                        "Orbit   Right drag     Fly   Shift + Right     Focus   F     Lit preview   F8") :
-                    "Orbit   Right drag     Fly   Shift + Right     Pan   Middle     Zoom   Wheel     Focus   F";
+                        "Fly   Right + WASD     Orbit   Shift + Right     Focus   F     Edit mesh   F8" :
+                        "Fly   Right + WASD     Orbit   Shift + Right     Focus   F     Lit preview   F8") :
+                    "Fly   Right + WASD     Orbit   Shift + Right     Pan   Middle     Zoom   Wheel     Focus   F";
                 switch (hover.action)
                 {
                 case Action::Palette: tip = "Search commands and shortcuts    F1    or    Ctrl Shift P"; break;
@@ -1189,7 +1220,7 @@ namespace NGIN::Editor
                 case Action::Fold: tip = "Show or hide children"; break;
                 case Action::Find: tip = "Filter this list by name or ID   Ctrl F"; break;
                 case Action::ClearFind: tip = "Clear the filter"; break;
-                case Action::Asset: tip = "Drag into Scene to place, or onto a hierarchy row or mesh field to assign"; break;
+                case Action::Asset: tip = "Double-click to inspect     Drag into Scene to place or onto a row to assign"; break;
                 case Action::AssetUse: tip = "Frame the next scene object using this mesh"; break;
                 case Action::Reimport: tip = "Preview project asset sources in memory   Ctrl Shift R"; break;
                 case Action::ReloadAssets: tip = "Restore the last cooked pack   Ctrl R"; break;
@@ -1209,8 +1240,8 @@ namespace NGIN::Editor
                 case Action::ClearMesh: tip = "Remove the mesh from this object"; break;
                 case Action::Rename: tip = "Rename   F2"; break;
                 case Action::Parent: if (hover.enabled) tip = "Detach from parent and keep world pose"; break;
-                case Action::Select: tip = "Ctrl click   Multiple selection      Drag onto a parent to reparent"; break;
-                case Action::Tab: tip = "Drag to rearrange      Drop on an edge to split      Ctrl drag to float"; break;
+                case Action::Select: tip = "Double-click to frame     Ctrl click to extend selection     Drag to reparent"; break;
+                case Action::Tab: tip = "Double-click to maximize or restore     Drag to rearrange     Ctrl drag to float"; break;
                 case Action::Hide: tip = "Close tab      Reopen from Window"; break;
                 case Action::Float: tip = "Open in a separate window"; break;
                 case Action::Maximize: tip = "Maximize or restore this group   Ctrl Space"; break;
@@ -1233,7 +1264,7 @@ namespace NGIN::Editor
                     tip = "Paint   Drag      Cancel stroke   Esc      Leave brush   B";
                 if (app.Naming()) tip = "Type a name      Enter   Apply      Esc   Cancel";
                 if (app.Searching() != Panel::Count) tip = "Enter   Select first match      Esc   Clear filter";
-                if (app.flying) tip = "Fly   WASD      Rise / fall   E Q      Speed   Wheel      Release Shift or right mouse to orbit";
+                if (app.flying) tip = "Fly   WASD      Rise / fall   E Q      Speed   Wheel      Release right mouse to stop";
                 if (app.Playing()) tip = "Arrows   Move      W S   Depth      Space   Pause      F6   Step      Esc   Stop";
                 if (app.Playing() && hover.action == Action::KeepPose)
                     tip = app.paused ? "Stop and apply only this local transform. Ctrl Z undoes it." :
@@ -1361,6 +1392,57 @@ namespace NGIN::Editor
                       sheet.count ? "Choose       Esc   Close" : "Esc   Close",Muted,12);
             }
 
+            void PointerOverlays()
+            {
+                if (app.host != app.inputHost) return;
+                const auto& menu = app.context;
+                if (menu.host == app.host)
+                {
+                    Layer();
+                    const auto b = menu.bounds;
+                    Box(b.x, b.y+2, b.w, b.h, Ink(0x080907,.7f), 5);
+                    Box(b.x, b.y, b.w, b.h, Pane, 4);
+                    Box(b.x, b.y, b.w, b.h, Line, 4, 1);
+                    for (int i = 0; i < int(menu.items.size()); ++i)
+                    {
+                        const auto r = menu.Row(i);
+                        const auto& item = menu.items[i];
+                        const bool active = menu.selected == i;
+                        if (active) Box(r.x, r.y, r.w, r.h, Selected, 3);
+                        const auto y = r.y + r.h*.5f - 9;
+                        const auto shortcut = item.shortcut.empty() ? 0.f : 54.f;
+                        Label(r.x+10,y,r.w-20-shortcut,item.label,active ? Gold : White,13);
+                        Label(r.x+r.w-10-shortcut,y+1,shortcut,item.shortcut,Muted,12,false,TextAlignment::End);
+                    }
+                    return;
+                }
+                if (app.palette.Active() || app.menu != Action::None || app.Prompt() || app.Dragging()) return;
+                if (app.speedHint > 0 && app.viewport.width)
+                {
+                    Layer();
+                    const auto x = float(app.viewport.x + app.viewport.width*.5) - 53;
+                    const auto y = float(app.viewport.y + app.viewport.height) - 45;
+                    Box(x,y,106,30,Ink(0x0d110f,.94f),4);
+                    Label(x,y+5,106,std::format("{:.1f} m/s", app.flightSpeed),Gold,13,true,TextAlignment::Center);
+                }
+                const auto& tip = app.tip;
+                if (tip.label.empty()) return;
+                Layer();
+                const auto keys = tip.shortcut.empty() ? 0.f : 14 + 7.f * tip.shortcut.size();
+                const auto width = std::min(w-8,20 + std::max(7.5f * tip.label.size()+keys, 6.7f * tip.reason.size()));
+                const auto height = tip.reason.empty() ? 30.f : 49.f;
+                const auto x = std::clamp(float(app.mouse.X()) - 18,4.f,w-width-4);
+                const auto below = std::min(float(tip.anchor.y+tip.anchor.height)+5,float(app.mouse.Y())+21);
+                const auto above = std::max(float(tip.anchor.y)-height-5,float(app.mouse.Y())-height-12);
+                const auto y = below + height <= h-4 ? below : std::max(4.f,above);
+                Box(x,y+2,width,height,Ink(0x080907,.7f),4);
+                Box(x,y,width,height,Base,3);
+                Box(x,y,width,height,Ink(0x51564e),3,1);
+                Label(x+10,y+6,width-20-keys,tip.label,White,12,true);
+                Label(x+width-10-keys,y+6,keys,tip.shortcut,Gold,12,false,TextAlignment::End);
+                if (!tip.reason.empty()) Label(x+10,y+25,width-20,tip.reason,Muted,12);
+            }
+
             void Popup()
             {
                 Layer();
@@ -1429,6 +1511,7 @@ namespace NGIN::Editor
             if (!c.popup) page.Button(c);
         if (app.menu != Action::None && app.menuHost == app.host) page.Popup();
         if (app.palette.Visible(app)) page.Commands();
+        page.PointerOverlays();
         if (app.draggingTab && app.drop.host == app.host)
         {
             page.Layer();
