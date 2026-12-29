@@ -70,6 +70,7 @@ namespace Meadow
 
     struct StreamStats
     {
+        std::uint64_t revision{};
         std::uint64_t surfaceBytes{}, grassTriangles{};
         std::uint64_t resident{}, peak{}, uploaded{}, peakUpload{}, draws{}, submitted{};
         unsigned pending{}, peakPending{}, loads{}, evictions{}, stale{}, denied{}, transitions{}, selected{},
@@ -83,6 +84,9 @@ namespace Meadow
         using Install = std::function<std::unique_ptr<TileStorage>(const TilePayload&)>;
         explicit TileStream(StreamSettings settings);
         ~TileStream();
+        // Compare geometry inputs only. Workers retain an immutable snapshot.
+        auto SetLandscape(const NGIN::Scene::Landscape& edits) -> bool;
+        auto Landscape() const -> std::shared_ptr<const NGIN::Scene::Landscape>;
         // Wait-free selection. A parent is always retained when children
         // are absent. First arrival and camera cuts may settle explicitly.
         auto Step(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool;

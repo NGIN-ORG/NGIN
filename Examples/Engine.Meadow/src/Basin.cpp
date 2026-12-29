@@ -14,6 +14,8 @@ namespace Meadow
     namespace
     {
         using V = NGIN::Math::Vector3F;
+        using NGIN::Scene::Biome;
+        using NGIN::Scene::Landscape;
         constexpr V Up{0, 1, 0};
         constexpr float Tau = 2 * std::numbers::pi_v<float>;
 
@@ -56,6 +58,11 @@ namespace Meadow
             const float u = Smooth(0, 1, x - i), v = Smooth(0, 1, z - j);
             auto at = [](int a, int b) { return float(Seed(a, b) >> 8) * (2.f / 16777216.f) - 1.f; };
             return std::lerp(std::lerp(at(i, j), at(i + 1, j), u), std::lerp(at(i, j + 1), at(i + 1, j + 1), u), v);
+        }
+
+        auto Edit(const Landscape* edits, float x, float z) -> NGIN::Scene::Surface
+        {
+            return edits ? edits->Sample(x, z) : NGIN::Scene::Surface{};
         }
 
         struct Valley
@@ -107,6 +114,11 @@ namespace Meadow
                 y += far * ((36 + 152 * range) * mountain * mountain + 22 * spur + 17);
                 return y;
             }
+
+            auto Height(float z, const Landscape* edits) const -> float
+            {
+                return Height(z) + Edit(edits, x, z).raise;
+            }
         };
 
         auto Path(float x, float z) -> float
@@ -122,10 +134,10 @@ namespace Meadow
                    (1 - Smooth(.47f, 1.43f, Path(x, z) + Noise(x * 1.6f, z * .87f) * .21f));
         }
 
-        auto Woods(const Valley& valley, float z, float y) -> float
+        auto Woods(const Valley& valley, float z, float y, NGIN::Scene::Surface edit = {}) -> float
         {
             const float x = valley.x, v = z - valley.river, d = std::abs(v) - valley.width;
-            if (y < .3f || d < 2 || (v < 0 && valley.wall > 3 && std::abs(d - valley.toe) < 4.4f))
+            if (edit.exclude || y < .3f || d < 2 || (v < 0 && valley.wall > 3 && std::abs(d - valley.toe) < 4.4f))
                 return 0;
             const float edge = Noise(.026f * x, .029f * z) + .43f * Noise(.081f * x, .077f * z);
             const float shelter = Noise(.0091f * x + .0022f * z, .011f * z - .0051f * x);
@@ -144,7 +156,9 @@ namespace Meadow
             }
             const float path = Path(x, z);
             stand *= std::max(Smooth(4, 9, path), Smooth(9, 24, std::abs(x + 72)));
-            return stand * Smooth(188, 135, y) * Smooth(2, 5, d);
+            if (edit.biome != Biome::Natural)
+                stand = std::lerp(stand, edit.biome == Biome::Meadow ? 0.f : .93f, edit.biomeWeight);
+            return std::min(1.f, stand * Smooth(188, 135, y) * Smooth(2, 5, d) * edit.cover);
         }
 
         auto Put(Model& m, V p, V n, V c, float u = 0, float v = 0, float wind = 0) -> unsigned
@@ -163,10 +177,10 @@ namespace Meadow
             float path, soil, density, shade, moss;
         };
 
-        auto Surface(const Valley& valley, float z, float y, float up) -> Habitat
+        auto Surface(const Valley& valley, float z, float y, float up, NGIN::Scene::Surface edit = {}) -> Habitat
         {
             const float x = valley.x;
-            const float path = Footfall(x, z), shade = Woods(valley, z, y);
+            const float path = Footfall(x, z), shade = Woods(valley, z, y, edit);
             const float moss = Noise(x * .13f, z * .09f);
             const float fall = Noise(x * .52f, z * .46f);
             const float bank = 1 - Smooth(.07f, 1.3f, y + .36f * moss);
@@ -176,7 +190,7 @@ namespace Meadow
             const float slope = Smooth(.44f, .77f, up + .08f * fall);
             const float vitality = std::clamp(.94f + .27f * moss + .16f * fall, .3f, 1.f);
             const float density = (1 - path) * (1 - .73f * humus) * altitude * slope * vitality;
-            return {path, soil, density, shade, moss};
+            return {path, soil, edit.exclude ? 0.f : std::min(1.f, density * edit.cover), shade, moss};
         }
 
         auto Turf(const Valley& valley, float z, float y, V normal, const Habitat& mix) -> V
@@ -209,6 +223,7 @@ namespace Meadow
         {
             GrassGrid& grid;
             bool chapel;
+            const Landscape* edits;
 
             auto GroundAt(float x, float z) const -> float
             {
@@ -304,10 +319,12 @@ namespace Meadow
                     const float z = zs[j];
                     if (count && z - column[count - 1].z < .05f)
                         continue;
-                    const float y = channel.Height(z);
-                    const V normal = Normal(
-                        V{west.Height(z) - east.Height(z), 1.3f, channel.Height(z - .65f) - channel.Height(z + .65f)});
-                    auto mix = Surface(channel, z, y, normal.Y());
+                    const auto edit = Edit(plot.edits, x, z);
+                    const float y = channel.Height(z) + edit.raise;
+                    const V normal =
+                        Normal(V{west.Height(z, plot.edits) - east.Height(z, plot.edits), 1.3f,
+                                 channel.Height(z - .65f, plot.edits) - channel.Height(z + .65f, plot.edits)});
+                    auto mix = Surface(channel, z, y, normal.Y(), edit);
                     if (plot.chapel && ChapelFootprint(x, z))
                         mix.density = 0;
                     const V tint = Turf(channel, z, y, normal, mix);
@@ -460,7 +477,7 @@ namespace Meadow
             }
         }
 
-        void Scree(const Tile& tile, Model& rock)
+        void Scree(const Tile& tile, Model& rock, const Landscape* edits)
         {
             if (tile.level > 2)
                 return;
@@ -474,9 +491,9 @@ namespace Meadow
                 const float z = channel.river - channel.width - channel.toe;
                 if (z < tile.z || z >= tile.z + tile.size || channel.wall < 5)
                     continue;
-                const float high = channel.Height(z - 3);
+                const float high = channel.Height(z - 3, edits);
                 const float reach = rng.Next(-.68f, .96f) + 1.2f * Noise(x * .16f, .7f);
-                const float low = channel.Height(z + 3);
+                const float low = channel.Height(z + 3, edits);
                 for (float y = low; y < high;)
                 {
                     const float h = std::min(high - y, .58f + 4.92f * std::pow(rng.Next(), 2.16f));
@@ -495,9 +512,9 @@ namespace Meadow
                         const float lip = bank.river - bank.width - bank.toe;
                         const float slope = (y - low) / (high - low);
                         float anchor = lip + std::lerp(2.6f, -1.7f, slope) + ledge;
-                        while (anchor > lip - 4 && bank.Height(anchor) < y + .33f)
+                        while (anchor > lip - 4 && bank.Height(anchor, edits) < y + .33f)
                             anchor -= .53f;
-                        if (bank.Height(anchor) >= y + .33f)
+                        if (bank.Height(anchor, edits) >= y + .33f && !Edit(edits, bank.x, anchor).exclude)
                         {
                             const float tilt = (Valley(bank.x + 1).river - Valley(bank.x - 1).river) * .5f;
                             const float moss = Smooth(-.05f, .79f, bed + .3f * slope);
@@ -525,8 +542,9 @@ namespace Meadow
                     const float r = .052f + 1.06f * std::pow(rng.Next(), 4.f);
                     if (tile.level && r < .34f)
                         continue;
-                    const float height = Valley(x).Height(z);
-                    if (height < -r)
+                    const auto edit = Edit(edits, x, z);
+                    const float height = Valley(x).Height(z) + edit.raise;
+                    if (height < -r || edit.exclude)
                         continue;
                     const V size{r, r * rng.Next(.55f, 1.03f), r * .84f};
                     Stone(rock, rng, V{x, height - .22f * r, z}, size, .12f, rng.Next(.49f, 1.07f),
@@ -535,7 +553,9 @@ namespace Meadow
                         for (int k = 0; k < 3; ++k)
                         {
                             const float a = x + .22f * k, b = z + rng.Next(-.3f, .3f), size = rng.Next(.04f, .16f);
-                            Stone(rock, rng, V{a, Valley(a).Height(b), b}, V{size, size * .58f, size * .71f}, 0, .73f);
+                            if (!Edit(edits, a, b).exclude)
+                                Stone(rock, rng, V{a, Valley(a).Height(b, edits), b}, V{size, size * .58f, size * .71f},
+                                      0, .73f);
                         }
                 }
             }
@@ -582,7 +602,8 @@ namespace Meadow
             }
         }
 
-        void Deadwood(Model& wood, Model& section, float x, float z, float angle, float span, float r)
+        void Deadwood(Model& wood, Model& section, float x, float z, float angle, float span, float r,
+                      const Landscape* edits)
         {
             const V along{std::cos(angle), 0, std::sin(angle)};
             const V side{-along.Z(), 0, along.X()};
@@ -591,9 +612,11 @@ namespace Meadow
                 // A convex fold can sit above its coarser triangle. Settle
                 // the log into both surfaces with the same world anchor.
                 const float i = 2 * std::floor(ax * .5f), j = 2 * std::floor(az * .5f);
-                const float parent = TriangleHeight(BasinHeight(i, j), BasinHeight(i + 2, j), BasinHeight(i + 2, j + 2),
-                                                    BasinHeight(i, j + 2), .5f * (ax - i), .5f * (az - j));
-                return V{ax, std::min(BasinHeight(ax, az), parent) + r * lift, az};
+                const Valley west(i), east(i + 2);
+                const float parent =
+                    TriangleHeight(west.Height(j, edits), east.Height(j, edits), east.Height(j + 2, edits),
+                                   west.Height(j + 2, edits), .5f * (ax - i), .5f * (az - j));
+                return V{ax, std::min(Valley(ax).Height(az, edits), parent) + r * lift, az};
             };
             const V a = anchor(-span * .5f, .48f), b = anchor(span * .5f, .31f);
             if (std::abs(a.Y() - b.Y()) > .52f * span || std::min(a.Y(), b.Y()) < .18f ||
@@ -612,24 +635,25 @@ namespace Meadow
         // One seeded patch per eight-metre cell, shared across tile levels.
         // Place stone clusters along a common fracture, with the loose
         // fragments retained only at walking distance.
-        void Patches(const Tile& tile, Model& rock, Model& wood, Model& section, bool chapel)
+        void Patches(const Tile& tile, Model& rock, Model& wood, Model& section, bool chapel, const Landscape* edits)
         {
             for (int i = 0; i < int(tile.size); i += 8)
                 for (int j = 0; j < int(tile.size); j += 8)
                 {
                     Dice rng{Seed(int(tile.x) + i, int(tile.z) + j) ^ 0xb134f98eu};
                     const float x = tile.x + i + rng.Next(.4f, 7.6f), z = tile.z + j + rng.Next(.4f, 7.6f);
-                    const float y = BasinHeight(x, z);
-                    if (y < 1.6f || Footfall(x, z) > .01f || (chapel && ChapelFootprint(x, z, 3.f)))
+                    const auto edit = Edit(edits, x, z);
+                    const float y = BasinHeight(x, z) + edit.raise;
+                    if (edit.exclude || y < 1.6f || Footfall(x, z) > .01f || (chapel && ChapelFootprint(x, z, 3.f)))
                         continue;
-                    const float woodiness = Woods(Valley(x), z, y);
+                    const float woodiness = Woods(Valley(x), z, y, edit);
                     const float ridge = Smooth(94, 177, y);
                     const float bed = Noise(.052f * x, .062f * z);
                     const float angle = rng.Next(0, Tau);
                     if (rng.Next() < .32f * woodiness)
                     {
                         const float span = rng.Next(1.7f, 4.4f);
-                        Deadwood(wood, section, x, z, angle, span, rng.Next(.12f, .29f));
+                        Deadwood(wood, section, x, z, angle, span, rng.Next(.12f, .29f), edits);
                         continue;
                     }
                     if (rng.Next() > .21f + .23f * woodiness + .35f * ridge + .19f * bed)
@@ -641,11 +665,11 @@ namespace Meadow
                     {
                         const float t = r * n * (n % 2 ? -.62f : .62f);
                         const float a = x + std::cos(angle) * t, b = z + std::sin(angle) * t;
-                        if (Footfall(a, b) > .1f)
+                        if (Footfall(a, b) > .1f || Edit(edits, a, b).exclude)
                             continue;
                         const float size = r * rng.Next(.72f, 1.13f) / (1 + .74f * n);
                         const float sy = size * rng.Next(.48f, 1.08f);
-                        const V p{a, BasinHeight(a, b) - .29f * sy, b};
+                        const V p{a, Valley(a).Height(b, edits) - .29f * sy, b};
                         const V scale{size, sy, size * rng.Next(.64f, 1.13f)};
                         Stone(rock, rng, p, scale, bed * .52f, rng.Next(.68f, 1.08f), moss);
                     }
@@ -653,9 +677,12 @@ namespace Meadow
             // The trail turns between a fallen alder and a mossy boulder.
             if (tile.x <= -66 && tile.x + tile.size > -66 && tile.z <= 84 && tile.z + tile.size > 84)
             {
-                Deadwood(wood, section, -66, 84, -.23f, 4.6f, .37f);
+                if (!Edit(edits, -66, 84).exclude)
+                    Deadwood(wood, section, -66, 84, -.23f, 4.6f, .37f, edits);
                 Dice rng{170819};
-                Stone(rock, rng, V{-67, BasinHeight(-67, 89.6f) - .15f, 89.6f}, V{.88f, .76f, .74f}, -.24f, .89f, .94f);
+                if (!Edit(edits, -67, 89.6f).exclude)
+                    Stone(rock, rng, V{-67, Valley(-67).Height(89.6f, edits) - .15f, 89.6f}, V{.88f, .76f, .74f},
+                          -.24f, .89f, .94f);
             }
         }
 
@@ -688,8 +715,9 @@ namespace Meadow
                     const float u = i + rng.Next(), v = j + rng.Next();
                     const float x = tile.x + u, z = tile.z + v, y = plot.GroundAt(u, v);
                     const float path = Footfall(x, z);
-                    const float shade = Woods(Valley(x), z, y);
-                    if (y < 1.6f || rng.Next() > .035f + shade * .12f + path * .84f ||
+                    const auto edit = Edit(plot.edits, x, z);
+                    const float shade = Woods(Valley(x), z, y, edit);
+                    if (y < 1.6f || edit.exclude || rng.Next() > .035f + shade * .12f + path * .84f ||
                         (plot.chapel && ChapelFootprint(x, z)))
                         continue;
                     const float r = rng.Next(.042f, .195f) * (1 - .68f * path);
@@ -826,18 +854,19 @@ namespace Meadow
                     if (y < .14f || y > 172)
                         continue;
                     const float x = u + tile.x, z = v + tile.z;
-                    if (plot.chapel && ChapelFootprint(x, z))
+                    const auto edit = Edit(plot.edits, x, z);
+                    if (edit.exclude || (plot.chapel && ChapelFootprint(x, z)))
                         continue;
                     const float patch = Noise(.29f * x, .37f * z);
                     const float path = Footfall(x, z);
                     const float slope = std::hypot(plot.GroundAt(u + .5f, v) - y, plot.GroundAt(u, v + .5f) - y);
                     if (path > .61f || slope > .45f)
                         continue;
-                    const float shade = Woods(Valley(x), z, y);
+                    const float shade = Woods(Valley(x), z, y, edit);
                     const float damp = std::max(1 - Smooth(0, 4, y), shade);
                     const float h = rng.Next(.36f, .71f) * (1 - .61f * path);
                     const V root{x, y - .017f, z};
-                    if (rng.Next() < .58f * Smooth(-.31f, .54f, patch) * (1 - .87f * damp))
+                    if (rng.Next() < .58f * Smooth(-.31f, .54f, patch) * (1 - .87f * damp) * edit.cover)
                     {
                         Blossom(flowers, rng, root, h);
                         if (patch > .17f)
@@ -846,7 +875,7 @@ namespace Meadow
                             Blossom(flowers, rng, V{a + tile.x, plot.GroundAt(a, b) - .017f, b + tile.z}, h * .76f);
                         }
                     }
-                    else if (rng.Next() < (.08f + .21f * damp) * Smooth(.32f, -.46f, patch))
+                    else if (rng.Next() < (.08f + .21f * damp) * Smooth(.32f, -.46f, patch) * edit.cover)
                     {
                         const float angle = rng.Next(0, Tau);
                         if (patch < -.21f && damp > .27f)
@@ -862,6 +891,14 @@ namespace Meadow
     auto BasinHeight(float x, float z) -> float
     {
         return Valley(x).Height(z);
+    }
+
+    auto BasinHeight(float x, float z, const Landscape& edits) -> float
+    {
+        const float i = std::floor(x), j = std::floor(z);
+        const Valley west(i), east(i + 1);
+        return TriangleHeight(west.Height(j, &edits), east.Height(j, &edits), east.Height(j + 1, &edits),
+                              west.Height(j + 1, &edits), x - i, z - j);
     }
 
     auto GrassDensity(float x, float z) -> float
@@ -880,9 +917,14 @@ namespace Meadow
 
     auto BasinWoods(float x, float z, float& height) -> float
     {
+        return BasinWoods(x, z, height, {});
+    }
+
+    auto BasinWoods(float x, float z, float& height, const NGIN::Scene::Surface& edit) -> float
+    {
         const Valley channel(x);
-        height = channel.Height(z);
-        return Woods(channel, z, height);
+        height = channel.Height(z) + edit.raise;
+        return Woods(channel, z, height, edit);
     }
 
     // Two 256-wide cutouts. Rasterise tapered blades in the same texture
@@ -925,7 +967,7 @@ namespace Meadow
             }
     }
 
-    void BuildBasin(const Tile& tile, Geometry& geometry, GrassGrid* grid, bool chapel)
+    void BuildBasin(const Tile& tile, Geometry& geometry, GrassGrid* grid, bool chapel, const Landscape* edits)
     {
         // Do not share PRNG state between jobs. A tile rebuilt after eviction
         // must agree with the original regardless of its neighbours' order.
@@ -939,18 +981,18 @@ namespace Meadow
         auto& soil = layer(115);
         auto& water = layer(117);
         GrassGrid local;
-        Plot plot{grid ? *grid : local, chapel};
+        Plot plot{grid ? *grid : local, chapel, edits};
         Ground(tile, soil, water, plot);
         if (water.indices.empty())
             geometry.models.pop_back();
         const auto firstDetail = geometry.models.size();
         auto& rock = layer(116);
-        Scree(tile, rock);
+        Scree(tile, rock, edits);
         if (tile.level <= 1)
         {
             auto& wood = layer(101);
             auto& section = layer(121);
-            Patches(tile, rock, wood, section, chapel);
+            Patches(tile, rock, wood, section, chapel, edits);
             if (!tile.level)
             {
                 auto& flowers = layer(107);

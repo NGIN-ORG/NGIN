@@ -7,6 +7,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -19,6 +20,25 @@ namespace Meadow
         constexpr std::uint64_t MiB = 1024 * 1024;
         constexpr auto UploadLimit = 12 * MiB;
         constexpr unsigned RootLevel = 5;
+        using Recipe = NGIN::Scene::Landscape;
+
+        // A page samples beyond its edge for normals, root flares, fallen
+        // branches and rocks. Compare the same ordered inputs that a worker
+        // consumes, including this apron on both sides of every tile seam.
+        struct Affects
+        {
+            Tile tile;
+
+            auto Intersects(float x, float z, float radius) const -> bool
+            {
+                constexpr float Margin = 16;
+                const float extent = radius + Margin;
+                return x + extent >= tile.x && x - extent <= tile.x + tile.size &&
+                       z + extent >= tile.z && z - extent <= tile.z + tile.size;
+            }
+            auto operator()(const NGIN::Scene::Stroke& s) const -> bool { return Intersects(s.x, s.z, s.radius); }
+            auto operator()(const NGIN::Scene::TreePlacement& t) const -> bool { return Intersects(t.x, t.z, 0); }
+        };
 
         auto Child(unsigned id) -> unsigned
         {
@@ -26,18 +46,29 @@ namespace Meadow
             return id + 3 * local + 1;
         }
 
-        auto Generate(Tile tile, unsigned id, StreamSettings settings) -> TilePayload
+        auto Generate(Tile tile, unsigned id, StreamSettings settings, const Recipe* recipe) -> TilePayload
         {
+            Recipe local;
+            if (recipe)
+            {
+                for (const auto& stroke : recipe->strokes)
+                    if (Affects{tile}(stroke))
+                        local.strokes.PushBack(stroke);
+                for (const auto& tree : recipe->trees)
+                    if (Affects{tile}(tree))
+                        local.trees.PushBack(tree);
+            }
+            const auto* edits = local.strokes.Size() || local.trees.Size() ? &local : nullptr;
             Geometry geometry;
             TilePayload data;
             data.area = tile;
             if (settings.grass > 0 && tile.level <= 3)
                 data.grass = std::make_unique<GrassGrid>();
-            BuildBasin(tile, geometry, data.grass.get(), settings.chapel);
+            BuildBasin(tile, geometry, data.grass.get(), settings.chapel, edits);
             if (id <= PerRoot * (settings.size == LandscapeSize::Sector ? 1u : 15u))
                 data.stems =
                     BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy,
-                                settings.chapel);
+                                settings.chapel, edits);
             std::size_t nv = 0, ni = 0;
             for (const auto& model : geometry.models)
             {
@@ -92,6 +123,7 @@ namespace Meadow
         {
             Tile tile{};
             std::unique_ptr<TileStorage> storage;
+            std::uint64_t revision{};
             std::uint64_t bytes{};
             unsigned request{}, lastUse{}, deniedUntil{}, stems{};
             float error{}, mix{}, target{};
@@ -102,6 +134,7 @@ namespace Meadow
         {
             std::atomic<bool> ready{};
             unsigned id{};
+            std::uint64_t revision{};
             TilePayload result{};
             std::exception_ptr failure;
         };
@@ -122,6 +155,7 @@ namespace Meadow
     struct TileStream::Impl
     {
         StreamSettings settings;
+        std::shared_ptr<const Recipe> recipe;
         unsigned roots{}, tick{};
         StreamStats stats;
         std::vector<Page> pages;
@@ -158,6 +192,48 @@ namespace Meadow
                         page.tile = {(x - nx * .5f) * 1024, (z - nz * .5f) * 1024, 1024, RootLevel};
                         page.pinned = true;
                     }
+        }
+
+        auto SetLandscape(const Recipe& edits) -> bool
+        {
+            const Recipe empty;
+            const auto& previous = recipe ? *recipe : empty;
+            if (std::ranges::equal(previous.strokes, edits.strokes) && std::ranges::equal(previous.trees, edits.trees))
+                return false;
+            if (!edits.Valid())
+                throw std::runtime_error("Invalid landscape edits");
+            if (settings.size == LandscapeSize::Stress)
+                throw std::runtime_error(
+                    "The synthetic stress population is fixed. Use --world reach for landscape edits.");
+
+            auto next = std::make_shared<Recipe>();
+            next->strokes = edits.strokes;
+            next->trees = edits.trees;
+            ++stats.revision;
+            draws.clear();
+            for (auto& p : pages)
+            {
+                if (!p.storage && !p.pending && !p.deniedUntil)
+                    continue;
+                auto relevant = std::views::filter(Affects{p.tile});
+                if (std::ranges::equal(previous.strokes | relevant, edits.strokes | relevant) &&
+                    std::ranges::equal(previous.trees | relevant, edits.trees | relevant))
+                    continue;
+                p.revision = stats.revision;
+                p.deniedUntil = 0;
+                if (p.storage)
+                {
+                    if (p.pinned)
+                        stats.logical -= p.stems;
+                    stats.resident -= p.bytes;
+                    p.storage.reset();
+                    p.mix = 0;
+                }
+            }
+            std::erase_if(resident, [&](unsigned id) { return !pages[id].storage; });
+            stats.pages = unsigned(resident.size());
+            recipe = std::move(next);
+            return true;
         }
 
         // Screen error is estimated from the cell spacing projected at
@@ -233,19 +309,27 @@ namespace Meadow
             return true;
         }
 
-        void Work(const Install& install)
+        auto Work(const Install& install) -> bool
         {
             std::uint64_t sent = 0;
             unsigned uploads = 0;
+            bool retry = false;
             for (auto& job : jobs)
             {
                 if (!job.id || !job.ready.load(std::memory_order_acquire))
                     continue;
-                if (job.failure)
-                    std::rethrow_exception(job.failure);
                 auto& p = pages[job.id];
                 const auto bytes = job.result.Bytes();
-                if (p.request != tick)
+                if (job.revision != p.revision)
+                {
+                    // This request was pending during Plan. Queue the new
+                    // version on the next step before reporting settlement.
+                    retry |= p.request == tick;
+                    ++stats.stale;
+                }
+                else if (job.failure)
+                    std::rethrow_exception(job.failure);
+                else if (p.request != tick)
                     ++stats.stale;
                 else if (uploads && (sent + bytes > UploadLimit || uploads >= 6))
                     continue;
@@ -273,6 +357,7 @@ namespace Meadow
                     ++stats.denied;
                 }
                 job.result = {};
+                job.failure = {};
                 job.ready.store(false, std::memory_order_relaxed);
                 job.id = 0;
                 p.pending = false;
@@ -294,12 +379,14 @@ namespace Meadow
                 job.id = requests[next++].id;
                 auto& p = pages[job.id];
                 p.pending = true;
+                job.revision = p.revision;
                 ++stats.pending;
                 stats.peakPending = std::max(stats.peakPending, stats.pending);
-                if (!workers.Execute(NGIN::Execution::WorkItem([&job, tile = p.tile, config = settings]() noexcept {
+                if (!workers.Execute(NGIN::Execution::WorkItem([&job, tile = p.tile, config = settings,
+                                                               snapshot = recipe]() noexcept {
                         try
                         {
-                            job.result = Generate(tile, job.id, config);
+                            job.result = Generate(tile, job.id, config, snapshot.get());
                         }
                         catch (...)
                         {
@@ -309,6 +396,7 @@ namespace Meadow
                     })))
                     throw std::runtime_error("Landscape queue unavailable");
             }
+            return retry;
         }
 
         void Select(unsigned id, float lower, float upper, float delta)
@@ -360,12 +448,14 @@ namespace Meadow
             requests.clear();
             std::vector<StreamEye> eyes(views.begin(), views.end());
             for (auto& view : eyes)
-                view.eye[1] -= std::max(0.f, BasinHeight(view.eye[0], view.eye[2]));
+                view.eye[1] -= std::max(0.f, recipe && recipe->strokes.Size()
+                                                  ? BasinHeight(view.eye[0], view.eye[2], *recipe)
+                                                  : BasinHeight(view.eye[0], view.eye[2]));
             for (unsigned i = 0; i < roots; ++i)
                 Plan(1 + i * PerRoot, eyes, 1e9f);
             for (auto id : horizon)
                 Plan(id, eyes, 1e9f);
-            Work(install);
+            const bool retry = Work(install);
             draws.clear();
             stats.fallback = stats.transitions = 0;
             stats.levels = {};
@@ -383,7 +473,7 @@ namespace Meadow
                 Select(1 + i * PerRoot, 0, 1, settle ? 1.f : std::clamp(dt * 3.5f, 0.f, .125f));
             stats.selected = unsigned(draws.size());
             stats.peakFallback = std::max(stats.fallback, stats.peakFallback);
-            return stats.pending == 0 && requests.empty();
+            return !retry && stats.pending == 0 && requests.empty();
         }
     };
 
@@ -391,6 +481,14 @@ namespace Meadow
     {
     }
     TileStream::~TileStream() = default;
+    auto TileStream::SetLandscape(const NGIN::Scene::Landscape& edits) -> bool
+    {
+        return m_impl->SetLandscape(edits);
+    }
+    auto TileStream::Landscape() const -> std::shared_ptr<const NGIN::Scene::Landscape>
+    {
+        return m_impl->recipe;
+    }
     auto TileStream::Step(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool
     {
         return m_impl->Update(views, dt, install, settle);

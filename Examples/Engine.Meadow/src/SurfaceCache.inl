@@ -46,7 +46,8 @@ namespace
         }
     };
 
-    auto PrepareRays(RayScene scene, std::array<int, 2> cell, bool landscape, bool stress, bool chapel, bool hardware)
+    auto PrepareRays(RayScene scene, std::array<int, 2> cell, bool landscape, bool stress, bool chapel, bool hardware,
+                     std::shared_ptr<const NGIN::Scene::Landscape> edits = {})
         -> RayScene
     {
         if (landscape)
@@ -58,13 +59,13 @@ namespace
                 {
                     Tile tile{32.f * (cell[0] + i), 32.f * (cell[1] + j), 32, 1};
                     Geometry geometry;
-                    BuildBasin(tile, geometry, nullptr, chapel);
+                    BuildBasin(tile, geometry, nullptr, chapel, edits.get());
                     std::erase_if(geometry.models, [](const Model& m) { return m.id == 117; });
                     geometry.models.reserve(geometry.models.size() + 2);
                     auto& bark = geometry.models.emplace_back();
                     auto& crown = geometry.models.emplace_back();
                     bark.worldSpace = crown.worldSpace = true;
-                    BuildCanopyProxy(tile, bark, crown, stress, chapel);
+                    BuildCanopyProxy(tile, bark, crown, stress, chapel, edits.get());
                     scene.Append(geometry);
                 }
         }
@@ -115,6 +116,7 @@ namespace
         std::unique_ptr<RayRegion> rays;
         std::array<int, 2> loading{};
         std::future<RayScene> pending;
+        std::shared_ptr<const NGIN::Scene::Landscape> recipe, pendingRecipe;
         Lighting prior{};
 
         SurfaceCache(G::Device& device, const Lighting& settings)
@@ -227,8 +229,16 @@ namespace
                                 .label = "Resolve surface light"});
         }
 
-        void Prepare(const RayScene& architecture, const StreamSettings* world, const Frame& f, unsigned w, unsigned h)
+        void Prepare(const RayScene& architecture, const StreamSettings* world, const Frame& f, unsigned w, unsigned h,
+                     const std::shared_ptr<const NGIN::Scene::Landscape>& edits)
         {
+            if (recipe != edits)
+            {
+                recipe = edits;
+                rays.reset();
+                generation = 0;
+                haveHits = false;
+            }
             if (!screen || screen->width != w || screen->height != h)
             {
                 screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step);
@@ -241,7 +251,7 @@ namespace
             if (pending.valid() && pending.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
             {
                 auto data = pending.get();
-                if (loading == cell)
+                if (loading == cell && pendingRecipe == recipe)
                 {
                     // Adjacent regions overlap by two cells. Keep compatible
                     // world-space history there instead of flashing the whole
@@ -254,15 +264,16 @@ namespace
             }
             if (!rays || (f.settle && cell != rays->cell))
             {
-                auto data = PrepareRays(architecture, cell, world != nullptr, stress, chapel, hardware);
+                auto data = PrepareRays(architecture, cell, world != nullptr, stress, chapel, hardware, recipe);
                 rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
                 regionChanged = true;
             }
             if (cell != rays->cell && !pending.valid())
             {
                 loading = cell;
-                pending =
-                    std::async(std::launch::async, PrepareRays, architecture, cell, true, stress, chapel, hardware);
+                pendingRecipe = recipe;
+                pending = std::async(std::launch::async, PrepareRays, architecture, cell, true, stress, chapel,
+                                     hardware, pendingRecipe);
             }
         }
 

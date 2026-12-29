@@ -156,7 +156,7 @@ namespace
         std::vector<Row> masks;
         std::array<StreamEye, 2> views{};
         unsigned viewCount{1};
-        bool first{true}, settling{};
+        bool first{true}, settling{}, refresh{};
         float previous{}, delta{};
         bool cull{true};
 
@@ -288,11 +288,11 @@ namespace
             views[1] = {frame.secondEye, views[0].pixelsPerRadian};
             delta = std::max(.004f, std::abs(frame.seconds - previous));
             previous = frame.seconds;
-            settling = first || frame.settle;
+            settling = first || frame.settle || refresh;
             if (!settling)
                 return;
-            // Do the initial upload in bounded batches. Interactive frame
-            // updates below never block on a CPU worker.
+            // Settle initial coverage and edited pages in bounded batches.
+            // Never display adjacent pages from different terrain recipes.
             const auto start = std::chrono::steady_clock::now();
             for (;;)
             {
@@ -317,6 +317,7 @@ namespace
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             first = false;
+            refresh = false;
         }
 
         void Update(G::CommandRecorder& cmd, Slot& slot)

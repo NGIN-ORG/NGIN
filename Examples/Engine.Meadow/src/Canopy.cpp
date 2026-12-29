@@ -17,6 +17,8 @@ namespace Meadow
     namespace
     {
         using V = NGIN::Math::Vector3F;
+        using NGIN::Scene::Biome;
+        using NGIN::Scene::Landscape;
         constexpr V Up{0, 1, 0};
         constexpr float Tau = 2 * std::numbers::pi_v<float>;
 
@@ -56,9 +58,11 @@ namespace Meadow
         {
             float x, y, z;
             unsigned key, count;
+            Biome biome{Biome::Natural};
+            float scale{1};
         };
 
-        auto Sample(int i, int j, bool stress, bool chapel) -> Site
+        auto Sample(int i, int j, bool stress, bool chapel, const Landscape* edits) -> Site
         {
             const auto key = Mix(unsigned(i) * 0x5bc80b93u ^ unsigned(j) * 0x79a653d1u ^ 0x75fb677eu);
             Dice random{key};
@@ -67,9 +71,31 @@ namespace Meadow
                 return {};
             if (stress)
                 return {x, BasinHeight(x, z), z, key, LoadCount(i, j)};
+            const auto edit = edits ? edits->Sample(x, z) : NGIN::Scene::Surface{};
+            if (edit.exclude)
+                return {};
             float y{};
-            const auto occupied = random.Roll() < BasinWoods(x, z, y);
-            return {x, y, z, key, unsigned(occupied)};
+            const auto occupied = random.Roll() < BasinWoods(x, z, y, edit);
+            const auto biome = random.Roll() < edit.biomeWeight ? edit.biome : Biome::Natural;
+            return {x, y, z, key, unsigned(occupied), biome};
+        }
+
+        // The same half-open owner is used by every raster LOD and the ray
+        // scene. Identity, not position or stroke order, seeds the silhouette.
+        template <class Visit> void Planted(const Tile& tile, const Landscape* edits, Visit visit)
+        {
+            if (!edits)
+                return;
+            for (const auto& t : edits->trees)
+            {
+                if (t.x < tile.x || t.x >= tile.x + tile.size || t.z < tile.z || t.z >= tile.z + tile.size)
+                    continue;
+                const auto key = Mix(unsigned(t.id) ^ Mix(unsigned(t.id >> 32) + 0x7ad23f59u));
+                const auto biome = t.species == NGIN::Scene::Tree::Spruce ? Biome::Spruce
+                                   : t.species == NGIN::Scene::Tree::Birch ? Biome::Birch
+                                                                           : Biome::Autumn;
+                visit(Site{t.x, BasinHeight(t.x, t.z, *edits), t.z, key, 1, biome, t.scale});
+            }
         }
 
         auto Unit(V v) -> V
@@ -122,7 +148,8 @@ namespace Meadow
         {
             Oak,
             Alder,
-            Poplar
+            Poplar,
+            Spruce
         };
 
         struct Tree
@@ -140,15 +167,29 @@ namespace Meadow
             // Long, pale riparian crowns, open grown oaks and slimmer dark
             // columnar trees on high ground. Mix individuals within a stand.
             const float habit = d.Roll() + std::clamp(y * .0028f, 0.f, .38f);
-            const bool pale = habit < .28f, narrow = habit > .92f;
+            const bool spruce = site.biome == Biome::Spruce, birch = site.biome == Biome::Birch,
+                       maple = site.biome == Biome::Autumn;
+            const bool pale = birch || (!spruce && !maple && habit < .28f);
+            const bool narrow = spruce || (!maple && !birch && habit > .92f);
             const float age = d.Roll();
-            const float h = stress ? d.Roll(6.7f, 9.1f) : (3.4f + 9.8f * std::sqrt(age)) * (narrow ? 1.18f : 1.f);
+            const float h =
+                stress ? d.Roll(6.7f, 9.1f) : (3.4f + 9.8f * std::sqrt(age)) * (narrow ? 1.18f : 1.f) * site.scale;
             const float r = stress ? 3.7f : h * d.Roll(.33f, .49f) * (narrow ? .56f : pale ? .78f : 1);
-            const auto species = narrow ? Species::Poplar : pale ? Species::Alder : Species::Oak;
-            const V color = narrow ? V{.63f, .73f, 1.04f} : pale ? V{1.15f, 1.03f, 1.39f} : V{.88f, .92f, .97f};
+            const auto species = spruce   ? Species::Spruce
+                                 : narrow ? Species::Poplar
+                                 : pale   ? Species::Alder
+                                          : Species::Oak;
+            const V color = maple    ? V{4.8f, .61f, .45f}
+                            : spruce ? V{.44f, .61f, .91f}
+                            : narrow ? V{.63f, .73f, 1.04f}
+                            : pale   ? V{1.15f, 1.03f, 1.39f}
+                                     : V{.88f, .92f, .97f};
             const auto tint = color * d.Roll(.70f, 1.16f);
             const auto turn = d.Roll(0, Tau);
-            const V bark = pale ? V{.37f, .34f, .29f} : narrow ? V{.55f, .52f, .58f} : V{.37f, .30f, .26f};
+            const V bark = birch    ? V{1.54f, 1.51f, 1.44f}
+                           : pale   ? V{.37f, .34f, .29f}
+                           : narrow ? V{.55f, .52f, .58f}
+                                    : V{.37f, .30f, .26f};
             const V lean = Axis(turn) * (r * d.Roll(.08f, .28f));
             return {V{site.x, y - .21f, site.z}, tint, bark, lean, h, r, turn, age, species, site.key};
         }
@@ -307,7 +348,7 @@ namespace Meadow
             }
         }
 
-        void Mature(Stand& meshes, const Tree& tree, bool close)
+        void Mature(Stand& meshes, const Tree& tree, bool close, const Landscape* edits)
         {
             const auto& [root, tint, bark, lean, h, r, turn, age, species, key] = tree;
             const bool oak = species == Species::Oak, alder = species == Species::Alder;
@@ -344,6 +385,9 @@ namespace Meadow
             }
             if (close)
             {
+                auto ground = [edits](V p) {
+                    return BasinHeight(p.X(), p.Z()) + (edits ? edits->Sample(p.X(), p.Z()).raise : 0.f);
+                };
                 // Root flares bend down to the actual slope. Older trees
                 // throw more and wider buttresses, sometimes with a spur.
                 Dice roots{Mix(key + 2971)};
@@ -354,19 +398,39 @@ namespace Meadow
                     const V side = NGIN::Math::Cross(Up, axis);
                     const float length = radius * roots.Roll(4.f, 7.8f);
                     const auto mid = root + axis * (length * .42f) + side * (radius * roots.Roll(-.64f, .64f));
-                    const auto elbow = V{mid.X(), BasinHeight(mid.X(), mid.Z()) + radius * .42f, mid.Z()};
+                    const auto elbow = V{mid.X(), ground(mid) + radius * .42f, mid.Z()};
                     auto tip = root + axis * length;
-                    tip = V{tip.X(), BasinHeight(tip.X(), tip.Z()) - .08f, tip.Z()};
+                    tip = V{tip.X(), ground(tip) - .08f, tip.Z()};
                     const auto collar = root + Up * (.21f + radius * roots.Roll(1.87f, 3.8f));
                     Limb(wood, collar, elbow, tip, side, bark * .78f, radius * roots.Roll(.62f, .98f), radius * .13f,
                          4);
                     if (roots.Roll() < age)
                     {
                         auto end = tip + side * (radius * roots.Roll(1.31f, 2.77f));
-                        end = V{end.X(), BasinHeight(end.X(), end.Z()) - .05f, end.Z()};
+                        end = V{end.X(), ground(end) - .05f, end.Z()};
                         Shoot(wood, elbow, end, bark * .69f, radius * .35f);
                     }
                 }
+            }
+
+            // Tapered, descending whorls share the spray atlas with the
+            // broadleaf species. Both detail levels use the same axes.
+            if (species == Species::Spruce)
+            {
+                Dice d{Mix(key + 1779)};
+                Stem(wood, center(.80f), center(.98f), Axis(turn), bark, radius * .18f, .008f, 4);
+                for (unsigned j = 0; j < 52; ++j)
+                {
+                    const auto axis = Axis(turn + j * 2.4f + d.Roll(-.24f, .24f));
+                    const float t = .19f + .78f * j / 51.f;
+                    const float span = r * (1.14f - t) * d.Roll(.78f, 1.21f);
+                    const auto base = center(t);
+                    const auto shoot = (axis - Up * d.Roll(.04f, .29f)) * span;
+                    Bough(meshes.fronds, d, base, shoot, span * 1.16f, tint, close);
+                    if (close)
+                        Shoot(wood, base, base + shoot * .75f, bark, radius * .19f);
+                }
+                return;
             }
 
             // Oak limbs sweep out horizontally. Alder branches hang over
@@ -572,49 +636,54 @@ namespace Meadow
         }
     } // namespace
 
-    auto CountStems(const Tile& tile, bool stress, bool chapel) -> unsigned
+    auto CountStems(const Tile& tile, bool stress, bool chapel, const Landscape* edits) -> unsigned
     {
         const int x0 = int(tile.x) / 4, z0 = int(tile.z) / 4, width = int(tile.size) / 4;
         unsigned total = 0;
         for (int z = 0; z < width; ++z)
             for (int x = 0; x < width; ++x)
-                total += stress && !chapel ? LoadCount(x0 + x, z0 + z) : Sample(x0 + x, z0 + z, stress, chapel).count;
+                total += stress && !chapel && !edits ? LoadCount(x0 + x, z0 + z)
+                                                     : Sample(x0 + x, z0 + z, stress, chapel, edits).count;
+        Planted(tile, edits, [&](const Site&) { ++total; });
         return total;
     }
 
     // One static proxy per occupied planting cell. Preserve the gaps that let
     // indirect light through the fringe, even in the synthetic stress world.
-    void BuildCanopyProxy(const Tile& tile, Model& trunks, Model& crowns, bool stress, bool chapel)
+    void BuildCanopyProxy(const Tile& tile, Model& trunks, Model& crowns, bool stress, bool chapel,
+                          const Landscape* edits)
     {
         constexpr V leaves{.07f, .18f, .04f};
+        auto add = [&](const Tree& tree) {
+            const float h = tree.height;
+            const auto centre = tree.root + Up * (h * .66f) + tree.lean * .43f;
+            Stem(trunks, tree.root, centre, V{1, 0, 0}, V{.115f, .09f, .067f}, .022f * h, .007f * h, 4);
+            const auto top = VertexAt(crowns, centre + Up * (.34f * h), Up, leaves, 0, 0);
+            const auto bottom = VertexAt(crowns, centre - Up * (.31f * h), Up * -1.f, leaves, 0, 0);
+            for (unsigned j = 0; j < 4; ++j)
+            {
+                const auto axis = Axis(tree.turn + .25f * Tau * j);
+                VertexAt(crowns, centre + axis * (tree.radius * .7f), axis, leaves, 0, 0);
+            }
+            for (unsigned j = 0; j < 4; ++j)
+            {
+                const unsigned a = top + 2 + j, b = top + 2 + (j + 1) % 4;
+                crowns.indices.insert(crowns.indices.end(), {top, b, a, bottom, a, b});
+            }
+        };
         const int x0 = int(tile.x) / 4, z0 = int(tile.z) / 4, width = int(tile.size) / 4;
         for (int z = 0; z < width; ++z)
             for (int x = 0; x < width; ++x)
             {
-                const auto site = Sample(x0 + x, z0 + z, stress, chapel);
-                if (!site.count)
-                    continue;
-                const auto tree = Sapling(site, stress);
-                const float h = tree.height;
-                const auto centre = tree.root + Up * (h * .66f) + tree.lean * .43f;
-                Stem(trunks, tree.root, centre, V{1, 0, 0}, V{.115f, .09f, .067f}, .022f * h, .007f * h, 4);
-                const auto top = VertexAt(crowns, centre + Up * (.34f * h), Up, leaves, 0, 0);
-                const auto bottom = VertexAt(crowns, centre - Up * (.31f * h), Up * -1.f, leaves, 0, 0);
-                for (unsigned j = 0; j < 4; ++j)
-                {
-                    const auto axis = Axis(tree.turn + .25f * Tau * j);
-                    VertexAt(crowns, centre + axis * (tree.radius * .7f), axis, leaves, 0, 0);
-                }
-                for (unsigned j = 0; j < 4; ++j)
-                {
-                    const unsigned a = top + 2 + j, b = top + 2 + (j + 1) % 4;
-                    crowns.indices.insert(crowns.indices.end(), {top, b, a, bottom, a, b});
-                }
+                const auto site = Sample(x0 + x, z0 + z, stress, chapel, edits);
+                if (site.count)
+                    add(Sapling(site, stress));
             }
+        Planted(tile, edits, [&](const Site& site) { add(Sapling(site, false)); });
     }
 
-    auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress, CanopyStats* stats, bool chapel)
-        -> unsigned
+    auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress, CanopyStats* stats, bool chapel,
+                     const Landscape* edits) -> unsigned
     {
         Stand meshes;
         CanopyStats counters;
@@ -637,7 +706,7 @@ namespace Meadow
                 for (int j = 0; j < group; ++j)
                     for (int i = 0; i < group; ++i)
                     {
-                        const auto site = Sample(x0 + x + i, z0 + z + j, stress, chapel);
+                        const auto site = Sample(x0 + x + i, z0 + z + j, stress, chapel, edits);
                         if (!site.count)
                             continue;
                         total += site.count;
@@ -650,7 +719,7 @@ namespace Meadow
                         const auto tree = Sapling(site, stress);
                         if (!stress && tile.level < 2)
                         {
-                            Mature(meshes, tree, tile.level == 0);
+                            Mature(meshes, tree, tile.level == 0, edits);
                             ++counters.individual;
                             continue;
                         }
@@ -672,6 +741,22 @@ namespace Meadow
                     ++counters.proxies;
                 }
             }
+        Planted(tile, edits, [&](const Site& site) {
+            const auto tree = Sapling(site, false);
+            ++total;
+            if (tile.level < 2)
+            {
+                Mature(meshes, tree, tile.level == 0, edits);
+                ++counters.individual;
+            }
+            else
+            {
+                Envelope bounds;
+                bounds.Insert(tree);
+                Proxy(meshes.crown, bounds, mode, tile.size / 32);
+                ++counters.proxies;
+            }
+        });
         meshes.Append(geometry);
         if (stats)
             *stats = counters;

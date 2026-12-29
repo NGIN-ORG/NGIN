@@ -66,6 +66,7 @@ namespace Meadow
             float x{}, z{}, altitude{1.62f}, yaw{}, pitch{-.13f};
             unsigned overlay{};
             StreamSettings stream{};
+            const Landscape* edits{};
             auto Large() const -> bool { return stream.size != LandscapeSize::Sector; }
             auto Duration() const -> unsigned { return world ? 90u : FlightSeconds; }
             auto LimitX() const -> float { return !world ? 127.f : Large() ? 1535.f : 511.f; }
@@ -76,6 +77,8 @@ namespace Meadow
                     return 0;
                 if (stream.chapel && ChapelFootprint(px, pz))
                     return ChapelY;
+                if (edits)
+                    return std::max(0.f, BasinHeight(px, pz, *edits));
                 return std::max(0.f, world ? BasinHeight(px, pz) : RavineGround(px, pz));
             }
             auto Camera(float at) const -> NGIN::Scene::CameraKey
@@ -96,7 +99,10 @@ namespace Meadow
                         return {0, -11.2f, 1.6f, -1.05f, 1.623f, .157f, 1.15f};
                     return {0, 9.7f, 1.53f, -.5f, -1.55334f, .192f, 1.15f};
                 }
-                return world ? BasinCamera(shot, at, Large()) : RavineCamera(shot, at);
+                auto pose = world ? BasinCamera(shot, at, Large()) : RavineCamera(shot, at);
+                if (edits && edits->strokes.Size())
+                    pose.y += Floor(pose.x, pose.z) - std::max(0.f, BasinHeight(pose.x, pose.z));
+                return pose;
             }
         };
 
@@ -1119,6 +1125,8 @@ namespace Meadow
                const Pack& pack, const Landscape& landscape)
     {
         auto options = Parse(argc, argv, directory);
+        if (options.world && options.stream.authored)
+            options.edits = &landscape;
         auto valley = options.weather.ravine && !options.world && !options.sponza ? RavineObjects() : Snapshot{};
         const auto& objects = options.weather.ravine && !(options.world && options.stream.authored) ? valley : snapshot;
         auto gpu = Device(options);
@@ -1149,6 +1157,8 @@ namespace Meadow
         else
             renderer.Load(options.weather.ravine ? LoadRavine(directory / "trees.bin")
                                                  : LoadGeometry(directory / "trees.bin"));
+        if (options.edits)
+            renderer.SetLandscape(landscape);
         renderer.SetLighting(options.lighting);
         std::cout << (options.sponza           ? "Sponza | "
                       : options.stream.chapel  ? "Chapel | "

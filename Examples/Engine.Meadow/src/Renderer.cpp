@@ -865,7 +865,8 @@ namespace Meadow
             {
                 if (!cache)
                     cache = std::make_unique<SurfaceCache>(device, lighting);
-                cache->Prepare(architecture, tiles ? &tiles->settings : nullptr, frame, width, height);
+                cache->Prepare(architecture, tiles ? &tiles->settings : nullptr, frame, width, height,
+                               tiles ? tiles->stream.Landscape() : nullptr);
             }
             else
                 cache.reset();
@@ -1083,6 +1084,18 @@ namespace Meadow
              settings.bounces != r.lighting.bounces))
             r.tiles->history.reset();
         r.lighting = settings;
+    }
+
+    void Renderer::SetLandscape(const NGIN::Scene::Landscape& edits)
+    {
+        auto& world = m_impl->tiles;
+        if (!world || !world->settings.authored)
+            throw std::runtime_error("Landscape edits require an authored streamed world");
+        if (world->stream.SetLandscape(edits))
+        {
+            world->refresh = true;
+            world->history.reset();
+        }
     }
 
     void Renderer::OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings, const Geometry* extra)

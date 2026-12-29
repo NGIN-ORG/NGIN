@@ -69,6 +69,7 @@ namespace Meadow
         void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings,
                        const Geometry* extra = nullptr);
         void SetLighting(const Lighting&);
+        void SetLandscape(const NGIN::Scene::Landscape&);
         void ReplaceArchitecture(const Geometry&);
         [[nodiscard]] auto Streaming() const -> StreamStats;
         // The host enables and drains device timestamps. Points refer to the
