@@ -65,7 +65,9 @@ float3 Incident(float3 p,float3 d,inout uint seed)
             lighting+=saturate(dot(n,Sun))*SunlightColor()*(1-.57*Overcast())*exp2(-CrownDepth(p,Sun,sunDistance));
         total+=throughput*lighting;
 #ifndef PIXEL_REFERENCE
-        if(bounce==0 && settings[0].reuse.x)
+        // Factor all two-bounce paths identically, even with reuse off.
+        // Otherwise rounding in a cold frame depends on cache settings.
+        if(bounce==0 && settings[0].counts.w>1)
         {
             // Secondary surfaces have no pixel or screen-depth requirement.
             // Factor out the first vertex to retain an independent estimate
@@ -84,7 +86,9 @@ float3 Incident(float3 p,float3 d,inout uint seed)
         d=Direction(n,z,6.283185*Random01(seed));
     }
 #ifndef PIXEL_REFERENCE
-    if(record)
+    if(record && !settings[0].reuse.x)
+        total=firstLight+firstDiffuse*total;
+    else if(record)
     {
         uint key=SecondaryKey(hitPos,hitNormal);
         // Publish only fresh paths so cached energy cannot feed itself.
@@ -226,7 +230,7 @@ void main(uint id : SV_DispatchThreadID)
     if(count && settings[0].tuning.x)
     {
         if(old.originAge.w<2 && settings[0].reuse.w)
-            count=settings[0].reuse.w;
+            count=settings[0].reuse.w*(s.stone?2u:1u);
         else if(old.originAge.w>=5)
         {
             // Use previous frames only. Decisions made from this frame's
@@ -355,12 +359,19 @@ void main(uint id : SV_DispatchThreadID)
         if(old.moments.z>0) history=min(history,8);
         value.originAge.w=min(old.originAge.w+1,history);
         float a=rcp(value.originAge.w);
+        if(s.stone && count && settings[0].tuning.x)
+        {
+            // The first estimates carry more paths. Give each path
+            // equal weight until we reach the time limit.
+            value.moments.w=min(64*history,old.moments.w+count);
+            a=max(rcp(history),count/value.moments.w);
+        }
         value.r=lerp(old.r,value.r,a);
         value.g=lerp(old.g,value.g,a);
         value.b=lerp(old.b,value.b,a);
         // Trace from a real sample, but reconstruct around its running
         // centroid so that a new winner cannot move the whole kernel.
-        value.originAge.xyz=lerp(old.originAge.xyz,s.pos,a);
+        value.originAge.xyz=lerp(old.originAge.xyz,s.pos,rcp(value.originAge.w));
         value.normal=normalize(lerp(old.normal,s.n,a));
         // Keep the path estimate available for guiding. A second, short
         // average stabilizes its displayed value independently of the fit.

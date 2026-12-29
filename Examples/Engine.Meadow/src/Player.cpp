@@ -1395,7 +1395,7 @@ namespace Meadow
                 std::cout << "Surface cache | " << (hardware ? "hardware" : "compute") << " | patches "
                           << config.capacity << ", rays " << (live ? config.rays : config.StillPaths(hardware));
                 if (live && config.WarmupPaths(hardware))
-                    std::cout << " (first two updates " << config.WarmupPaths(hardware) << ")";
+                    std::cout << " (first two updates " << config.WarmupPaths(hardware) << ", twice that on masonry)";
                 std::cout << ", bounces " << config.bounces << ", gather "
                           << (config.stochasticGather ? "stochastic" : "grid") << ", bounce cache "
                           << (live && config.ReuseBounces() ? "on" : "off") << ", GI profile " << options.giProfile

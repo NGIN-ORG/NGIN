@@ -880,7 +880,7 @@ namespace Meadow
             const auto features = unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
                                   (unsigned(frame.weather.interiorTone) << 2) |
                                   (unsigned((!tiles || tiles->settings.chapel) &&
-                                            lighting.view == LightingView::Surface) << 3);
+                                            lighting.view != LightingView::Patches) << 3);
             camera.effects = {float(sunMap), float(frame.debug), float(frame.weather.spatial), float(features)};
             if ((tiles && tiles->settings.historyView && !frame.settle) || lighting.view >= LightingView::Missing)
                 camera.effects[1] = 7;

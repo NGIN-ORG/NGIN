@@ -45,5 +45,8 @@ float3 ReprojectLight(float3 value,float3 n,float z,float3 ray,float2 pixel,floa
     float mismatch=max(change.r-limit.r,max(change.g-limit.g,change.b-limit.b));
     float valid=1-smoothstep(.003,.034,mismatch)*confidence;
     float reuse=lerp(.86,.45,smoothstep(1,12,speed))*smoothstep(.15,.83,history.w);
+    // World-space patches already integrate stable regions. Keep the
+    // longer screen-space history for poorly supported edges.
+    reuse*=lerp(1,.48,confidence);
     return lerp(value,clamp(prior,value-limit,value+limit),valid*reuse);
 }
