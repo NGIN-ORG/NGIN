@@ -7,7 +7,6 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 GAME = ROOT / "build/players/Engine.Meadow/stage/bin/Engine.Meadow.exe"
-HEADER = b"P6\n640 360\n255\n"
 
 
 def require(ok, message):
@@ -26,21 +25,22 @@ def main():
     with tempfile.TemporaryDirectory(prefix="NGIN illumination ") as folder:
         path = Path(folder) / "frame.ppm"
 
-        def capture(options, frames=1):
+        def capture(options, frames=1, width=640, height=360):
             path.unlink(missing_ok=True)
             sequence = ["--sequence", str(frames)] if frames > 1 else []
-            result = subprocess.run([GAME, "--" + args.api, "--validation", "--width", "640", "--height", "360",
+            result = subprocess.run([GAME, "--" + args.api, "--validation", "--width", str(width), "--height", str(height),
                                      *options.split(), *sequence, "--capture", path], capture_output=True, timeout=90, text=True)
             log = result.stdout + result.stderr
             require(result.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-|vkAllocateDescriptorSets", log, re.I),
                     f"{options}\n{log}")
             image = path.read_bytes()
-            stride = len(HEADER) + 640 * 360 * 3
+            header = f"P6\n{width} {height}\n255\n".encode()
+            stride = len(header) + width * height * 3
             require(len(image) == frames * stride, "Incomplete frame sequence")
-            require(all(image.startswith(HEADER, i * stride) for i in range(frames)), "Missing PPM header")
+            require(all(image.startswith(header, i * stride) for i in range(frames)), "Missing PPM header")
             if frames == 1:
-                return image[len(HEADER):]
-            return [image[i * stride + len(HEADER):(i + 1) * stride] for i in range(frames)]
+                return image[len(header):]
+            return [image[i * stride + len(header):(i + 1) * stride] for i in range(frames)]
 
         # A grazing floor previously alternated between lit and ambient rows.
         hall = capture("--demo sponza --at -10 3.9 1.53 80 -2 --rays 4")
@@ -134,6 +134,14 @@ def main():
         require(difference(hardware, capture(pose + " --gi direct --emission 0")) > .5,
                 "Local emitters missing in direct lighting")
 
+        # An odd final column has no paired sample. Exercise the live
+        # high-resolution path, including reconstruction after a switch.
+        sparse = capture(pose + " --gi direct --switch-emission", 4, 1921, 1081)
+        dense = capture(pose + " --gi direct --local-sampling dense", 2, 1921, 1081)
+        local_error = difference(sparse[1][::13], dense[1][::13])
+        require(0 < local_error < .5, f"Interleaved direct light error {local_error:.3f}")
+        require(difference(sparse[1][::13], sparse[2][::13]) > .5, "Missing local-light switch")
+
         # Each pair uses the same exposure, clock and camera. Comparing against
         # a per-pixel control also catches an accidental return to ambient fill.
         for pose in ("--demo sponza --shot arcade", "--demo chapel", "--world reach --shot trail"):
@@ -180,7 +188,7 @@ def main():
                         "--demo sponza --gi-profile invalid", "--demo sponza --history 0",
                         "--demo sponza --history 97", "--demo sponza --adaptive invalid",
                         "--demo sponza --filter invalid", "--demo sponza --guiding invalid",
-                        "--demo sponza --patch-detail invalid"):
+                        "--demo sponza --patch-detail invalid", "--demo sponza --local-sampling invalid"):
             result = subprocess.run([GAME, *options.split(), "--frames", "1"], capture_output=True, timeout=30)
             require(result.returncode != 0, f"Accepted invalid options {options}")
     print(f"Lighting checks passed on {args.api}")

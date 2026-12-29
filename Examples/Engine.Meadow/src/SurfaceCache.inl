@@ -334,6 +334,7 @@ namespace
                                         return (config.sphereEmitters ? light.radius : light.range) > 0 &&
                                                std::ranges::max(light.intensity) > 0;
                                     });
+            const bool interleave = local && config.interleave && !still && s.height >= 1080 && config.rays <= 4;
             const CacheConstants data{
                 camera,
                 {capacity, generation, paths, config.bounces},
@@ -344,7 +345,7 @@ namespace
                  unsigned(!haveHits || regionChanged || turn > 0), still ? 0u : config.WarmupPaths(hardware)},
                 {unsigned(!still && config.AdaptivePaths(hardware)), config.history, unsigned(config.adaptiveFilter),
                  unsigned(config.guiding && !reference) | (unsigned(config.adaptiveDetail && !reference) << 1) |
-                     (unsigned(turn > 0 || regionChanged) << 2)}};
+                     (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3)}};
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -423,7 +424,7 @@ namespace
                     const std::array directInputs{
                         args, depth, normal, Binding{rays->trace}, Binding{s.scratch}, Binding{rays->hits}};
                     Check(cmd.Bind(directLocal, std::span(directInputs).first(hardware ? 5 : 6)));
-                    Check(cmd.Dispatch(x, y));
+                    Check(cmd.Dispatch(interleave ? (x + 1) / 2 : x, y));
                     Check(cmd.Barrier(s.scratch, Access::ComputeWrite, Access::FragmentRead));
                     scratchAccess = Access::FragmentRead;
                 }

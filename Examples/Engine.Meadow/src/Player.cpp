@@ -233,6 +233,8 @@ namespace Meadow
                     o.lighting.adaptiveDetail = choice("adaptive", "fixed");
                 else if (flag == "--guiding")
                     o.lighting.guiding = choice("on", "off");
+                else if (flag == "--local-sampling")
+                    o.lighting.interleave = choice("auto", "dense");
                 else if (flag == "--bounce-cache")
                     o.lighting.bounceCache = choice("on", "off");
                 else if (flag == "--gather")

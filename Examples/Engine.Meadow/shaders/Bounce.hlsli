@@ -167,7 +167,7 @@ void main(uint id : SV_DispatchThreadID)
             // Use previous frames only. Decisions made from this frame's
             // paths would bias their estimate toward early bright samples.
             if(old.response.w<.24) count=max(1u,count/2);
-            else if(old.response.w>.9) count=min(64u,count+count/2);
+            else if(old.response.w>.9) count=min(64u,count+max(1u,count/4));
         }
     }
     proposal=(Secondary)0;
@@ -270,7 +270,7 @@ void main(uint id : SV_DispatchThreadID)
         if(settings[0].tuning.z && !old.moments.z && !(settings[0].tuning.w&4u) && settings[0].jitter.z>=8)
         {
             float confidence=saturate((value.originAge.w-2)/6);
-            blend=lerp(1,lerp(.25,.105,saturate(noise*1.6)),confidence);
+            blend=lerp(1,lerp(.16,.075,saturate(noise*1.6)),confidence);
         }
         value.response=float4(lerp(old.response.rgb,estimate,blend),noise);
     }

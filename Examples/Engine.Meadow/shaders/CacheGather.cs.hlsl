@@ -37,8 +37,8 @@ void main(uint2 id : SV_DispatchThreadID)
         if(settings[0].reuse.y && own!=0xffffffffu)
             cold=1-saturate((cache[own].moments.w-4)/16);
         bool adaptive=settings[0].tuning.z!=0;
-        if(adaptive && own!=0xffffffffu)
-            cold=max(cold,.64*saturate(cache[own].response.w));
+        // The variance changes continuously. Let it steer temporal weighting,
+        // never the discrete neighbor coordinates of a converged patch.
         // Keep the receiver tap. Rotate and stratify the eight surrounding
         // taps per pixel, without adding frame-to-frame sampling noise.
         uint seed=MixBits(id.x+id.y*4096);

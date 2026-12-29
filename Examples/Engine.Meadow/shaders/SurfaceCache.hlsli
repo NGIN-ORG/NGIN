@@ -9,7 +9,7 @@ struct Settings
     float4 jitter;      // projection offset XY, temporal limit, sphere emitters
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
-    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 adaptive detail, 4 reset)
+    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave)
 };
 struct Patch
 {
@@ -39,6 +39,7 @@ struct SamplePoint
     float3 pos, n;
     float z, size;
     uint key;
+    bool stone;
 };
 
 uint2 Extent()
@@ -55,6 +56,7 @@ SamplePoint ReadSurface(uint2 pixel)
     s.z=.045/max(depth,1e-8);
     float2 ndc=(float2(pixel)+.5)/float2(Extent())*float2(2,-2)+float2(-1,1);
     bool stone=surface.w>.75 && surface.w<.9;
+    s.stone=stone;
     if(!stone) ndc-=settings[0].jitter.xy;
     float3 dir=skyView.forwardTan.xyz+skyView.forwardTan.w*
        (skyView.rightAspect.xyz*skyView.rightAspect.w*ndc.x+skyView.upDebug.xyz*ndc.y);

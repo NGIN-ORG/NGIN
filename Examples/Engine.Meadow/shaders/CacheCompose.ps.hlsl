@@ -49,7 +49,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
 #ifdef RESOLVE_LOCAL
         // A narrow reconstruction preserves slivers of light under curtains.
         // A missing indirect patch must not hide a valid local-light sample.
-        float2 kernel=saturate(1-.48*abs(delta));
+        float2 kernel=saturate(1-.45*abs(delta));
         lamps+=local.Load(int3(h,0))*(kernel.x*kernel.y*w);
 #endif
         w*=red.x>=0;

@@ -96,6 +96,7 @@ player demos.
 | `--filter` | `adaptive` (default) smooths noisy directional estimates and tests for occluders. `fixed` uses the original spatial kernels and single temporal average. |
 | `--guiding` | `on` (default) favors directions near the normal and the brighter half of the hemisphere. `off` tests the original uniform estimator. |
 | `--patch-detail` | `adaptive` (default) splits close architectural patches from 16 to 8 cm. `fixed` keeps 16 cm throughout the building. |
+| `--local-sampling` | `auto` (default) traces alternate local-light samples at 1080p and above for live budgets of four paths or fewer. `dense` keeps every half-resolution sample, as do stills and higher ray budgets. |
 
 | Live GI profile | Base paths | Segments | Primary slots |
 | --- | ---: | ---: | ---: |
