@@ -1,6 +1,6 @@
 # Sponza, the woodland chapel and Alder Basin
 
-Start with the [M8.6 lighting demos](#surface-cache-lighting) to open the
+Start with the [indoor lighting demos](#surface-cache-lighting) to open the
 chapel doors or explore Sponza. Choose [Alder Basin](#alder-basin) for the M8.5 large-world flight or
 [River Tarn](#river-tarn) for the M7 lighting flight. Launch without a
 shot for the playable M6 course.
@@ -130,7 +130,7 @@ player demos.
 | `--demo sponza --shot` | `atrium` (default), `arcade`, `gallery`, `emission` or `shadows`. The last two include colored globes. Press **L** to toggle them. [Crytek Sponza by Frank Meinl, adapted for NGIN under CC BY 3.0](content/sponza-NOTICE.txt). |
 | `--demo chapel --shot` | `sanctuary` (default), `door` or `exterior`. [Stone and timber sources](content/chapel-NOTICE.txt). |
 | `--door` | Chapel opening fraction from 0 to 1. Set lamp and emissive strengths independently with `--lamps` and `--emission` from 0 to 10. |
-| `--gi` | `ambient`, `surface`, `indirect`, `patches`, `direct` or the still-only `reference`. The false colors identify spatial patches. Black can indicate missing slots or the distance cutoff. |
+| `--gi` | `ambient`, `surface`, `indirect`, `patches`, `direct` or the still-only `reference`. See [indoor diagnostics](#indoor-lighting-checks) for additional views. The false colors identify spatial patches. Black can indicate missing slots or the distance cutoff. |
 | `--tracer` | `auto` prefers inline ray queries. Force `hardware` or `compute` for comparison. Start with `--rays 1 --bounces 1` on slower hardware. |
 | `--patches` | A power of two from 16384 to 524288. Default 131072. |
 | `--gi-profile` | `performance`, `balanced` (default), `high` or `ultra`. Independent of the landscape's `--profile`. |
@@ -154,10 +154,41 @@ player demos.
 | Ultra | 12 | 3 | 131,072 | Half |
 
 Explicit `--rays`, `--bounces`, `--patches` and `--gi-resolution` take precedence in either
-order. In Balanced, new hardware patches start with eight paths for two
-updates. Press **I** to see the indirect contribution by itself. Light
+order. In Balanced, adaptive hardware tracing starts new architectural
+patches with 16 paths for each of the first two updates. Other surfaces
+start with eight. Press **I** to see the indirect contribution by itself. Light
 reaching a receiver directly from a lamp or globe is now in the direct
 view. See [the dim atrium experiment](../../docs/journal/m863b.md).
+
+### Indoor lighting checks
+
+Use the dark aisle to check for bright horizontal lines at the base of
+the wall, then watch the stone ribs above the chapel window. The aisle
+and atrium shots have no coloured globes. Compare the same camera path
+in the [M8.8.2 journal](../../docs/journal/m882.md).
+
+```powershell
+& $game --demo sponza --at -10 3.9 1.53 80 -2 --gi surface --d3d12
+& $game --demo sponza --at -10 3.9 1.53 80 -2 --gi missing --gi-repair on --d3d12
+& $game --demo chapel --shot sanctuary --gi surface --tone interior --gtao on --vulkan
+```
+
+| Option | What to look for |
+| --- | --- |
+| `--gi missing` | Red marks unsupported receivers. Green means a wider search found suitable taps. Blue marks a targeted ray estimate when enabled. |
+| `--gi rejection` | Fractions of the nine initial taps rejected by depth (red), geometry (green) or missing irradiance (blue). |
+| `--gi confidence` | Brighter pixels have stronger spatial support. |
+| `--gi bias` | Receiver offset from blue to red over 0–3 mm. |
+| `--gi-repair on` | Optional live hardware tracing in half-resolution surface, indirect or missing views. A previous miss schedules up to four paths at one current pixel per 2 × 2 block. No work on the first frame. |
+| `--gtao on` | Optional short-range occlusion on architectural indirect light in the surface view. |
+| `--tone interior` | Lift the darkest tones with a hue-preserving luminance curve. Default `classic`. |
+| `--ev` | Fixed exposure compensation from −4 to +4 stops, default 0. Adds to the base exposure in stops, so `--exposure 2 --ev -1` equals `--exposure 1`. |
+
+Use the debug views without overlays or verification. Display grading and
+AA bypass these masks. The two optional lighting switches default to
+`off`. The normal adaptive filter reprojects only indirect light on
+architecture. `--filter fixed` and `--history 1` disable that reprojection.
+Use `--aa native` to inspect edges without the spatial display filter.
 
 Use the same camera and resolution for the three controls. Reference mode
 traces 128 samples per receiving pixel and requires hardware queries, no
@@ -172,6 +203,10 @@ foreach ($mode in 'ambient','surface','reference') {
 & $game --vulkan --demo chapel --shot door --door 0 --width 960 --height 540 --verify --validation
 python -I Examples/Engine.Meadow/tests/Lighting.py d3d12
 python -I Examples/Engine.Meadow/tests/Lighting.py vulkan
+foreach ($api in "d3d12", "vulkan") {
+    python -I Examples/Engine.Meadow/tests/Interiors.py $api --atrium --debug
+    python -I Examples/Engine.Meadow/tests/InteriorFinish.py $api
+}
 ```
 
 ### Measuring stability

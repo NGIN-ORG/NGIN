@@ -1,0 +1,499 @@
+{
+  "milestone": "M8.8.2",
+  "revision": "09b6b19",
+  "date": "2026-12-29",
+  "machine": "Windows 11 x64, i7-13700KF, NVIDIA RTX 4080, 32.0.16.1742, clang-cl Release",
+  "baselineRevision": "7ed6c72",
+  "sha256": {
+    "NGIN-M8.8.2-Windows-x64.zip": "c173d47f6a7b4c27393ea248f9d6042b9256571d815e9930cd5125d910b4b059",
+    "Review/bin/Engine.Meadow.exe": "94e46ff999cd74886a9633f27ec2ca0431fb7f169ce4b2e9a37407f65b6561c7",
+    "Review/Compare.html": "cc488417d6f29c1b0ff7955ebb8084a6f6cf056c9284a2f22392692ae0f0fcb8",
+    "../players/Meadow.Preview/stage/plugins/Meadow.Preview.dll": "eae39740c03a4a904e87c5b6ef0ff3d78bf1616180799d47718c3f539fcd96e3",
+    "Review/chapel.bin": "c2c8e28772f47bd5e98ad31e0b9f590a1584414a261e636b8a2b49981df15d85",
+    "Review/sponza.bin": "45cc530d96f987962d95e6bf1ae4ba09020376e3af80b8ae7b45934d23b67d9b",
+    "../m881/Review/bin/Engine.Meadow.exe": "805b307b62a1c42a37a2451b3e5fdfc31cc34a35acdf7c667e2b46e3b4fd6f7c"
+  },
+  "validation": "Windows. Vulkan validation layers enabled for capture tests. VK_LAYER_OWE_EXTMEM excluded in the test process.",
+  "captureMethod": {
+    "default": "Balanced surface GI, fixed time, 960 x 540. Baseline from M8.8.1 D3D12 for both APIs. No optional AO, interior tone or ray repair.",
+    "command": "python -I Examples/Engine.Meadow/tests/Interiors.py <api> --atrium --debug --captures <folder> --json <folder>/results.json",
+    "frames": "--sequence 48 for the held surface. Direct frame 4 and a 128-ray single-frame reference. Motion uses --sequence 65 --slide .35 --sequence-path reverse. Half-open XY crops.",
+    "metrics": "Y=(77R+150G+29B+128)>>8. Count absolute changes >=20 from frame 12 to 64 (zero based). Matched-pose mean absolute difference pairs 12..29 with 52..35. Bright if Y>reference+25 and both direct and reference are <35.",
+    "goals": "At least 95% fewer aisle jumps and 70% fewer vault jumps. Zero held aisle outliers. Additional 70% vault matched-pose target remains open on Balanced."
+  },
+  "default": {
+    "d3d12": {
+      "api": "d3d12",
+      "width": 960,
+      "height": 540,
+      "views": {
+        "aisle": {
+          "jumps": 0,
+          "matchedPoseError": 0.3878520568197057,
+          "brightOutliers": 0,
+          "referenceError": 1.564275411380295,
+          "surfaceMean": 14.855877071619911,
+          "referenceMean": 14.85861470077419,
+          "directMean": 12.087957375408436,
+          "pose": "--demo sponza --at -10 3.9 1.53 80 -2",
+          "crop": [
+            521,
+            110,
+            843,
+            321
+          ],
+          "baselineJumps": 10549,
+          "reductionPercent": 100.0,
+          "goalPercent": 95,
+          "baselineMatchedPoseError": 0.51596,
+          "matchedPoseReductionPercent": 24.829045503584446
+        },
+        "vault": {
+          "jumps": 275,
+          "matchedPoseError": 0.6289486434108527,
+          "brightOutliers": 0,
+          "referenceError": 2.3444282945736434,
+          "surfaceMean": 26.930232558139537,
+          "referenceMean": 26.904796511627907,
+          "directMean": 14.406782945736435,
+          "pose": "--demo chapel --shot sanctuary",
+          "crop": [
+            340,
+            48,
+            580,
+            134
+          ],
+          "baselineJumps": 6356,
+          "reductionPercent": 95.67337948395217,
+          "goalPercent": 70,
+          "baselineMatchedPoseError": 1.123493,
+          "matchedPoseReductionPercent": 44.01846354086295,
+          "matchedPoseGoalPercent": 70,
+          "matchedPoseGoalMet": false
+        },
+        "curtain": {
+          "jumps": 643,
+          "matchedPoseError": 0.28547063300426534,
+          "brightOutliers": 0,
+          "referenceError": 0.8862169220913616,
+          "surfaceMean": 11.455674370472577,
+          "referenceMean": 11.410338540383384,
+          "directMean": 7.705514216724979,
+          "pose": "--demo sponza --shot atrium",
+          "crop": [
+            710,
+            160,
+            933,
+            251
+          ],
+          "baselineJumps": 2689,
+          "reductionPercent": 76.08776496838973,
+          "goalPercent": null,
+          "baselineMatchedPoseError": 0.381418,
+          "matchedPoseReductionPercent": 25.15543760277036
+        }
+      },
+      "issues": [],
+      "aisleCoverage": {
+        "unresolved": 171,
+        "recovered": 15,
+        "tracedWithRepair": 98
+      }
+    },
+    "vulkan": {
+      "api": "vulkan",
+      "width": 960,
+      "height": 540,
+      "views": {
+        "aisle": {
+          "jumps": 0,
+          "matchedPoseError": 0.4244535371673224,
+          "brightOutliers": 0,
+          "referenceError": 1.5624503252774424,
+          "surfaceMean": 14.842365547084277,
+          "referenceMean": 14.853198316210886,
+          "directMean": 12.087913220099496,
+          "pose": "--demo sponza --at -10 3.9 1.53 80 -2",
+          "crop": [
+            521,
+            110,
+            843,
+            321
+          ],
+          "baselineJumps": 10549,
+          "reductionPercent": 100.0,
+          "goalPercent": 95,
+          "baselineMatchedPoseError": 0.51596,
+          "matchedPoseReductionPercent": 17.735185447065195
+        },
+        "vault": {
+          "jumps": 253,
+          "matchedPoseError": 0.6066214470284238,
+          "brightOutliers": 0,
+          "referenceError": 2.3189922480620155,
+          "surfaceMean": 26.766763565891473,
+          "referenceMean": 26.87296511627907,
+          "directMean": 14.405281007751938,
+          "pose": "--demo chapel --shot sanctuary",
+          "crop": [
+            340,
+            48,
+            580,
+            134
+          ],
+          "baselineJumps": 6356,
+          "reductionPercent": 96.019509125236,
+          "goalPercent": 70,
+          "baselineMatchedPoseError": 1.123493,
+          "matchedPoseReductionPercent": 46.005765320440474,
+          "matchedPoseGoalPercent": 70,
+          "matchedPoseGoalMet": false
+        },
+        "curtain": {
+          "jumps": 613,
+          "matchedPoseError": 0.30787846931344687,
+          "brightOutliers": 0,
+          "referenceError": 0.8960232592519588,
+          "surfaceMean": 11.437884984970188,
+          "referenceMean": 11.411816882668901,
+          "directMean": 7.705514216724979,
+          "pose": "--demo sponza --shot atrium",
+          "crop": [
+            710,
+            160,
+            933,
+            251
+          ],
+          "baselineJumps": 2689,
+          "reductionPercent": 77.20342134622537,
+          "goalPercent": null,
+          "baselineMatchedPoseError": 0.381418,
+          "matchedPoseReductionPercent": 19.280561139367602
+        }
+      },
+      "issues": [],
+      "aisleCoverage": {
+        "unresolved": 171,
+        "recovered": 15,
+        "tracedWithRepair": 98
+      }
+    }
+  },
+  "d3d12NativeAA": {
+    "aisle": {
+      "before": {
+        "jumps": 10545,
+        "matchedPose": 0.5157021184736
+      },
+      "after": {
+        "jumps": 23,
+        "matchedPose": 0.38895757492501776
+      }
+    },
+    "vault": {
+      "before": {
+        "jumps": 6492,
+        "matchedPose": 1.1247146856158483
+      },
+      "after": {
+        "jumps": 4038,
+        "matchedPose": 0.656500322997416
+      }
+    }
+  },
+  "d3d12VaultProfiles": {
+    "high": {
+      "jumps": 213,
+      "matchedPose": 0.6039459517657192
+    },
+    "ultra": {
+      "jumps": 181,
+      "matchedPose": 0.5500619078380706
+    },
+    "r32": {
+      "jumps": 114,
+      "matchedPose": 0.36378660637381566
+    },
+    "r64": {
+      "jumps": 74,
+      "matchedPose": 0.27291128337639964
+    }
+  },
+  "profileFlags": {
+    "high": "--gi-profile high",
+    "ultra": "--gi-profile ultra",
+    "r32": "--rays 32",
+    "r64": "--rays 64"
+  },
+  "ppmSha256": {
+    "finaldx/aisle-bias.ppm": "e3f756d4d36f949ddbb8a627af1f4ed5795934370ef96a1656bf96475cde7825",
+    "finaldx/aisle-confidence.ppm": "007b16e5394140e5a8826f51f4ff94a79b9d4efbe6e8849982b1d8d711401f86",
+    "finaldx/aisle-direct.ppm": "f417189c53c1307c1f9a0279e047dab89af72aab57f5b979f99aae403b2424b4",
+    "finaldx/aisle-missing.ppm": "b14f2c66326da74df9c607a7ecc16e20c654275e4961a5305ebdb3618046b619",
+    "finaldx/aisle-reference.ppm": "0ca62433b2323920a7ac2f28c944872ea1ddc8c63c4f1a5bbead3f12df6ef684",
+    "finaldx/aisle-rejection.ppm": "6598f16ab3f9d35629f8c44c86a5119c5bbc6d61c2593d4da51918f885481328",
+    "finaldx/aisle-repair.ppm": "375b375c47debdfbea74da5cc323ce0a785349597446b8faef1b4013e5cca246",
+    "finaldx/aisle-slide.ppm": "b83764fac18e33396661873f95e59b2bf835aace61cfd1d7aa493be82b6c84d9",
+    "finaldx/aisle-surface.ppm": "00080d6df5b716c0d7b3c6a354aac30334c5e7d7ff2f076b47f25e4d20e28f53",
+    "finaldx/curtain-direct.ppm": "9e70e3103301706c2dcc321423affec0e223b5a7d8199bd6a72d71102567dfa4",
+    "finaldx/curtain-reference.ppm": "c02483a7455afa5f87318312c971297547c1dd685654d08e0dbf8cd15218c1eb",
+    "finaldx/curtain-slide.ppm": "462521c7aea251d5eae67c850abd791fa717451a6f6550886c1f0cd8fd251564",
+    "finaldx/curtain-surface.ppm": "531ea7d2a2526cd4d65f94561fdde62d849e6f96e16bf501f355b3d746562226",
+    "finaldx/vault-direct.ppm": "34984c568c483add7f52ade6670649819872bd8db64960e3ef68bf8c7af25a8e",
+    "finaldx/vault-reference.ppm": "463e68e88eae26a1486cae8e19e1e8f873968f193aec5bad0a93d42895c5ee8a",
+    "finaldx/vault-slide.ppm": "3e0a10e2dd9e3108eb40170aae71ad5984f589aa3d7add85cdc1b3607458ca94",
+    "finaldx/vault-surface.ppm": "28f83a6f330ce2c2233c17931d7db9e3d2c1d52df9b0678aa9bf45f5dbe28af2",
+    "finalvk/aisle-bias.ppm": "82f639d88d9e8adff5e67f74bff45feabfd3f8208549da6f49847b0638ac247b",
+    "finalvk/aisle-confidence.ppm": "0e543a4558b51168868e84794e9a4ba4f0cb47fe0bac2f42332e95e40fa05639",
+    "finalvk/aisle-direct.ppm": "dc9e7ca7efd9ab752962b1fa54832a78bb87840ce13f66950c1d3f9c3129548e",
+    "finalvk/aisle-missing.ppm": "fea66fff083c6300256e5ff23172b1f0e5dd03dbd512b5dd2e08273951fec19c",
+    "finalvk/aisle-reference.ppm": "c091c67c256405eb689f75f9b6e77bb24b7a5b398fb68efb1c1ee6656babdf18",
+    "finalvk/aisle-rejection.ppm": "bbee5a1db150404fd3b5ae9d9c416c77c6acffb46c940f7e3fc14926a6260dc1",
+    "finalvk/aisle-repair.ppm": "0f1da0b9c23de7053d9781a1e0a99c9972d8c16430ed6d1580930bcd13833f70",
+    "finalvk/aisle-slide.ppm": "7f1d7396e84534e3b8ec67cb9c4bdce55dd0508514fde12d57537cbd3b171d60",
+    "finalvk/aisle-surface.ppm": "8d1db06ad09dec13f8047fe2fd8fb809297422b20562053315f65e4d9b323efc",
+    "finalvk/curtain-direct.ppm": "fbedc5a18dbd7ff5060e5169e45f9bf94884fc6a2d8f5b157e4536b48be0c937",
+    "finalvk/curtain-reference.ppm": "059c41d39233bbd9fbb4da81e9187098c211c0c947dfdcdae70aba3515895e87",
+    "finalvk/curtain-slide.ppm": "e783a2194f861fae1f84518f8013ad32cfcf6bb1403b5ae21aaf9799ad77aa8a",
+    "finalvk/curtain-surface.ppm": "83e4f1a26c4ffba56ea27bb9c809413fae396e2bd74f81791d5366bf00a08f51",
+    "finalvk/vault-direct.ppm": "28420a8b7d35d4ede5504da544cde4ddc26c5401e8e92c1d32031ed2c0594136",
+    "finalvk/vault-reference.ppm": "73ce88a6b8ddd1b3ceba3afcd9fd5e8ef5f091c102b62d9a9fae6961fea4f640",
+    "finalvk/vault-slide.ppm": "a33a9895574dfcbbb13c99dc44842bce0737ee390b4e2d97881c901a9127ace2",
+    "finalvk/vault-surface.ppm": "c4dc7a9678e071e1016e62b2d6f5e59b96c9751395a977370c93da2e3da6077f",
+    "finisha2.ppm": "5f4f9ec2f656a6b7d92562a80f83d5975aefd43a811773ea3ced1581abe50802",
+    "finishc1.ppm": "b9a0abb3c37f54c58f047cbf16ea251f74239a739229d957643f4c4cbe951846",
+    "finishc3.ppm": "3438c994e31099b70bd5bdb499e063c3d2479d0cd1cac51e471b52115e2cc1b4",
+    "finishd0.ppm": "a8c2c05a76c03623833f3f726dd6c647b9b01d73749da7e5d1ac94b91a764a25",
+    "finishd4.ppm": "007b1c2acb25f77707674f9ba4c8879c786f94c2915d4900c51b739a49a68e8c",
+    "rawca.ppm": "f9e80e6a4ba722b11fcd0be71195cf47ffce5b01eb464792dd18b3274a42effc",
+    "rawcb.ppm": "0a285afdf49de2baa5c43cd9e933fd238d8ad527acb209fe17645601b61ed1f8",
+    "rawda.ppm": "8843f191f77189054e1900311a06691479d6f93487e3f7ba79fee53ce7acc721",
+    "rawdb.ppm": "5d2781dbb3e7673196e60213155589210875fb2baa2c110570fb1fbe3f4589c1"
+  },
+  "finishCaptures": {
+    "finishd0": "aisle --tone interior",
+    "finishc1": "vault --tone interior --gtao on",
+    "finisha2": "curtain --tone interior --gtao on",
+    "finishc3": "vault --tone interior",
+    "finishd4": "aisle --gi-repair on"
+  },
+  "timingMethod": {
+    "command": "Engine.Meadow.exe <pose> --gi surface --<api> --width 2560 --height 1440 --gpu-timings --benchmark 300 --trace <path>.csv",
+    "labels": "Dx / Vk for D3D12 / Vulkan. d / c for aisle / vault. a / b for M8.8.1 / M8.8.2. Run order abba. Average of per-run statistics. Eight warm-up frames omitted.",
+    "fields": "Milliseconds. Per-run medians of summed instrumented GPU pass times, GI cache pass and Present interval. present95 uses the 95th percentile of Present intervals. Timings.py audited every trace.",
+    "interpretation": "Shared PC. Directional only. The 10% total GPU overhead target needs controlled verification."
+  },
+  "timings": {
+    "d3d12": {
+      "aisle": {
+        "before": {
+          "present": 4.319,
+          "present95": 5.59479,
+          "gpu": 4.26521,
+          "gi": 2.25203
+        },
+        "after": {
+          "present": 4.7645,
+          "present95": 6.14262,
+          "gpu": 4.57497,
+          "gi": 2.6112
+        },
+        "deltaPercent": {
+          "present": 10.31,
+          "present95": 9.79,
+          "gpu": 7.26,
+          "gi": 15.95
+        },
+        "runs": {
+          "Dxda0": {
+            "present": 4.30505,
+            "present95": 5.62094,
+            "gpu": 4.208641999999999,
+            "gi": 2.17958
+          },
+          "Dxda3": {
+            "present": 4.33295,
+            "present95": 5.568645,
+            "gpu": 4.3217859999999995,
+            "gi": 2.32448
+          },
+          "Dxdb1": {
+            "present": 4.8261,
+            "present95": 6.26361,
+            "gpu": 4.640761,
+            "gi": 2.66189
+          },
+          "Dxdb2": {
+            "present": 4.7029,
+            "present95": 6.021635000000001,
+            "gpu": 4.509181,
+            "gi": 2.56051
+          }
+        }
+      },
+      "vault": {
+        "before": {
+          "present": 10.91395,
+          "present95": 13.24666,
+          "gpu": 10.61937,
+          "gi": 2.80422
+        },
+        "after": {
+          "present": 11.12045,
+          "present95": 13.5534,
+          "gpu": 10.91985,
+          "gi": 3.104
+        },
+        "deltaPercent": {
+          "present": 1.89,
+          "present95": 2.32,
+          "gpu": 2.83,
+          "gi": 10.69
+        },
+        "runs": {
+          "Dxca0": {
+            "present": 11.00545,
+            "present95": 13.461500000000001,
+            "gpu": 10.730817,
+            "gi": 2.845695
+          },
+          "Dxca3": {
+            "present": 10.82245,
+            "present95": 13.031825000000001,
+            "gpu": 10.507932,
+            "gi": 2.762755
+          },
+          "Dxcb1": {
+            "present": 11.161249999999999,
+            "present95": 13.740709999999998,
+            "gpu": 10.989411,
+            "gi": 3.14726
+          },
+          "Dxcb2": {
+            "present": 11.07965,
+            "present95": 13.366085000000002,
+            "gpu": 10.850290000000001,
+            "gi": 3.060735
+          }
+        }
+      }
+    },
+    "vulkan": {
+      "aisle": {
+        "before": {
+          "present": 4.03555,
+          "present95": 4.89802,
+          "gpu": 3.87648,
+          "gi": 2.00552
+        },
+        "after": {
+          "present": 4.35575,
+          "present95": 5.13415,
+          "gpu": 4.24602,
+          "gi": 2.39219
+        },
+        "deltaPercent": {
+          "present": 7.93,
+          "present95": 4.82,
+          "gpu": 9.53,
+          "gi": 19.28
+        },
+        "runs": {
+          "Vkda0": {
+            "present": 4.03015,
+            "present95": 4.91183,
+            "gpu": 3.867105,
+            "gi": 2.06283
+          },
+          "Vkda3": {
+            "present": 4.0409500000000005,
+            "present95": 4.884214999999999,
+            "gpu": 3.885856,
+            "gi": 1.94821
+          },
+          "Vkdb1": {
+            "present": 4.41495,
+            "present95": 5.18979,
+            "gpu": 4.290542,
+            "gi": 2.4120150000000002
+          },
+          "Vkdb2": {
+            "present": 4.29655,
+            "present95": 5.0785,
+            "gpu": 4.20149,
+            "gi": 2.37237
+          }
+        }
+      },
+      "vault": {
+        "before": {
+          "present": 11.0556,
+          "present95": 12.79537,
+          "gpu": 10.89202,
+          "gi": 2.72871
+        },
+        "after": {
+          "present": 11.2251,
+          "present95": 12.9509,
+          "gpu": 11.0572,
+          "gi": 2.79244
+        },
+        "deltaPercent": {
+          "present": 1.53,
+          "present95": 1.22,
+          "gpu": 1.52,
+          "gi": 2.34
+        },
+        "runs": {
+          "Vkca0": {
+            "present": 10.95825,
+            "present95": 12.690405,
+            "gpu": 10.757439999999999,
+            "gi": 2.76014
+          },
+          "Vkca3": {
+            "present": 11.15295,
+            "present95": 12.900344999999998,
+            "gpu": 11.026596,
+            "gi": 2.69728
+          },
+          "Vkcb1": {
+            "present": 11.138649999999998,
+            "present95": 12.724369999999999,
+            "gpu": 11.019728,
+            "gi": 2.771375
+          },
+          "Vkcb2": {
+            "present": 11.31155,
+            "present95": 13.17744,
+            "gpu": 11.094675,
+            "gi": 2.813505
+          }
+        }
+      }
+    }
+  },
+  "optionalControlMethod": "Single 240-frame D3D12 sanctuary runs at 1600 x 900 after a resize interrupted an earlier attempt at 1440p. smbal default, sm64 --rays 64, smao --tone interior --gtao on, smrep --gi-repair on.",
+  "optionalControls": {
+    "sm64": {
+      "present": 11.5332,
+      "gpu": 11.453362,
+      "gi": 7.26989
+    },
+    "smao": {
+      "present": 5.90275,
+      "gpu": 5.783279,
+      "gi": 1.46432
+    },
+    "smbal": {
+      "present": 5.76255,
+      "gpu": 5.59758,
+      "gi": 1.3957099999999998
+    },
+    "smrep": {
+      "present": 5.83005,
+      "gpu": 5.749713,
+      "gi": 1.48736
+    }
+  }
+}

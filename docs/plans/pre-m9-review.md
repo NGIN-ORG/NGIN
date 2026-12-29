@@ -6,7 +6,8 @@
 **Follow-up.** [M8.7 results and screenshots](../journal/m87.md) cover
 steps 1–3. [M8.8](../journal/m88.md) covers the sun shadow study in step 4.
 [M8.8.1](../journal/m881.md) follows up on black branches and leaf shimmer
-in Alder Basin. The measurements and implementation links below describe the original
+in Alder Basin. [M8.8.2](../journal/m882.md) revisits sharp corners and
+low-light noise in the chapel and Sponza. The measurements and implementation links below describe the original
 review. Step 5 remains a proposal.
 
 **Recommendation.** Keep M8.6.3b surface GI. First fix misleading diagnostics
