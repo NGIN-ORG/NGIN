@@ -1,6 +1,7 @@
 #include "Game.hpp"
 #ifndef MEADOW_REPLAY
 #include "Player.hpp"
+#include <NGIN/Graphics/DiagnosticLog.hpp>
 #endif
 #include <fstream>
 #include <iostream>
@@ -66,11 +67,19 @@ try
         return 0;
     }
 #ifndef MEADOW_REPLAY
-    return Meadow::Player(argc, argv, directory, snapshot, *pack, doc->landscape);
+    const auto result = Meadow::Player(argc, argv, directory, snapshot, *pack, doc->landscape);
+    if (NGIN::Graphics::DiagnosticLog::ExportOnExit())
+        if (!NGIN::Graphics::DiagnosticLog::Current().Export()) std::cerr << "Issue report export failed\n";
+    return result;
 #endif
 }
 catch (const std::exception& e)
 {
+#ifndef MEADOW_REPLAY
+    NGIN::Graphics::DiagnosticLog::Current().Record("application", NGIN::Log::LogLevel::Error, e.what());
+    if (NGIN::Graphics::DiagnosticLog::ExportOnExit())
+        (void)NGIN::Graphics::DiagnosticLog::Current().Export();
+#endif
     std::cerr << "Alder Reach: " << e.what() << '\n';
     return 1;
 }

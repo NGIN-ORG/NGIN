@@ -1,4 +1,5 @@
 #include "Player.hpp"
+#include "FrameProfile.hpp"
 #include "Game.hpp"
 #include "Geometry.hpp"
 #include "Renderer.hpp"
@@ -9,6 +10,8 @@
 #include "Sponza.hpp"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
+#include <NGIN/Graphics/DiagnosticLog.hpp>
+#include <NGIN/Renderer/FrameHud.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
 #endif
@@ -34,6 +37,7 @@ namespace Meadow
         using Key = P::Key;
         using Snapshot = NGIN::World::Snapshot;
         using Landscape = NGIN::Scene::Landscape;
+        using NGIN::Renderer::StatsView;
         using Pack = NGIN::Assets::PackView;
         constexpr unsigned Warmup = 8;
         constexpr unsigned FlightSeconds = 18;
@@ -55,7 +59,8 @@ namespace Meadow
             Weather weather;
             Lighting lighting;
             std::string_view giProfile{"balanced"};
-            bool sponza{}, timings{};
+            bool sponza{}, timings{}, disableTimings{};
+            std::optional<StatsView> stats;
             float door{.76f};
             auto Demo() const -> bool { return sponza || stream.chapel; }
             auto EmissionGallery() const -> bool { return sponza && (shot == "emission" || shot == "shadows"); }
@@ -269,6 +274,20 @@ namespace Meadow
                 }
                 else if (flag == "--gpu-timings")
                     o.timings = true;
+                else if (flag == "--no-gpu-timings")
+                    o.disableTimings = true;
+                else if (flag == "--stats")
+                {
+                    const std::string_view mode = next();
+                    if (mode == "compact")
+                        o.stats = StatsView::Compact;
+                    else if (mode == "graph")
+                        o.stats = StatsView::Graph;
+                    else if (mode == "off")
+                        o.stats = StatsView::Off;
+                    else
+                        throw std::runtime_error("Choose compact, graph or off for --stats");
+                }
                 else if (flag == "--validation")
                     o.device.validation = true;
                 else if (flag == "--allow-software")
@@ -493,8 +512,10 @@ namespace Meadow
             if ((o.drops || o.reverse || o.laps > 1) &&
                 (!o.world || !o.benchmark || o.shot != "flight" || o.laps > o.benchmark))
                 throw std::runtime_error("Use route changes with --world, --shot flight and --benchmark");
-            if (!o.trace.empty() && (!o.world || !o.benchmark))
-                throw std::runtime_error("Use --trace with --world and --benchmark");
+            if (!o.trace.empty() && !o.benchmark)
+                throw std::runtime_error("Use --trace with --benchmark");
+            if (o.timings && o.disableTimings)
+                throw std::runtime_error("Choose --gpu-timings or --no-gpu-timings");
             if (o.world)
             {
                 if (!overrideBudget)
@@ -542,6 +563,8 @@ namespace Meadow
                                 !(o.world || o.sponza) || o.lighting.view == LightingView::Reference)))
                 throw std::runtime_error("Use --sequence N with a world or demo and --capture");
             o.device.presentation = o.capture.empty() && !o.verify;
+            if (o.stats && o.stats != StatsView::Off && (!o.device.presentation || o.replay))
+                throw std::runtime_error("The statistics overlay requires an interactive window or benchmark");
             if (o.lighting.view == LightingView::Reference &&
                 (o.device.presentation || o.lighting.trace == TraceMode::Compute || o.filmRate || o.overlay ||
                  o.supersample || o.width * o.height > 960u * 540u))
@@ -620,7 +643,7 @@ namespace Meadow
                 throw std::runtime_error("Replay missed the survey marker");
         }
 
-        void CheckSubpixel(Renderer& renderer, Frame frame, const Image& reference)
+        void CheckSubpixel(const auto& capture, Frame frame, const Image& reference)
         {
             // Rotate the central ray to the right by a quarter of one output
             // pixel. Keep animation, exposure, pose and projection fixed. Away
@@ -634,7 +657,7 @@ namespace Meadow
             const float x = f[0];
             f[0] -= f[2] * offset;
             f[2] += x * offset;
-            const auto shifted = renderer.Capture(frame, reference.width, reference.height);
+            const auto shifted = capture(frame);
 
             std::array<unsigned, 256> histogram{};
             std::uint64_t sum{};
@@ -664,9 +687,16 @@ namespace Meadow
                       << count << '\n';
         }
 
-        void Offscreen(Renderer& renderer, const Options& o, const Snapshot& objects, const Pack& pack,
+        void Offscreen(Renderer& renderer, FrameProfile& profile, const Options& o, const Snapshot& objects, const Pack& pack,
                        const Landscape& scene, const std::filesystem::path& directory)
         {
+            unsigned index{};
+            profile.Enable(renderer, false);
+            const auto capture = [&](const Frame& frame, bool warmup = false) {
+                auto result = renderer.Capture(frame, o.width, o.height);
+                profile.Record(renderer, warmup ? 0 : index++, warmup, 0, 0);
+                return result;
+            };
             if (o.filmRate || o.sequence)
             {
                 const auto frames = o.sequence ? o.sequence : o.filmRate * o.Duration();
@@ -680,7 +710,7 @@ namespace Meadow
                 {
                     auto warm = Shot(o, objects, pack, scene, o.progress, o.time);
                     warm.settle = true;
-                    (void)renderer.Capture(warm, o.width, o.height);
+                    (void)capture(warm, true);
                 }
                 std::ofstream film(o.capture, std::ios::binary);
                 film.exceptions(std::ios::badbit | std::ios::failbit);
@@ -713,7 +743,7 @@ namespace Meadow
                             renderer.SetLighting(lighting);
                         }
                     }
-                    Write(renderer.Capture(frame, o.width, o.height), film);
+                    Write(capture(frame), film);
                 }
                 film.close();
                 if (o.sequence)
@@ -735,23 +765,23 @@ namespace Meadow
                               : Shot(o, objects, pack, scene, o.progress, o.time);
             frame.weather = o.weather;
             frame.settle = o.sponza || (o.world && !o.stream.cold);
-            const auto image = renderer.Capture(frame, o.width, o.height);
+            const auto image = capture(frame);
             if (o.verify)
             {
-                if (renderer.Capture(frame, o.width, o.height).rgba != image.rgba)
+                if (capture(frame).rgba != image.rgba)
                     throw std::runtime_error("Identical Meadow input did not reproduce the image");
                 if (o.stream.chapel)
                 {
                     renderer.ReplaceArchitecture(BuildChapel(directory, o.door > .5f ? 0.f : 1.f));
-                    const auto moved = renderer.Capture(frame, o.width, o.height);
+                    const auto moved = capture(frame);
                     if (o.shot == "door" && moved.rgba == image.rgba)
                         throw std::runtime_error("Chapel door did not move");
                     renderer.ReplaceArchitecture(BuildChapel(directory, o.door));
-                    if (renderer.Capture(frame, o.width, o.height).rgba != image.rgba)
+                    if (capture(frame).rgba != image.rgba)
                         throw std::runtime_error("Chapel lighting differed after restoring the door");
                     std::cout << "Restored identical chapel after moving both doors\n";
                 }
-                CheckSubpixel(renderer, frame, image);
+                CheckSubpixel(capture, frame, image);
                 if (o.Demo())
                 {
                     // Fixed architecture need not move in the wind. Relight
@@ -761,7 +791,7 @@ namespace Meadow
                 }
                 else
                     frame.seconds += 0.85f;
-                const auto moving = renderer.Capture(frame, o.width, o.height);
+                const auto moving = capture(frame);
                 unsigned changed = 0;
                 for (std::size_t i = 0; i < moving.rgba.size(); i += 4)
                 {
@@ -835,12 +865,11 @@ namespace Meadow
                       << " ms, max " << intervals.back() << " ms\n";
         }
 
-        void Window(G::Device& gpu, Renderer& renderer, Options o, const Snapshot& objects, const Pack& pack,
+        void Window(G::Device& gpu, Renderer& renderer, FrameProfile& profile, Options o, const Snapshot& objects, const Pack& pack,
                     const Landscape& scene, const std::filesystem::path& directory)
         {
             P::Window::UseMonitorScale();
-            P::Window window(
-                o.width, o.height,
+            std::string title =
                 o.lighting.sphereEmitters ? "Sponza  |  WASD move   RMB look   I lighting   L emission   R reset"
                 : o.sponza                ? "Sponza  |  WASD move   RMB look   I lighting   G ground   R reset"
                 : o.stream.chapel         ? "Chapel  |  WASD move   RMB look   I lighting   L lamps   O door   R reset"
@@ -848,12 +877,16 @@ namespace Meadow
                             " R reset"
                 : o.weather.ravine
                     ? "River Tarn  |  WASD move   RMB look   Q/E descend / rise   G walk   Shift fast   R reset"
-                    : "Alder Reach");
+                    : "Alder Reach";
+            P::Window window(o.width, o.height, title.c_str());
             const auto native = window.Native();
             const G::NativeWindow handle{native.system == P::WindowSystem::Win32 ? G::WindowSystem::Win32
                                                                                  : G::WindowSystem::Xcb,
                                          native.display, native.window};
             std::unique_ptr<G::Swapchain> chain;
+            NGIN::Renderer::FrameHud hud(gpu, o.stats.value_or(o.benchmark || o.replay ? StatsView::Off : StatsView::Compact));
+            G::QueuePoint hudPoint{};
+            bool focused{};
             const auto start = [&] { return std::make_unique<Game>(objects, pack, o.scene); };
             auto game = o.benchmark || !o.shot.empty() ? std::unique_ptr<Game>{} : start();
             std::vector<double> intervals;
@@ -874,7 +907,7 @@ namespace Meadow
 
             bool lift{}, jump{}, replayStepped{};
             float dragTurn{}, dragLook{};
-            std::string title, notice;
+            std::string notice;
             auto last = Clock::now(), previousPresent = last, noticeEnd = last;
             double remaining = 0, seconds = o.time;
             auto pose = o.Camera(o.progress);
@@ -882,6 +915,26 @@ namespace Meadow
             while (!limit || presented < limit)
             {
                 const auto input = window.Poll();
+                if (!o.benchmark && !o.replay && input.Pressed(Key::F3))
+                    hud.Cycle();
+                if (!o.benchmark && !o.replay && input.Pressed(Key::F4))
+                {
+                    const bool exported = G::DiagnosticLog::Current().Export();
+                    notice = exported ? "Issue report saved" : "Cannot save issue report";
+                    noticeEnd = Clock::now() + std::chrono::seconds(3);
+                    std::cout << notice << '\n';
+                    if (!game)
+                        window.SetTitle(notice.c_str());
+                    hud.Reset();
+                }
+                if (!game && !notice.empty() && Clock::now() >= noticeEnd)
+                {
+                    window.SetTitle(title.c_str());
+                    notice.clear();
+                }
+                if (focused != input.focused || !input.width || !input.height || !chain)
+                    hud.Reset();
+                focused = input.focused;
                 const auto now = Clock::now();
                 const double dt = std::clamp(std::chrono::duration<double>(now - last).count(), 0., .125);
                 last = now;
@@ -1093,16 +1146,43 @@ namespace Meadow
                                   : Shot(o, objects, pack, scene, progress, float(seconds),
                                          manual && !o.benchmark ? &pose : nullptr);
                 frame.weather = o.weather;
+                profile.Enable(renderer, hud.Expanded());
+                const auto submitting = Clock::now();
                 renderer.Present(frame, *image);
+                const bool warming = o.benchmark && presented < Warmup;
+                const auto index = o.benchmark && !warming ? presented - Warmup : presented;
+                std::vector<std::string> details;
+                if (hud.Expanded() && hud.Refreshing())
+                {
+                    details = profile.Details(index);
+                    details.push_back(std::format("GEOMETRY DRAWS {}", renderer.GeometryDraws()));
+                    details.push_back(std::format("PACK ASSETS {}  OBJECTS {}", pack.Count(), objects.objects.Size()));
+                    const auto budget = gpu.Budget();
+                    if (budget.available)
+                        details.push_back(std::format("VRAM {} / {} MIB", budget.usage >> 20, budget.budget >> 20));
+                    if (o.world)
+                    {
+                        const auto stream = renderer.Streaming();
+                        details.push_back(std::format("PAGES {}  PENDING {}", stream.pages, stream.pending));
+                    }
+                }
+                hudPoint = hud.Draw(*image, details);
+                const double cpuMs = std::chrono::duration<double, std::milli>(Clock::now() - submitting).count();
                 if (auto shown = chain->Present(); !shown)
                 {
                     recover(shown.error());
                     continue;
                 }
                 const auto completed = Clock::now();
+                const double interval = std::chrono::duration<double, std::milli>(completed - previousPresent).count();
+                hud.Presented(completed);
+                profile.Record(renderer, index, warming, cpuMs, presented ? interval : 0., hudPoint);
+                if (presented && !retries)
+                    G::DiagnosticLog::Current().Frame({frame.eye[0], frame.eye[1], frame.eye[2]},
+                        {frame.forward[0], frame.forward[1], frame.forward[2]}, width, height, interval);
                 if (o.benchmark && presented >= Warmup)
                 {
-                    intervals.push_back(std::chrono::duration<double, std::milli>(completed - previousPresent).count());
+                    intervals.push_back(interval);
                     if (!o.trace.empty())
                         samples.push_back({progress, frame.eye, renderer.Streaming()});
                 }
@@ -1112,6 +1192,8 @@ namespace Meadow
                 replayStepped = false;
             }
             renderer.Drain();
+            if (hudPoint.value)
+                Require(gpu.Wait(hudPoint));
             if (!o.trace.empty())
                 WriteTrace(o, intervals, samples);
             if (o.benchmark)
@@ -1129,9 +1211,19 @@ namespace Meadow
             options.edits = &landscape;
         auto valley = options.weather.ravine && !options.world && !options.sponza ? RavineObjects() : Snapshot{};
         const auto& objects = options.weather.ravine && !(options.world && options.stream.authored) ? valley : snapshot;
+        auto& log = G::DiagnosticLog::Current();
+        const auto asset = options.sponza ? directory / "sponza.bin" :
+                           options.stream.chapel ? directory / "chapel.bin" : options.scene;
+        log.Configure(argv[0], asset, std::format(
+            "{} shot={} gi={} gi-profile={} quality={} shadow={} temporal={} textureMiB={} budgetMiB={} grass={}",
+            options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
+            options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
+            options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
+            options.weather.quality, options.shadow, options.stream.temporal,
+            options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass));
+        options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
-        if (options.timings)
-            Require(gpu->SetGpuTiming(true));
+        log.Device(gpu->Info());
         Renderer renderer(*gpu, options.shadow, options.supersample);
         if (options.Demo())
         {
@@ -1192,24 +1284,14 @@ namespace Meadow
                           << (config.guiding ? "on" : "off") << '\n';
             }
         }
+        FrameProfile profile(*gpu, options.timings, options.disableTimings,
+                             options.benchmark ? options.benchmark : 10000u, options.trace);
         if (options.device.presentation)
-            Window(*gpu, renderer, options, objects, pack, landscape, directory);
+            Window(*gpu, renderer, profile, options, objects, pack, landscape, directory);
         else
-            Offscreen(renderer, options, objects, pack, landscape, directory);
+            Offscreen(renderer, profile, options, objects, pack, landscape, directory);
+        profile.Finish(renderer);
         const auto [nearCount, farCount] = renderer.ShadowUpdates();
-        if (options.timings)
-        {
-            std::vector<double> ms;
-            for (const auto& sample : Require(gpu->DrainGpuTimings()))
-                if (sample.label == "GI surface cache")
-                    ms.push_back(sample.nanoseconds * 1.e-6);
-            if (!ms.empty())
-            {
-                std::sort(ms.begin(), ms.end());
-                std::cout << "GI dispatch and composite GPU | samples " << ms.size() << ", p50 " << ms[ms.size() / 2]
-                          << " ms, p95 " << ms[ms.size() * 95 / 100] << " ms\n";
-            }
-        }
         if (options.world)
         {
             const auto stats = renderer.Streaming();
