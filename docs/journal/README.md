@@ -38,6 +38,7 @@ reproduction instructions. These entries explain why we made each change.
 | [Sponza experiment · Revisiting the same shadow](m810-hybrid.md) | Does adding probes reduce flicker without lighting the wrong side of an arch? |
 | [M8.11 · The light behind a curtain](m811.md) | How much can we share across a wall before the wrong side lights up? |
 | [M8.11.4 · Can local detail fix a noisy shadow?](m8114.md) | Compare surface patch sampling with DDGI, GTAO and SSILVB. |
+| [M8.11.4a · The wall changed in one step](m8114a.md) | Separate a probe grid jump from seams and patch transitions on close masonry. |
 
 ## How to keep the record
 

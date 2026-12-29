@@ -38,6 +38,7 @@ modes = {
     "filtered": "--indirect ddgi --probe-budget 4096 --contact-detail filtered",
     "visibility": "--indirect ddgi --probe-budget 4096 --contact-detail visibility",
     "ssilvb": "--indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+    "refine": "--indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on",
     "ddgi4096": "--indirect ddgi --probe-budget 4096",
     "ddgi32": "--indirect ddgi --probe-rays 32",
     "ddgi128": "--indirect ddgi --probe-rays 128",

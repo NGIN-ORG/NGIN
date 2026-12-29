@@ -255,6 +255,12 @@ far directional cache only for unblocked directions. For an irradiance-only
 fallback, preserve the validated diffuse estimate. Avoid adding two complete
 bounce estimates, stacking AO or relying on full-frame TAA to disguise noise.
 
+**8.11.4a — Track close walls during movement.** The
+[wall study](../journal/m8114a.md) covers continuous DDGI blending,
+selective extra sampling, close masonry reconstruction and overlapping
+surface histories. Repeat the matched camera paths before changing the
+default provider or the live ray budget.
+
 **8.11.5 — Decide what ships.** Keep experimental choices off by default
 until daylight Sponza, the moving chapel door, After Hours' partition and
 bin, and an Alder Basin transition pass on both Windows APIs. Verify the

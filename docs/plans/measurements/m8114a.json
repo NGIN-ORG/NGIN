@@ -1,0 +1,1824 @@
+{
+  "build": "b5490d1",
+  "baseline": "a48d783",
+  "fourTapTrial": "be978b1",
+  "device": "Windows, RTX 4080, inline queries, shared PC",
+  "notes": "D3D12 unless specified. Luma in 8-bit codes. Timings in GPU milliseconds. See docs/journal/m8114a.md for methods.",
+  "walls": {
+    "before": {
+      "ddgi": {
+        "indirect": {
+          "crossing": 1.6866087385528226,
+          "median": 0.2551391345950892,
+          "peak": 1.6866087385528226
+        },
+        "surface": {
+          "crossing": 0.6087270783921539,
+          "median": 0.2566029318148531,
+          "peak": 0.6087270783921539
+        }
+      },
+      "surface": {
+        "0.85": {
+          "edge": 1.259174593897965,
+          "interior": 0.3042393603378698,
+          "ratio": 4.138762954601279,
+          "retrace": 0.6969018102039184
+        },
+        "2.25": {
+          "edge": 0.5885556621195527,
+          "interior": 0.4013546145793819,
+          "ratio": 1.4664230601568062,
+          "retrace": 0.6328702412482339
+        }
+      },
+      "handoff": {
+        "events": 2.0758575887720476,
+        "peak": 5.08082185666774,
+        "p99": 0.5436785269852259
+      }
+    },
+    "bilinear": {
+      "ddgi": {
+        "indirect": {
+          "crossing": 0.2357772608483554,
+          "median": 0.2462604045245935,
+          "peak": 0.8195849391127455
+        },
+        "surface": {
+          "crossing": 0.24996077213464696,
+          "median": 0.2565921797142815,
+          "peak": 0.3704564718619588
+        }
+      },
+      "surface": {
+        "0.85": {
+          "edge": 0.6479133087621303,
+          "interior": 0.47484503309331977,
+          "ratio": 1.3644731725240515,
+          "retrace": 0.6548395528754185
+        },
+        "2.25": {
+          "edge": 0.6100780952489938,
+          "interior": 0.4196822253703233,
+          "ratio": 1.453666746812227,
+          "retrace": 0.5942640705760528
+        }
+      },
+      "handoff": {
+        "events": 0.04412549213774971,
+        "peak": 0.8758678871213235,
+        "p99": 0.22102422423085713
+      },
+      "refinement": {
+        "off": {
+          "mean": 19.19259947238516,
+          "spread": 4.232890828810803,
+          "retrace": 0.0
+        },
+        "on": {
+          "mean": 20.87138863837965,
+          "spread": 2.5092605248651725,
+          "retrace": 0.0
+        }
+      }
+    },
+    "after": {
+      "ddgi": {
+        "indirect": {
+          "crossing": 0.2357772608483554,
+          "median": 0.2462604045245935,
+          "peak": 0.8195849391127455
+        },
+        "surface": {
+          "crossing": 0.24996077213464696,
+          "median": 0.2565921797142815,
+          "peak": 0.3704564718619588
+        }
+      },
+      "surface": {
+        "0.85": {
+          "edge": 0.6137006118975605,
+          "interior": 0.46278072308695906,
+          "ratio": 1.326115331260768,
+          "retrace": 0.6169685728305561
+        },
+        "2.25": {
+          "edge": 0.6023235049198944,
+          "interior": 0.4177451311813737,
+          "ratio": 1.4418444643903743,
+          "retrace": 0.5893350528401026
+        }
+      },
+      "handoff": {
+        "events": 0.04412549213774971,
+        "peak": 0.8758678871213235,
+        "p99": 0.22102422423085713
+      },
+      "refinement": {
+        "off": {
+          "mean": 19.19259947238516,
+          "spread": 4.232890828810803,
+          "retrace": 0.0
+        },
+        "on": {
+          "mean": 20.87138863837965,
+          "spread": 2.5092605248651725,
+          "retrace": 0.0
+        }
+      }
+    },
+    "vulkan": {
+      "ddgi": {
+        "indirect": {
+          "crossing": 0.23581711702570715,
+          "median": 0.24627998505746787,
+          "peak": 0.8194752729441571
+        },
+        "surface": {
+          "crossing": 0.24994480609329017,
+          "median": 0.25664236581324745,
+          "peak": 0.37049203968498545
+        }
+      },
+      "surface": {
+        "0.85": {
+          "edge": 0.6137523802206415,
+          "interior": 0.4627686976350535,
+          "ratio": 1.3262616580533197,
+          "retrace": 0.6169717117182785
+        },
+        "2.25": {
+          "edge": 0.5741824006039769,
+          "interior": 0.4107105214935731,
+          "ratio": 1.3980221361652205,
+          "retrace": 0.651313112019573
+        }
+      },
+      "handoff": {
+        "events": 0.03906894221257436,
+        "peak": 0.874780919848682,
+        "p99": 0.2297694886990824
+      },
+      "refinement": {
+        "off": {
+          "mean": 19.192603156699747,
+          "spread": 4.2329325335262,
+          "retrace": 0.0
+        },
+        "on": {
+          "mean": 20.871389143476996,
+          "spread": 2.5092464772450858,
+          "retrace": 0.0
+        }
+      }
+    }
+  },
+  "gpu": {
+    "wallSlides": {
+      "near": {
+        "baseline": {
+          "first": 1.80326,
+          "median": 1.71469,
+          "p95": 2.163712,
+          "worst": 2.2313,
+          "flags": "--d3d12 --demo sponza --aa native --indirect surface --surface-filter stable --width 2560 --height 1440 --sequence 48 --gpu-timings --at -4.55 -5.5931 1.62 0 0 --slide .6"
+        },
+        "linear": {
+          "first": 1.72851,
+          "median": 1.624575,
+          "p95": 2.0675054999999998,
+          "worst": 2.15962,
+          "flags": "--d3d12 --demo sponza --aa native --indirect surface --surface-filter stable --width 2560 --height 1440 --sequence 48 --gpu-timings --at -4.55 -5.5931 1.62 0 0 --slide .6"
+        },
+        "quadratic": {
+          "first": 2.19136,
+          "median": 1.79251,
+          "p95": 2.1541339999999995,
+          "worst": 2.22003,
+          "flags": "--d3d12 --demo sponza --aa native --indirect surface --surface-filter stable --width 2560 --height 1440 --sequence 48 --gpu-timings --at -4.55 -5.5931 1.62 0 0 --slide .6"
+        }
+      },
+      "split": {
+        "baseline": {
+          "first": 2.51187,
+          "median": 1.75872,
+          "p95": 2.2846464999999996,
+          "worst": 2.56922,
+          "flags": "--d3d12 --demo sponza --aa native --indirect surface --surface-filter stable --width 2560 --height 1440 --sequence 48 --gpu-timings --at -3.70 -2.7231 1.62 -34 0 --slide 2.24"
+        },
+        "linear": {
+          "first": 2.14938,
+          "median": 2.010115,
+          "p95": 2.5506835,
+          "worst": 2.688,
+          "flags": "--d3d12 --demo sponza --aa native --indirect surface --surface-filter stable --width 2560 --height 1440 --sequence 48 --gpu-timings --at -3.70 -2.7231 1.62 -34 0 --slide 2.24"
+        },
+        "quadratic": {
+          "first": 2.32755,
+          "median": 1.97939,
+          "p95": 2.912772,
+          "worst": 2.9911,
+          "flags": "--d3d12 --demo sponza --aa native --indirect surface --surface-filter stable --width 2560 --height 1440 --sequence 48 --gpu-timings --at -3.70 -2.7231 1.62 -34 0 --slide 2.24"
+        }
+      }
+    },
+    "arcadeBefore": {
+      "stable": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 3.58707,
+          "totalMs": {
+            "median": 1.938945,
+            "p95": 2.3606309999999997,
+            "worst": 2.54874
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 1.938945,
+              "p95": 2.3606309999999997,
+              "worst": 2.54874
+            }
+          },
+          "events": []
+        }
+      },
+      "surface": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 2.43814,
+          "totalMs": {
+            "median": 1.947135,
+            "p95": 2.3648235,
+            "worst": 2.45248
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 1.947135,
+              "p95": 2.3648235,
+              "worst": 2.45248
+            }
+          },
+          "events": []
+        }
+      },
+      "ssilvb": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 1.6138240000000001,
+          "totalMs": {
+            "median": 1.37472,
+            "p95": 1.8009637999999994,
+            "worst": 2.19955
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.152576,
+              "p95": 0.1577984,
+              "worst": 0.161792
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.0
+            },
+            "DDGI contacts": {
+              "median": 0.342016,
+              "p95": 0.5573631999999996,
+              "worst": 0.994304
+            },
+            "DDGI reconstruction": {
+              "median": 0.877568,
+              "p95": 1.1980289999999998,
+              "worst": 1.49504
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      }
+    },
+    "arcadeAfter": {
+      "stable": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 3.94547,
+          "totalMs": {
+            "median": 1.998335,
+            "p95": 2.2924304999999996,
+            "worst": 2.70438
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 1.998335,
+              "p95": 2.2924304999999996,
+              "worst": 2.70438
+            }
+          },
+          "events": []
+        }
+      },
+      "surface": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect surface --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 3.04128,
+          "totalMs": {
+            "median": 2.01267,
+            "p95": 2.5668569999999997,
+            "worst": 2.82214
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 2.01267,
+              "p95": 2.5668569999999997,
+              "worst": 2.82214
+            }
+          },
+          "events": []
+        }
+      },
+      "ssilvb": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 1.393664,
+          "totalMs": {
+            "median": 1.398784,
+            "p95": 1.8462721999999998,
+            "worst": 2.3439360000000002
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.154624,
+              "p95": 0.17382399999999937,
+              "worst": 0.594944
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.0
+            },
+            "DDGI contacts": {
+              "median": 0.344064,
+              "p95": 0.7121407999999999,
+              "worst": 0.835584
+            },
+            "DDGI reconstruction": {
+              "median": 0.899072,
+              "p95": 1.1306534999999995,
+              "worst": 1.35168
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      },
+      "refine": {
+        "steady": {
+          "flags": "--d3d12 --demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 48 --width 2560 --height 1440 --aa native --gpu-timings",
+          "firstMs": 1.422336,
+          "totalMs": {
+            "median": 1.46176,
+            "p95": 1.7889792,
+            "worst": 2.25792
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.219136,
+              "p95": 0.2397183999999992,
+              "worst": 0.545792
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.0
+            },
+            "DDGI contacts": {
+              "median": 0.34304,
+              "p95": 0.6162431999999999,
+              "worst": 0.698368
+            },
+            "DDGI reconstruction": {
+              "median": 0.898048,
+              "p95": 1.2155924999999999,
+              "worst": 1.33632
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ]
+        }
+      }
+    },
+    "events": {
+      "stable": {
+        "door": {
+          "flags": "--d3d12 --demo sponza --probe-room divider --door 1 --switch-door --gi indirect --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+          "firstMs": 0.571392,
+          "totalMs": {
+            "median": 0.262144,
+            "p95": 0.42664959999999996,
+            "worst": 0.646144
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 0.262144,
+              "p95": 0.42664959999999996,
+              "worst": 0.646144
+            }
+          },
+          "events": [],
+          "switchMs": 0.585728,
+          "displayMeans": [
+            160.817,
+            160.275,
+            159.737,
+            159.27,
+            158.826,
+            158.593,
+            158.524,
+            158.571,
+            158.592,
+            158.627,
+            158.639,
+            158.622,
+            158.616,
+            158.612,
+            158.603,
+            158.586,
+            158.574,
+            158.563,
+            158.548,
+            158.54,
+            158.533,
+            158.524,
+            158.521,
+            158.523,
+            158.529,
+            158.535,
+            158.541,
+            158.55,
+            158.554,
+            158.554,
+            158.553,
+            158.555,
+            158.557,
+            158.558,
+            158.562,
+            158.57,
+            158.581,
+            158.593,
+            158.599,
+            158.602,
+            158.607,
+            158.612,
+            158.615,
+            158.623,
+            158.627,
+            158.633,
+            158.638,
+            158.641,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "recovery90": 1
+        },
+        "on": {
+          "flags": "--d3d12 --demo sponza --probe-room uniform --emission 0 --switch-emission --gi indirect --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+          "firstMs": 0.218112,
+          "totalMs": {
+            "median": 0.176128,
+            "p95": 0.1952256,
+            "worst": 0.214016
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 0.176128,
+              "p95": 0.1952256,
+              "worst": 0.214016
+            }
+          },
+          "events": [],
+          "switchMs": 0.19968,
+          "displayMeans": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            220.934,
+            220.931,
+            220.932,
+            220.935,
+            220.937,
+            220.941,
+            220.944,
+            220.948,
+            220.948,
+            220.948,
+            220.948,
+            220.949,
+            220.948,
+            220.949,
+            220.949,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.951,
+            220.95,
+            220.95,
+            220.95,
+            220.951,
+            220.951,
+            220.951,
+            220.951,
+            220.952,
+            220.952,
+            220.951,
+            220.951,
+            220.951,
+            220.951,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.949,
+            220.949,
+            220.949,
+            220.949,
+            220.949,
+            220.949,
+            220.949
+          ],
+          "recovery90": 1
+        },
+        "off": {
+          "flags": "--d3d12 --demo sponza --probe-room uniform --switch-emission --gi indirect --indirect surface --surface-filter stable --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+          "firstMs": 0.227328,
+          "totalMs": {
+            "median": 0.175104,
+            "p95": 0.18872319999999998,
+            "worst": 0.210944
+          },
+          "passesMs": {
+            "GI surface cache": {
+              "median": 0.175104,
+              "p95": 0.18872319999999998,
+              "worst": 0.210944
+            }
+          },
+          "events": [],
+          "switchMs": 0.198656,
+          "displayMeans": [
+            220.934,
+            220.931,
+            220.932,
+            220.935,
+            220.937,
+            220.941,
+            220.944,
+            220.948,
+            220.948,
+            220.948,
+            220.948,
+            220.949,
+            220.948,
+            220.949,
+            220.949,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.951,
+            220.95,
+            220.95,
+            220.95,
+            220.951,
+            220.951,
+            220.951,
+            220.951,
+            220.952,
+            220.952,
+            220.951,
+            220.951,
+            220.951,
+            220.951,
+            220.95,
+            220.95,
+            220.95,
+            220.95,
+            220.949,
+            220.949,
+            220.949,
+            220.949,
+            220.949,
+            220.949,
+            220.949,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "recovery90": 1
+        }
+      },
+      "refine": {
+        "door": {
+          "flags": "--d3d12 --demo sponza --probe-room divider --door 1 --switch-door --gi indirect --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+          "firstMs": 0.201728,
+          "totalMs": {
+            "median": 0.188416,
+            "p95": 0.20172800000000002,
+            "worst": 0.20377599999999998
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.082944,
+              "p95": 0.098304,
+              "worst": 0.101376
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.001024
+            },
+            "DDGI contacts": {
+              "median": 0.044032,
+              "p95": 0.045056,
+              "worst": 0.045056
+            },
+            "DDGI reconstruction": {
+              "median": 0.060416,
+              "p95": 0.062464,
+              "worst": 0.065536
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0",
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ],
+          "switchMs": 0.20377599999999998,
+          "displayMeans": [
+            161.095,
+            155.698,
+            155.455,
+            155.455,
+            155.455,
+            155.455,
+            155.455,
+            155.455,
+            155.281,
+            155.779,
+            155.46,
+            155.377,
+            154.567,
+            153.296,
+            153.178,
+            154.226,
+            154.624,
+            154.543,
+            154.612,
+            154.615,
+            154.608,
+            154.182,
+            154.011,
+            153.994,
+            154.098,
+            154.083,
+            154.189,
+            154.212,
+            154.212,
+            154.142,
+            154.142,
+            155.943,
+            155.906,
+            155.887,
+            155.807,
+            155.714,
+            155.643,
+            155.549,
+            155.388,
+            155.484,
+            155.195,
+            155.152,
+            155.202,
+            155.438,
+            155.565,
+            155.603,
+            156.269,
+            156.332,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "recovery90": 1
+        },
+        "on": {
+          "flags": "--d3d12 --demo sponza --probe-room uniform --emission 0 --switch-emission --gi indirect --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+          "firstMs": 0.129024,
+          "totalMs": {
+            "median": 0.11161599999999999,
+            "p95": 0.12047359999999999,
+            "worst": 0.129024
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.0512,
+              "p95": 0.05867519999999998,
+              "worst": 0.067584
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.0
+            },
+            "DDGI contacts": {
+              "median": 0.018432,
+              "p95": 0.019456,
+              "worst": 0.02048
+            },
+            "DDGI reconstruction": {
+              "median": 0.041984,
+              "p95": 0.044032,
+              "worst": 0.047104
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ],
+          "switchMs": 0.11468799999999998,
+          "displayMeans": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            155.513,
+            211.257,
+            220.965,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972
+          ],
+          "recovery90": 2
+        },
+        "off": {
+          "flags": "--d3d12 --demo sponza --probe-room uniform --switch-emission --gi indirect --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 96 --width 640 --height 360 --aa native --gpu-timings",
+          "firstMs": 0.130048,
+          "totalMs": {
+            "median": 0.11161599999999999,
+            "p95": 0.12113919999999997,
+            "worst": 0.198656
+          },
+          "passesMs": {
+            "DDGI trace": {
+              "median": 0.0512,
+              "p95": 0.060723199999999984,
+              "worst": 0.137216
+            },
+            "DDGI resolve": {
+              "median": 0.0,
+              "p95": 0.0,
+              "worst": 0.001024
+            },
+            "DDGI contacts": {
+              "median": 0.018432,
+              "p95": 0.019456,
+              "worst": 0.019456
+            },
+            "DDGI reconstruction": {
+              "median": 0.041984,
+              "p95": 0.044032,
+              "worst": 0.045056
+            }
+          },
+          "events": [
+            "DDGI | frame 1, levels 3, atlas bytes 12288000, scheduled 4096, pending 26624, oldest dirty before update 1, path ceiling 262144, scroll 0",
+            "DDGI | frame 8, levels 3, atlas bytes 12288000, scheduled 4096, pending 0, oldest dirty before update 8, path ceiling 262144, scroll 0"
+          ],
+          "switchMs": 0.110592,
+          "displayMeans": [
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            220.972,
+            195.638,
+            119.15,
+            0.258,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "recovery90": 3
+        }
+      }
+    }
+  },
+  "turn": {
+    "surface": {
+      "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect surface",
+      "crop": [
+        168,
+        102,
+        392,
+        246
+      ],
+      "sha256": "b5e621e3477fcc576455326f2e7d2e869c112a265c144366c428201f40d32b97",
+      "return": 1.3725818452380953,
+      "p99": 9.0
+    },
+    "stable": {
+      "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect surface --surface-filter stable",
+      "crop": [
+        168,
+        102,
+        392,
+        246
+      ],
+      "sha256": "5b1a5ff2888125a6e712881fac0c05351663b86aab122f1241ebd7af5b91958a",
+      "return": 0.9385695684523809,
+      "p99": 6.0
+    },
+    "ddgi4096": {
+      "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096",
+      "crop": [
+        168,
+        102,
+        392,
+        246
+      ],
+      "sha256": "7ec12c0b402969c22dcd5a2af8c241885bb7d01c8876f249017d71cb885ddb00",
+      "return": 1.2065197172619047,
+      "p99": 7.0
+    },
+    "gtao": {
+      "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail gtao",
+      "crop": [
+        168,
+        102,
+        392,
+        246
+      ],
+      "sha256": "8bcb3cb6159064d48a5bdd587d5b14719b724f2e42a631e7c7c760b36268fbdb",
+      "return": 1.2019434799382716,
+      "p99": 7.0
+    },
+    "filtered": {
+      "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail filtered",
+      "crop": [
+        168,
+        102,
+        392,
+        246
+      ],
+      "sha256": "9e9b626372606a4b62d6052f91be6db24ebe62db0cfbc957c6f261488efb9921",
+      "return": 1.20322833994709,
+      "p99": 7.0
+    },
+    "visibility": {
+      "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail visibility",
+      "crop": [
+        168,
+        102,
+        392,
+        246
+      ],
+      "sha256": "0467f533e5ba6a33657d57968ff1891d96f0d906cd0a4c4e1ef1b71ad21170a3",
+      "return": 1.2008274085097002,
+      "p99": 7.0
+    },
+    "ssilvb": {
+      "flags": "--d3d12 --validation --demo sponza --shot arcade --width 640 --height 360 --sequence 65 --turn 18 --sequence-path reverse --traversal hardware --indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+      "crop": [
+        168,
+        102,
+        392,
+        246
+      ],
+      "sha256": "3bac2580466d25f976f5efbe9cbe5108e27ecaa111425c8cfeac4591751807d1",
+      "return": 1.2008446318342152,
+      "p99": 7.0
+    }
+  },
+  "hold": {
+    "surface": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface",
+      "sha256": "6bfa50fd499120bf45f10b8cd28005ccdd39de61b4e91019ef83373e1f898733",
+      "heldFlicker": [
+        0.09226768050997965,
+        0.015325264928313515,
+        0.010921554559746579,
+        0.010431981150198574
+      ]
+    },
+    "stable": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface --surface-filter stable",
+      "sha256": "aad42dcf8d26614cc76e5d159321ac37a6c80c0067b5229b73510b896bf79439",
+      "heldFlicker": [
+        0.058956105994848455,
+        0.007477878534827831,
+        0.006162548173239398,
+        0.006104230619949896
+      ]
+    },
+    "ddgi4096": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect ddgi --probe-budget 4096",
+      "sha256": "c3582312d3180884dd2b2e891a3e3fec3ad2e20a9b7e05ff8fff08f5276e89ff",
+      "heldFlicker": [
+        0.3859656602723185,
+        0.015091994715155507,
+        0.0,
+        0.0
+      ]
+    },
+    "ssilvb": {
+      "flags": "--d3d12 --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+      "sha256": "072558f8d59642eaf0dde37bd28c88df7ef1e56d43718314ecc2ab559718d807",
+      "heldFlicker": [
+        0.38494191767717756,
+        0.014980260243306714,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "crops": {
+    "aisle": {
+      "crop": [
+        521,
+        110,
+        843,
+        321
+      ],
+      "results": {
+        "reference": {
+          "held": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --gi reference",
+            "sha256": "0ca62433b2323920a7ac2f28c944872ea1ddc8c63c4f1a5bbead3f12df6ef684"
+          },
+          "mean": 14.85861470077419
+        },
+        "direct": {
+          "held": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --gi direct --sequence 4",
+            "sha256": "f417189c53c1307c1f9a0279e047dab89af72aab57f5b979f99aae403b2424b4"
+          },
+          "mean": 12.087957375408436
+        },
+        "stable": {
+          "held": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --surface-filter stable --sequence 48",
+            "sha256": "383c1ac0a583aa3f89a802dcfdad08fbf533636932f7e92c206f05ca9874885d"
+          },
+          "mean": 14.930808630891054,
+          "motion": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "de082de1a6c21dafe077fec9f23bf00604a07de086024023dd55daf4ed076d4d"
+          },
+          "heldFlicker": 0.007394827276775922,
+          "heldP99": 0.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.19544693349556322,
+          "matchedP99": 1.0,
+          "jumps": 0,
+          "brightOutliers": 0,
+          "referenceError": 1.564643372288128,
+          "referenceP95": 4.0,
+          "bias": 0.07219393011686438,
+          "spread": {
+            "8": 0.5656569146061119,
+            "16": 0.43174147116366474,
+            "32": 0.34631043581127585
+          }
+        },
+        "surface": {
+          "held": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --sequence 48",
+            "sha256": "217bedd4fca7a46a5b12721c5c5a0561869b2302de26ad28da615d25f8c9e381"
+          },
+          "mean": 14.855877071619911,
+          "motion": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "01e3c32e5f68cd2a1dad7ab217a0ac61d9e0b7ffd3829871c77b4d6e65cffbe6"
+          },
+          "heldFlicker": 0.016735336876519916,
+          "heldP99": 1.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.3878512391287994,
+          "matchedP99": 2.0,
+          "jumps": 0,
+          "brightOutliers": 0,
+          "referenceError": 1.564275411380295,
+          "referenceP95": 4.0,
+          "bias": -0.0027376291542786494,
+          "spread": {
+            "8": 0.6566799977248068,
+            "16": 0.5066605073355855,
+            "32": 0.41684180679616356
+          }
+        },
+        "ssilvb": {
+          "held": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48",
+            "sha256": "9b892828a366127522b0731aaadaa837934217262f8ab8ff9efb7ac2c1187d4f"
+          },
+          "mean": 15.197550852197462,
+          "motion": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "af855501b00d925bb26a250c38cd2d6e54f0329843aef39706f944a14b78b536"
+          },
+          "heldFlicker": 0.11205810268910579,
+          "heldP99": 1.0,
+          "heldJumps": 909,
+          "matchedPoseError": 0.8615346750005723,
+          "matchedP99": 5.0,
+          "jumps": 0,
+          "brightOutliers": 0,
+          "referenceError": 1.7686556180271409,
+          "referenceP95": 5.0,
+          "bias": 0.33893615142327277,
+          "spread": {
+            "8": 1.2525749801757307,
+            "16": 1.0747131460472377,
+            "32": 0.7683270461665809
+          }
+        },
+        "refine": {
+          "held": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 48",
+            "sha256": "4fb2b0a7ae0e4b62a5f0afea4a19b12a57ec20ce8f1c0a4550f2cbc3a236eecc"
+          },
+          "mean": 15.099849871949605,
+          "motion": {
+            "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "ec066501808a71270421feb14d22a6c23630465a3b0da9f0c43f1cd80c81c1a8"
+          },
+          "heldFlicker": 0.09016704000850821,
+          "heldP99": 1.0,
+          "heldJumps": 14,
+          "matchedPoseError": 0.6866183247802865,
+          "matchedP99": 4.0,
+          "jumps": 0,
+          "brightOutliers": 0,
+          "referenceError": 1.7499043301639634,
+          "referenceP95": 5.0,
+          "bias": 0.24123517117541432,
+          "spread": {
+            "8": 1.1857279046499962,
+            "16": 1.0341668695705366,
+            "32": 0.7714419936330541
+          }
+        }
+      }
+    },
+    "curtain": {
+      "crop": [
+        710,
+        160,
+        933,
+        251
+      ],
+      "results": {
+        "reference": {
+          "held": {
+            "flags": "--demo sponza --shot atrium --gi reference",
+            "sha256": "c02483a7455afa5f87318312c971297547c1dd685654d08e0dbf8cd15218c1eb"
+          },
+          "mean": 11.410338540383384
+        },
+        "direct": {
+          "held": {
+            "flags": "--demo sponza --shot atrium --gi direct --sequence 4",
+            "sha256": "9e70e3103301706c2dcc321423affec0e223b5a7d8199bd6a72d71102567dfa4"
+          },
+          "mean": 7.705514216724979
+        },
+        "stable": {
+          "held": {
+            "flags": "--demo sponza --shot atrium --indirect surface --surface-filter stable --sequence 48",
+            "sha256": "98552b6f2fdcfd5e90d9bb643199bf9dd06eeac66095cbed225f6c0dd39da9a3"
+          },
+          "mean": 11.35908934115212,
+          "motion": {
+            "flags": "--demo sponza --shot atrium --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "fda5ee062e0f99e52286e2568806f516853b959f88df2638c57f23594c4dde72"
+          },
+          "heldFlicker": 0.005684464530117647,
+          "heldP99": 0.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.14624364175933682,
+          "matchedP99": 1.0,
+          "jumps": 1111,
+          "brightOutliers": 0,
+          "referenceError": 0.9082935002217514,
+          "referenceP95": 2.0,
+          "bias": -0.05124919923126201,
+          "spread": {
+            "8": 0.49029481310907486,
+            "16": 0.4093601609567219,
+            "32": 0.3116262300204125
+          }
+        },
+        "surface": {
+          "held": {
+            "flags": "--demo sponza --shot atrium --indirect surface --sequence 48",
+            "sha256": "9df732da247c62aa75fc245b1d197da65ced8f5a43927d580474fbfa9b15410d"
+          },
+          "mean": 11.455674370472577,
+          "motion": {
+            "flags": "--demo sponza --shot atrium --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "313b45b79d16b3562642616f261b959d671fe4c605d7d3c9b3fa17377e25d453"
+          },
+          "heldFlicker": 0.013142939802855903,
+          "heldP99": 1.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.2854706330042653,
+          "matchedP99": 2.0,
+          "jumps": 643,
+          "brightOutliers": 0,
+          "referenceError": 0.8862169220913616,
+          "referenceP95": 2.0,
+          "bias": 0.04533583008919332,
+          "spread": {
+            "8": 0.46186187141902485,
+            "16": 0.33923836505769145,
+            "32": 0.16582712679419495
+          }
+        },
+        "ssilvb": {
+          "held": {
+            "flags": "--demo sponza --shot atrium --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48",
+            "sha256": "c02b91ecdd3b25ffec066b749ef4c63fde75646b09c23f1ccf78f3b958e83ac9"
+          },
+          "mean": 12.058246686049376,
+          "motion": {
+            "flags": "--demo sponza --shot atrium --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "9f64f20477a7392938f4d4914ccaec5f0145c4a46b59db07695159ca3c0e054a"
+          },
+          "heldFlicker": 0.049905974251410384,
+          "heldP99": 1.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.3813082781692647,
+          "matchedP99": 2.0,
+          "jumps": 535,
+          "brightOutliers": 0,
+          "referenceError": 1.4148721233923027,
+          "referenceP95": 3.0,
+          "bias": 0.6479081456659932,
+          "spread": {
+            "8": 1.0930537878279314,
+            "16": 0.8994755467746536,
+            "32": 0.5582539637219375
+          }
+        },
+        "refine": {
+          "held": {
+            "flags": "--demo sponza --shot atrium --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 48",
+            "sha256": "9a0937eda1a1c235eff8247c03a80a275892af92c6faadcb58253f1c38dbf6a9"
+          },
+          "mean": 12.119252944365051,
+          "motion": {
+            "flags": "--demo sponza --shot atrium --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "5637c6937f89ac3b0e4ba40f15ff6a123a4013f70169445bec5f8410fe201f05"
+          },
+          "heldFlicker": 0.03102770222689216,
+          "heldP99": 1.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.2936234169418026,
+          "matchedP99": 2.0,
+          "jumps": 748,
+          "brightOutliers": 0,
+          "referenceError": 1.4418765091410832,
+          "referenceP95": 3.0,
+          "bias": 0.7089144039816686,
+          "spread": {
+            "8": 1.0668883054837053,
+            "16": 0.8844819463922924,
+            "32": 0.577506223950556
+          }
+        }
+      }
+    },
+    "arcade": {
+      "crop": [
+        382,
+        167,
+        598,
+        368
+      ],
+      "results": {
+        "reference": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --gi reference",
+            "sha256": "46b016aa256672c21d141ce95be839f35b0c4f95938a5092f850252b2cc0bb5d"
+          },
+          "mean": 44.899023401510966
+        },
+        "direct": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --gi direct --sequence 4",
+            "sha256": "1dfcef71537ab75ccd277ced8b8fb3fa0c7fbe87038291abf74421ac285f3721"
+          },
+          "mean": 18.329440759167127
+        },
+        "stable": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --indirect surface --surface-filter stable --sequence 48",
+            "sha256": "ed62fbcbad05d0024c3e086c195ce78f745774656f2fefde67613497b7e20444"
+          },
+          "mean": 44.856780910263495,
+          "motion": {
+            "flags": "--demo sponza --shot arcade --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "ed66a80225eba17b06c83a0d9358a958d3c5a7f6de4515571f5be01f6a6f8174"
+          },
+          "heldFlicker": 0.017940464939341524,
+          "heldP99": 1.0,
+          "heldJumps": 5,
+          "matchedPoseError": 0.7540666011506255,
+          "matchedP99": 5.0,
+          "jumps": 40629,
+          "brightOutliers": 31,
+          "referenceError": 3.0232172470978442,
+          "referenceP95": 10.0,
+          "bias": -0.042242491247466374,
+          "spread": {
+            "8": 2.372466844741597,
+            "16": 1.1882593501791587,
+            "32": 0.5518095242517372
+          }
+        },
+        "surface": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --indirect surface --sequence 48",
+            "sha256": "6d6bb59dc434937db3a3299b815a490ea2ff8b2391a1969684a0b87c2e989de4"
+          },
+          "mean": 44.98021466740372,
+          "motion": {
+            "flags": "--demo sponza --shot arcade --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "ad0293364ae62f0fb731ddaaee291a0db92d6f71c3d1595b98cb8825b94f9d0c"
+          },
+          "heldFlicker": 0.039945136919940324,
+          "heldP99": 1.0,
+          "heldJumps": 52,
+          "matchedPoseError": 1.1800066027885265,
+          "matchedP99": 8.0,
+          "jumps": 42097,
+          "brightOutliers": 37,
+          "referenceError": 3.0730375898286346,
+          "referenceP95": 10.0,
+          "bias": 0.08119126589275844,
+          "spread": {
+            "8": 2.410962593254336,
+            "16": 1.3531388116296998,
+            "32": 0.7507752010137895
+          }
+        },
+        "ssilvb": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48",
+            "sha256": "00133803b32d26fa45ad255ee7e3e498393b0fe93cd67415baa13446efc7ca84"
+          },
+          "mean": 45.7996821448314,
+          "motion": {
+            "flags": "--demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "31aa61e47be092fe7c7768028810e805862b0aaf66f4a4834fa51b78694c9138"
+          },
+          "heldFlicker": 0.18492364937558325,
+          "heldP99": 2.0,
+          "heldJumps": 429,
+          "matchedPoseError": 1.3836911123395368,
+          "matchedP99": 8.0,
+          "jumps": 39919,
+          "brightOutliers": 647,
+          "referenceError": 5.4560300350101345,
+          "referenceP95": 19.0,
+          "bias": 0.9006587433204348,
+          "spread": {
+            "8": 5.661976475157623,
+            "16": 4.4629139849176465,
+            "32": 3.4203808956511725
+          }
+        },
+        "refine": {
+          "held": {
+            "flags": "--demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 48",
+            "sha256": "2431422a17aa23ed44c0e4b6b38ea0292f52c30b56bf44b5b4c5c571b1853737"
+          },
+          "mean": 45.87817855168601,
+          "motion": {
+            "flags": "--demo sponza --shot arcade --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "438585cb371c22fa71ec49dc6cfefedefda140dc35eb739d5f6ff40a1915f582"
+          },
+          "heldFlicker": 0.12235269292723955,
+          "heldP99": 1.0,
+          "heldJumps": 66,
+          "matchedPoseError": 1.1758696230780254,
+          "matchedP99": 7.0,
+          "jumps": 40206,
+          "brightOutliers": 673,
+          "referenceError": 5.3786852773171185,
+          "referenceP95": 19.0,
+          "bias": 0.9791551501750507,
+          "spread": {
+            "8": 5.636255641815201,
+            "16": 4.354890378538747,
+            "32": 3.2300920738508077
+          }
+        }
+      }
+    },
+    "gallery": {
+      "crop": [
+        365,
+        155,
+        592,
+        358
+      ],
+      "results": {
+        "reference": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --gi reference",
+            "sha256": "59db6cc8ec2f114af8fdc5132e7f48ca45698542788e1f15d349142ddab2681e"
+          },
+          "mean": 20.235802174431978
+        },
+        "direct": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --gi direct --sequence 4",
+            "sha256": "ba75fee7f1450ae6495c72fd0edcdde5a9e43f05e36f3c94d0c08197116e20e4"
+          },
+          "mean": 11.110935092554415
+        },
+        "stable": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --indirect surface --surface-filter stable --sequence 48",
+            "sha256": "cc238130dc6d6b6523350d463a43e431b43ba5a220809bd806c6a1c23164b134"
+          },
+          "mean": 20.234152904667866,
+          "motion": {
+            "flags": "--demo sponza --shot gallery --indirect surface --surface-filter stable --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "acfa118cb4277a74c5dea9e75837ae0ef3fe8f3d71338d94eee76463f1c5088a"
+          },
+          "heldFlicker": 0.007743027530064521,
+          "heldP99": 0.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.2078706818187298,
+          "matchedP99": 3.0,
+          "jumps": 10474,
+          "brightOutliers": 0,
+          "referenceError": 1.6269178186237279,
+          "referenceP95": 6.0,
+          "bias": -0.001649269764111022,
+          "spread": {
+            "8": 1.5323744706356015,
+            "16": 1.2754916767150135,
+            "32": 0.8604566270221439
+          }
+        },
+        "surface": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --indirect surface --sequence 48",
+            "sha256": "b1d2e9c4e64ecd7359db4ab388239892f673ebb6f7c66cbdeb619026dc185436"
+          },
+          "mean": 20.187474230159935,
+          "motion": {
+            "flags": "--demo sponza --shot gallery --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "ef7e66b6f5d19397431875b702900376cc1718b5c0e7c7685b1c61a1944f652a"
+          },
+          "heldFlicker": 0.018445080226893597,
+          "heldP99": 1.0,
+          "heldJumps": 3,
+          "matchedPoseError": 0.4667252591451285,
+          "matchedP99": 4.0,
+          "jumps": 10767,
+          "brightOutliers": 0,
+          "referenceError": 1.6127037173672447,
+          "referenceP95": 6.0,
+          "bias": -0.048327944272042705,
+          "spread": {
+            "8": 1.4987820516383088,
+            "16": 1.2334618170629208,
+            "32": 0.8615348541507504
+          }
+        },
+        "ssilvb": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --sequence 48",
+            "sha256": "0e57b37545ed790f191943f10881b3f8c45f9d5ab7beca2f22bad347b496eebf"
+          },
+          "mean": 21.098348560144093,
+          "motion": {
+            "flags": "--demo sponza --shot gallery --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "41a5d77a7e7de440186061d8cd75f3d237d86fffcac2dc21e2dcd983d96ca064"
+          },
+          "heldFlicker": 0.09894428534327002,
+          "heldP99": 1.0,
+          "heldJumps": 96,
+          "matchedPoseError": 0.8864439187999874,
+          "matchedP99": 7.0,
+          "jumps": 10063,
+          "brightOutliers": 89,
+          "referenceError": 2.325622273822183,
+          "referenceP95": 8.0,
+          "bias": 0.8625463857121156,
+          "spread": {
+            "8": 2.778429043688742,
+            "16": 2.406245917932323,
+            "32": 1.691899962180494
+          }
+        },
+        "refine": {
+          "held": {
+            "flags": "--demo sponza --shot gallery --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --sequence 48",
+            "sha256": "68a306030b3844832415eb08eedeca8db16bf16c4b113063bd4727fd8f69e867"
+          },
+          "mean": 20.87743321542501,
+          "motion": {
+            "flags": "--demo sponza --shot gallery --indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on --slide .35 --sequence-path reverse --sequence 65",
+            "sha256": "724f3307520f136cb4b29bf316c008b88f58e1693f53ed5ccbd01605a7eaf3e8"
+          },
+          "heldFlicker": 0.07751777900205178,
+          "heldP99": 1.0,
+          "heldJumps": 0,
+          "matchedPoseError": 0.8955619211581539,
+          "matchedP99": 8.0,
+          "jumps": 10087,
+          "brightOutliers": 87,
+          "referenceError": 2.2958920162322864,
+          "referenceP95": 8.0,
+          "bias": 0.641631040993034,
+          "spread": {
+            "8": 2.871036796950044,
+            "16": 2.5138686674376713,
+            "32": 1.8484571133727068
+          }
+        }
+      }
+    }
+  }
+}
