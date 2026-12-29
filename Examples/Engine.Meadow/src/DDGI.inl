@@ -6,8 +6,8 @@ struct DDGI
     static constexpr unsigned Room = 32 * 16 * 24;
     static constexpr unsigned Fine = 24 * 16 * 24;
     static constexpr unsigned MaxProbes = Room + 2 * Fine;
-    // See DDGI.hlsli. Eight float4s plus sixteen packed 4xRG16F rows.
-    static constexpr unsigned BytesPerProbe = 24 * sizeof(Row);
+    // See DDGI.hlsli. Nine float4s plus sixteen packed 4xRG16F rows.
+    static constexpr unsigned BytesPerProbe = 25 * sizeof(Row);
     static constexpr unsigned Sweeps = 16;
     static_assert(MaxProbes < 65536);
 

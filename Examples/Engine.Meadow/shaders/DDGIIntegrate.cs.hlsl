@@ -89,7 +89,7 @@ void main(uint group : SV_GroupID,uint lane : SV_GroupIndex)
     GroupMemoryBarrierWithGroupSync();
     if(placement.w<0)
     {
-        if(lane<14 && (flags&3u))
+        if(lane<6 || (lane<14 && (flags&3u)))
         {
             float3 d=GeometryDirection(lane);
             float len=1.7*length(g.spacing);
@@ -103,9 +103,41 @@ void main(uint group : SV_GroupID,uint lane : SV_GroupIndex)
         }
         GroupMemoryBarrierWithGroupSync();
         if(lane==0)
-        {
             placement=(flags&3u)?Place(g.spacing,flags):float4(0,0,0,1);
+        GroupMemoryBarrierWithGroupSync();
+
+        // Distance moments smear narrow walls at grazing angles. Preserve the
+        // six axial measurements separately and bound interpolation at planar
+        // faces. Only a relocated probe needs to recast these from its new home.
+        if(lane<6)
+        {
+            float3 d=GeometryDirection(lane);
+            float4 wall=geometry[lane];
+            if(any(placement.xyz!=0))
+            {
+                float distance=1.7*length(g.spacing);
+                uint hit=TraceScene(home+placement.xyz-d*.002,d,distance);
+                distance=max(.00001,distance-.002);
+                float3 n=0;
+                if(hit!=Miss) n=triangles[hit].n;
+                wall=float4(n,distance);
+            }
+            geometry[lane]=float4(wall.xyz,abs(dot(wall.xyz,d))>.9999?abs(wall.w):64);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(lane==0)
+        {
+            // Moving away from the closest face can leave a probe embedded
+            // in a second face at a corner. Reject unresolved intersections.
+            if(flags&2u)
+            {
+                [unroll] for(uint j=0;j<6;j++)
+                    if(geometry[j].w<.002) placement.w=0;
+            }
             atlas[base]=placement;
+            atlas[base+24]=float4(PackDistance(float2(geometry[0].w,geometry[1].w)),
+                                  PackDistance(float2(geometry[2].w,geometry[3].w)),
+                                  PackDistance(float2(geometry[4].w,geometry[5].w)),0);
         }
         GroupMemoryBarrierWithGroupSync();
     }

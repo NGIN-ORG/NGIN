@@ -70,6 +70,14 @@ float4 GatherLevel(SamplePoint s,uint level,uint diagnostic)
         float side=dot(probe-s.pos,s.n)/unit;
         if(side<=0) continue;
         float3 v=receiver-probe;
+        // Use the surface itself for the wall test. Normal bias should
+        // not push the test point through an adjacent thin partition.
+        uint3 walls=asuint(atlas[base+24].xyz);
+        float3 deltaToSurface=s.pos-probe;
+        float3 extent=f16tof32((walls>>(16*uint3(deltaToSurface<0)))&65535u);
+        // Permit reconstruction error only along the receiving normal. A
+        // uniform millimetre of slack reaches through a perpendicular jamb.
+        if(any(abs(deltaToSurface)>extent+.001*abs(s.n))) continue;
         float distance=max(length(v),1e-5);
         float2 m=DistanceMoments(base,v/distance,directional);
         float variance=max(.0006*unit*unit,m.y-m.x*m.x);

@@ -43,12 +43,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="NGIN probe room ") as folder:
         ppm, pfm = Path(folder) / "room.ppm", Path(folder) / "room.pfm"
 
-        def capture(mode, room, door=None, live=False):
+        def capture(mode, room, door=None, live=False, scale=1):
+            width, height = W * scale, H * scale
             ppm.unlink(missing_ok=True)
             pfm.unlink(missing_ok=True)
             slider = ["--door", str(door)] if door is not None else []
             output = ["--sequence", "48", "--switch-door"] if live else ["--capture-hdr", pfm]
-            command = [args.game, "--" + args.api, "--validation", "--width", str(W), "--height", str(H),
+            command = [args.game, "--" + args.api, "--validation", "--width", str(width), "--height", str(height),
                        "--demo", "sponza", "--probe-room", room, *slider, "--aa", "native", "--gi", "indirect",
                        "--indirect", mode, *traversal, "--capture", ppm, *output]
             run = subprocess.run(command, capture_output=True, timeout=120, text=True)
@@ -65,8 +66,8 @@ def main():
                 return [fmean(region(data[i * stride + len(header):(i + 1) * stride], FLOOR, bottom_up=False))
                         for i in range(48)]
             data = pfm.read_bytes()
-            header = f"PF\n{W} {H}\n-1.0\n".encode()
-            check(data.startswith(header) and len(data) == len(header) + 12 * W * H, "Invalid native PFM")
+            header = f"PF\n{width} {height}\n-1.0\n".encode()
+            check(data.startswith(header) and len(data) == len(header) + 12 * width * height, "Invalid native PFM")
             rgb = array("f", data[len(header):])
             check(all(math.isfinite(x) and x >= 0 for x in rgb), f"{mode} {room} invalid irradiance")
             return rgb
@@ -88,6 +89,13 @@ def main():
             check(lit_floor > .02 and fmean(opened[::3]) > 1.5 * fmean(opened[2::3]),
                   f"{mode} missed warm light through the opening")
             check(max(dark_floor, dark_wall) < .2 * lit_floor, f"{mode} leaked through the closed divider")
+            # The central patches miss thin seams at the outer walls and
+            # jambs. Include the frame edges and a different raster footprint.
+            wide = capture(mode, "divider", 0, scale=2)
+            for size, data in ((W, closed), (2 * W, wide)):
+                peak = max(data)
+                print(f"{mode} closed full frame {size}px, peak {peak:.6f}", flush=True)
+                check(peak < .01, f"{mode} excess light outside closed door at width {size}")
             if args.switch_door:
                 levels = capture(mode, "divider", 1, live=True)
                 before, after = fmean(levels[20:24]), fmean(levels[-4:])

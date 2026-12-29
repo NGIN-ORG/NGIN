@@ -1,12 +1,13 @@
 // Logical grid coordinates fit the room or describe a lattice window. Only
-// the two scrolling levels wrap. Each cell has the same 24-float4 layout:
+// the two scrolling levels wrap. Each cell has the same 25-float4 layout:
 // 0 = relocation.xyz and validity (>0 usable, 0 dormant, -1 recycled)
 // 1 = nominal world position and last update frame
 // 2..7 = irradiance/pi, with six-lobe distance moments packed into W
 // 8..23 = 8x8 directional distance moments (two halves per direction).
+// 24 = distances to local axis-aligned walls, packed positive/negative by axis
 static const uint RoomCells=32*16*24;
 static const uint NearCells=24*16*24;
-static const uint Rows=24;
+static const uint Rows=25;
 
 struct Grid
 {
