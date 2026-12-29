@@ -686,6 +686,9 @@ namespace Meadow
         G::Pipeline lit, sky, shade, cloudShadow, background, stoneMotion{};
         unsigned frames{}, farUpdates{};
         std::uint64_t triangles{};
+        bool profile{};
+        std::vector<PassTiming> passes;
+        std::uint64_t geometryDraws{};
         std::array<G::Pipeline, 2> resolve{};
         std::array<std::unique_ptr<Slot>, 3> slots;
         std::unique_ptr<Scene> scene;
@@ -814,6 +817,7 @@ namespace Meadow
                 Check(cmd.SetIndexBuffer(approximate ? mesh.proxyIndices : mesh.indices));
                 const auto draw = [&](G::DrawIndexedArguments args) {
                     Check(cmd.DrawIndexed(args));
+                    ++geometryDraws;
                     triangles += std::uint64_t(args.indexCount / 3) * args.instanceCount;
                 };
                 if (set.ranges.empty())
@@ -878,7 +882,22 @@ namespace Meadow
                                       .depth = G::DepthMode::GreaterEqual,
                                       .additionalColors = extra});
             }
-            auto cmd = Check(device.Record(G::Queue::Graphics, "Meadow sun, foliage and atmosphere"));
+            passes.clear();
+            geometryDraws = 0;
+            const char* label = profile ? "Uploads" : "Meadow sun, foliage and atmosphere";
+            auto cmd = Check(device.Record(G::Queue::Graphics, label));
+            const auto submit = [&] {
+                slot.last = Check(device.Submit(Check(cmd.Close())));
+                if (profile)
+                    passes.push_back({label, slot.last});
+            };
+            const auto begin = [&](const char* name, bool required = false) {
+                if (!profile && !required)
+                    return;
+                submit();
+                label = name;
+                cmd = Check(device.Record(G::Queue::Graphics, label));
+            };
             if (tiles)
                 tiles->Update(cmd, slot);
             const auto mode = frame.weather.shadows;
@@ -897,9 +916,13 @@ namespace Meadow
                 Check(cmd.EndRendering());
                 Check(cmd.Barrier(map, Access::DepthWrite, Access::FragmentRead));
             };
+            begin("Near shadow");
             cast(target.shadow, Pass::Near);
             if (redraw)
+            {
+                begin("Far shadow");
                 cast(target.farShadow, Pass::Wide);
+            }
 
             const auto atmosphere = [&](G::Texture buffer, G::Pipeline pipeline) {
                 Check(cmd.Barrier(buffer, target.initial, Access::ColorAttachment));
@@ -911,10 +934,12 @@ namespace Meadow
                 Check(cmd.EndRendering());
                 Check(cmd.Barrier(buffer, Access::ColorAttachment, Access::FragmentRead));
             };
+            begin("Atmosphere");
             atmosphere(target.clouds, sky);
             atmosphere(target.transmittance, cloudShadow);
             if (mirror)
             {
+                begin("Reflection");
                 Check(cmd.Barrier(target.mirrorDepth, target.initial, Access::DepthWrite));
                 Check(cmd.Barrier(target.reflection, target.initial, Access::ColorAttachment));
                 Check(cmd.BeginRendering(target.reflection, {.clearDepth = 0.f}, target.mirrorDepth));
@@ -924,6 +949,7 @@ namespace Meadow
                 Check(cmd.Barrier(target.reflection, Access::ColorAttachment, Access::FragmentRead));
             }
 
+            begin("Direct lighting");
             Check(cmd.Barrier(target.depth, target.initial, Access::DepthWrite));
             Check(cmd.Barrier(target.hdr, target.initial, Access::ColorAttachment));
             Check(cmd.BeginRendering(target.hdr, {.clearDepth = 0.f}, target.depth));
@@ -948,15 +974,13 @@ namespace Meadow
             auto radiance = target.hdr;
             if (cache)
             {
-                slot.last = Check(device.Submit(Check(cmd.Close())));
-                cmd = Check(device.Record(G::Queue::Graphics, "GI surface cache"));
+                begin("GI surface cache", true);
                 radiance = cache->Resolve(cmd, slot, target, camera, history ? history->jitter : Row{}, lighting,
                                           frame.settle, history != nullptr, scene->fullscreen);
-                slot.last = Check(device.Submit(Check(cmd.Close())));
-                cmd = Check(device.Record(G::Queue::Graphics, "Meadow presentation"));
             }
             else
                 Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
+            begin("Meadow presentation", bool(cache));
             if (history)
                 radiance = history->Resolve(cmd, target, tiles->filter, scene->fullscreen, radiance, slot);
             const bool preview = final == Access::ColorAttachment;
@@ -979,7 +1003,7 @@ namespace Meadow
                 Check(cmd.CopyTexture(output.texture, readback, pitch, false));
                 Check(cmd.Barrier(readback, Access::CopyDest, Access::HostRead));
             }
-            slot.last = Check(device.Submit(Check(cmd.Close())));
+            submit();
             target.initial = Access::FragmentRead;
             ++frames;
             if (redraw)
@@ -1084,6 +1108,21 @@ namespace Meadow
     auto Renderer::ShadowUpdates() const -> std::array<unsigned, 2>
     {
         return {m_impl->frames, m_impl->farUpdates};
+    }
+
+    void Renderer::Profile(bool enabled)
+    {
+        m_impl->profile = enabled;
+    }
+
+    auto Renderer::Timings() const -> std::span<const PassTiming>
+    {
+        return m_impl->passes;
+    }
+
+    auto Renderer::GeometryDraws() const -> std::uint64_t
+    {
+        return m_impl->geometryDraws + Streaming().draws;
     }
 
     void Renderer::Present(const Frame& frame, const G::AcquiredImage& image)

@@ -1,4 +1,5 @@
 #include <NGIN/Graphics/Backend.hpp>
+#include <NGIN/Graphics/FrameIntervals.hpp>
 #include <NGIN/Graphics/Graphics.hpp>
 #include <NGIN/Graphics/TextureTable.hpp>
 #include <cstdlib>
@@ -541,6 +542,28 @@ namespace
         Take(device.Wait(Take(device.Submit(Take(cmd.Close())))));
     }
 
+    void PresentIntervals()
+    {
+        FrameIntervals frames;
+        CHECK(!frames.Count() && !frames.Milliseconds() && !frames.Fps());
+        frames.Record(2);
+        frames.Record(18);
+        CHECK(frames.Milliseconds() == 10 && frames.Fps() == 100);
+        frames.Record(0);
+        frames.Record(-1);
+        frames.Record(NAN);
+        CHECK(frames.Count() == 2 && frames.At(0) == 2 && frames.At(1) == 18);
+        frames.Record(982);
+        CHECK(frames.Count() == 2 && frames.At(0) == 18 && frames.Fps() == 2);
+        frames.Record(1250);
+        CHECK(frames.Count() == 1 && frames.At(0) == 1250);
+        frames.Reset();
+        for (int i = 0; i < 2048; ++i) frames.Record(.25);
+        CHECK(frames.Count() == 1024 && frames.Milliseconds() == .25 && frames.Fps() == 4000);
+        frames.Reset();
+        CHECK(!frames.Count() && !frames.At(0));
+    }
+
     void Timing()
     {
         Device unsupported(std::make_unique<Provider>());
@@ -779,6 +802,7 @@ int main()
     ComputeSampling();
     IndirectCompute();
     MeshDispatch();
+    PresentIntervals();
     Timing();
     TextureLimits();
     Lifetime();

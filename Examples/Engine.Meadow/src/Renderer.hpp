@@ -8,6 +8,8 @@
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <span>
+#include <string_view>
 #include <vector>
 
 namespace Meadow
@@ -52,6 +54,12 @@ namespace Meadow
         std::vector<unsigned char> rgba;
     };
 
+    struct PassTiming
+    {
+        std::string_view label;
+        NGIN::Graphics::QueuePoint point;
+    };
+
     class Renderer
     {
       public:
@@ -63,6 +71,11 @@ namespace Meadow
         void SetLighting(const Lighting&);
         void ReplaceArchitecture(const Geometry&);
         [[nodiscard]] auto Streaming() const -> StreamStats;
+        // The host enables and drains device timestamps. Points refer to the
+        // last render and remain valid until the next render on this instance.
+        void Profile(bool enabled);
+        [[nodiscard]] auto Timings() const -> std::span<const PassTiming>;
+        [[nodiscard]] auto GeometryDraws() const -> std::uint64_t;
         void Present(const Frame&, const NGIN::Graphics::AcquiredImage&);
         void Preview(const Frame&, const NGIN::Graphics::AcquiredImage&, NGIN::Graphics::Rect region);
         [[nodiscard]] auto Capture(const Frame&, unsigned width, unsigned height) -> Image;
