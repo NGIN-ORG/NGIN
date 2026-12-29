@@ -128,7 +128,7 @@ namespace
         G::Device& gpu;
         Storage arena;
         G::Pipeline stone{}, clear{}, keys{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
-        G::Pipeline updateHits{}, directLocal{}, composeLocal{};
+        G::Pipeline updateHits{}, directLocal{}, composeLocal{}, repair{};
         Access scratchAccess{Access::Undefined};
         bool reference{}, regionChanged{}, haveHits{}, indoor{};
         G::Buffer owners{}, hits{}, winners{}, proposals{};
@@ -149,7 +149,7 @@ namespace
             hardware = settings.trace != TraceMode::Compute && gpu.Info().rayQueries;
             reference = settings.view == LightingView::Reference;
             indoor = hasRooms && !reference;
-            if ((settings.trace == TraceMode::Hardware || reference) && !hardware)
+            if ((settings.trace == TraceMode::Hardware || reference || settings.repair) && !hardware)
                 throw std::runtime_error("Inline ray queries unavailable on the selected device");
             auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
             auto pipeline = [&](G::PipelineDesc desc)
@@ -229,6 +229,14 @@ namespace
                 directLocal = pipeline({.compute = code(hardware ? "CacheLocal.ray.cs" : "CacheLocal.cs"),
                                         .bindings = std::span(directInputs).first(hardware ? 6 : 7),
                                         .label = "Direct local lighting"});
+                if (indoor && settings.repair)
+                {
+                    const std::array repairInputs{params, depth, surface, Color, tracing[6], tracing[7],
+                                                  directInputs[4], canopy};
+                    repair = pipeline({.compute = code("CacheRepair.ray.cs"),
+                                       .bindings = repairInputs,
+                                       .label = "Trace unresolved masonry"});
+                }
                 const std::array litInputs{params,
                                            depth,
                                            surface,
@@ -373,8 +381,11 @@ namespace
             const bool reproject = indoor && generation && !still && !turn && !regionChanged &&
                                    config.adaptiveFilter && config.history >= 8 &&
                                    (config.view == LightingView::Surface || config.view == LightingView::Indirect);
+            const bool retrace = indoor && config.repair && generation && !regionChanged &&
+                                 (config.view == LightingView::Surface || config.view == LightingView::Indirect ||
+                                  config.view == LightingView::Missing);
             const Row displacement{camera.eye[0] - previous.eye[0], camera.eye[1] - previous.eye[1],
-                                   camera.eye[2] - previous.eye[2], reproject ? 1.f : 0.f};
+                                   camera.eye[2] - previous.eye[2], float(unsigned(reproject) | (unsigned(retrace) << 1))};
             const auto oldCamera = previous;
             previous = camera;
             prior = config;
@@ -403,7 +414,7 @@ namespace
                 {unsigned(!still && config.AdaptivePaths(hardware)), config.history, unsigned(config.adaptiveFilter),
                  unsigned(config.guiding && !reference) | (unsigned(config.adaptiveDetail && !reference) << 1) |
                      (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3) |
-                     (unsigned(step == 4) << 4)},
+                     (unsigned(step == 4) << 4) | (unsigned(local) << 5)},
                 displacement, oldCamera.forward, oldCamera.right, oldCamera.up};
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
@@ -485,6 +496,23 @@ namespace
                         args, depth, normal, Binding{rays->trace}, Binding{s.scratch}, Binding{rays->canopy}, Binding{rays->hits}};
                     Check(cmd.Bind(directLocal, std::span(directInputs).first(hardware ? 6 : 7)));
                     Check(cmd.Dispatch(interleave ? (x + 1) / 2 : x, y));
+                    scratchAccess = Access::ComputeWrite;
+                }
+                if (retrace)
+                {
+                    // A previous miss only schedules work. All rays use the
+                    // current full-resolution receiver. The second scratch
+                    // plane is free after the spatial filter.
+                    Check(cmd.Barrier(s.oldLight, Access::FragmentRead, Access::ComputeRead));
+                    Check(cmd.Barrier(s.scratch, scratchAccess, Access::ComputeWrite));
+                    Check(cmd.Bind(repair, std::array{args, depth, normal, Binding{s.oldLight}, Binding{rays->hits},
+                                                      Binding{rays->trace}, Binding{s.scratch}, Binding{rays->canopy}}));
+                    Check(cmd.Dispatch(x, y));
+                    Check(cmd.Barrier(s.oldLight, Access::ComputeRead, Access::FragmentRead));
+                    scratchAccess = Access::ComputeWrite;
+                }
+                if (local || retrace)
+                {
                     Check(cmd.Barrier(s.scratch, Access::ComputeWrite, Access::FragmentRead));
                     scratchAccess = Access::FragmentRead;
                 }
@@ -508,13 +536,14 @@ namespace
                 Check(cmd.BeginRendering(s.lit));
             std::array inputs{args, depth, normal, Binding{s.diffuse}, Binding{target.hdr}, Binding{s.irradiance},
                               Binding{s.scratch}, Binding{s.oldLight}, Binding{s.oldNormal}};
-            if (!local && indoor)
+            const bool useScratch = local || retrace;
+            if (!useScratch && indoor)
             {
                 inputs[6] = Binding{s.oldLight};
                 inputs[7] = Binding{s.oldNormal};
             }
-            const auto count = (local ? 7 : 6) + (indoor ? 2 : 0);
-            Check(cmd.Bind(local ? composeLocal : compose, std::span(inputs).first(count)));
+            const auto count = (useScratch ? 7 : 6) + (indoor ? 2 : 0);
+            Check(cmd.Bind(useScratch ? composeLocal : compose, std::span(inputs).first(count)));
             Check(cmd.SetIndexBuffer(fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
             Check(cmd.EndRendering());

@@ -12,7 +12,7 @@ struct Settings
     float4 canopy;      // World XZ origin and column count per side, zero indoors
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
-    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter)
+    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter, 32 local)
     float4 displacement, oldForward, oldRight, oldUp;
 };
 struct Patch

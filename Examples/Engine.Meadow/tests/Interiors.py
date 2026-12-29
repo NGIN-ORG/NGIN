@@ -138,6 +138,12 @@ def check_debug(args, folder):
     if any(b) or not (any(r) or any(g)):
         raise RuntimeError("Expected missing and recovered samples in red and green")
     counts = {"unresolved": sum(v > 0 for v in r), "recovered": sum(v > 0 for v in g)}
+    repair = capture(args, folder, "aisle", "repair", "missing --gi-repair on", 4)[0]
+    traced = sum(v > 0 for v in repair[2::3])
+    if not traced or repair[1::3] != g or any(max(a, b) != m for a, b, m in
+                                               zip(repair[::3], repair[2::3], r, strict=True)):
+        raise RuntimeError("Extra rays must repair unsupported receivers only")
+    counts["tracedWithRepair"] = traced
     print(f"Aisle coverage {counts}")
     return counts
 

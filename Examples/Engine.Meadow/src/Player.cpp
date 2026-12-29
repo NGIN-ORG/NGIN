@@ -259,6 +259,8 @@ namespace Meadow
                     o.lighting.adaptiveDetail = choice("adaptive", "fixed");
                 else if (flag == "--guiding")
                     o.lighting.guiding = choice("on", "off");
+                else if (flag == "--gi-repair")
+                    o.lighting.repair = choice("on", "off");
                 else if (flag == "--local-sampling")
                     o.lighting.interleave = choice("auto", "dense");
                 else if (flag == "--gi-resolution")
@@ -655,6 +657,13 @@ namespace Meadow
                 throw std::runtime_error("Use --contact-trace with --gi surface or direct");
             if (o.weather.interiorOcclusion && (!o.Demo() || o.lighting.view != LightingView::Surface || o.overlay))
                 throw std::runtime_error("Use --gtao on with --demo sponza or chapel and --gi surface without overlays");
+            if (o.lighting.repair &&
+                (!o.Demo() || o.lighting.quarterResolution || o.lighting.trace == TraceMode::Compute ||
+                 (!o.capture.empty() && !o.sequence) ||
+                 (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect &&
+                  o.lighting.view != LightingView::Missing)))
+                throw std::runtime_error("Use --gi-repair on for live half-resolution surface, indirect or missing "
+                                         "views of Sponza or chapel with hardware queries");
             if (o.lighting.view >= LightingView::Missing && (o.overlay || o.stream.historyView || o.verify))
                 throw std::runtime_error("Use GI inspection views without overlays, history inspection or --verify");
             if (o.switchDoor && !o.stream.chapel)
@@ -1335,7 +1344,7 @@ namespace Meadow
         log.Configure(argv[0], asset, std::format(
             "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} aa={} contact={} overlay={} "
             "temporal={} reactive={} leafAA={} historyView={} textureMiB={} budgetMiB={} grass={} authored={} "
-            "exposure={} tone={} gtao={}",
+            "exposure={} tone={} gtao={} repair={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
@@ -1343,7 +1352,8 @@ namespace Meadow
             options.weather.traceContact, options.overlay, options.stream.temporal, options.stream.reactive,
             options.stream.leafAA, options.stream.historyView,
             options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored,
-            options.weather.exposure, options.weather.interiorTone ? "interior" : "classic", options.weather.interiorOcclusion));
+            options.weather.exposure, options.weather.interiorTone ? "interior" : "classic", options.weather.interiorOcclusion,
+            options.lighting.repair));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
         log.Device(gpu->Info());

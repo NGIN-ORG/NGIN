@@ -186,7 +186,28 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             weight+=w;
         }
     }
-    if(info.z==6) return float4(weight<=.001,support<=.001 && weight>.001,0,1);
+    bool missing=weight<=.001;
+    bool traced=false;
+#ifdef ROOM_HISTORY
+    // A negative depth requests a sample on the next live frame. Keep
+    // requesting while spatial support is absent, including after repair.
+    if(stone && missing) saved.w=-z;
+#ifdef RESOLVE_LOCAL
+    [branch] if(stone && missing && (uint(displacement.w)&2u))
+    {
+        float4 repair=local.Load(int3(center+plane,0));
+        traced=repair.w==1+(pixel.x&1)+2*(pixel.y&1);
+        if(traced)
+        {
+            // A sparse path must not replace a tiny bevel with a sun speck.
+            float3 scale=nearby.rgb/max(1,nearby.w);
+            sum=.25*min(repair.rgb,.012+1.5*scale);
+            weight=.25;
+        }
+    }
+#endif
+#endif
+    if(info.z==6) return float4(missing && !traced,support<=.001 && !missing,traced,1);
     float confidence=saturate(weight*1.6);
     if(info.z==8) return float4(confidence.xxx,1);
     float3 fallback=ambient*(normal.w<.75?.57:.22)*(.74+.26*n.y);
@@ -197,7 +218,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     if(stone && (info.z==1 || info.z==2))
     {
         light=ReprojectLight(light,n,z,ray,position.xy,info.xy,displacement,oldF,oldR,oldU,confidence);
-        saved=float4(light,z);
+        saved=float4(light,missing?-z:z);
     }
 #endif
     if(info.z==2) return float4(light,1);

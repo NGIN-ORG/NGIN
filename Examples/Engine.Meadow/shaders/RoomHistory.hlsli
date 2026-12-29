@@ -6,7 +6,7 @@ Texture2D<float4> roomGeometry : register(t8);
 float3 ReprojectLight(float3 value,float3 n,float z,float3 ray,float2 pixel,float2 size,
                       float4 displacement,float4 oldF,float4 oldR,float3 oldU,float confidence)
 {
-    if(!displacement.w) return value;
+    if(!(uint(displacement.w)&1u)) return value;
     float3 pos=ray*z+displacement.xyz;
     float depth=dot(pos,oldF.xyz);
     if(depth<.045) return value;
@@ -28,6 +28,7 @@ float3 ReprojectLight(float3 value,float3 n,float z,float3 ray,float2 pixel,floa
         float2 delta=float2(q)+.5-previous;
         float2 area=saturate(1-abs(delta));
         float4 old=roomHistory.Load(int3(q,0));
+        old.w=abs(old.w);
         float4 geometry=roomGeometry.Load(int3(q,0));
         float3 other=GeometryNormal(geometry);
         float3 diff=(old.w-depth)*oldRay+(horizontal*delta.x+vertical*delta.y)*(old.w/depth);

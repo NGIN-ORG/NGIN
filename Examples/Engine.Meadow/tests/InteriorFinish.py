@@ -70,6 +70,8 @@ def main():
         require(any(rejection) and rejection not in (confidence, missing, bias), "Missing rejection causes")
 
         for flags in ("--gtao auto", "--tone bad", "--ev -4.01", "--ev 4.01", "--ev +-2",
+                      "--gi-repair bad", "--gi-repair on --gi-resolution quarter",
+                      "--gi-repair on --tracer compute", "--gi direct --gi-repair on",
                       "--gi direct --gtao on", "--gi missing --shadow-view visibility"):
             run = subprocess.run([args.game, "--" + args.api, "--demo", "sponza", *flags.split(), "--frames", "1"],
                                  capture_output=True, timeout=30)
