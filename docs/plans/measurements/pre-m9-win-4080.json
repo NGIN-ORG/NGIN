@@ -1,0 +1,226 @@
+{
+  "date": "2026-12-29",
+  "reviewRevision": "dc8d78012ad7b4ec0971430bdea503b3a0b2058c",
+  "playerRevision": "bac23c1d3ca8a3ff6b9e0a9f0ac177d2b5be316e",
+  "playerSha256": "f0a88548bc5d7e180abacffc96fda60f6b8021315a65ceefb7bdba54e1d6fe37",
+  "machine": "Windows 11 x64, Core i7-13700KF, NVIDIA RTX 4080 driver 617.42, clang-cl Release, D3D12 inline queries",
+  "vulkan": "Validation on, VK_LOADER_LAYERS_DISABLE=VK_LAYER_OWE_EXTMEM for these two processes",
+  "shots": {
+    "lit2": {
+      "flags": "--d3d12 --width 1280 --height 720 --shadow 2048 --demo sponza --at 2 0 1.52 -85 -38 --capture lit2.ppm",
+      "ppmSha256": "70fb4164c2c156af5c0200549bceacf69abf6b0919ba5dace8c8158d194c8d78"
+    },
+    "lit4": {
+      "flags": "--d3d12 --width 1280 --height 720 --shadow 4096 --demo sponza --at 2 0 1.52 -85 -38 --capture lit4.ppm",
+      "ppmSha256": "cbfcfd4e9f20814fa0e35d31452cae93ede4e3228428843083e51b7398bbac46"
+    },
+    "atrium": {
+      "flags": "--d3d12 --width 1280 --height 720 --shadow 2048 --demo sponza --at 2 0 1.52 -85 -38 --gi direct --capture atrium.ppm",
+      "ppmSha256": "c9bd4ee3769becad1f4c656d61cdce5ac467f433ffb5fb1ade991a7e9af42387"
+    },
+    "atrium4": {
+      "flags": "--d3d12 --width 1280 --height 720 --shadow 4096 --demo sponza --at 2 0 1.52 -85 -38 --gi direct --capture atrium4.ppm",
+      "ppmSha256": "94f8c72728ff646ce4761106ac1ae5733e64a0099890cdc182953a388d1f143e"
+    },
+    "atrium8": {
+      "flags": "--d3d12 --width 1280 --height 720 --shadow 8192 --demo sponza --at 2 0 1.52 -85 -38 --gi direct --capture atrium8.ppm",
+      "ppmSha256": "6ba0325d95ea43d1c5c70bc9e950b06e7d9f4afb5a68672bb32db930d5976586"
+    },
+    "trail": {
+      "flags": "--d3d12 --width 1280 --height 720 --shadow 2048 --world reach --shot trail --wind 0 --capture trail.ppm",
+      "ppmSha256": "917075b098daf24839bfa71616fd1f8124929406b35d8320729f96496298af41"
+    },
+    "trail4": {
+      "flags": "--d3d12 --width 1280 --height 720 --shadow 4096 --world reach --shot trail --wind 0 --capture trail4.ppm",
+      "ppmSha256": "3e8e8deac116b2f680dbd85d5837c08a6b156d4832000dbc37bdd45953b48211"
+    },
+    "vk2": {
+      "flags": "--vulkan --validation --width 1280 --height 720 --shadow 2048 --demo sponza --at 2 0 1.52 -85 -38 --gi direct --capture vk2.ppm",
+      "ppmSha256": "be64f354feb00ca2f459debfd49115622322d70c5afb99030bdd430f8960f07c",
+      "maxAbsXvsD3D12": 0.058220347803001005
+    },
+    "vk4": {
+      "flags": "--vulkan --validation --width 1280 --height 720 --shadow 4096 --demo sponza --at 2 0 1.52 -85 -38 --gi direct --capture vk4.ppm",
+      "ppmSha256": "5bff22df96c12695b4026ee67b077e4a88e23816e1b1e2c1836765f0e6d625cb",
+      "maxAbsXvsD3D12": 0.01948417208097908
+    }
+  },
+  "edge": {
+    "units": "1280 x 720 display pixels. First 128 luma crossing interpolated in [300,600) on each row in [360,720). Each direct shot compared to the same row of atrium8.",
+    "signedMedianAndP95Absolute": {
+      "atrium": {
+        "median": -8.33988417725385,
+        "p95Abs": 11.849687219455348
+      },
+      "atrium4": {
+        "median": -2.7904584365463734,
+        "p95Abs": 4.1765639370527765
+      }
+    },
+    "leastSquaresLineResidualByShot": {
+      "atrium": {
+        "slope": -0.2178761937899667,
+        "intercept": 546.755691196496,
+        "mae": 1.7635172333431341,
+        "p95": 3.5559135522418046,
+        "maximum": 4.707425784941449
+      },
+      "atrium4": {
+        "slope": -0.20607053895226812,
+        "intercept": 545.948750177087,
+        "mae": 1.872185708511659,
+        "p95": 3.5853872303217713,
+        "maximum": 4.600180809561095
+      },
+      "atrium8": {
+        "slope": -0.20238032155241187,
+        "intercept": 546.7013996609476,
+        "mae": 1.9943246187759,
+        "p95": 3.2501343402017824,
+        "maximum": 3.6799311687760223
+      },
+      "lit2": {
+        "slope": -0.22064669634526551,
+        "intercept": 546.5267864709735,
+        "mae": 1.9014362972445868,
+        "p95": 3.985206575075722,
+        "maximum": 5.434229419330336
+      },
+      "lit4": {
+        "slope": -0.20654463185274882,
+        "intercept": 545.3670310500252,
+        "mae": 1.9005821024884335,
+        "p95": 3.771938922659615,
+        "maximum": 4.2024061611707
+      }
+    }
+  },
+  "trail": {
+    "flags": "--world reach --shot trail --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240 --shadow SIDE --trace NAME.csv",
+    "intervals": "Present return to return in ms, nearest rank, after 8 warm-ups per run",
+    "runs": [
+      {
+        "side": 2048,
+        "traceSha256": "cbf47e1f75bda44419fe7e0deeb6226c12259992b2035cf4b76e230270a5bfe0",
+        "p50": 9.0547,
+        "p95": 11.7211,
+        "p99": 13.0393,
+        "maximum": 13.5086
+      },
+      {
+        "side": 4096,
+        "traceSha256": "26c698bcb34c699ba594f14ca7fc467fde6f3cbc24d086c88c33093ef54460e8",
+        "p50": 10.5837,
+        "p95": 11.9197,
+        "p99": 13.6558,
+        "maximum": 14.0049
+      },
+      {
+        "side": 4096,
+        "traceSha256": "46a4205b9ac6624b0ac0e371a458b4423231fa6c65f986b6aa8f7c87040e31db",
+        "p50": 10.7012,
+        "p95": 11.7278,
+        "p99": 12.0751,
+        "maximum": 14.0855
+      },
+      {
+        "side": 2048,
+        "traceSha256": "966a2a34256c523e7b10b231a219d13add6a32059ea88c4441691eb3d99deafc",
+        "p50": 9.0591,
+        "p95": 11.0666,
+        "p99": 11.9924,
+        "maximum": 12.6897
+      },
+      {
+        "side": 2048,
+        "traceSha256": "4742c28f004729b90431608532bb5510300cdae6d880699d5f117d64367b3e15",
+        "p50": 8.9701,
+        "p95": 11.2344,
+        "p99": 11.9383,
+        "maximum": 12.2812
+      },
+      {
+        "side": 4096,
+        "traceSha256": "67b9ee1ad0440947f05ef97cba6f5bf1636cc4ae33bad39622159653ea4e5d6f",
+        "p50": 10.7641,
+        "p95": 12.0732,
+        "p99": 12.7152,
+        "maximum": 15.9963
+      }
+    ],
+    "archiveSha256": "4b9cd019ec672a1f128813de0e1225c18eff9c320973d48bcbb83175343d3dd6"
+  },
+  "archivedFlight": {
+    "traceSha256": "74754b266482ebd153df4bbdc31a698def4cf4f1389130142c76fd0bbf11be0e",
+    "source": "m863b-win-4080.json",
+    "intervals": 2000,
+    "over16_67msZeroBased": [
+      0,
+      1,
+      2,
+      4,
+      5,
+      8,
+      34,
+      38,
+      47,
+      61,
+      81,
+      87,
+      1745
+    ],
+    "first100P95": 17.8736,
+    "allP95": 15.0485,
+    "retainedGiSamples": 661
+  },
+  "editor": {
+    "api": "D3D12",
+    "binaryHashes": {
+      "build/editor/app/stage/bin/NGIN.Editor.exe": "5308315834828469961fe1f563a0874c06d12d8a70b4a4bbf83fe3e41fbfbd84",
+      "build/players/Meadow.Preview/stage/plugins/Meadow.Preview.dll": "19e1e6ecf109f3fdc260e77ec4561f30d09b035814c40a3b217813e4c13be9ba",
+      "build/players/Engine.Meadow/stage/content.ngap": "beb4e51e925ac7f683fd205b433602b804e40115b20ba2b2fd39cdd512cd1341",
+      "Examples/Engine.Meadow/content/kit/basin.scene.json": "78c4e1b9061e69d673511df3715525ac10d5d42f443d71e9dcea5edd8befa2c4"
+    },
+    "captureSha256": {
+      "editor": "5fca87ada56c52f882ad0aab14ca6513b3ff0edf53130d6497c9d7632477736f",
+      "editor-edit": "5fca87ada56c52f882ad0aab14ca6513b3ff0edf53130d6497c9d7632477736f",
+      "editor-front": "5fca87ada56c52f882ad0aab14ca6513b3ff0edf53130d6497c9d7632477736f",
+      "editor-edit-front": "5fca87ada56c52f882ad0aab14ca6513b3ff0edf53130d6497c9d7632477736f"
+    },
+    "probes": [
+      {
+        "x": 0,
+        "z": 16,
+        "yBeforeAfterUndo": 19.628543014526368,
+        "visible": 62,
+        "triangles": 2478689
+      },
+      {
+        "x": 0,
+        "z": 10,
+        "yBeforeAfterUndo": 15.783585662841798,
+        "visible": 69,
+        "triangles": 2813237
+      }
+    ],
+    "diagnostics": {
+      "capture": 0,
+      "draws": 0,
+      "passes": [],
+      "selectedPass": 0,
+      "tested": 0,
+      "uploadBytes": 0,
+      "visible": 0
+    }
+  },
+  "pngSha256": {
+    "atrium.png": "17200abdb4f5256193643b8f187d20cdffa29ed7e3f387b4294fa3b5d0c9bd6c",
+    "atrium4.png": "8d5b4ddc6547ada37fc3f14d47cbe1586f099d3fc8c395b96c2a76ac59eaa9ea",
+    "atrium8.png": "d5cbb5d8841506158d2e515e0530fdd5a17a5e1bbbdf2d0538809500fdcfbb03",
+    "editor.png": "7bfcda9a24f91dccc67e69d44a685bf89564e63f9e740e2885ef2d52cb5a1b70",
+    "lit2.png": "d9e27a07d982b371711b1f0e39fc83123945d1c325d9e0500e7c51ee647ffe50",
+    "lit4.png": "86365713672978bf9862e17304252b7ae8bd078acf914ff1cb9b7b6386b72724",
+    "trail.png": "5b5b5ab42fc1ba41feb3caa55dcbb36cc16050b7acda7cb960a6ce6f9d09fb03",
+    "trail4.png": "31eb6775f6e5b30dae392a604a67f2cdbea30fd232fefc6d72d9dea95ddaaba0"
+  }
+}

@@ -25,6 +25,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.6.3 · The striped floor](m86-stability.md) | Why did the stills pass while the live light flickered? |
 | [M8.6.3 · The first two frames](m86-refinements.md) | Can we reduce noise on newly visible surfaces without leaving old light behind? |
 | [M8.6.3b · Light in the shadows](m863b.md) | Can the dim atrium keep its colored light without visible flicker? |
+| [Before M9 · The shadow edge and the missing tree](pre-m9.md) | What does a sharper shadow cost, and does a saved edit reach the streamed world? |
 
 ## How to keep the record
 

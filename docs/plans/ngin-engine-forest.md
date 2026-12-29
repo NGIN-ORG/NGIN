@@ -1,8 +1,10 @@
 # NGIN engine roadmap
 
-**M8.6.3b is the current GI baseline.** Prioritize fixes to existing features
-and the Alder Basin visual review before [M9 world authoring](ngin-authoring.md#directed-procedural-worlds).
-Radiance Cascades is deferred.
+**M8.6.3b is the current GI baseline.** The [pre-M9 review](pre-m9-review.md)
+proposes priorities for diagnostics, terrain edits, editor interaction,
+shadows and lighting. See the [Windows experiments](../journal/pre-m9.md)
+for the missing landscape edits and shadow tradeoffs. Radiance Cascades
+is deferred.
 
 For a Windows lighting check, start in
 [the dim Sponza atrium](../journal/m863b.md) and toggle the colored
@@ -26,7 +28,7 @@ Briar and Mosslight remain independent stylized examples.
 | --- | --- |
 | What can I test today? | [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review [Alder Basin](#m85-alder-basin-at-walking-height) for grass transitions, canopy silhouettes and ridge detail. Address any issues before [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
+| What comes next? | Review the [proposed fixes](pre-m9-review.md) and [Alder Basin at walking height](#m85-alder-basin-at-walking-height) before [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
