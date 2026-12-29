@@ -908,7 +908,11 @@ namespace Meadow
                                detail ? 8.f : 0.f};
             if (split)
                 camera.shadow[3] = 8;
-            const auto features = unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
+            const auto filter = frame.weather.surfaceFilter;
+            const auto features = (unsigned(filter != Weather::SurfaceFilter::Original) << 4) |
+                                  (unsigned(filter == Weather::SurfaceFilter::Stable) << 5) |
+                                  (unsigned(frame.weather.display.cut) << 6) |
+                                  unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
                                   (unsigned((!tiles || tiles->settings.chapel) &&
                                             lighting.view != LightingView::Patches) << 3);
             const auto spatial = !explicitAA ? weather.spatial

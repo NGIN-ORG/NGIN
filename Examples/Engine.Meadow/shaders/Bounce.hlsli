@@ -179,11 +179,15 @@ float3 PlaneEstimate(SamplePoint s,Patch v,float3 estimate)
     float uncertainty=v.moments.y/age;
     float3 luma=float3(.2126,.7152,.0722);
     float center=dot(estimate,luma);
+    bool spatial=(uint(settings[0].displacement.w)&4u)!=0;
     float3 sum=estimate;
     float weight=1;
-    [loop] for(uint j=0;j<4;++j)
+    // For uncertain estimates add the four diagonal patches, with the
+    // same independent history and two-plane rejection as the axial taps.
+    [loop] for(uint j=0;j<(spatial?8u:4u);++j)
     {
         float3 axis=(j<2?major.yzx:major.zxy)*((j&1)?1:-1);
+        if(j>=4) axis+=major.yzx*((j&2)?1:-1);
         int3 cell=int3(floor(position+axis-slope*dot(axis,s.n)));
         uint key=PatchKey(cell,s.n,s.size,false);
         uint base=Bucket(key);
@@ -200,6 +204,7 @@ float3 PlaneEstimate(SamplePoint s,Patch v,float3 estimate)
             float scale=.003+.18*min(y,center)+cold*.55*max(y,center);
             float range=scale*scale+4*(uncertainty+q.moments.y/q.originAge.w);
             float w=saturate(q.originAge.w*.25)*(1-6*plane)*range/(range+delta*delta);
+            if(j>=4) w*=.7;
             sum+=sampleRGB*w;
             weight+=w;
             break;
@@ -242,7 +247,11 @@ void main(uint id : SV_DispatchThreadID)
     if(frame>0) old=History(s);
     if(count && settings[0].tuning.x)
     {
-        if(old.originAge.w<2 && settings[0].reuse.w)
+        // Spread the extra work over the first eight updates of newly
+        // visible masonry. Explicit ray counts and compute keep their budget.
+        if(s.stone && (uint(settings[0].displacement.w)&8u) && settings[0].reuse.w && old.originAge.w<8)
+            count=old.originAge.w<2 ? 32u : 16u;
+        else if(old.originAge.w<2 && settings[0].reuse.w)
             count=settings[0].reuse.w*(s.stone?2u:1u);
         else if(old.originAge.w>=5)
         {
@@ -395,6 +404,12 @@ void main(uint id : SV_DispatchThreadID)
         {
             float confidence=saturate((value.originAge.w-2)/6);
             blend=lerp(1,lerp(.16,.075,saturate(noise*1.6)),confidence);
+            if(uint(settings[0].displacement.w)&4u)
+            {
+                // Let the estimate settle before enabling long averaging.
+                // Otherwise the first bright path can dominate the display.
+                blend=lerp(.45,.065,smoothstep(5,16,value.originAge.w));
+            }
         }
         value.response=float4(estimate,noise);
     }

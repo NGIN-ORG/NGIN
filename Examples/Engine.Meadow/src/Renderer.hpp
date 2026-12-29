@@ -58,6 +58,7 @@ namespace Meadow
         SpatialFilter spatial{SpatialFilter::Edge};
         bool traceContact{};
         bool interiorOcclusion{};
+        enum class SurfaceFilter { Original, Spatial, Stable } surfaceFilter{};
         NGIN::Renderer::DisplaySettings display{};
         NGIN::Renderer::LocalMode localMode{NGIN::Renderer::LocalMode::Traced};
         unsigned localShadowSize{1024}, localShadowBudget{8};

@@ -340,6 +340,15 @@ namespace Meadow
                     o.lighting.history = Number(next(), 1u, 96u);
                 else if (flag == "--filter")
                     o.lighting.adaptiveFilter = choice("adaptive", "fixed");
+                else if (flag == "--surface-filter")
+                {
+                    const std::string_view mode = next();
+                    using Filter = Weather::SurfaceFilter;
+                    if (mode == "stable") o.weather.surfaceFilter = Filter::Stable;
+                    else if (mode == "spatial") o.weather.surfaceFilter = Filter::Spatial;
+                    else if (mode == "original") o.weather.surfaceFilter = Filter::Original;
+                    else throw std::runtime_error("Choose original, spatial or stable for --surface-filter");
+                }
                 else if (flag == "--patch-detail")
                     o.lighting.adaptiveDetail = choice("adaptive", "fixed");
                 else if (flag == "--guiding")
@@ -804,6 +813,11 @@ namespace Meadow
             if (o.weather.traceContact && o.lighting.view != LightingView::Surface &&
                 o.lighting.view != LightingView::Direct)
                 throw std::runtime_error("Use --contact-trace with --gi surface or direct");
+            if (o.weather.surfaceFilter != Weather::SurfaceFilter::Original &&
+                (!o.Demo() || o.lighting.indirect != R::IndirectMode::SurfaceCache || !o.lighting.adaptiveFilter ||
+                 !o.lighting.stochasticGather || o.lighting.history < 8 ||
+                 (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect)))
+                throw std::runtime_error("Use --surface-filter with indoor adaptive surface GI, stochastic gather and history >= 8");
             if (o.weather.interiorOcclusion && (!o.Demo() || o.lighting.view != LightingView::Surface || o.overlay))
                 throw std::runtime_error("Use --gtao on with --demo sponza or chapel and --gi surface without overlays");
             if (o.lighting.repair &&
@@ -1405,6 +1419,14 @@ namespace Meadow
                                         (o.Demo() ? "   H hybrid" : "") + (o.sponza ? "   C DDGI   V Split RC" : "");
                                 window.SetTitle(title.c_str());
                             }
+                            if (input.Pressed(Key::B) && o.Demo() && o.lighting.indirect == R::IndirectMode::SurfaceCache &&
+                                o.lighting.adaptiveFilter && o.lighting.stochasticGather && o.lighting.history >= 8)
+                            {
+                                using Filter = Weather::SurfaceFilter;
+                                bool stable = o.weather.surfaceFilter != Filter::Stable;
+                                o.weather.surfaceFilter = stable ? Filter::Stable : Filter::Original;
+                                window.SetTitle(stable ? "Surface GI  |  Stable   B original" : "Surface GI  |  Original   B stable");
+                            }
                             if (input.Pressed(Key::I))
                             {
                                 o.lighting.giDiagnostic = 0;
@@ -1636,7 +1658,12 @@ namespace Meadow
                 std::cout << "Surface cache | " << (hardware ? "hardware" : "compute") << " | patches "
                           << config.capacity << ", rays " << (live ? config.rays : config.StillPaths(hardware));
                 if (live && config.WarmupPaths(hardware))
-                    std::cout << " (first two updates " << config.WarmupPaths(hardware) << ", twice that on masonry)";
+                {
+                    if (options.weather.surfaceFilter == Weather::SurfaceFilter::Stable)
+                        std::cout << " (masonry warmup 2 x 32 + 6 x 16)";
+                    else
+                        std::cout << " (first two updates " << config.WarmupPaths(hardware) << ", twice that on masonry)";
+                }
                 std::cout << ", bounces " << config.bounces << ", gather "
                           << (config.stochasticGather ? "stochastic" : "grid") << ", bounce cache "
                           << (live && config.ReuseBounces() ? "on" : "off") << ", GI profile " << options.giProfile

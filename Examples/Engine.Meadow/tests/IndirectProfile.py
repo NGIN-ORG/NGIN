@@ -12,6 +12,8 @@ from Hybrid import game
 
 profiles = {
     "surface": "--indirect surface",
+    "spatial": "--indirect surface --surface-filter spatial",
+    "stable": "--indirect surface --surface-filter stable",
     "hybrid": "--indirect hybrid",
     "split": "--indirect splitrc --split-rays 8",
     "exact": "--indirect splitrc --split-rays 8 --split-merge off",

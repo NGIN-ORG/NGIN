@@ -18,6 +18,8 @@ views = {
 }
 modes = {
     "surface": "--indirect surface",
+    "spatial": "--indirect surface --surface-filter spatial",
+    "stable": "--indirect surface --surface-filter stable",
     "probes": "--indirect probes",
     "hybrid": "--indirect hybrid",
     "quarter": "--indirect hybrid --gi-resolution quarter",

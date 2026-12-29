@@ -490,7 +490,9 @@ namespace
             float turn = 0;
             for (unsigned i = 0; i < 3; ++i)
                 turn = std::max(turn, std::abs(camera.sun[i] - previous.sun[i]));
-            bool valid = !still && !s.first && turn < .035f && camera.sun[3] == previous.sun[3] &&
+            const auto features = unsigned(camera.effects[3]);
+            const bool validFilter = !indoor || !((features ^ unsigned(previous.effects[3])) & 48u);
+            bool valid = validFilter && !still && !s.first && turn < .035f && camera.sun[3] == previous.sun[3] &&
                          camera.weather == previous.weather && config.lamps == prior.lamps &&
                          config.emission == prior.emission && config.sphereEmitters == prior.sphereEmitters &&
                          config.bounceCache == prior.bounceCache && config.stochasticGather == prior.stochasticGather &&
@@ -508,14 +510,18 @@ namespace
             jitter[3] = float(config.sphereEmitters);
             // The camera is the only moving transform for architecture.
             // Door edits, relighting, still captures and cuts clear reuse.
+            const bool stable = indoor && !hybrid && (features & 16u);
             const bool reproject = indoor && generation && !still && !turn && !regionChanged &&
+                                   !(features & 64u) &&
                                    config.adaptiveFilter && config.history >= 8 &&
                                    (config.view == LightingView::Surface || config.view == LightingView::Indirect);
             const bool retrace = indoor && config.repair && generation && !regionChanged &&
                                  (config.view == LightingView::Surface || config.view == LightingView::Indirect ||
                                   config.view == LightingView::Missing);
             const Row displacement{camera.eye[0] - previous.eye[0], camera.eye[1] - previous.eye[1],
-                                   camera.eye[2] - previous.eye[2], float(unsigned(reproject) | (unsigned(retrace) << 1))};
+                                   camera.eye[2] - previous.eye[2], float(unsigned(reproject) | (unsigned(retrace) << 1) |
+                                                                      (unsigned(stable) << 2) |
+                                                                      (unsigned(stable && (features & 32u)) << 3))};
             // The field only follows lighting and geometry. An indoor pan,
             // resize, projection change or camera cut leaves its samples alone.
             const bool shifted = probes && atlas->Track(rays->cell, camera.eye[1]);
