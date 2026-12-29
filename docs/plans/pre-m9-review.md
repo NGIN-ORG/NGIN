@@ -9,8 +9,9 @@ steps 1–3. [M8.8](../journal/m88.md) covers the sun shadow study in step 4.
 in Alder Basin. [M8.8.2](../journal/m882.md) revisits sharp corners and
 low-light noise in the chapel and Sponza. [M8.8.3](../journal/m883.md)
 adds a shared display transform and a scene-wide exposure policy.
-The measurements and implementation links below describe the original
-review. Step 5 remains a proposal.
+[M8.9 After Hours](../journal/m89.md) records step 5, including the
+closed-shutter test, the reflected sign and worst-case light overlap.
+The measurements and implementation links below describe the original review.
 
 **Recommendation.** Keep M8.6.3b surface GI. First fix misleading diagnostics
 and invisible edits. Make everyday navigation comfortable and improve sun

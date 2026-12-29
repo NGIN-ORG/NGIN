@@ -31,6 +31,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.8.1 · Light through the canopy](m881.md) | Why did nearby trees turn black and why did stationary leaves flicker? |
 | [M8.8.2 · Light at a stone edge](m882.md) | Why did the aisle sparkle without lamps, and how much did the chapel settle? |
 | [M8.8.3 · Exposure and colour](m883.md) | How do we compare views fairly and keep the meter stable while walking into shade? |
+| [M8.9 · After Hours](m89.md) | Can a closed shutter block a work lamp while a wet window reflects a sign behind the camera? |
 
 ## How to keep the record
 

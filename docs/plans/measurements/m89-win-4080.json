@@ -1,0 +1,973 @@
+{
+  "date": "2026-12-29",
+  "revision": "236cc64ec29afa3aa1031ec4f83eeaa1d38fb97b",
+  "player_revision": "bee7105203718eab2edea380bbe9d190c9688c62",
+  "machine": "Windows 11 Pro x64, i7-13700KF, GeForce RTX 4080 16 GB, driver 617.42. Shared desktop. Release clang-cl.",
+  "conditions": [
+    "Presented measurements follow the entire camera path sampled over 240 frames after 8 warm-ups. No validation, HUD or vsync in benchmark. Each record is a separate launch. First four use the first kit. Two Vulkan repeats after an editor label change use the final kit. Same player binary, shaders and scene.",
+    "VK_LOADER_LAYERS_DISABLE=VK_LAYER_OWE_EXTMEM for test processes. Additional packaged Vulkan smoke without the override.",
+    "Stress profiling is an offscreen microbenchmark. Per-pass medians omit the first and last of eight frames. Probe refresh only runs when dirty.",
+    "Linear captures are little endian RGBA16F before exposure and bloom. Windows use top-left inclusive and bottom-right exclusive. Y is the dot product of RGB with (0.2126,0.7152,0.0722).",
+    "Journal PNGs match the captured D3D12 P6 RGB bytes. Invoke Engine.AfterHours with --width W --height H --capture filename.ppm and the scene arguments. The first development shot lacks a reproducible build.",
+    "Run Examples/Engine.AfterHours/tools/TestLighting.py --backend <api> --stress. The reference uses the same spatial probe model at 512 directions. Each capture starts a new process."
+  ],
+  "content": {
+    "source_manifest_sha256": "9eb9475eb0b474bcb4c44df3c1afa1d708cdb33a7ded89e1d7ecf30b7ba87653",
+    "downloads": 246,
+    "bytes": 581256022,
+    "display": {
+      "tone": "agx",
+      "ev": 0.69,
+      "bloom": 0.084,
+      "contrast": 1.005,
+      "saturation": 1.12,
+      "vignette": 0.25
+    }
+  },
+  "kit": {
+    "name": "NGIN-M8.9-Windows-x64.zip",
+    "bytes": 718501426,
+    "sha256": "04b224c79c496c4003d45580ba3975620c0c6e9d31c2500bfbb32adb7f5d2322",
+    "files_sha256": {
+      "1 - Workshop.cmd": "6ae78a7c22e377ecb91da039d2737875e572057b3e2a35f1a1dec63806934e94",
+      "2 - Guided tour.cmd": "64c1f70e052dea774e936457322fa7c352922f0264c7eb51853dbcb083300074",
+      "3 - Bench.cmd": "00492531a0b9094fb6a8ff00acfc604bc424371bfee003d175278755cdf8a8b4",
+      "4 - Rain.cmd": "f9a35bd30cf96296dbc3d2bb82b611b5e1b24fcdf6e2a0d36769377c4c5d2119",
+      "5 - Shutter.cmd": "81857554fcb8c1837b4ea76be09b0acc07bb3f977b029697240d1f83c7b3acac",
+      "6 - Emergency.cmd": "7be7c3e4e8f9ac6841585908ae4b880cc9db3624fbce2a0e557b9dba8edc59b8",
+      "7 - Editor.cmd": "4605361bc1707530b14d69ba6358b1f16bd9814e5420afc17c4b38aa0f49cf35",
+      "8 - Vulkan tour.cmd": "10730c66f8f0c964aef526f957c39ab9df2cd564b018ec72db2e6bd83469765f",
+      "aces2.rgba16f": "70fee3e2f07cf6842b6f600428f386e2e3fb83b861462b360b22a69f9823faa9",
+      "after-hours.scene.json": "13b18ea4f7ebe55d752318c6db3508ed475fd5ce534acf93297481ec37e6c085",
+      "agx.rgba16f": "b584be3e5e4cbbdd9d31d4b4d9564f8177984b04d81d5d47bc3e7f9a4c4b0852",
+      "assets/bench_vice_01.ahm": "b05d1e40e78ff2644daee2662950304870bd5177a4e77b97fa685a957e5d62c0",
+      "assets/boombox.ahm": "b479e918695efed3d8b2e03e4a4adb02e44cf3d2d66ddb1677fd94a2faf10fa1",
+      "assets/bounds.json": "61c1ff34c44dbeb90a062c2ace20ba219de20be1d2463f6c0b3a97461f4f339b",
+      "assets/cardboard_box_01.ahm": "5478d1a96c7655046ad234c157ac244c784cc257cd8b66a1b554ec6926bfa467",
+      "assets/circuit_board.ahm": "28716ce18991d41beacbb3ba0609c10e8c6f0046eb3b862273c274cba761ffe4",
+      "assets/concrete_floor_worn_001.ahm": "138f05e2974cddd7dca7d488b2b361b30f6637d683168742c65c041830ec4d55",
+      "assets/desk_lamp_arm_01.ahm": "3ecf036ef8afaefe1a00d9b1aa1f46d493b1ab55f78d0651441e9a2b2e466432",
+      "assets/dirty_concrete.ahm": "60e6305059f772a28f6b2662afe82071c901eafc7b5f3b84789d3a2a6513e8e7",
+      "assets/factory_brick.ahm": "fbbc816a4144da39380aaeea8b6b09eb588183e148772a157d3ad8c0a426b8d1",
+      "assets/fire_alarm.ahm": "bfbcb3e281de2ab391ede0353282b9571efb8b714b351ae429427e5accf73bc2",
+      "assets/flathead_screwdriver.ahm": "e9144031f66ce1f1068fad7654e2a7126e771a36371de64460a8a913eda393ec",
+      "assets/hanging_industrial_lamp.ahm": "dac84e8fa9694210536f2adf106a7d76d3626a1f720f20615a06960f1b742230",
+      "assets/industrial_caged_sconce.ahm": "c615fb279ea9067729c9bef79d409c335d68a9b953bc27e809b1eb80f024faac",
+      "assets/industrial_microscope.ahm": "497999c65ca26652f90b6f257c854523ed81a600e8df3f08e8c80c4df2a6f408",
+      "assets/industrial_pastic_container.ahm": "75815e4ae2d7198a1adcfdf66b377cc4bba857601b42f35a9233b94869cd12c4",
+      "assets/industrial_wall_lamp.ahm": "1e93c427dd3dff23779c47a492003b1563b58d79aaf4b5c0028e270dc693efc7",
+      "assets/korean_fire_extinguisher_01.ahm": "c05f56a994880140a5bea1b14baa14eda36b8e37132b69c34ed7e3dc86bb2a82",
+      "assets/lubricant_spray.ahm": "2d62b046e93ab8d7b6927ac122d2d5db73c838da84480bb5c9963c41ac2aa3fd",
+      "assets/metal_jerrycan.ahm": "a90454784569a8b1a3fe4f544c1949206c17aa7bbbde9f1120db404de8f32f41",
+      "assets/metal_office_desk.ahm": "c78c35cebde455e983820629dd2bba774676dc1e37418f21279912ca348c7a51",
+      "assets/metal_plate.ahm": "8273095aae2d1a00f8f65f640265553b1896e2ff31a86dba858959381820896c",
+      "assets/metal_stool_01.ahm": "6bff47ba362502043bcb6ac07db02583025f12a198f4ec9ce6e035a0db332e7e",
+      "assets/metal_tool_chest.ahm": "08371193b64df2ba990eba88aa411e41be52b54e647a0c7d275c1dc8d1a02098",
+      "assets/metal_toolbox.ahm": "43786da93fc2ef7cf1afc4518d27a751e462c3a8e1e6c464053735f4cc6e6e82",
+      "assets/metal_trash_can.ahm": "f2fc488c10b61bbeecdf36eb7f068de3faf100db687de6e1f8e1cce88ac148d0",
+      "assets/modular_electric_cables.ahm": "635044a4715bd58d7c7cd7b2fbf57e29ea5ccf6b2c9f071a0743830b4019b6ba",
+      "assets/modular_factory_facade.ahm": "5a3f5be6561534914e4ccf9bcee6fec7c40cbf940134c5f2056b4a46e522f000",
+      "assets/modular_industrial_pipes_01.ahm": "0aabea5048e2989b05d65853b865502974f1fa993a843fac3476706f1101554f",
+      "assets/mounted_fluorescent_lights.ahm": "b00e3b22600fcc7d6401c8e85fe58b0c2011cb4f67a1c6e14547391b86d5a3c2",
+      "assets/pliers.ahm": "d02d3667771046a5d97f017bf64ce4620b208171ec203adcbd1f95e6512537c3",
+      "assets/portable_generator.ahm": "fac2758babb9a4539c899e319e5782fa916f90d19aee06495dcab7e604d0450b",
+      "assets/power_box_01.ahm": "04601812e919dc4ddf1a19bf03cb6ba87eb21fe20edf533f9db4380a34546bdf",
+      "assets/rain_glass.ahm": "366748ecf749bbd89671a2886a9ec22e49ec756d4e66f4edbd3d8b8787eada83",
+      "assets/retro_multimeter.ahm": "27dec8844643354ef3acbcd7a5d4a17d62448802f4581cf73f212078ae15b054",
+      "assets/rollershutter_door.ahm": "5ab244e52b09eff104cc53327be76d41aabeeed1ee66e70cab3050860bce16b4",
+      "assets/rubber_tiles.ahm": "522054fc3ef0f80fe06a11a23989b5a2ba2f2170e62939807df166cb6eb5c46d",
+      "assets/rusty_painted_metal.ahm": "1fc5ab0c6deb8981eed77e001d6ce01c413894b02c2ceeaefc49209ddce93b0c",
+      "assets/steel_frame_shelves_01.ahm": "4bcd075aaae5c0bfc7ca585973b338a45f41eb3c0ebf0c8ffde11383fd5283b4",
+      "assets/tool_cart.ahm": "e2f494581781837dfa329ff8e0549ff60ab5f29a144c5e21c0d69392b27888ca",
+      "assets/utility_box_01.ahm": "0e89dc2a0cfa1b76a416cd229bb7a6533ba3019d39255f3b2d9128bad1eb242a",
+      "assets/vintage_radio_transceiver.ahm": "d80e69442c43863839d04ffefed09879c0d00ece57b78f1b1460f8e7a14df14b",
+      "assets/vintage_telephone_wall_clock.ahm": "6a38422347b01505fe29f579ea0c6ad17490d3d9d000ef8c9fbb4972a1e71138",
+      "assets/worn_metal_rack.ahm": "6a2470708cf13dc6dcb6e604abed678b591e7ec367a07471e22817ab0aa3c889",
+      "bin/Engine.AfterHours.exe": "3d812fd834a6f8e6756f22160445dc7f3fe5a29be764cbd53186dedfefeaea98",
+      "bin/NGIN.Editor.exe": "8200dc073a826de04476295b69a170494cb147c34790792e411b86d0a9f99602",
+      "content.ngap": "ddaf789422e9d0a3911d030132ec222854b744f03fa38edad297a9c6580daabe",
+      "fonts/NGIN.UI/NotoSans-Variable.ttf/NotoSans-Variable.ttf": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+      "fonts/NGIN.UI/NotoSansArabic-Variable.ttf/NotoSansArabic-Variable.ttf": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
+      "fonts/NGIN.UI/NotoSansSymbols2-Regular.ttf/NotoSansSymbols2-Regular.ttf": "7d5fb73b7ca67a6798101741f5d280a3d016a56a197afcd4199dbb57b4b82a21",
+      "LICENSE": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+      "licenses/NGIN.UI/NotoSans-OFL.txt/OFL.txt": "bf51547e7634b219e85d0391a5836850696497e0cef079857978f286b5d9377f",
+      "licenses/NGIN.UI/NotoSansArabic-OFL.txt/OFL.txt": "1c3000479886c439ac9c64cf4da1e4f71fb2fde4866f0bcd4f2d0490eb1d8f7a",
+      "licenses/NGIN.UI/NotoSansSymbols2-OFL.txt/OFL.txt": "ec2d3fec1d093e8faef8cde43b5e62fce98f5f107829e85f665c08b2cf307796",
+      "licenses/NGIN.UI/stb-LICENSE.txt/stb-LICENSE.txt": "11dd149dbc50748419a22fcec275b5bcfb4c2d86d9fba8802e5c4ffd40c94609",
+      "licenses/NGIN.UI/THIRD_PARTY_NOTICES.md/THIRD_PARTY_NOTICES.md": "5d380977a7c3249a884d9a081a821138324b61c65e11bd9041be64b1a15c9e38",
+      "NOTICE.txt": "4a3fbbb501ba4d29596b80903053b806cf9cf2fbf313050a6c417482cdff4281",
+      "plugins/AfterHours.Preview.dll": "6174284d30044ccb187b691dd1b65312a1cdbb91bba57e7581212edae5438151",
+      "PostProcessing-NOTICE.md": "8d2e3a89d91bdd25eecc93f766d6eadd30e382ad7549c574cb82ee7eeca5afcc",
+      "Readme.md": "76b0c91dba23b7fc36e9007d770ec4799e2a5e3506d018f4d2cd7e4b9efb32c9",
+      "signs/open.ahm": "6dff8d63147c31e094e54e3ce9c86daad53ecdf48f63e6b05ae6236b53534cdb",
+      "signs/relay.ahm": "8a680d527106a237ec7d7b9d6b7076aa6e62d582c9e3e66be2eb950fca85d7ba",
+      "signs/service.ahm": "612412cb7a7530873392910ca12950a737de08c556eaceb9126216814374929a",
+      "START HERE.txt": "71adce667225647c8c491a63bf9979ae8ee0bbd54c524d376c839d017377458c"
+    }
+  },
+  "journal": {
+    "cached": {
+      "size": [
+        1152,
+        648
+      ],
+      "args": "--shot 0 --frames 4",
+      "sha256": "de3742888b146faf11f2e969b4d149ad15de84d4962a560f32e211e555e5b800"
+    },
+    "direct": {
+      "size": [
+        1152,
+        648
+      ],
+      "args": "--shot 0 --gi off --frames 4",
+      "sha256": "581d8d5600e1ee1c99b79483bea8e1f9a35e8cf3ecfb791aa47488eb40cfb447"
+    },
+    "first": {
+      "size": [
+        1152,
+        648
+      ],
+      "args": "Early development frame, prior to staging. Different lighting, camera and exposure.",
+      "sha256": "9c332adcd80fadfb9f069b47fd4e9e092fa0d70615204996f39055e1738d5c13"
+    },
+    "instrument": {
+      "size": [
+        1600,
+        900
+      ],
+      "args": "--shot 455 --supersample --frames 3",
+      "sha256": "7249f05f314ae9f7890e373e220d8cafc800060bd98273f46cce7b2ac27391aa"
+    },
+    "no-bloom": {
+      "size": [
+        1920,
+        1080
+      ],
+      "args": "--shot 0 --supersample --frames 3 --bloom 0",
+      "sha256": "bcd962107505492bacc2c4a1178034dc85fa26f3cc8357ee470d1b607eb1bef7"
+    },
+    "panel": {
+      "size": [
+        1408,
+        832
+      ],
+      "args": "NGIN.Editor --d3d12 --scene after-hours.scene.json --pack content.ngap --preview-library plugins/AfterHours.Preview.dll --lights-panel --capture panel.ppm",
+      "sha256": "8d6fe3e10efb4339f0403f2b300e1820435db64110a3e68e8677749f07cb2b5d"
+    },
+    "reflect": {
+      "size": [
+        1280,
+        720
+      ],
+      "args": "--shot 1100 --supersample --frames 3",
+      "sha256": "1d32c4cfc210f9f6a2e9d200782c49aac005e0c8511cfc2af05026c3c2a928c1"
+    },
+    "shut": {
+      "size": [
+        1280,
+        720
+      ],
+      "args": "--shot 785 --frames 4 --supersample",
+      "sha256": "afd8d8d2238b9d8de52f9643dae2141d85fc9284117748bc2bcc332176d0f5f0"
+    },
+    "signoff": {
+      "size": [
+        1280,
+        720
+      ],
+      "args": "--shot 1100 --supersample --frames 3 --off 1",
+      "sha256": "23b0829d2d3a3639fcee13a235e2373039280563f6547393932d8caa38fe3da4"
+    },
+    "storeroom": {
+      "size": [
+        1280,
+        720
+      ],
+      "args": "--shot 785 --door --frames 4 --supersample",
+      "sha256": "be27dfdd764d7f99bb6c2b8a74253875e6b795a00449f70c330c665d0c1455ea"
+    },
+    "unlit": {
+      "size": [
+        1152,
+        648
+      ],
+      "args": "--shot 0 --emergency --frames 3",
+      "sha256": "2e9be223844a0809cc2a8cff656e944aa1deca3c582a5cb16cfe6291bcfeabcc"
+    },
+    "workshop": {
+      "size": [
+        1920,
+        1080
+      ],
+      "args": "--shot 0 --supersample --frames 3",
+      "sha256": "51b0033b458d3be5a31b8c050b4ae39b69e4497e201f3320edf8e45c5b70a2e9"
+    }
+  },
+  "benchmarks": [
+    {
+      "flags": "--width 2560 --height 1440 --benchmark 240 --backend d3d12 --showcase",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+        "2560x1440 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 53 probe updates",
+        "8 warm-up, 240 presents | 314.829 fps | p50 3.1064 ms, p95 5.1987 ms, p99 6.2768 ms, worst 7.7551 ms at measured frame 9 | peak lights 11, shadow redraws 218",
+        "GPU Contact and gloss | 240 samples, mean 0.19479 ms, min 0.108544 ms, max 0.40448 ms",
+        "GPU Exposure and bloom | 240 samples, mean 0.0489813 ms, min 0.036864 ms, max 0.64 ms",
+        "GPU Film | 240 samples, mean 0.102763 ms, min 0.08192 ms, max 1.04653 ms",
+        "GPU Local shadows | 240 samples, mean 0.0552868 ms, min 0.00576 ms, max 0.747968 ms",
+        "GPU Probe refresh | 53 samples, mean 0.189884 ms, min 0.142336 ms, max 0.52736 ms",
+        "GPU Sorted glass | 240 samples, mean 0.0794837 ms, min 0.002048 ms, max 0.32768 ms",
+        "GPU Volume | 240 samples, mean 0.179716 ms, min 0.022528 ms, max 0.365568 ms",
+        "GPU Window reflection | 240 samples, mean 0.382438 ms, min 0.11776 ms, max 1.30867 ms",
+        "GPU Workshop opaque | 240 samples, mean 1.76457 ms, min 0.395264 ms, max 4.22093 ms"
+      ]
+    },
+    {
+      "flags": "--width 2560 --height 1440 --benchmark 240 --backend vulkan --showcase",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+        "2560x1440 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 53 probe updates",
+        "8 warm-up, 240 presents | 283.863 fps | p50 3.0108 ms, p95 4.6478 ms, p99 5.2977 ms, worst 119.561 ms at measured frame 101 | peak lights 11, shadow redraws 218",
+        "GPU Contact and gloss | 240 samples, mean 0.177895 ms, min 0.119936 ms, max 0.345568 ms",
+        "GPU Exposure and bloom | 240 samples, mean 0.0483772 ms, min 0.03488 ms, max 0.467936 ms",
+        "GPU Film | 240 samples, mean 0.0782871 ms, min 0.066336 ms, max 0.161056 ms",
+        "GPU Local shadows | 240 samples, mean 0.0487015 ms, min 0.005664 ms, max 0.616224 ms",
+        "GPU Probe refresh | 53 samples, mean 0.177865 ms, min 0.111808 ms, max 0.520672 ms",
+        "GPU Sorted glass | 240 samples, mean 0.0882464 ms, min 0.002048 ms, max 0.373056 ms",
+        "GPU Volume | 240 samples, mean 0.164084 ms, min 0.024512 ms, max 0.286624 ms",
+        "GPU Window reflection | 240 samples, mean 0.328876 ms, min 0.12112 ms, max 1.12778 ms",
+        "GPU Workshop opaque | 240 samples, mean 1.70125 ms, min 0.39056 ms, max 3.36621 ms"
+      ]
+    },
+    {
+      "flags": "--width 2560 --height 1440 --benchmark 240 --backend d3d12 --shadows 4",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+        "2560x1440 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 4 shadowed, 3 unshadowed, 9 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 8 indirect, 64 rays, 0 probe updates",
+        "8 warm-up, 240 presents | 356.265 fps | p50 2.5819 ms, p95 4.6687 ms, p99 5.449 ms, worst 16.0865 ms at measured frame 67 | peak lights 11, shadow redraws 0",
+        "GPU Contact and gloss | 240 samples, mean 0.18153 ms, min 0.124928 ms, max 0.549888 ms",
+        "GPU Exposure and bloom | 240 samples, mean 0.0493827 ms, min 0.03584 ms, max 0.43344 ms",
+        "GPU Film | 240 samples, mean 0.0985003 ms, min 0.083968 ms, max 0.649216 ms",
+        "GPU Local shadows | 240 samples, mean 0.00649627 ms, min 0.0056 ms, max 0.008 ms",
+        "GPU Sorted glass | 240 samples, mean 0.08 ms, min 0.002048 ms, max 0.323584 ms",
+        "GPU Volume | 240 samples, mean 0.144457 ms, min 0.075776 ms, max 0.236544 ms",
+        "GPU Window reflection | 240 samples, mean 0.368009 ms, min 0.115712 ms, max 1.32198 ms",
+        "GPU Workshop opaque | 240 samples, mean 1.59207 ms, min 0.39936 ms, max 2.95219 ms"
+      ]
+    },
+    {
+      "flags": "--width 2560 --height 1440 --benchmark 240 --backend d3d12 --supersample --showcase",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | 4 samples",
+        "2560x1440 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 53 probe updates",
+        "8 warm-up, 240 presents | 112.592 fps | p50 8.6711 ms, p95 12.3047 ms, p99 13.1668 ms, worst 34.4579 ms at measured frame 219 | peak lights 11, shadow redraws 218",
+        "GPU Contact and gloss | 240 samples, mean 1.01463 ms, min 0.713728 ms, max 1.54522 ms",
+        "GPU Exposure and bloom | 240 samples, mean 0.0477283 ms, min 0.036864 ms, max 0.239616 ms",
+        "GPU Film | 240 samples, mean 0.0918741 ms, min 0.080896 ms, max 0.16896 ms",
+        "GPU Local shadows | 240 samples, mean 0.050938 ms, min 0.005792 ms, max 1.00758 ms",
+        "GPU Probe refresh | 53 samples, mean 0.219851 ms, min 0.125952 ms, max 0.702464 ms",
+        "GPU Sorted glass | 240 samples, mean 0.288038 ms, min 0.002048 ms, max 1.20832 ms",
+        "GPU Volume | 240 samples, mean 0.551202 ms, min 0.072704 ms, max 1.52781 ms",
+        "GPU Window reflection | 240 samples, mean 0.867034 ms, min 0.118784 ms, max 2.60608 ms",
+        "GPU Workshop opaque | 240 samples, mean 5.15165 ms, min 1.08954 ms, max 10.3342 ms"
+      ]
+    },
+    {
+      "flags": "--width 2560 --height 1440 --benchmark 240 --backend vulkan --showcase",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+        "2560x1440 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 53 probe updates",
+        "8 warm-up, 240 presents | 349.258 fps | p50 2.8831 ms, p95 3.9794 ms, p99 4.1949 ms, worst 4.3977 ms at measured frame 103 | peak lights 11, shadow redraws 218",
+        "GPU Contact and gloss | 240 samples, mean 0.165303 ms, min 0.119072 ms, max 0.220032 ms",
+        "GPU Exposure and bloom | 240 samples, mean 0.0535443 ms, min 0.035008 ms, max 0.596608 ms",
+        "GPU Film | 240 samples, mean 0.0721472 ms, min 0.06576 ms, max 0.192352 ms",
+        "GPU Local shadows | 240 samples, mean 0.0512676 ms, min 0.005568 ms, max 0.711264 ms",
+        "GPU Probe refresh | 53 samples, mean 0.205032 ms, min 0.120704 ms, max 0.68944 ms",
+        "GPU Sorted glass | 240 samples, mean 0.0861483 ms, min 0.002016 ms, max 0.362496 ms",
+        "GPU Volume | 240 samples, mean 0.150338 ms, min 0.024192 ms, max 0.29728 ms",
+        "GPU Window reflection | 240 samples, mean 0.32041 ms, min 0.12 ms, max 1.15763 ms",
+        "GPU Workshop opaque | 240 samples, mean 1.57394 ms, min 0.387904 ms, max 3.04358 ms"
+      ]
+    },
+    {
+      "flags": "--width 2560 --height 1440 --benchmark 240 --backend vulkan --showcase",
+      "output": [
+        "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+        "2560x1440 | 122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 11 peak, 11289 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 53 probe updates",
+        "8 warm-up, 240 presents | 336.873 fps | p50 2.9126 ms, p95 4.6003 ms, p99 5.1695 ms, worst 5.8873 ms at measured frame 46 | peak lights 11, shadow redraws 218",
+        "GPU Contact and gloss | 240 samples, mean 0.17018 ms, min 0.119104 ms, max 0.631008 ms",
+        "GPU Exposure and bloom | 240 samples, mean 0.0572707 ms, min 0.035328 ms, max 0.683488 ms",
+        "GPU Film | 240 samples, mean 0.0724716 ms, min 0.065376 ms, max 0.093376 ms",
+        "GPU Local shadows | 240 samples, mean 0.0494764 ms, min 0.005728 ms, max 0.601824 ms",
+        "GPU Probe refresh | 53 samples, mean 0.185047 ms, min 0.108512 ms, max 0.527168 ms",
+        "GPU Sorted glass | 240 samples, mean 0.0881547 ms, min 0.002016 ms, max 0.460512 ms",
+        "GPU Volume | 240 samples, mean 0.152366 ms, min 0.024352 ms, max 0.2248 ms",
+        "GPU Window reflection | 240 samples, mean 0.324586 ms, min 0.120992 ms, max 1.14131 ms",
+        "GPU Workshop opaque | 240 samples, mean 1.62934 ms, min 0.38768 ms, max 3.14454 ms"
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "layout": "distributed",
+      "flags": "--width 1280 --height 720 --stress 512 --shadows 8 --gi off --no-reflections --profile --frames 8 --capture distributed.ppm",
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 427 peak, 254126 memberships, 1440 occupied, 294912 mask bytes | 8 shadowed, 0 unshadowed, 48 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+      "samples_ms": {
+        "Local shadows": [
+          0.13792,
+          0.017728,
+          0.019648,
+          0.01952,
+          0.01872,
+          0.018816,
+          0.018688,
+          0.018112
+        ],
+        "Probe refresh": [
+          0.20992
+        ],
+        "Workshop opaque": [
+          2.23949,
+          1.77664,
+          1.73466,
+          1.77971,
+          1.74899,
+          1.74387,
+          1.77766,
+          1.77357
+        ],
+        "Window reflection": [
+          0.002048,
+          0.002048,
+          0.002048,
+          0.003072,
+          0.002048,
+          0.003072,
+          0.002048,
+          0.002048
+        ],
+        "Sorted glass": [
+          0.028672,
+          0.004096,
+          0.004096,
+          0.003072,
+          0.004096,
+          0.00512,
+          0.003072,
+          0.003072
+        ],
+        "Volume": [
+          2.83955,
+          2.89997,
+          2.82522,
+          2.36544,
+          2.82726,
+          2.84365,
+          2.8375,
+          2.89792
+        ],
+        "Contact and gloss": [
+          0.069632,
+          0.04608,
+          0.047104,
+          0.045056,
+          0.044032,
+          0.045056,
+          0.047104,
+          0.04608
+        ],
+        "Exposure and bloom": [
+          0.144384,
+          0.04096,
+          0.038912,
+          0.043008,
+          0.04096,
+          0.04096,
+          0.041984,
+          0.04096
+        ],
+        "Film": [
+          0.044032,
+          0.043008,
+          0.045056,
+          0.045056,
+          0.043008,
+          0.043008,
+          0.044032,
+          0.182272
+        ]
+      },
+      "interior_median_ms": {
+        "Local shadows": 0.018768,
+        "Workshop opaque": 1.762815,
+        "Window reflection": 0.002048,
+        "Sorted glass": 0.004096,
+        "Volume": 2.8323799999999997,
+        "Contact and gloss": 0.045568,
+        "Exposure and bloom": 0.04096,
+        "Film": 0.04352
+      }
+    },
+    {
+      "layout": "overload",
+      "flags": "--width 1280 --height 720 --stress 512 --shadows 8 --gi off --no-reflections --profile --frames 8 --overlap --capture overload.ppm",
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 512 peak, 811008 memberships, 1584 occupied, 294912 mask bytes | 8 shadowed, 0 unshadowed, 48 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+      "samples_ms": {
+        "Local shadows": [
+          0.45168,
+          0.01728,
+          0.017088,
+          0.0184,
+          0.017504,
+          0.017984,
+          0.017888,
+          0.017344
+        ],
+        "Probe refresh": [
+          0.09728
+        ],
+        "Workshop opaque": [
+          7.5008,
+          8.77875,
+          8.7296,
+          8.79104,
+          7.71379,
+          8.26061,
+          8.44288,
+          8.53504
+        ],
+        "Window reflection": [
+          0.002048,
+          0.002048,
+          0.002048,
+          0.002048,
+          0.003072,
+          0.001024,
+          0.002048,
+          0.002048
+        ],
+        "Sorted glass": [
+          0.01536,
+          0.003072,
+          0.002048,
+          0.002048,
+          0.002048,
+          0.002048,
+          0.002048,
+          0.002048
+        ],
+        "Volume": [
+          4.55373,
+          4.4544,
+          4.40013,
+          4.40013,
+          4.39398,
+          2.85594,
+          4.42778,
+          4.4247
+        ],
+        "Contact and gloss": [
+          0.034816,
+          0.023552,
+          0.024576,
+          0.022528,
+          0.023552,
+          0.0256,
+          0.023552,
+          0.022528
+        ],
+        "Exposure and bloom": [
+          0.123904,
+          0.027648,
+          0.024576,
+          0.026624,
+          0.024576,
+          0.024576,
+          0.0256,
+          0.024576
+        ],
+        "Film": [
+          0.02048,
+          0.021504,
+          0.019456,
+          0.02048,
+          0.019456,
+          0.019456,
+          0.02048,
+          0.158464
+        ]
+      },
+      "interior_median_ms": {
+        "Local shadows": 0.017696,
+        "Workshop opaque": 8.58624,
+        "Window reflection": 0.002048,
+        "Sorted glass": 0.002048,
+        "Volume": 4.40013,
+        "Contact and gloss": 0.023552,
+        "Exposure and bloom": 0.025088,
+        "Film": 0.019968
+      }
+    }
+  ],
+  "sign": [
+    {
+      "flags": "--backend d3d12 --width 1280 --height 720 --shot 1100 --frames 4 --linear glassOn.rgba16f ",
+      "sha256": "02b5f83ea8357135c6cdffd986769b7962eb9d8daa3e8c7667ae9066398f05ff",
+      "windows": {
+        "reflected_sign": {
+          "xyxy": [
+            182,
+            224,
+            255,
+            360
+          ],
+          "mean_y": 0.059416094033397274
+        },
+        "street_sign": {
+          "xyxy": [
+            578,
+            305,
+            842,
+            390
+          ],
+          "mean_y": 0.5823344384172001
+        }
+      }
+    },
+    {
+      "flags": "--backend d3d12 --width 1280 --height 720 --shot 1100 --frames 4 --linear glassOff.rgba16f --off 1",
+      "sha256": "8c458df89a27791ef791a458e6c4a1a3eb502430fc3e1757f377a7b227b70100",
+      "windows": {
+        "reflected_sign": {
+          "xyxy": [
+            182,
+            224,
+            255,
+            360
+          ],
+          "mean_y": 0.006773027168465276
+        },
+        "street_sign": {
+          "xyxy": [
+            578,
+            305,
+            842,
+            390
+          ],
+          "mean_y": 0.5823742372799771
+        }
+      }
+    },
+    {
+      "flags": "--backend d3d12 --width 1280 --height 720 --shot 0 --frames 4 --linear brickOn.rgba16f ",
+      "sha256": "6ed43a7112ec386a7b8ef6fadbc70ce1c18843f7e48be9ef353f2c1fa43d7af4",
+      "windows": {
+        "brick_below_sign": {
+          "xyxy": [
+            525,
+            270,
+            655,
+            316
+          ],
+          "mean_y": 0.10789172990269484
+        }
+      }
+    },
+    {
+      "flags": "--backend d3d12 --width 1280 --height 720 --shot 0 --frames 4 --linear brickOff.rgba16f --off 1",
+      "sha256": "514614de5b3e3ee880985a74862bdd24471a97c262ad46c5ad880b6c779b0e3a",
+      "windows": {
+        "brick_below_sign": {
+          "xyxy": [
+            525,
+            270,
+            655,
+            316
+          ],
+          "mean_y": 0.017117882395843196
+        }
+      }
+    }
+  ],
+  "regression": [
+    {
+      "backend": "d3d12",
+      "width": 640,
+      "height": 360,
+      "cases": {
+        "blackout": {
+          "flags": "--blackout",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 0 lights, 0 peak, 0 memberships, 0 occupied, 0 mask bytes | 0 shadowed, 0 unshadowed, 0 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 4 atlas bytes | 0 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.0,
+          "peak": 0.0,
+          "sha256": "daf29ea1257d411cb9aacaee8a15ce5ad016c082cce6b159387d2325a1c35f80"
+        },
+        "closed": {
+          "flags": "--scene isolated.json --shot 620",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 1 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.0,
+          "peak": 0.0,
+          "sha256": "daf29ea1257d411cb9aacaee8a15ce5ad016c082cce6b159387d2325a1c35f80"
+        },
+        "open": {
+          "flags": "--scene isolated.json --shot 620 --door",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 1 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.005848987147694936,
+          "peak": 29.03125,
+          "sha256": "4fb3514dd52cd413f1b58e5929c493df9cba9963de6b0d5f94e78a7546e91eac"
+        },
+        "moved": {
+          "flags": "--scene isolated.json --shot 620 --door --lamp 3.25",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 1 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.004523366044309956,
+          "peak": 28.8125,
+          "sha256": "f081efa02270bdf7d0b96a546f91d6a77db34c76220284023a763df9d44c67bd"
+        },
+        "cached": {
+          "flags": "--shot 0",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.09689847656542919,
+          "peak": 20.609375,
+          "sha256": "27061c80238256bb7efb2d9ae48184e1521716035155ec5d059acf90092e1e56"
+        },
+        "still": {
+          "flags": "--shot 0",
+          "frames": 9,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.09689847656542919,
+          "peak": 20.609375,
+          "sha256": "27061c80238256bb7efb2d9ae48184e1521716035155ec5d059acf90092e1e56"
+        },
+        "noBloom": {
+          "flags": "--shot 0 --bloom 0",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.09689847656542919,
+          "peak": 20.609375,
+          "sha256": "27061c80238256bb7efb2d9ae48184e1521716035155ec5d059acf90092e1e56"
+        },
+        "signOff": {
+          "flags": "--shot 0 --off 1",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 11 lights, 7 peak, 9732 memberships, 1872 occupied, 36864 mask bytes | 6 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.024817903073056154,
+          "peak": 20.609375,
+          "sha256": "15476751bf3753135e652bc0c361637e97b5ed83bfe2bbd3c3b71da7f6f10294"
+        },
+        "direct": {
+          "flags": "--shot 0 --gi off",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.09509562160888756,
+          "peak": 20.609375,
+          "sha256": "2e3772d130f130a43756a2aa74f6a9f2f4b1b340b96715656bbc25feccd5afb6"
+        },
+        "reference": {
+          "flags": "--shot 0 --gi reference",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 512 rays, 1 probe updates",
+          "rgb_mean": 0.09688069494751593,
+          "peak": 20.609375,
+          "sha256": "b72a474fac2c9422d74d7cb1c6e2e53cceeb6fc303348077f1d7fed79e5b11a9"
+        },
+        "window": {
+          "flags": "--shot 1100",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 5 peak, 7650 memberships, 1728 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.05549969020920495,
+          "peak": 9.0234375,
+          "sha256": "a5fae73089ccc2e98a8c5efa920d4a0697a6ef7690fff475b8e592d92f802a0a"
+        },
+        "noGlass": {
+          "flags": "--shot 1100 --no-glass",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "60 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 5 peak, 7650 memberships, 1728 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.061091319752719114,
+          "peak": 9.75,
+          "sha256": "118659ed4b45e3cbb3c11b8588ddf503d14e5a26b5056901c9938818a33629b9"
+        },
+        "distributed32": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 28 peak, 16137 memberships, 1440 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.009859548314922938,
+          "peak": 0.1866455078125,
+          "sha256": "9187d9dd3255c52c98fd8df0e6ef16056d8ff44d473666d1ad983bfa268a5af2"
+        },
+        "distributed32Brute": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4 --brute",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | brute force | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 28 peak, 16137 memberships, 1440 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.009859548314922938,
+          "peak": 0.1866455078125,
+          "sha256": "9187d9dd3255c52c98fd8df0e6ef16056d8ff44d473666d1ad983bfa268a5af2"
+        },
+        "overlap32": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4 --overlap",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 32 peak, 50688 memberships, 1584 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.004834838415737505,
+          "peak": 0.08978271484375,
+          "sha256": "5cf919d1bb7f437eac2cca12fda0f557dae0b1d9541f7895e608c34c16ce78bd"
+        },
+        "overlap32Brute": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4 --overlap --brute",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | brute force | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 32 peak, 50688 memberships, 1584 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.004834838415737505,
+          "peak": 0.08978271484375,
+          "sha256": "5cf919d1bb7f437eac2cca12fda0f557dae0b1d9541f7895e608c34c16ce78bd"
+        },
+        "distributed128": {
+          "flags": "--stress 128 --gi off --no-reflections --shadows 4",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 128 lights, 106 peak, 65173 memberships, 1440 occupied, 73728 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.011098295853093819,
+          "peak": 0.30908203125,
+          "sha256": "5ed248084c43bd0fee2f1eb861d9536a69af0c20aebc2515fa5603cf54ca63f8"
+        },
+        "overlap128": {
+          "flags": "--stress 128 --gi off --no-reflections --shadows 4 --overlap",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 128 lights, 128 peak, 202752 memberships, 1584 occupied, 73728 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.004807734843343497,
+          "peak": 0.09735107421875,
+          "sha256": "e17497f1baac3d78a35761e5ef4f7c6a27b0ecb22fa59057e5421daab76c307b"
+        },
+        "distributed512": {
+          "flags": "--stress 512 --gi off --no-reflections --shadows 4",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 427 peak, 254126 memberships, 1440 occupied, 294912 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.010789310532035652,
+          "peak": 0.29736328125,
+          "sha256": "600e9e3c60fbdad00d02758f1fe5dfdee8d9800310cef669b7c8d62cf4222c3c"
+        },
+        "overlap512": {
+          "flags": "--stress 512 --gi off --no-reflections --shadows 4 --overlap",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | D3D12 | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 512 peak, 811008 memberships, 1584 occupied, 294912 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.0048075661918631305,
+          "peak": 0.097900390625,
+          "sha256": "b6ab1efcb0c0e3c5b269ff5c2b5762daf6c55ecfd19fc1635d6de5f08ca26510"
+        }
+      },
+      "cached_reference_mae": 0.0003228045812014628,
+      "direct_reference_mae": 0.0017850733386283672
+    },
+    {
+      "backend": "vulkan",
+      "width": 640,
+      "height": 360,
+      "cases": {
+        "blackout": {
+          "flags": "--blackout",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 0 lights, 0 peak, 0 memberships, 0 occupied, 0 mask bytes | 0 shadowed, 0 unshadowed, 0 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 4 atlas bytes | 0 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.0,
+          "peak": 0.0,
+          "sha256": "daf29ea1257d411cb9aacaee8a15ce5ad016c082cce6b159387d2325a1c35f80"
+        },
+        "closed": {
+          "flags": "--scene isolated.json --shot 620",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 1 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.0,
+          "peak": 0.0,
+          "sha256": "daf29ea1257d411cb9aacaee8a15ce5ad016c082cce6b159387d2325a1c35f80"
+        },
+        "open": {
+          "flags": "--scene isolated.json --shot 620 --door",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 1 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.005866930430099644,
+          "peak": 29.03125,
+          "sha256": "65102413eb6cdddaf32095b6ad9ffc92f3a6c07a07d35d41bc890dc93dedefc9"
+        },
+        "moved": {
+          "flags": "--scene isolated.json --shot 620 --door --lamp 3.25",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 1 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.004540134391712922,
+          "peak": 28.8125,
+          "sha256": "788830009ed449e78d64d47d3cd52cfd3cd3e91393b11f0175b7a7d4c27db578"
+        },
+        "cached": {
+          "flags": "--shot 0",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.09691075998392921,
+          "peak": 20.609375,
+          "sha256": "5115c67056bb193a024958d3df076ea8aa4fdbfd9c91ddeafa0cb34489ba4c09"
+        },
+        "still": {
+          "flags": "--shot 0",
+          "frames": 9,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.09691075998392921,
+          "peak": 20.609375,
+          "sha256": "5115c67056bb193a024958d3df076ea8aa4fdbfd9c91ddeafa0cb34489ba4c09"
+        },
+        "noBloom": {
+          "flags": "--shot 0 --bloom 0",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.09691075998392921,
+          "peak": 20.609375,
+          "sha256": "5115c67056bb193a024958d3df076ea8aa4fdbfd9c91ddeafa0cb34489ba4c09"
+        },
+        "signOff": {
+          "flags": "--shot 0 --off 1",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 11 lights, 7 peak, 9732 memberships, 1872 occupied, 36864 mask bytes | 6 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.024822793316561727,
+          "peak": 20.609375,
+          "sha256": "572641f692a58c870d57e0fca63f4a4769719d477fec8133e360de56592ca38c"
+        },
+        "direct": {
+          "flags": "--shot 0 --gi off",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.09511112948189732,
+          "peak": 20.609375,
+          "sha256": "8a776b5f2aa80fa19963c8def08d946fdb475b24d960062ebe65222918121744"
+        },
+        "reference": {
+          "flags": "--shot 0 --gi reference",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 512 rays, 1 probe updates",
+          "rgb_mean": 0.09689328497344697,
+          "peak": 20.609375,
+          "sha256": "b449f02317fa874870c990ff8d284e20d4ec5cefa8059733d033301e49466402"
+        },
+        "window": {
+          "flags": "--shot 1100",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 5 peak, 7650 memberships, 1728 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.05612041631385822,
+          "peak": 8.171875,
+          "sha256": "40298fb3daacd22c30c6ebf52cacfcc0aae5026525201dc798dccd73720ec230"
+        },
+        "noGlass": {
+          "flags": "--shot 1100 --no-glass",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "60 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 5 peak, 7650 memberships, 1728 occupied, 36864 mask bytes | 7 shadowed, 0 unshadowed, 12 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 50331648 atlas bytes | 8 indirect, 64 rays, 1 probe updates",
+          "rgb_mean": 0.061099623791114596,
+          "peak": 9.75,
+          "sha256": "601ec46b99a64a34c54b358f8a30ad144ad931c16dff4ac6f9c5075b7b3e8f8b"
+        },
+        "distributed32": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 28 peak, 16137 memberships, 1440 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.009860407960152737,
+          "peak": 0.186279296875,
+          "sha256": "ad25fc4ab6453b4d124ff5b38dbafa64c6052ce48000044c0da58ea17f6b3755"
+        },
+        "distributed32Brute": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4 --brute",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | brute force | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 28 peak, 16137 memberships, 1440 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.009860407960152737,
+          "peak": 0.186279296875,
+          "sha256": "ad25fc4ab6453b4d124ff5b38dbafa64c6052ce48000044c0da58ea17f6b3755"
+        },
+        "overlap32": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4 --overlap",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 32 peak, 50688 memberships, 1584 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.004837436085497891,
+          "peak": 0.0770263671875,
+          "sha256": "6065c0d7ca03135b6b7402a869050de5c5a02c83885fb31874414e38f0029b8b"
+        },
+        "overlap32Brute": {
+          "flags": "--stress 32 --gi off --no-reflections --shadows 4 --overlap --brute",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | brute force | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 32 peak, 50688 memberships, 1584 occupied, 36864 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.004837436085497891,
+          "peak": 0.0770263671875,
+          "sha256": "6065c0d7ca03135b6b7402a869050de5c5a02c83885fb31874414e38f0029b8b"
+        },
+        "distributed128": {
+          "flags": "--stress 128 --gi off --no-reflections --shadows 4",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 128 lights, 106 peak, 65173 memberships, 1440 occupied, 73728 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.01109922346693498,
+          "peak": 0.303466796875,
+          "sha256": "fa08b12c6a8d2f8e482d96a355597a7322a554820681271ea3b8b36e676bac84"
+        },
+        "overlap128": {
+          "flags": "--stress 128 --gi off --no-reflections --shadows 4 --overlap",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 128 lights, 128 peak, 202752 memberships, 1584 occupied, 73728 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.004810060617272501,
+          "peak": 0.08349609375,
+          "sha256": "378d6650328b3e3869fcaf0963518c9cca48b815e40290c56254d7413e3fc100"
+        },
+        "distributed512": {
+          "flags": "--stress 512 --gi off --no-reflections --shadows 4",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 427 peak, 254126 memberships, 1440 occupied, 294912 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.010790019090528841,
+          "peak": 0.302978515625,
+          "sha256": "5a79f2bf6bc4cc018991909025ff7cd5cdc51d6b4d172b3e22286d2cf3570f43"
+        },
+        "overlap512": {
+          "flags": "--stress 512 --gi off --no-reflections --shadows 4 --overlap",
+          "frames": 3,
+          "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | native",
+          "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 512 peak, 811008 memberships, 1584 occupied, 294912 mask bytes | 4 shadowed, 4 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 25165824 atlas bytes | 0 indirect, 0 rays, 1 probe updates",
+          "rgb_mean": 0.004809910761261428,
+          "peak": 0.083984375,
+          "sha256": "88622ca3a4a4e8c90142758d616766201671b0ec5eb7f9668a89a62f59fb4a3d"
+        }
+      },
+      "cached_reference_mae": 0.00032258850004937914,
+      "direct_reference_mae": 0.0017821554915496596
+    }
+  ]
+}
