@@ -57,7 +57,10 @@ def main():
         check(not capture('closed', lamp).any(), 'Light crossed the closed partition')
         opened = capture('open', lamp + ' --door')
         check(opened.mean() > .001, 'No spill from the open door')
-        check(np.mean(abs(opened - capture('moved', lamp + ' --door --lamp 3.25'))) > .001,
+        moved = capture('moved', lamp + ' --door --lamp 3.25')
+        software = capture('movedCompute', lamp + ' --door --lamp 3.25 --traversal compute')
+        check(np.mean(abs(moved - software)) < 1e-4, 'Compute traversal disagrees on translated cart')
+        check(np.mean(abs(opened - moved)) > .001,
               'Moving the inspection light did not change illumination')
         base = capture('cached', '--shot 0')
         check(np.array_equal(base, capture('still', '--shot 0', 9)), 'Static scene changed over time')
@@ -67,16 +70,56 @@ def main():
         direct = capture('direct', '--shot 0 --gi off')
         reference = capture('reference', '--shot 0 --gi reference')
         check(direct.max() > 0, 'Direct response disappeared with GI disabled')
-        if 'ray queries' in report['cases']['cached']['device']:
-            check(base.mean() > direct.mean(), 'No indirect light')
-            error = np.mean(abs(reference - base))
-            report['cached_reference_mae'] = error
-            report['direct_reference_mae'] = np.mean(abs(reference - direct))
-            check(error < report['direct_reference_mae'], 'Probe estimate made the image less accurate')
+        check(base.mean() > direct.mean(), 'No indirect light')
+        error = np.mean(abs(reference - base))
+        report['cached_reference_mae'] = error
+        report['direct_reference_mae'] = np.mean(abs(reference - direct))
+        check(error < report['direct_reference_mae'], 'Probe estimate made the image less accurate')
+        check('15 indirect' in report['cases']['cached']['stats'], 'Missing indirect lights')
+        compute = capture('compute', '--shot 0 --traversal compute')
+        check('compute traversal' in report['cases']['compute']['device'], 'Compute route ignored')
+        report['compute_mae'] = np.mean(abs(compute - base))
+        check(report['compute_mae'] < 1e-4, 'Compute traversal differs from automatic')
+        reverse = dict(document, lights=document['lights'][::-1])
+        (folder / 'reverse.json').write_text(json.dumps(reverse))
+        report['order_mae'] = np.mean(abs(capture('reverse', '--scene reverse.json') - base))
+        check(report['order_mae'] < 2e-5, 'Light ordering changed the solve')
+        limited = capture('budget', '--bounce 1')
+        check('1 peak per cell' in report['cases']['budget']['stats'] and
+              ', 0 clipped cells' not in report['cases']['budget']['stats'] and
+              limited.mean() < base.mean(), 'Indirect cap did not constrain the solve')
+        lab = '--lab --gi reference'
+        red = capture('red', lab)
+        neutral = capture('neutral', lab + ' --neutral-ball')
+        matte = capture('matte', lab + ' --no-reflections')
+        check(red[254:305, 295:348].mean() > matte[254:305, 295:348].mean(),
+              'Polished sphere does not reflect the room')
+        single = capture('single', lab + ' --bounces 1')
+        check(red.mean() > single.mean(), 'Second pass adds no energy')
+        relocated = capture('right', lab + ' --ball 0.52 --traversal compute')
+        check(np.mean(abs(red - relocated)) > .002, 'Ball did not move')
+        # Fixed floor patch to the left of the ball. Red paint absorbs green and blue.
+        def floor(rgb):
+            return rgb[324:334, 262:284].mean(axis=(0, 1))
+        r, n = floor(red), floor(neutral)
+        report['floor'] = dict(red=r.tolist(), neutral=n.tolist(), moved=floor(relocated).tolist())
+        check(r.min() > 0 and n.min() > 0 and r[0] / r[1] > n[0] / n[1] + .1,
+              'No reflected colour change on the white floor')
+        # Reproduce the lamp-side view without letting fog veil a black material.
+        view = json.loads((stage / 'after-hours.scene.json').read_text())
+        view['landscape']['camera'][0].update(x=1.07, y=1.41, z=2.61, yaw=-1.506, pitch=-.139, fov=.81)
+        (folder / 'inspection.json').write_text(json.dumps(view))
+        inspection = capture('bin', '--scene inspection.json --no-fog')
+        panel = inspection[186:228, 350:377].mean(axis=(0, 1))
+        report['bin'] = panel.tolist()
+        check(panel[0] > panel[1] > panel[2] > .0001, 'Bin lost warm light on the unlit face')
         glass = capture('window', '--shot 1100')
         check(np.mean(abs(glass - capture('noGlass', '--shot 1100 --no-glass'))) > .001,
               'Glass did not affect the view')
         if args.stress:
+            capture('indirect512', '--stress 512 --overlap --no-reflections --shadows 0 --bounces 1')
+            check('512 peak per cell, 0 clipped cells' in report['cases']['indirect512']['stats'],
+                  'Indirect light capacity')
             for n in (32, 128, 512):
                 for layout in ('distributed', 'overlap'):
                     flags = f'--stress {n} --gi off --no-reflections --shadows 4'

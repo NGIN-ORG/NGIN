@@ -2,16 +2,27 @@
 
 A radio repair shop after closing. Follow the soldering bench into a dark storeroom,
 then look back through a rain-streaked shop window. The [M8.9 journal](../../docs/journal/m89.md)
-records the lighting experiments. The example uses its own player and a native
+records the original lighting experiments. [M8.9.1](../../docs/journal/m891.md)
+follows the shaded side of the bin through the material cook and the indirect
+lighting passes. The example uses its own player and a native
 [preview provider](preview/Preview.cpp). Neither runtime depends on the editor.
 
 ## Walk through the shop
 
 In the Windows kit, extract everything to a writable folder and run
 **2 - Guided tour.cmd**. The first frame loads about 1.5 GiB of cooked data.
-Use a GPU with inline ray queries for the complete demonstration. Without
-ray queries the room still has direct lights, shadows, fog, planar glass
-reflections, screen reflections and the display transform.
+The player and editor use inline ray queries when available. They build
+a CPU acceleration structure and trace it in a compute shader when the
+device lacks ray queries. Expect more startup time and slower light changes
+on that path. Static cameras and camera movement reuse the same lighting
+until the scene changes.
+
+**12 - Lamp and bin** starts at the reported angle with normal exposure.
+**9 - Colour lab** and **10 - Neutral lab** compare paint with identical
+geometry and a single white point light. Watch the floor below the ball.
+Press **L** to move it and **Space** to toggle the light. The polished and
+rough spheres are fixed. These inspection launchers use separate documents
+and do not pick up edits to the workshop.
 
 From a staged checkout, run these from the repository root in PowerShell.
 
@@ -21,6 +32,8 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 & $shop --shot 455 --supersample
 & $shop --shot 785 --door
 & $shop --shot 1100 --backend vulkan
+& $shop --showcase --traversal compute --aa quality
+& $shop --lab --width 1024 --height 768 --gi reference
 ./Tools/NGIN.Editor/Open-Editor.ps1 -Scene AfterHours -Api d3d12 -NoBuild
 ```
 
@@ -32,7 +45,7 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 | 1 through 5 | Sign, work lights, emergency strip, inspection lamp, street and window |
 | Tab, Shift+Tab, Space | Select next or previous light, toggle the selected light shown in the title bar |
 | M, B | Emergency circuit only, blackout. Toggle again to restore normal power |
-| F3, Escape | Cycle frame diagnostics, quit |
+| F3, F4, Escape | Cycle frame diagnostics, cycle anti-aliasing, quit |
 
 The plain player opens at the entrance. **T** runs the camera independently
 of lighting. Launch with `--showcase` for the timed shutter, moving lamp,
@@ -46,7 +59,7 @@ exposure and bloom. See [commands](../../docs/guides/ngin-editor-commands.md)
 and [live pairing](../../docs/guides/ngin-editor-automation.md). The editor
 launcher opens the source document. The player reads the staged copy unless
 given `--scene Examples/Engine.AfterHours/content/after-hours.scene.json`.
-Both launchers in the review kit use its own copy.
+The packaged editor and workshop share the copy in the review kit.
 
 The room layout and fixture associations are fixed in [Shop.cpp](src/Shop.cpp).
 The editable document owns the camera, light records, shutter lift and grade.
@@ -55,7 +68,7 @@ full room use the lit provider. The lightweight viewport only has the shutter no
 
 ## Build on Windows
 
-Run the [asset cook](tools/README.md) once. All downloads have source URLs,
+Run the [full asset cook](tools/README.md) again when upgrading from M8.9. All downloads have source URLs,
 sizes, checksums and [credits](content/source/NOTICE.txt). The stage needs
 the full 42-file cook in `build/m89/assets`. The three Tilt Neon signs are
 already tracked. Building and running the player requires neither Blender
@@ -74,7 +87,7 @@ $ngin = './build/dev/Tools/NGIN.CLI/ngin.exe'
 ```
 
 After staging, `python -B Examples/Engine.AfterHours/tools/Review.py` assembles
-a standalone Windows directory and ZIP in `build/m89`. It refuses to overwrite
+a standalone Windows directory and ZIP in `build/m891`. It refuses to overwrite
 an existing kit. The kit shares one copy of the scanned materials between
 the player and plugin.
 
@@ -85,11 +98,16 @@ the player and plugin.
 | `--backend d3d12` or `--backend vulkan`, `--validation` | Select the device and optional debug validation |
 | `--shot N`, `--tour`, `--showcase` | Pick a tick, run the camera path, run camera plus lighting cues |
 | `--door`, `--lamp X`, `--off N`, `--emergency`, `--blackout` | Set initial shutter, cart X coordinate, disabled circuit or power state |
-| `--shadows 0..8`, `--bounce 0..8` | Independent limits on shadowed lights and light sources evaluated at probe hits |
+| `--shadows 0..8`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Defaults are 8 and 512 |
+| `--bounces 1` or `--bounces 2` | Number of diffuse solves when GI is on. Two by default |
+| `--traversal auto`, `compute`, `hardware` | Automatic selection, force compute, or require inline ray queries |
+| `--lab`, `--neutral-ball`, `--ball X` | Load the colour lab, optionally switch to neutral paint or position the ball between −1.37 and 1.37 metres |
 | `--gi off`, `--gi cached`, `--gi reference` | Disable diffuse bounce or use 64 / 512 directions per sample. Reference shares the same spatial approximation |
 | `--no-glass`, `--no-fog`, `--no-reflections` | Isolate transparency, scattering, or the planar, screen and probe reflections. Direct highlights remain |
 | `--stress 32`, `--stress 128`, `--stress 512` | Replace room lights with a camera-relative test grid. Add `--overlap` for maximum overlap or `--brute` for exhaustive shading |
-| `--width W --height H`, `--supersample` | Output size and optional four spatial samples per pixel before exposure |
+| `--width W --height H` | Output size in pixels |
+| `--aa off`, `spatial`, `quality`, `ssaa` | Off, edge-aware filter at native resolution, 150% or 200% in each dimension. `--supersample` selects `ssaa` |
+| `--sequence` | With `--capture` and `--frames`, write all frames as concatenated P6 images. Omit `--linear` |
 | `--frames N`, `--capture image.ppm`, `--linear image.rgba16f` | Last frame of a fixed-step run. Save the display or tightly packed little-endian linear RGBA half floats before metering and bloom |
 | `--profile`, `--benchmark N` | Per-pass GPU timestamps for captures, or a separately presented benchmark after eight warm-up frames. Benchmark follows the route unless a shot is set |
 | `--tone agx --ev .69 --bloom .084` | Example [display overrides](../../docs/guides/ngin-post-processing.md) |
@@ -100,6 +118,7 @@ for GPU and startup resources.
 
 ```powershell
 python -B Examples/Engine.AfterHours/tools/TestLighting.py --backend d3d12 --stress
+python -B Examples/Engine.AfterHours/tools/TestAA.py --backend vulkan
 python -I Tools/NGIN.Editor/tests/AfterHours.py vulkan
 & $shop --shot 620 --door --frames 4 --profile --capture open.ppm --linear open.rgba16f
 & $shop --width 2560 --height 1440 --showcase --benchmark 240
@@ -108,13 +127,23 @@ python -I Tools/NGIN.Editor/tests/AfterHours.py vulkan
 The [shared lighting package](../../Packages/NGIN.Renderer.Lighting/README.md)
 documents light limits, shadow resolution and standalone tests. This room
 requests seven shadows and uses an eight-slot atlas by default. Extra shadow
-requests retain unshadowed direct lighting. Each budget selects eligible
-lights in document order. The first eight active sources feed the diffuse
-and glossy probe captures. A circuit change can change that selection.
+requests retain unshadowed direct lighting. Atlas overflow still follows
+document order. The probe solve considers all 15 active sources through
+world-space cells. Lowering `--bounce` favours nearby, bright lights per
+cell with stable light IDs breaking ties. The console reports the largest
+cell and the number of cells clipped. `--gi off` leaves directional
+reflections enabled. Add `--no-reflections` to isolate direct lighting.
 
-The moving cart is visible in the raster and window passes. It does not
-cast a moving shadow or participate in the static ray mesh. Emissive fixtures
-do not cast shadow-map silhouettes. The shutter has a matching analytic
+The player and editor start with the spatial filter. The workshop and tour
+shortcuts request 150% resolution. Both supersampled modes reduce linear HDR
+before metering. The spatial filter operates on the display path, so compare
+it with `--capture`, not the linear buffer. None of these modes reuses frame
+history. F4 is a player control. The editor uses the native resolution filter.
+
+The cart and the lab sphere each belong to a translated group in their
+respective scenes. Their shadows, reflections and diffuse transport move
+with them. Only translation is supported. Emissive fixtures do not cast
+shadow-map silhouettes. The shutter has a matching analytic
 opening for transport. Glass uses one shared reflected view for two panes,
 with a wet normal distortion. It does not refract the street or cast caustics.
 Crossing or interpenetrating translucent objects need splitting for correct
