@@ -186,12 +186,14 @@ def droplets(source, record):
         base = rgba(channel('Color'))
         displacement = np.asarray(channel('Displacement'), dtype=np.float32)
         base[:, :, 3] = np.rint(displacement * (255. / displacement.max()))
-        normal = rgba(channel('NormalGL'))
-        # The original map has only a few byte values of slope. Keep a neutral
-        # normal on the flat glass and exaggerate the measured droplets.
-        xy = normal[:, :, :2].astype(np.float32) - 128
-        n = np.dstack((xy * (24 / 127.), np.ones_like(displacement)))
+        # At this strength the nearly flat 8-bit normals introduce banding.
+        # Differentiate 16-bit relief instead. Wrap at tile edges. A positive
+        # OpenGL tangent-space Y points against increasing texture row.
+        dx = np.roll(displacement, -1, 1) - np.roll(displacement, 1, 1)
+        dy = np.roll(displacement, -1, 0) - np.roll(displacement, 1, 0)
+        n = np.dstack((-dx, dy, np.full_like(displacement, 1360.)))
         n /= np.linalg.norm(n, axis=2, keepdims=True)
+        normal = np.full_like(base, 255)
         normal[:, :, :3] = np.rint(n * 127.5 + 127.5)
         arm = np.full_like(base, (255, 0, 0, 0))
         arm[:, :, 1] = mask(channel('Roughness'))

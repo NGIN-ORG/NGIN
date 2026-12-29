@@ -52,8 +52,9 @@ def build(text, face):
     obj = bpy.data.objects.new(text, shape)
     bpy.context.collection.objects.link(obj)
     bpy.context.view_layer.update()
-    shape.extrude = .004 * obj.dimensions.x
-    shape.bevel_depth = .001 * obj.dimensions.x
+    # A wider bevel folds in on the narrow corners of RADIO SERVICE.
+    shape.extrude = .00475 * obj.dimensions.x
+    shape.bevel_depth = .00025 * obj.dimensions.x
     shape.bevel_resolution = 0
     bpy.context.view_layer.update()
     mesh = obj.to_mesh()
