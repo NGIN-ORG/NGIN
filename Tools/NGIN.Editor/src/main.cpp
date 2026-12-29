@@ -1,3 +1,4 @@
+#include <NGIN/Graphics/DiagnosticLog.hpp>
 #include "Display.hpp"
 
 #include <NGIN/IO/FileSystemUtilities.hpp>
@@ -223,15 +224,24 @@ try
     bool inspect{}, terrain{};
     Tools tools;
     NGIN::Editor::Controller app(Sources(argc, argv, options, inspect, terrain, tools));
+    options.device.diagnostic = &Graphics::DiagnosticLog::Validation;
+    auto& log = Graphics::DiagnosticLog::Current();
+    log.Configure(argv[0], app.sources[app.active].files.scene, std::format("editor validation={} preview={}",
+        options.device.validation, !options.previewLibrary.empty()));
     if (!tools.cli.empty()) app.jobs.Configure(tools.cli, tools.root);
     if (terrain) app.Invoke(Action::Arrange, UInt64(Arrangement::Terrain));
     if (inspect) Report(app);
     else if (options.commands.stdio) CommandHost(app, options.commands).Serve();
     else Run(app, options);
+    if (const auto* report = std::getenv("NGIN_REPORT_ON_EXIT"); report && std::string_view(report) == "1")
+        if (!log.Export()) std::cerr << "Issue report export failed\n";
     return 0;
 }
 catch (const std::exception& e)
 {
+    NGIN::Graphics::DiagnosticLog::Current().Record("application", NGIN::Log::LogLevel::Error, e.what());
+    if (const auto* report = std::getenv("NGIN_REPORT_ON_EXIT"); report && std::string_view(report) == "1")
+        (void)NGIN::Graphics::DiagnosticLog::Current().Export();
     std::cerr << "NGIN.Editor: " << e.what() << '\n';
     return 1;
 }

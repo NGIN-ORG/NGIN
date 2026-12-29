@@ -123,6 +123,7 @@ namespace NGIN::Graphics::Vulkan::Detail
 
     struct Context final
     {
+        decltype(DeviceDesc::diagnostic) diagnostic{};
         VkInstance instance{};
         VkDebugUtilsMessengerEXT messenger{};
         PFN_vkSetDebugUtilsObjectNameEXT setName{};

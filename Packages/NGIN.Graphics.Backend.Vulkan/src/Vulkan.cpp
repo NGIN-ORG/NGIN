@@ -37,8 +37,10 @@ namespace NGIN::Graphics::Vulkan::Detail
     }
 
     static VKAPI_ATTR VkBool32 VKAPI_CALL DebugMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
-        VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
+        VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
     {
+        if (auto callback = static_cast<Context*>(user)->diagnostic)
+            callback(bool(severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT), data->pMessage);
         const auto* kind = severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT ? "error" : "warning";
         std::fprintf(stderr, "Vulkan validation %s: %s\n", kind, data->pMessage);
         return VK_FALSE;
@@ -62,6 +64,8 @@ namespace NGIN::Graphics::Vulkan::Detail
         auto debug = Structure<VkDebugUtilsMessengerCreateInfoEXT>(VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT);
         if (desc.validation)
         {
+            context.diagnostic = desc.diagnostic;
+            debug.pUserData = &context;
             debug.pfnUserCallback = DebugMessage;
             debug.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
                                 VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |

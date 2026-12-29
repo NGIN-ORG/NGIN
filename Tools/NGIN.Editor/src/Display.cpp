@@ -635,7 +635,8 @@ namespace NGIN::Editor
                     placement = next;
                 }
                 return repaint || input.quit || input.wheel || input.deltaX || input.deltaY ||
-                       !input.Presses().empty() || !input.TextInput().empty() || input.Released(Platform::Key::MouseLeft);
+                       !input.Presses().empty() || !input.TextInput().empty() || input.Released(Platform::Key::MouseLeft) ||
+                       input.Released(Platform::Key::MouseRight) || input.captureLost;
             }
 
             void Present(Controller& app, G::Device& device, ScenePreview& preview, LiveLighting& lighting,
@@ -879,7 +880,10 @@ namespace NGIN::Editor
             if (!options.frames) app.EnableRecovery();
             CommandHost commands(app, options.commands);
             auto last = Clock::now();
-            auto lastPresent = last;
+            auto lastPresent = last, jobStarted = last;
+            auto lastJob = JobState::Idle;
+            UInt64 jobSerial{};
+            bool stalled{};
             auto& windows = app.desktop.windows;
             const auto open = [&](int i) {
                 frames[i] = std::make_unique<NativeFrame>(windows[i].bounds, "NGIN", i || restored);
@@ -947,7 +951,7 @@ namespace NGIN::Editor
                     std::this_thread::sleep_for(std::chrono::milliseconds(8));
                     continue;
                 }
-                if (app.Dragging() && frames[app.inputHost]) focused = app.inputHost;
+                if ((app.Dragging() || app.PointerCaptured()) && frames[app.inputHost]) focused = app.inputHost;
                 if (closed >= 0) focused = closed;
                 app.UseWindow(focused);
                 const auto& input = frames[focused]->input;
@@ -958,6 +962,23 @@ namespace NGIN::Editor
                 else if (options.verifyPlay && !input.quit) play.Advance(app, before);
                 else app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
+                auto& log = G::DiagnosticLog::Current();
+                if (app.jobs.serial != jobSerial || app.jobs.state != lastJob)
+                {
+                    jobSerial = app.jobs.serial;
+                    lastJob = app.jobs.state;
+                    jobStarted = now;
+                    stalled = false;
+                    log.Record("job", lastJob == JobState::Failed ? Log::LogLevel::Error : Log::LogLevel::Info,
+                        std::format("Project job {} state {}", jobSerial, int(lastJob)));
+                }
+                if (!stalled && app.jobs.Running() && now - jobStarted > std::chrono::seconds(30))
+                {
+                    stalled = true;
+                    log.Record("job", Log::LogLevel::Warn, std::format("Job {} still running after 30 seconds", jobSerial));
+                }
+                if (input.Pressed(Platform::Key::F4) && !input.Down(Platform::Key::Alt))
+                    app.message = log.Export() ? "Issue report saved" : "Could not write issue report";
                 preview.Update(drawable ? dt : 0.);
                 lighting.Update(app);
                 if (app.replaceWindows)
@@ -975,6 +996,13 @@ namespace NGIN::Editor
                 }
                 if (options.verifyEdit && frames[0]->presented != before) edits.Sample(app, *frames[0]);
                 if (options.verifyPlay && frames[0]->presented != before) play.Sample(device, *frames[0]);
+                if (frames[0]->presented != before && now - lastPresent < std::chrono::seconds(1))
+                {
+                    const auto eye = app.camera.Origin();
+                    const auto dir = app.camera.Direction({0,0,2,2}, Math::Vector2D{1,1});
+                    log.Frame({eye.X(), eye.Y(), eye.Z()}, {dir.X(), dir.Y(), dir.Z()}, frames[0]->width, frames[0]->height,
+                              std::chrono::duration<double, std::milli>(now - lastPresent).count());
+                }
                 lastPresent = now;
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));
             }
@@ -1000,6 +1028,7 @@ namespace NGIN::Editor
         // native work submitted through provider code. Its context dies first.
         const auto library = LoadPreviewModule(options);
         auto device = CreateDevice(options);
+        G::DiagnosticLog::Current().Device(device->Info());
         ScenePreview preview(library, app, *device, options);
         std::cout << "NGIN Editor | " << device->Info().adapter << " | " << app.Title() << '\n';
         if (options.device.presentation) Window(app, *device, options, preview);

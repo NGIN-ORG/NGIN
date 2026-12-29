@@ -81,6 +81,7 @@ namespace NGIN::Graphics::D3D12::Detail
     public:
         auto Initialize(const DeviceDesc& desc) -> Result<void>
         {
+            m_diagnostic = desc.diagnostic;
             if (auto result = ConfigureValidation(desc.validation); !result)
                 return result;
 
@@ -476,6 +477,7 @@ namespace NGIN::Graphics::D3D12::Detail
                     }
                 }
             }
+            if (m_diagnostic) m_diagnostic(true, operation);
             return std::unexpected(Error{ErrorCode::DeviceLost, "D3D12: " + operation, reason});
         }
 
@@ -493,7 +495,7 @@ namespace NGIN::Graphics::D3D12::Detail
                 std::vector<std::byte> data(size);
                 auto* message = reinterpret_cast<D3D12_MESSAGE*>(data.data());
                 if (SUCCEEDED(m_debug->GetMessage(m_nextMessage, message, &size)) &&
-                    message->Severity <= D3D12_MESSAGE_SEVERITY_ERROR)
+                    message->Severity <= D3D12_MESSAGE_SEVERITY_WARNING)
                 {
                     // The pipeline library handles these specific cache misses
                     // synchronously and falls back to the original shaders.
@@ -502,6 +504,9 @@ namespace NGIN::Graphics::D3D12::Detail
                         message->ID == D3D12_MESSAGE_ID_CREATEPIPELINELIBRARY_ADAPTERVERSIONMISMATCH ||
                         message->ID == D3D12_MESSAGE_ID_CREATEPIPELINELIBRARY_UNSUPPORTED)
                         continue;
+                    const bool error = message->Severity <= D3D12_MESSAGE_SEVERITY_ERROR;
+                    if (m_diagnostic) m_diagnostic(error, message->pDescription);
+                    if (!error) continue;
                     ++m_nextMessage;
                     return Failure(E_FAIL, message->pDescription);
                 }
@@ -509,6 +514,7 @@ namespace NGIN::Graphics::D3D12::Detail
             return {};
         }
 
+        decltype(DeviceDesc::diagnostic) m_diagnostic{};
         DeviceInfo m_info;
         ComPtr<IDXGIFactory6> m_factory;
         ComPtr<IDXGIAdapter3> m_adapter;

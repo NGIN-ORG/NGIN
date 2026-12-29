@@ -1,4 +1,5 @@
 #pragma once
+#include <NGIN/Graphics/DiagnosticLog.hpp>
 
 #include "Display.hpp"
 
@@ -85,11 +86,12 @@ namespace NGIN::Editor
         auto Reject(Controller& app, const std::string& diagnostic) -> std::unique_ptr<Renderer::Pipeline>
         {
             std::cerr << "Shader rejected. Keeping previous lighting. " << diagnostic << '\n';
+            auto where = diagnostic.find("error:");
+            if (where == std::string::npos) where = 0;
+            const auto message = diagnostic.substr(where, diagnostic.find_first_of("\r\n", where) - where);
+            Graphics::DiagnosticLog::Current().Record("shader", Log::LogLevel::Error, message);
             if (m_windowed)
             {
-                auto where = diagnostic.find("error:");
-                if (where == std::string::npos) where = 0;
-                const auto message = diagnostic.substr(where, diagnostic.find_first_of("\r\n", where) - where);
                 app.message = "Shader rejected · " + message;
             }
             return {};

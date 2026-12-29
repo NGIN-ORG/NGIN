@@ -76,6 +76,8 @@ namespace NGIN::Graphics
         bool allowSoftware = false;
         bool presentation = false;
         std::span<const std::byte> pipelineCache{};
+        // Optional. May run on a driver thread. Do not reenter the device.
+        void (*diagnostic)(bool error, std::string_view message) noexcept{};
     };
 
     enum class WindowSystem { Win32, Xcb, Wayland };
