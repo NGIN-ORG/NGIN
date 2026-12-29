@@ -1,5 +1,6 @@
 // Exercise the real tile workers with a CPU stand-in for the upload.
 #include "../src/TileStream.hpp"
+#include "../src/Radiance.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -65,9 +66,15 @@ namespace
         edits.strokes[0] = {0, 0, 120, 0, 1, true};
         Check(CountStems(tile, false, false, &edits) == 1, "Procedural exclusion changed manual population");
         Check(CountStems({0, 0, 64, 1}, false, false, &edits) == 1, "Manual stem missing from parent");
-        Model trunks, crowns;
-        BuildCanopyProxy(tile, trunks, crowns, false, false, &edits);
-        Check(!trunks.indices.empty() && !crowns.indices.empty(), "Manual tree missing from GI proxies");
+        Model trunks;
+        CanopyGrid field{-16, -16, 32, std::vector<CanopyColumn>(32 * 32)};
+        BuildCanopyProxy(tile, &trunks, field, false, false, &edits);
+        const auto column = field.columns[16 * 32 + 16];
+        Check(!trunks.indices.empty() && column.extinction > 0 && column.top > column.bottom, "Missing canopy");
+        Check(field.columns[15 * 32 + 15].extinction > 0 && field.columns[0].extinction == 0,
+              "Crown failed to cross owner tile boundary or affected open sky");
+        BuildCanopyProxy(tile, nullptr, field, false, false, &edits);
+        Check(field.columns[16 * 32 + 16].opticalDepth == 2 * column.opticalDepth, "Overlapping crowns lost density");
         const auto height = [&] {
             Geometry trees;
             CanopyStats stats;

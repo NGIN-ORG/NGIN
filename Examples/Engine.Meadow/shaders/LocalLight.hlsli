@@ -1,3 +1,5 @@
+#include "Canopy.hlsli"
+
 float3 LocalLight(float3 p,float3 n)
 {
     float3 result=0;
@@ -16,6 +18,7 @@ float3 LocalLight(float3 p,float3 n)
         if(c<=0) continue;
         if(TraceScene(p,d,dist)==Miss)
         {
+            c*=exp2(-CrownDepth(p,d,dist));
             if(spheres)
             {
                 // Projected solid angle / pi for a sphere wholly above the

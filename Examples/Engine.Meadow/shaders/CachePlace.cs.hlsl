@@ -14,7 +14,7 @@ void main(uint2 id : SV_DispatchThreadID)
     // Choose the closest representative to the cell center instead.
     uint code=id.x+(id.y<<12);
     uint rank=MixBits(code^MixBits(settings[0].counts.y))&0xfe000000u;
-    if(s.stone && settings[0].tuning.z)
+    if(s.crown || (s.stone && settings[0].tuning.z))
     {
         float3 delta=frac(s.pos/s.size)-.5;
         // Leave the all-ones sentinel unreachable at the maximum extent.

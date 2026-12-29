@@ -352,7 +352,7 @@ namespace
             refresh = false;
         }
 
-        void Update(G::CommandRecorder& cmd, Slot& slot)
+        void Update(G::CommandRecorder& cmd, Slot& slot, LightingView lighting)
         {
             if (!settling)
                 stream.Step(
@@ -362,6 +362,7 @@ namespace
             stats.surfaceBytes = surfaces.bytes;
             field.Prepare(cmd, slot, camera, stream.Draws());
             masks[0] = camera.eye;
+            masks[0][3] = float(lighting == LightingView::Direct);
             draws.clear();
             for (const auto& selected : stream.Draws())
             {

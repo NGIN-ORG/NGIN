@@ -278,6 +278,12 @@ float4 main(Pixel p) : SV_Target0
         base*=float3(.74,.82,.95);
 #endif
     }
+#ifdef WORLD_TILE
+    // Shade the inside of a crown even beyond the tracing range. Preserve
+    // the sky-facing fringe and the sunlit bark at the edge of a clearing.
+    if(leaf || wood || model==114)
+        hemi*=lerp(.63,1,saturate(.58*vis+.42*saturate(normal.y)));
+#endif
     float3 direct = vis * SunlightColor();
     float3 halfVector = normalize(Sun + eye + float3(0,0.0001,0));
     float noH = saturate(dot(normal,halfVector));
@@ -305,7 +311,19 @@ float4 main(Pixel p) : SV_Target0
     if (model >= 400)
         return float4(ApplyAir(base,p.camera.xyz,p.world),1);
 #ifdef GI_RECEIVER
-    hemi *= 1-Receiver(normal,base*(1-metal)*ao,distance,foliage);
+    float weight=Receiver(normal,base*(1-metal)*ao,distance,foliage);
+#ifdef WORLD_TILE
+    // Retain broad sky and ground fill at every distance. The traced
+    // component replaces only the remaining fraction in the near field.
+    if(leaf || model==114)
+    {
+        receiverNormal.w=.625;
+        if(p.surface.z==0) weight*=.68;
+    }
+    if(wood && p.surface.z==0) weight*=.77;
+    receiverColor.a=weight;
+#endif
+    hemi *= 1-weight;
 #endif
     float3 radiance = base * (1 - metal) * (hemi + direct * (diffuse + transmission));
     radiance += direct * specular + emissionMetal.rgb;

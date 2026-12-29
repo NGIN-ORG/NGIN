@@ -26,7 +26,9 @@ void main(uint2 pixel : SV_DispatchThreadID)
     [loop] for(uint i=0;i<128;i++)
     {
         float3 d=Direction(s.n,sqrt((i+offset)/128),phase+2.399963*i);
-        sum+=Incident(pos,d,seed);
+        bool back=s.crown && (i%4)==0;
+        float3 light=Incident(back?s.pos-s.n*.014:pos,back?-d:d,seed);
+        sum+=back?light*float3(.82,1,.49):light;
     }
     result[pixel]=float4(sum/128+LocalLight(pos,s.n),s.z);
 }

@@ -7,6 +7,7 @@ struct Settings
     uint4 counts;       // capacity, frame, paths per receiver, bounces
     float4 strengths;   // lamps, emission, display mode, node count
     float4 jitter;      // projection offset XY, temporal limit, sphere emitters
+    float4 canopy;      // World XZ origin and column count per side, zero indoors
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
     uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter)
@@ -39,7 +40,7 @@ struct SamplePoint
     float3 pos, n;
     float z, size;
     uint key;
-    bool stone;
+    bool stone, crown;
 };
 
 uint2 Extent()
@@ -57,6 +58,7 @@ SamplePoint ReadSurface(uint2 pixel)
     float2 ndc=(float2(pixel)+.5)/float2(Extent())*float2(2,-2)+float2(-1,1);
     bool stone=surface.w>.75 && surface.w<.9;
     s.stone=stone;
+    s.crown=surface.w>.55 && surface.w<.7;
     if(!stone) ndc-=settings[0].jitter.xy;
     float3 dir=skyView.forwardTan.xyz+skyView.forwardTan.w*
        (skyView.rightAspect.xyz*skyView.rightAspect.w*ndc.x+skyView.upDebug.xyz*ndc.y);
@@ -66,6 +68,18 @@ SamplePoint ReadSurface(uint2 pixel)
     // plants limit churn as the wind moves individual leaves.
     // Anchor architectural patches in world space even as the viewer turns.
     s.size=stone ? .16 : (surface.w<.75 ? .38 : .16)*exp2(floor(log2(max(1,s.z/5))));
+    if(s.crown)
+    {
+        // Stagger splits across parent cells using radial distance.
+        // A camera rotation alone must not replace the crown's history.
+        float radius=length(s.pos-skyView.eyeTime.xyz);
+        float parentSize=radius<14 ? .76 : 1.52;
+        float3 parent=floor(s.pos/parentSize);
+        float3 delta=(parent+.5)*parentSize-skyView.eyeTime.xyz;
+        uint h=MixBits(asuint(parent.x)*73856093u ^ asuint(parent.y)*19349663u ^ asuint(parent.z)*83492791u);
+        float split=parentSize*lerp(11,15,(h&255u)/255.);
+        s.size=dot(delta,delta)<split*split ? .5*parentSize : parentSize;
+    }
     if(stone && (settings[0].tuning.w&2u) && s.z<5)
     {
         // Split an entire parent cell together. Anchor the transition to
@@ -79,7 +93,7 @@ SamplePoint ReadSurface(uint2 pixel)
     // Center a bin on zero. Small normal map changes around a principal
     // axis should not alternate between four unrelated surface histories.
     uint3 axis=(uint3)clamp(round(s.n*1.8)+2,0,4);
-    uint bin=axis.x+5*axis.y+25*axis.z;
+    uint bin=axis.x+5*axis.y+25*axis.z+(s.crown?128:0);
     uint hash=MixBits(asuint(cell.x)*73856093u ^ asuint(cell.y)*19349663u ^
                       asuint(cell.z)*83492791u ^ (bin<<24) ^ asuint(s.size));
     s.key=(surface.w>0 && s.z<(stone?55:40)) ? (hash|0x80000000u) : 0;

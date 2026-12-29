@@ -940,7 +940,7 @@ namespace Meadow
                 cmd = Check(device.Record(G::Queue::Graphics, label));
             };
             if (tiles)
-                tiles->Update(cmd, slot);
+                tiles->Update(cmd, slot, lighting.view);
             const auto mode = frame.weather.shadows;
             const float windTime = frame.seconds * frame.weather.wind;
             // Only the immutable valley population has a cache. Changes to

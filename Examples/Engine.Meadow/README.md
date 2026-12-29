@@ -322,6 +322,22 @@ The player accepts independent overrides before or after a profile.
   `--film 24 --capture basin.ppm` with `--shot flight` to see live
   streaming and history. At 1280 × 720 the raw P6 sequence needs 6 GB.
 
+### Tree lighting
+
+Use `--world reach --at -72 88 10 75 -9 --gi surface` to inspect the bark
+inside the nearest crowns. Compare with `--gi direct` or `--gi reference`
+at 960 × 540. The per-pixel reference shares the same geometry and
+foliage model. It only removes cache sharing, filtering and history.
+
+The GI scene keeps solid trunks. One-metre columns accumulate the optical
+depth of overlapping crowns. Sky and light visibility sample the first
+16 m of foliage along the ray. The 128 × 128 field uses 256 KiB per
+landscape ray region. It merges vertical gaps between overlapping trees.
+The raster sun maps still use the actual leaf cutouts. A quarter of the
+primary leaf samples, on average, gather light through the back of the
+leaf within the existing path budget. A fraction of the broad daylight
+fill persists through the 24–40 m GI blend.
+
 ### Edit the basin
 
 ```powershell

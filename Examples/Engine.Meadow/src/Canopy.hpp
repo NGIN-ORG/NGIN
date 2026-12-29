@@ -7,6 +7,7 @@ namespace Meadow
     struct Tile;
     struct Geometry;
     struct Model;
+    struct CanopyGrid;
 
     enum class CrownMode
     {
@@ -28,7 +29,7 @@ namespace Meadow
     [[nodiscard]] auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress,
                                    CanopyStats* stats = nullptr, bool chapel = false,
                                    const NGIN::Scene::Landscape* edits = nullptr) -> unsigned;
-    void BuildCanopyProxy(const Tile& tile, Model& trunks, Model& crowns, bool stress, bool chapel,
+    void BuildCanopyProxy(const Tile& tile, Model* trunks, CanopyGrid& canopy, bool stress, bool chapel,
                           const NGIN::Scene::Landscape* edits = nullptr);
     // Reconstruct just one planted tree for a CPU query without retaining
     // a second copy of uploaded mesh data on every page.

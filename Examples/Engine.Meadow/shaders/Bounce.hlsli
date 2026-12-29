@@ -41,7 +41,11 @@ float3 Incident(float3 p,float3 d,inout uint seed)
         uint hit=TraceScene(p,d,lengthLeft);
         if(hit==Miss)
         {
-            total+=throughput*AmbientSky()*lerp(float3(.29,.26,.18),1,smoothstep(-.4,.42,d.y));
+            // Some of the lost skylight scatters back through the leaves.
+            // Only a ray that actually reached the sky can contribute here.
+            float transmittance=exp2(-CrownDepth(p,d,lengthLeft));
+            float3 sky=AmbientSky()*lerp(float3(.29,.26,.18),1,smoothstep(-.4,.42,d.y));
+            total+=throughput*sky*lerp(float3(.14,.21,.09),1,transmittance);
             break;
         }
         Triangle t=triangles[hit];
@@ -58,7 +62,7 @@ float3 Incident(float3 p,float3 d,inout uint seed)
         float3 lighting=LocalLight(p,n);
         float sunDistance=60;
         if(dot(n,Sun)>0 && TraceScene(p,Sun,sunDistance)==Miss)
-            lighting+=saturate(dot(n,Sun))*SunlightColor()*(1-.57*Overcast());
+            lighting+=saturate(dot(n,Sun))*SunlightColor()*(1-.57*Overcast())*exp2(-CrownDepth(p,Sun,sunDistance));
         total+=throughput*lighting;
 #ifndef PIXEL_REFERENCE
         if(bounce==0 && settings[0].reuse.x)
@@ -207,7 +211,11 @@ void main(uint id : SV_DispatchThreadID)
             pdf=(.25+1.5*z)*(2*prob);
         }
         float3 d=s.n*z+sqrt(saturate(1-z*z))*(axis*cos(phi)+across*sin(phi));
-        float3 light=Incident(p,d,seed);
+        // Fold a quarter of the primary samples through the leaf. Keep
+        // the fit in receiver coordinates and preserve the path budget.
+        bool back=s.crown && ((i+frame+scramble)&3u)==0;
+        float3 light=Incident(back?s.pos-s.n*.014:p,back?-d:d,seed);
+        if(back) light*=float3(.82,1,.49);
         // Anchor the linear directional fit to 2*cos(theta) at the sampled
         // normal. Reusing the fit for adjacent normals remains approximate.
         float4 basis=float4(guide?z:.5,d)/(count*pdf);

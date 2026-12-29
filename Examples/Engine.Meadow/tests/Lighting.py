@@ -64,6 +64,19 @@ def main():
         change = sum(difference(a[::13], b[::13]) for a, b in zip(trail[15:], trail[16:])) / 8
         print(f"Live trail mean frame delta {change:.3f}", flush=True)
         require(change < 2.2, "Unstable coverage along sky and canopy edges")
+        # A fork inside an opaque crown used to get exactly zero
+        # indirect light, even with 128 rays and no reconstruction.
+        fork = "--world reach --wind 0 --cloud 0 --fog 0 --time 0 --at -72 88 10 75 -9"
+
+        def bark(mode):
+            image = capture(f"{fork} --gi {mode}", width=960, height=540)
+            sample = b"".join(image[(y*960+387)*3:(y*960+392)*3] for y in range(311, 337))
+            return sum(sample) / len(sample)
+
+        direct, ambient, lit, target = map(bark, ("direct", "ambient", "surface", "reference"))
+        print(f"Shaded bark RGB mean, direct {direct:.2f}, ambient {ambient:.2f}, "
+              f"surface {lit:.2f}, reference {target:.2f}", flush=True)
+        require(direct + 6 < lit < ambient and abs(lit - target) < 4, "Lost indirect light or excessive fill in crown")
         # A cold frame must be independent of uninitialised cache storage.
         # Subsequent hits use the separate diffuse continuation table.
         no_reuse = capture("--demo sponza --shot arcade --bounce-cache off", frames=8)

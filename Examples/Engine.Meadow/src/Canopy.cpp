@@ -1,6 +1,7 @@
 #include "Canopy.hpp"
 #include "Basin.hpp"
 #include "Chapel.hpp"
+#include "Radiance.hpp"
 #include "Tile.hpp"
 
 #include <NGIN/Math/Vector.hpp>
@@ -676,26 +677,35 @@ namespace Meadow
 
     // One static proxy per occupied planting cell. Preserve the gaps that let
     // indirect light through the fringe, even in the synthetic stress world.
-    void BuildCanopyProxy(const Tile& tile, Model& trunks, Model& crowns, bool stress, bool chapel,
+    void BuildCanopyProxy(const Tile& tile, Model* trunks, CanopyGrid& canopy, bool stress, bool chapel,
                           const Landscape* edits)
     {
-        constexpr V leaves{.07f, .18f, .04f};
         auto add = [&](const Tree& tree) {
             const float h = tree.height;
             const auto centre = tree.root + Up * (h * .66f) + tree.lean * .43f;
-            Stem(trunks, tree.root, centre, V{1, 0, 0}, V{.115f, .09f, .067f}, .022f * h, .007f * h, 4);
-            const auto top = VertexAt(crowns, centre + Up * (.34f * h), Up, leaves, 0, 0);
-            const auto bottom = VertexAt(crowns, centre - Up * (.31f * h), Up * -1.f, leaves, 0, 0);
-            for (unsigned j = 0; j < 4; ++j)
-            {
-                const auto axis = Axis(tree.turn + .25f * Tau * j);
-                VertexAt(crowns, centre + axis * (tree.radius * .7f), axis, leaves, 0, 0);
-            }
-            for (unsigned j = 0; j < 4; ++j)
-            {
-                const unsigned a = top + 2 + j, b = top + 2 + (j + 1) % 4;
-                crowns.indices.insert(crowns.indices.end(), {top, b, a, bottom, a, b});
-            }
+            if (trunks)
+                Stem(*trunks, tree.root, centre, V{1, 0, 0}, V{.115f, .09f, .067f}, .022f * h, .007f * h, 4);
+
+            // Integrate an ellipsoid along Y. Taper the density at its
+            // perimeter so the last occupied column casts no hard outline.
+            const float r = tree.radius;
+            const float cx = centre.X() - canopy.x - .5f, cz = centre.Z() - canopy.z - .5f;
+            const int last = int(canopy.side) - 1;
+            const float density = tree.species == Species::Spruce ? .41f : tree.species == Species::Alder ? .22f : .31f;
+            for (int z = std::max(0, int(std::ceil(cz - r))); z <= std::min(last, int(cz + r)); ++z)
+                for (int x = std::max(0, int(std::ceil(cx - r))); x <= std::min(last, int(cx + r)); ++x)
+                {
+                    const float chord = 1 - ((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (r * r);
+                    if (chord <= 0)
+                        continue;
+                    const float half = .34f * h * std::sqrt(chord);
+                    auto& column = canopy.columns[z * canopy.side + x];
+                    const float bottom = centre.Y() - half, top = centre.Y() + half;
+                    column.bottom = column.opticalDepth > 0 ? std::min(column.bottom, bottom) : bottom;
+                    column.top = column.opticalDepth > 0 ? std::max(column.top, top) : top;
+                    column.opticalDepth += density * (2 * half) * chord;
+                    column.extinction = column.opticalDepth / std::max(.01f, column.top - column.bottom);
+                }
         };
         const int x0 = int(tile.x) / 4, z0 = int(tile.z) / 4, width = int(tile.size) / 4;
         for (int z = 0; z < width; ++z)

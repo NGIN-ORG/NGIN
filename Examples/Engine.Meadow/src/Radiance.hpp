@@ -84,10 +84,26 @@ namespace Meadow
     };
     static_assert(sizeof(RayTriangle) == 64 && sizeof(RayNode) == 32 && sizeof(LocalLight) == 32);
 
+    // One world-space column per square metre. Intersecting crowns add
+    // optical depth. Their vertical spans are merged for the coarse lookup.
+    struct CanopyColumn
+    {
+        float bottom{}, top{}, opticalDepth{}, extinction{};
+    };
+    static_assert(sizeof(CanopyColumn) == 16);
+
+    struct CanopyGrid
+    {
+        float x{}, z{};
+        unsigned side{};
+        std::vector<CanopyColumn> columns;
+    };
+
     struct RayScene
     {
         std::vector<RayTriangle> triangles;
         std::vector<RayNode> nodes;
+        CanopyGrid canopy;
 
         void Append(const Geometry& geometry);
         void Build();

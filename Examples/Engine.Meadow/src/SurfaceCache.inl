@@ -9,16 +9,17 @@ namespace
     {
         Camera camera;
         std::array<unsigned, 4> counts;
-        Row strengths, jitter;
+        Row strengths, jitter, canopy;
         std::array<LocalLight, 4> lights;
         std::array<unsigned, 4> reuse, tuning;
     };
-    static_assert(sizeof(CacheConstants) == 400);
+    static_assert(sizeof(CacheConstants) == 416);
 
     struct RayRegion
     {
         Storage arena;
-        G::Buffer hits{};
+        G::Buffer hits{}, canopy{};
+        Row grid{};
         G::AccelerationStructure acceleration{};
         G::ResourceHandle trace{};
         unsigned nodes{};
@@ -36,6 +37,11 @@ namespace
                 trace = acceleration;
             }
             auto cmd = Check(gpu.Record(G::Queue::Graphics, "GI geometry upload"));
+            const auto& field = scene.canopy;
+            grid = {field.x, field.z, float(field.side), 0};
+            const CanopyColumn empty{};
+            const auto columns = field.side ? std::span(field.columns) : std::span(&empty, 1);
+            canopy = arena.Upload(cmd, std::as_bytes(columns), Access::ComputeRead, "Crown density");
             hits = arena.Upload(cmd, std::as_bytes(std::span(scene.triangles)), Access::ComputeRead, "Ray materials");
             if (!hardware)
             {
@@ -54,18 +60,28 @@ namespace
         {
             // Fixed, camera-independent terrain samples at one metre spacing.
             // Retain stone and deadwood but never send animated blades to the BVH.
-            for (int j = -1; j <= 1; ++j)
-                for (int i = -1; i <= 1; ++i)
+            // The halo completes integration paths from the edge of the
+            // GI blend. Include trees rooted across each grid boundary.
+            auto& field = scene.canopy;
+            field.x = 32.f * cell[0] - 48;
+            field.z = 32.f * cell[1] - 48;
+            field.side = 128;
+            field.columns.resize(field.side * field.side);
+            for (int j = -2; j <= 2; ++j)
+                for (int i = -2; i <= 2; ++i)
                 {
                     Tile tile{32.f * (cell[0] + i), 32.f * (cell[1] + j), 32, 1};
+                    if (std::abs(i) == 2 || std::abs(j) == 2)
+                    {
+                        BuildCanopyProxy(tile, nullptr, field, stress, chapel, edits.get());
+                        continue;
+                    }
                     Geometry geometry;
                     BuildBasin(tile, geometry, nullptr, chapel, edits.get());
                     std::erase_if(geometry.models, [](const Model& m) { return m.id == 117; });
-                    geometry.models.reserve(geometry.models.size() + 2);
                     auto& bark = geometry.models.emplace_back();
-                    auto& crown = geometry.models.emplace_back();
-                    bark.worldSpace = crown.worldSpace = true;
-                    BuildCanopyProxy(tile, bark, crown, stress, chapel, edits.get());
+                    bark.worldSpace = true;
+                    BuildCanopyProxy(tile, &bark, field, stress, chapel, edits.get());
                     scene.Append(geometry);
                 }
         }
@@ -139,6 +155,7 @@ namespace
             constexpr unsigned stride = 112;
             constexpr unsigned hitStride = 48;
             const std::array placement{params, depth, surface, BindingLayout{3, BindingType::WriteBuffer, 4}};
+            constexpr BindingLayout canopy{11, BindingType::ReadBuffer, sizeof(CanopyColumn)};
             const std::array tracing{params,
                                      depth,
                                      surface,
@@ -150,7 +167,7 @@ namespace
                                               : BindingLayout{7, BindingType::ReadBuffer, sizeof(RayNode)},
                                      BindingLayout{8, BindingType::ReadBuffer, hitStride},
                                      BindingLayout{9, BindingType::WriteBuffer, 4},
-                                     BindingLayout{10, BindingType::WriteBuffer, hitStride}};
+                                     BindingLayout{10, BindingType::WriteBuffer, hitStride}, canopy};
             const std::array lookup{params, depth, surface, BindingLayout{3, BindingType::ReadBuffer, stride},
                                     BindingLayout{4, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
             const std::array combine{params,
@@ -174,7 +191,7 @@ namespace
             {
                 const std::array referenceInputs{
                     params,     depth,      surface,
-                    tracing[6], tracing[7], BindingLayout{8, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
+                    tracing[6], tracing[7], BindingLayout{8, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}, canopy};
                 estimate = pipeline(
                     {.compute = code("Reference.ray.cs"), .bindings = referenceInputs, .label = "Reference bounce"});
             }
@@ -195,9 +212,9 @@ namespace
                                               surface,
                                               tracing[7],
                                               BindingLayout{8, BindingType::StorageTexture, 0, 1, Format::RGBA32Float},
-                                              tracing[6]};
+                                              canopy, tracing[6]};
                 directLocal = pipeline({.compute = code(hardware ? "CacheLocal.ray.cs" : "CacheLocal.cs"),
-                                        .bindings = std::span(directInputs).first(hardware ? 5 : 6),
+                                        .bindings = std::span(directInputs).first(hardware ? 6 : 7),
                                         .label = "Direct local lighting"});
                 const std::array litInputs{params,
                                            depth,
@@ -354,6 +371,7 @@ namespace
                 {capacity, generation, paths, config.bounces},
                 {config.lamps, config.emission, float(config.view), float(rays->nodes)},
                 jitter,
+                rays->grid,
                 config.lights,
                 {reuse ? capacity / 2 : 0u, unsigned(config.stochasticGather),
                  unsigned(!haveHits || regionChanged || turn > 0), still ? 0u : config.WarmupPaths(hardware)},
@@ -378,7 +396,7 @@ namespace
             if (reference)
             {
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{rays->hits}, Binding{rays->trace},
-                                                    Binding{s.irradiance}}));
+                                                    Binding{s.irradiance}, Binding{rays->canopy}}));
                 Check(cmd.Dispatch((s.width + 7) / 8, (s.height + 7) / 8));
             }
             else
@@ -406,7 +424,7 @@ namespace
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeRead));
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{owners}, Binding{old}, Binding{next},
                                                     Binding{rays->hits}, Binding{rays->trace}, Binding{hits},
-                                                    Binding{winners}, Binding{proposals}}));
+                                                    Binding{winners}, Binding{proposals}, Binding{rays->canopy}}));
                 Check(cmd.Dispatch(capacity / 64));
                 Check(cmd.Barrier(next, Access::ComputeWrite, Access::ComputeRead));
                 Check(cmd.Barrier(proposals, Access::ComputeWrite, Access::ComputeRead));
@@ -438,8 +456,8 @@ namespace
                     // Reuse its first plane for local light until composition.
                     Check(cmd.Barrier(s.scratch, scratchAccess, Access::ComputeWrite));
                     const std::array directInputs{
-                        args, depth, normal, Binding{rays->trace}, Binding{s.scratch}, Binding{rays->hits}};
-                    Check(cmd.Bind(directLocal, std::span(directInputs).first(hardware ? 5 : 6)));
+                        args, depth, normal, Binding{rays->trace}, Binding{s.scratch}, Binding{rays->canopy}, Binding{rays->hits}};
+                    Check(cmd.Bind(directLocal, std::span(directInputs).first(hardware ? 6 : 7)));
                     Check(cmd.Dispatch(interleave ? (x + 1) / 2 : x, y));
                     Check(cmd.Barrier(s.scratch, Access::ComputeWrite, Access::FragmentRead));
                     scratchAccess = Access::FragmentRead;

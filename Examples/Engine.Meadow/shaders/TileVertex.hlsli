@@ -44,7 +44,7 @@ Pixel ProjectTile(uint index)
     o.color=float4(v.r,v.g,v.b,1);
     o.camera=float4(c.eyeTime.xyz,c.upDebug.w);
     bool masked=model==114 || model==102 || model==118 || model==120;
-    o.surface=float4(model,masked?.68:.84,0,masked?.43:.001);
+    o.surface=float4(model,masked?.68:.84,tileDraws[0].w,masked?.43:.001);
     o.emissionMetal=tileDraws[6+(tv.material>>8)];
     o.localWind=float4(v.x,v.y,v.z,v.wind);
     o.climate=ToClimate(c);
