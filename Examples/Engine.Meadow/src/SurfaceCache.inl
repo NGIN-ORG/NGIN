@@ -13,7 +13,7 @@ namespace
         std::array<LocalLight, 4> lights;
         std::array<unsigned, 4> reuse, tuning;
     };
-    static_assert(sizeof(CacheConstants) == 368);
+    static_assert(sizeof(CacheConstants) == 400);
 
     struct RayRegion
     {

@@ -28,19 +28,29 @@ namespace
             }
         }
 
-        auto Visible(const Camera& c, bool direct, bool nearSun, bool wideSun) const -> bool
+        auto Visible(const Camera& c, Pass pass) const -> bool
         {
             Vec delta{center[0] - c.eye[0], center[1] - c.eye[1], center[2] - c.eye[2]};
-            if (nearSun || wideSun)
+            if (pass != Pass::Direct && pass != Pass::Mirror)
             {
-                const auto radius = std::sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
-                const auto reach = wideSun ? 300.f : c.shadow[3];
-                const auto depth = Dot(delta, c.sun);
-                const auto extent = 1.42f * reach + radius;
-                const auto length2 = delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2];
-                return std::abs(depth) < reach * 2.5f + radius && length2 - depth * depth < extent * extent;
+                const auto reach = pass == Pass::Wide ? c.cascades[2]
+                                   : pass == Pass::Detail ? c.cascades[3] : c.shadow[3];
+                const auto range = pass == Pass::Wide ? 5 * reach : c.cascades[1];
+                // Project the wind-expanded box onto the three light axes.
+                // Include a texel of guard space for snapping the centre.
+                const auto intersects = [&](Row axis, float span) {
+                    for (int i = 0; i < 3; ++i)
+                        span += std::abs(axis[i]) * half[i];
+                    return std::abs(Dot(delta, axis)) <= span;
+                };
+                if (!intersects(c.sun, .5f * range))
+                    return false;
+                const auto r = Unit({c.sun[2], 0, -c.sun[0]});
+                const Row up{c.sun[1] * r[2], c.sun[2] * r[0] - c.sun[0] * r[2], -c.sun[1] * r[0], 0};
+                const auto extent = reach + 2 * reach / std::min(c.resolution[3], 2048.f);
+                return intersects({r[0], 0, r[2], 0}, extent) && intersects(up, extent);
             }
-            if (!direct)
+            if (pass == Pass::Mirror)
                 delta[1] -= 2 * center[1];
             auto plane = [&](Row axis, float scale, float sign) {
                 float extent = 0;
@@ -183,6 +193,7 @@ namespace
                                        LitBindings[10],
                                        LitBindings[11],
                                        leaves,
+                                       LitBindings[12],
                                        BindingLayout{15, BindingType::SampledTexture, 0, Surfaces::Count},
                                        BindingLayout{42, BindingType::ReadBuffer, 4}};
             auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
@@ -335,18 +346,21 @@ namespace
             slot.tileMasks.Update(slot.arena, cmd, std::as_bytes(std::span(masks)), sizeof(Row));
         }
 
-        auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, bool main, bool nearSun,
-                  bool wideSun) -> std::uint64_t
+        auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, Pass pass) -> std::uint64_t
         {
-            const bool shade = nearSun || wideSun;
-            const auto view = wideSun ? slot.farCamera.gpu : main || nearSun ? slot.camera.gpu : slot.mirrorCamera.gpu;
+            const bool main = pass == Pass::Direct;
+            const bool shade = !main && pass != Pass::Mirror;
+            const auto view = pass == Pass::Wide     ? slot.farCamera.gpu
+                              : pass == Pass::Detail ? slot.detailCamera.gpu
+                              : pass == Pass::Mirror ? slot.mirrorCamera.gpu
+                                                     : slot.camera.gpu;
             const Binding repeat{.filter = G::Filter::Linear,
                                  .sampling = {std::min(4u, std::max(1u, device.Info().maxAnisotropy)), true}};
             std::uint64_t triangles = 0;
             for (const auto& selected : stream.Draws())
             {
                 const auto& page = static_cast<const LandscapePage&>(*selected.storage);
-                if (cull && !page.Visible(camera, main, nearSun, wideSun))
+                if (cull && !page.Visible(camera, pass))
                     continue;
                 if (shade)
                 {
@@ -373,6 +387,7 @@ namespace
                                                Binding{.filter = G::Filter::Linear},
                                                Binding{target.clouds},
                                                Binding{.mipChain = leaf},
+                                               Binding{target.detail ? target.detailShadow : target.shadow},
                                                Binding{.mipChains = surfaces.maps},
                                                Binding{page.mesh}};
                     const bool clustered = main && page.groups;
@@ -399,8 +414,8 @@ namespace
                 ++stats.draws;
                 triangles += page.count / 3;
             }
-            if (main || nearSun)
-                triangles += field.Draw(cmd, slot, target, grass, nearSun, bool(history), receivers, stats);
+            if (main || pass == Pass::Near || pass == Pass::Detail)
+                triangles += field.Draw(cmd, slot, target, grass, pass, bool(history), receivers, stats);
             return triangles;
         }
     };

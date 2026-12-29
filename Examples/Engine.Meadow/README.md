@@ -10,6 +10,28 @@ gate and jump over the fallen alder. Watch the window title for the next
 action. The [M6 journal](../../docs/journal/m6.md) shows the route, the
 authoring tools and the first pass at the same lighting.
 
+## Sun shadows
+
+Use the same camera and resolution for comparisons. In Sponza, try
+`--at 2 0 1.52 -85 -38` for the paving, then `--shot arcade` in a separate run.
+For foliage use `--world reach --shot trail`. For a moving occluder, press
+**O** at the chapel door.
+
+| Option | Effect |
+| --- | --- |
+| `--sun-map auto` | Select the two-map indoor split for Sponza and the detail pass outdoors. Quality 0 keeps the classic layout. |
+| `--sun-map classic` | Original map footprints and slope bias. |
+| `--sun-map split` | Sponza only. Two maps cover 16 and 84 metres. |
+| `--sun-map detail` | Keep the original coverage and add a 16 m moving depth map, at most 2048² or 16 MiB. |
+| `--sun-map soft` | Use detail coverage with a bounded blocker search on close opaque surfaces. Foliage keeps a fixed filter. |
+| `--shadow-view visibility` | Unlit black to lit white before clouds, GI, history and display processing. Sky is black. |
+| `--shadow-view levels` | White for detail, mid-grey for the primary map and dark grey for wide coverage or fallback. Gradients show overlap. |
+
+`--shadow` still sets the map resolution. `--shadows` still controls updates
+in the fixed valley. The editor preview shares the automatic layout.
+Run `python -I Examples/Engine.Meadow/tests/Shadows.py d3d12` or substitute
+`vulkan` after staging. The fine reference requires an extra 512 MiB of GPU memory.
+
 ## Run on Windows
 
 Use PowerShell 7 from the repository root with the [native CLI and

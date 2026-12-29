@@ -25,6 +25,16 @@ namespace Meadow
         Proxy
     };
 
+    enum class SunMap
+    {
+        Auto,
+        // Numeric values are shared with SunVisibility.hlsli.
+        Classic = 1,
+        Split = 2,
+        Detail = 3,
+        Soft = 4
+    };
+
     struct Weather
     {
         float azimuth{119.f}, elevation{46.f}, intensity{1.f};
@@ -33,6 +43,7 @@ namespace Meadow
         ShadowMode shadows{ShadowMode::Cached};
         bool ravine{}, reflections{true};
         bool cullRegions{true};
+        SunMap sunMap{SunMap::Auto};
     };
 
     struct Frame
@@ -83,6 +94,7 @@ namespace Meadow
         void Preview(const Frame&, const NGIN::Graphics::AcquiredImage&, NGIN::Graphics::Rect region);
         [[nodiscard]] auto Capture(const Frame&, unsigned width, unsigned height) -> Image;
         void Drain();
+        [[nodiscard]] auto DetailDraws() const -> std::uint64_t;
         [[nodiscard]] auto ShadowUpdates() const -> std::array<unsigned, 2>;
         [[nodiscard]] auto TriangleCount() const -> std::uint64_t;
 

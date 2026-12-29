@@ -175,9 +175,18 @@ namespace Meadow
             return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         }
 
+        enum class Pass
+        {
+            Direct,
+            Detail,
+            Near,
+            Wide,
+            Mirror
+        };
+
         struct Camera
         {
-            Row eye, forward, right, up, region, resolution, sun, weather, shadow, params;
+            Row eye, forward, right, up, region, resolution, sun, weather, shadow, params, cascades, effects;
         };
 
         auto MakeCamera(const Frame& frame, G::Rect area, G::TextureDesc target) -> Camera
@@ -200,7 +209,7 @@ namespace Meadow
                     {std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e), w.intensity},
                     {w.cloud, w.fog, w.wetness, float(w.quality)},
                     {frame.eye[0], frame.eye[1], frame.eye[2], w.ravine ? 30.f : 23.f},
-                    {float(w.ravine), 0, w.exposure, w.wind}};
+                    {float(w.ravine), 0, w.exposure, w.wind}, {}, {}};
         }
 
         struct Instance
@@ -208,7 +217,7 @@ namespace Meadow
             std::array<Row, 3> rows;
             Row tint, surface, emissionMetal;
         };
-        static_assert(sizeof(Instance) == 96 && sizeof(Camera) == 160 && sizeof(Vertex) == 48);
+        static_assert(sizeof(Instance) == 96 && sizeof(Camera) == 192 && sizeof(Vertex) == 48);
 
         struct Region
         {
@@ -459,7 +468,7 @@ namespace Meadow
                         ranges.push_back({block.count, 1, block.first, 0, 0});
                 }
             };
-            Group visible, casters, horizon, reflected;
+            Group visible, detail, casters, horizon, reflected;
 
             // Cull shadow and eye batches independently. Include offscreen
             // trees that project onto the path, plus wind displacement.
@@ -467,10 +476,11 @@ namespace Meadow
                          float emission)
             {
                 visible.items.clear();
+                detail.items.clear();
                 casters.items.clear();
                 horizon.items.clear();
                 reflected.items.clear();
-                for (auto* set : {&visible, &casters, &horizon, &reflected})
+                for (auto* set : {&visible, &detail, &casters, &horizon, &reflected})
                     set->ranges.clear();
                 NGIN::Assets::MaterialParameters surface;
                 if (frame.pack)
@@ -517,12 +527,13 @@ namespace Meadow
                                std::abs(Dot(point, camera.right)) <= horizontal * z + radius * edgeX &&
                                std::abs(Dot(point, camera.up)) <= vertical * z + radius * edgeY;
                     };
-                    const auto within = [&](float extent, Vec position, float radius) {
+                    const auto within = [&](float extent, Vec position, float radius, bool far = false) {
                         const float depth = Dot(position, camera.sun);
-                        const float reach = 1.42f * extent + radius;
+                        const float reach = 1.42f * extent + radius + .01f;
                         const float length2 =
                             position[0] * position[0] + position[1] * position[1] + position[2] * position[2];
-                        return std::abs(depth) < 2.5f * extent + radius && length2 - depth * depth < reach * reach;
+                        return std::abs(depth) < .5f * (far ? 5 * extent : camera.cascades[1]) + radius &&
+                               length2 - depth * depth < reach * reach;
                     };
                     // The wide proxy pass omits fine ground cover.
                     const bool simplified = frame.weather.shadows == ShadowMode::Proxy;
@@ -541,14 +552,16 @@ namespace Meadow
                                 continue;
                             if (within(camera.shadow[3], point, region.radius))
                                 casters.Include(region);
-                            if (wide && (camera.shadow[3] > 31 ? within(300.f, point, region.radius)
-                                                               : within(180.f, region.center, region.radius)))
+                            if (camera.cascades[3] && within(camera.cascades[3], point, region.radius))
+                                detail.Include(region);
+                            if (wide && within(camera.cascades[2], camera.cascades[0] ? point : region.center,
+                                               region.radius, true))
                                 horizon.Include(region);
                             point[1] -= 2 * region.center[1];
                             if (mirror && !grass && seen(point, region.radius))
                                 reflected.Include(region);
                         }
-                        for (auto* set : {&visible, &casters, &horizon, &reflected})
+                        for (auto* set : {&visible, &detail, &casters, &horizon, &reflected})
                             if (!set->ranges.empty())
                                 set->items.push_back(pose);
                         continue;
@@ -560,8 +573,9 @@ namespace Meadow
                         continue;
                     if (within(camera.shadow[3], relative, radius))
                         casters.items.push_back(pose);
-                    if (wide &&
-                        (camera.shadow[3] > 31 ? within(300.f, relative, radius) : within(180.f, center, radius)))
+                    if (camera.cascades[3] && within(camera.cascades[3], relative, radius))
+                        detail.items.push_back(pose);
+                    if (wide && within(camera.cascades[2], camera.cascades[0] ? relative : center, radius, true))
                         horizon.items.push_back(pose);
                     relative[1] -= 2 * center[1];
                     if (mirror && !grass && center[1] + radius > 0 && seen(relative, radius))
@@ -574,7 +588,7 @@ namespace Meadow
         {
             Storage arena;
             std::vector<Batches> batches;
-            Dynamic camera, farCamera, mirrorCamera, tileMasks, field, illumination;
+            Dynamic camera, detailCamera, farCamera, mirrorCamera, tileMasks, field, illumination;
             G::QueuePoint last{};
 
             Slot(G::Device& device, std::size_t count) : arena(device), batches(count) {}
@@ -583,13 +597,20 @@ namespace Meadow
                          bool distant, bool mirror, float emission)
             {
                 camera.Update(arena, cmd, std::as_bytes(std::span(&packet, 1)), sizeof(Camera));
+                if (packet.cascades[3])
+                {
+                    auto detail = packet;
+                    detail.shadow[3] = packet.cascades[3];
+                    detail.resolution[3] = std::min(packet.resolution[3], 2048.f);
+                    detailCamera.Update(arena, cmd, std::as_bytes(std::span(&detail, 1)), sizeof(Camera));
+                }
                 if (distant)
                 {
                     auto wide = packet;
-                    if (packet.shadow[3] > 31)
-                        wide.shadow[3] = 300;
-                    else
-                        wide.shadow = {0, 0, 0, 180};
+                    if (!packet.cascades[0])
+                        wide.shadow = {};
+                    wide.shadow[3] = packet.cascades[2];
+                    wide.cascades[1] = 5 * wide.shadow[3];
                     farCamera.Update(arena, cmd, std::as_bytes(std::span(&wide, 1)), sizeof(Camera));
                 }
                 if (mirror)
@@ -605,7 +626,7 @@ namespace Meadow
                 {
                     auto& batch = batches[i];
                     batch.Prepare(frame, packet, scene.meshes[i], distant, mirror, emission);
-                    for (auto* set : {&batch.visible, &batch.casters, &batch.horizon, &batch.reflected})
+                    for (auto* set : {&batch.visible, &batch.detail, &batch.casters, &batch.horizon, &batch.reflected})
                         if (!set->items.empty())
                             set->poses.Update(arena, cmd, std::as_bytes(std::span(set->items)));
                 }
@@ -616,20 +637,27 @@ namespace Meadow
         {
             Storage arena;
             unsigned width, height;
-            G::Texture depth, hdr, shadow, farShadow{}, clouds, transmittance, reflection{}, mirrorDepth{};
+            G::Texture depth, hdr, shadow, detailShadow{}, farShadow{}, clouds, transmittance, reflection{}, mirrorDepth{};
             unsigned quality;
-            bool mirror, wide;
+            bool mirror, wide, detail;
             Row lastSun{};
-            float lastWindTime{};
+            float lastWindTime{}, lastExtent{};
             ShadowMode lastMode{};
             Access initial{Access::Undefined};
 
-            Targets(G::Device& device, unsigned w, unsigned h, unsigned side, const Weather& weather, bool reflect)
-                : arena(device), width(w), height(h), quality(weather.quality), mirror(reflect), wide(weather.ravine)
+            Targets(G::Device& device, unsigned w, unsigned h, unsigned side, const Weather& weather,
+                    bool reflect, bool close)
+                : arena(device), width(w), height(h), quality(weather.quality), mirror(reflect), wide(weather.ravine),
+                  detail(close)
             {
                 depth = arena.Keep(device.CreateTexture({w, h, Format::D32Float, "Meadow reverse depth"}));
                 hdr = arena.Keep(device.CreateTexture({w, h, Format::RGBA16Float, "Meadow radiance"}));
                 shadow = arena.Keep(device.CreateTexture({side, side, Format::D32Float, "Meadow directional depth"}));
+                if (detail)
+                {
+                    const auto size = std::min(side, 2048u);
+                    detailShadow = arena.Keep(device.CreateTexture({size, size, Format::D32Float, "Meadow detail depth"}));
+                }
                 if (wide)
                     farShadow =
                         arena.Keep(device.CreateTexture({side, side, Format::D32Float, "Ridge directional depth"}));
@@ -664,7 +692,8 @@ namespace Meadow
                                          BindingLayout{8, BindingType::SampledTexture},
                                          BindingLayout{9, BindingType::SampledTexture},
                                          BindingLayout{10, BindingType::Sampler},
-                                         BindingLayout{11, BindingType::SampledTexture}};
+                                         BindingLayout{11, BindingType::SampledTexture},
+                                         BindingLayout{13, BindingType::SampledTexture}};
         constexpr std::array SkyBindings{View, BindingLayout{1, BindingType::SampledTexture},
                                          BindingLayout{2, BindingType::Sampler}};
         constexpr std::array BackgroundBindings{BindingLayout{0, BindingType::SampledTexture},
@@ -688,7 +717,7 @@ namespace Meadow
         std::uint64_t triangles{};
         bool profile{};
         std::vector<PassTiming> passes;
-        std::uint64_t geometryDraws{};
+        std::uint64_t geometryDraws{}, detailDraws{};
         std::array<G::Pipeline, 2> resolve{};
         std::array<std::unique_ptr<Slot>, 3> slots;
         std::unique_ptr<Scene> scene;
@@ -762,24 +791,17 @@ namespace Meadow
             return pipeline;
         }
 
-        enum class Pass
-        {
-            Direct,
-            Near,
-            Wide,
-            Mirror
-        };
         void Draw(G::CommandRecorder& cmd, const Slot& slot, Pass pass, bool proxy = false)
         {
             if (tiles)
             {
-                triangles +=
-                    tiles->Draw(cmd, slot, *targets, pass == Pass::Direct, pass == Pass::Near, pass == Pass::Wide);
+                triangles += tiles->Draw(cmd, slot, *targets, pass);
                 if (!tiles->settings.authored && !tiles->settings.chapel)
                     return;
             }
-            const bool casting = pass == Pass::Near || pass == Pass::Wide;
-            const auto view = pass == Pass::Wide     ? slot.farCamera.gpu
+            const bool casting = pass == Pass::Detail || pass == Pass::Near || pass == Pass::Wide;
+            const auto view = pass == Pass::Detail ? slot.detailCamera.gpu
+                              : pass == Pass::Wide     ? slot.farCamera.gpu
                               : pass == Pass::Mirror ? slot.mirrorCamera.gpu
                                                      : slot.camera.gpu;
             const Binding repeat{.filter = G::Filter::Linear,
@@ -788,7 +810,8 @@ namespace Meadow
             {
                 const auto& mesh = scene->meshes[i];
                 const auto& batch = slot.batches[i];
-                const auto& set = pass == Pass::Near     ? batch.casters
+                const auto& set = pass == Pass::Detail ? batch.detail
+                                  : pass == Pass::Near     ? batch.casters
                                   : pass == Pass::Wide   ? batch.horizon
                                   : pass == Pass::Mirror ? batch.reflected
                                                          : batch.visible;
@@ -807,7 +830,8 @@ namespace Meadow
                     Binding{targets->transmittance},
                     Binding{targets->mirror && pass == Pass::Direct ? targets->reflection : targets->clouds},
                     Binding{.filter = G::Filter::Linear},
-                    Binding{targets->clouds}};
+                    Binding{targets->clouds},
+                    Binding{targets->detail ? targets->detailShadow : targets->shadow}};
                 const auto count = casting ? CastBindings.size() : LitBindings.size();
                 const auto colorPass = pass != Pass::Direct      ? lit
                                        : cache                   ? cache->stone
@@ -843,6 +867,17 @@ namespace Meadow
             auto camera = MakeCamera(frame, region, desc);
             if (tiles)
                 camera.shadow[3] = 42;
+            auto sunMap = frame.weather.sunMap;
+            if (sunMap == SunMap::Auto)
+                sunMap = frame.weather.quality ? SunMap::Detail : SunMap::Classic;
+            const bool detail = sunMap == SunMap::Detail || sunMap == SunMap::Soft;
+            // Keep the entire sun-facing depth slab when tightening the XY footprint.
+            const bool split = sunMap == SunMap::Split;
+            camera.cascades = {tiles ? 1.f : 0.f, 5 * camera.shadow[3], tiles ? 300.f : split ? 42.f : 180.f,
+                               detail ? 8.f : 0.f};
+            if (split)
+                camera.shadow[3] = 8;
+            camera.effects = {float(sunMap), float(frame.debug), 0, 0};
             camera.resolution[2] = float(scale);
             camera.resolution[3] = float(side);
             const bool mirror = frame.weather.ravine && frame.weather.reflections && frame.weather.quality != 0;
@@ -851,8 +886,10 @@ namespace Meadow
             const auto finish = Finish(desc.format);
             const auto width = region.width * scale, height = region.height * scale;
             if (!targets || width != targets->width || height != targets->height || targets->mirror != mirror ||
-                targets->quality != frame.weather.quality || targets->wide != frame.weather.ravine)
-                targets = std::make_unique<Targets>(device, width, height, side, frame.weather, mirror);
+                targets->quality != frame.weather.quality || targets->wide != frame.weather.ravine ||
+                targets->detail != detail || targets->lastExtent != camera.cascades[2])
+                targets = std::make_unique<Targets>(device, width, height, side, frame.weather, mirror, detail);
+            targets->lastExtent = camera.cascades[2];
             auto& target = *targets;
             auto& slot = *slots[next];
             if (slot.last.value)
@@ -917,6 +954,13 @@ namespace Meadow
                 Check(cmd.EndRendering());
                 Check(cmd.Barrier(map, Access::DepthWrite, Access::FragmentRead));
             };
+            if (target.detail)
+            {
+                begin("Detail shadow");
+                const auto before = geometryDraws + (tiles ? tiles->stats.draws : 0);
+                cast(target.detailShadow, Pass::Detail);
+                detailDraws += geometryDraws + (tiles ? tiles->stats.draws : 0) - before;
+            }
             begin("Near shadow");
             cast(target.shadow, Pass::Near);
             if (redraw)
@@ -1127,6 +1171,11 @@ namespace Meadow
     auto Renderer::ShadowUpdates() const -> std::array<unsigned, 2>
     {
         return {m_impl->frames, m_impl->farUpdates};
+    }
+
+    auto Renderer::DetailDraws() const -> std::uint64_t
+    {
+        return m_impl->detailDraws;
     }
 
     void Renderer::Profile(bool enabled)

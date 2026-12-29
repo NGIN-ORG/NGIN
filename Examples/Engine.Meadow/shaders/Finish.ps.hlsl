@@ -92,8 +92,8 @@ float3 Sunlight(float3 eye, float3 ray, float z, float dither)
     shadowMap.GetDimensions(width,height);
     float distance = min(28, z * length(ray));
     ray = normalize(ray);
-    float3 start = SunProjection(eye,Sun,skyView.shadow,width);
-    float3 span = SunProjection(eye + ray * distance,Sun,skyView.shadow,width) - start;
+    float3 start = SunProjection(eye,Sun,skyView.shadow,width,skyView.cascades.y);
+    float3 span = SunProjection(eye + ray * distance,Sun,skyView.shadow,width,skyView.cascades.y) - start;
     float visible = 0;
     [unroll] for (int i = 0; i < 10; ++i)
     {
@@ -113,6 +113,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
             nointerpolation float4 eyeScale : TEXCOORD2, float3 ray : TEXCOORD3, nointerpolation Climate climate) : SV_Target0
 {
     skyView = FromClimate(climate);
+    if (sizeDebug.w>=5 && depth.Load(int3(uv*sizeDebug.xy*eyeScale.w,0))==0) return float4(0,0,0,1);
     if (sizeDebug.w > 0) return float4(saturate(Read(uv)),1);
     // With --supersample the bilinear sample integrates four HDR samples
     // before applying exposure. Depth fetches still use the raster extent.

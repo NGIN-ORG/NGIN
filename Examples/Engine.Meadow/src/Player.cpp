@@ -451,6 +451,32 @@ namespace Meadow
                     o.weather.reflections = false;
                 else if (flag == "--no-cull")
                     o.weather.cullRegions = false;
+                else if (flag == "--sun-map")
+                {
+                    const std::string_view mode = next();
+                    if (mode == "classic")
+                        o.weather.sunMap = SunMap::Classic;
+                    else if (mode == "split")
+                        o.weather.sunMap = SunMap::Split;
+                    else if (mode == "detail")
+                        o.weather.sunMap = SunMap::Detail;
+                    else if (mode == "soft")
+                        o.weather.sunMap = SunMap::Soft;
+                    else if (mode == "auto")
+                        o.weather.sunMap = SunMap::Auto;
+                    else
+                        throw std::runtime_error("Choose auto, classic, split, detail or soft for --sun-map");
+                }
+                else if (flag == "--shadow-view")
+                {
+                    const std::string_view view = next();
+                    if (view == "visibility")
+                        o.overlay = 5;
+                    else if (view == "levels")
+                        o.overlay = 6;
+                    else
+                        throw std::runtime_error("Choose visibility or levels for --shadow-view");
+                }
                 else if (flag == "--shadows")
                 {
                     const std::string_view mode = next();
@@ -540,6 +566,10 @@ namespace Meadow
                 if (o.weather.shadows != ShadowMode::Cached)
                     throw std::runtime_error("The streamed world uses live moving shadow projections");
             }
+            if (o.weather.sunMap == SunMap::Auto && o.sponza && o.weather.quality)
+                o.weather.sunMap = SunMap::Split;
+            if (o.weather.sunMap == SunMap::Split && !o.sponza)
+                throw std::runtime_error("The two-map split requires --demo sponza");
             if (o.sponza && o.custom)
                 o.shot = "atrium";
             o.weather.ravine = o.sponza || o.world || o.shot == "flight" || o.shot == "ravine" || o.shot == "ridge" ||
@@ -1220,11 +1250,11 @@ namespace Meadow
                            options.stream.chapel ? directory / "chapel.bin" :
                            options.world && !options.stream.authored ? directory / "basin.scene.json" : options.scene;
         log.Configure(argv[0], asset, std::format(
-            "{} shot={} gi={} gi-profile={} quality={} shadow={} temporal={} textureMiB={} budgetMiB={} grass={} authored={}",
+            "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} temporal={} textureMiB={} budgetMiB={} grass={} authored={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
-            options.weather.quality, options.shadow, options.stream.temporal,
+            options.weather.quality, options.shadow, unsigned(options.weather.sunMap), options.stream.temporal,
             options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
@@ -1312,6 +1342,8 @@ namespace Meadow
                       << ", peak fallback " << stats.peakFallback << ", blending " << stats.transitions << "\n";
         }
         std::cout << "Sun shadow updates | near " << nearCount << ", distant " << farCount << '\n';
+        if (nearCount)
+            std::cout << "Detail shadow draws per frame | " << double(renderer.DetailDraws()) / nearCount << '\n';
         if (nearCount)
             std::cout << "Scene triangles submitted per frame across all views | "
                       << renderer.TriangleCount() / nearCount << '\n';

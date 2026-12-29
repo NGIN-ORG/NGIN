@@ -22,13 +22,15 @@ float4 main(GrassPixel p) : SV_Target0
         clip(tex.a-.43-far*(grain-.19)*.81);
         base*=lerp(tex.rgb,float3(.69,.78,.70),far);
     }
-    if(p.mask.w>0) return float4(p.overlay,1);
+    if(p.mask.w>0 && p.mask.w<5) return float4(p.overlay,1);
     float h=p.color.a;
     float3 n=normalize(p.normal);
     float3 v=normalize(p.climate.eyeTime.xyz-p.world);
     float facing=dot(n,Sun);
     float through=pow(saturate(-dot(v,Sun)),4);
-    float direct=Visibility(p.world,float3(0,1,0))*CloudLight(p.world);
+    float visibility=Visibility(p.world,float3(0,1,0));
+    if(p.mask.w>=5) return float4(visibility.xxx,1);
+    float direct=visibility*CloudLight(p.world);
     float ao=lerp(.24+.76*sqrt(h),.87,smoothstep(8,51,dist));
     float3 transmission=float3(1,.95,.46)*(.23+.56*through)*saturate(.49-.61*facing);
     float3 ambient=AmbientSky()*(.56+.31*n.y)*lerp(.72,1,direct);

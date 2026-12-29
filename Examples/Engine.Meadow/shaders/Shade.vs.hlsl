@@ -13,7 +13,7 @@ Caster main(uint id : SV_VertexID, uint object : SV_InstanceID)
     Vertex v = vertices[id];
     Caster o;
     Camera c = view[0];
-    o.position = float4(SunProjection(Place(v,m,c.eyeTime.w*c.params.w),c.sun.xyz,c.shadow,c.resolution.w),1);
+    o.position = float4(SunProjection(Place(v,m,c.eyeTime.w*c.params.w),c.sun.xyz,c.shadow,c.resolution.w,c.cascades.y),1);
     o.uv = float2(v.u, v.v);
     o.mask = float2(m.tint.a,m.surface.w);
     return o;

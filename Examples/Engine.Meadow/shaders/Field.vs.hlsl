@@ -93,7 +93,7 @@ GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
     o.mask=float4(draws[6+uint(tile.w)].xy,band,c.upDebug.w);
     o.uv=float2((step(.5,seed)+.015+.97*(corner&1))*.5,t);
 #ifdef FIELD_SHADE
-    o.position=float4(SunProjection(pos,c.sun.xyz,c.shadow,c.resolution.w),1);
+    o.position=float4(SunProjection(pos,c.sun.xyz,c.shadow,c.resolution.w,c.cascades.y),1);
 #else
     float3 delta=pos-c.eyeTime.xyz;
     float2 xy=float2(dot(c.rightAspect.xyz,delta)/c.rightAspect.w,dot(c.upDebug.xyz,delta));

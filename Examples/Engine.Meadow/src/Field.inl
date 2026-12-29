@@ -10,6 +10,7 @@ struct Field
     std::vector<Row> rows;
     std::array<Row, Bands> bands{};
     float density{};
+    std::vector<Row> detailPatches;
 
     void Init(Storage& arena, G::CommandRecorder& cmd, auto code, auto pipeline, float amount)
     {
@@ -24,7 +25,8 @@ struct Field
                                     LitBindings[6],
                                     LitBindings[7],
                                     LitBindings[8],
-                                    LitBindings[10]};
+                                    LitBindings[10],
+                                    LitBindings[12]};
         direct = pipeline({.vertex = code("Field.vs"),
                            .fragment = code("Field.ps"),
                            .bindings = layout,
@@ -82,6 +84,7 @@ struct Field
         if (!density)
             return;
         rows.resize(Bands);
+        detailPatches.clear();
         for (auto& batch : patches)
             batch.clear();
         for (const auto& part : selected)
@@ -147,13 +150,23 @@ struct Field
                             patches[2].push_back(patch);
                     }
                     if (nearest < bands[3][2])
-                        patches[3].push_back(patch);
+                    {
+                        // Draw just the prefix of this batch in the tighter shadow map.
+                        const float reach = 1.42f * camera.cascades[3] + radius;
+                        const float sun = Dot(delta, camera.sun);
+                        if (camera.cascades[3] && dx * dx + dy * dy + dz * dz - sun * sun < reach * reach)
+                            detailPatches.push_back(patch);
+                        else
+                            patches[3].push_back(patch);
+                    }
                 }
         }
         for (unsigned b = 0; b < Bands; ++b)
         {
             auto& batch = patches[b];
             std::sort(batch.begin(), batch.end(), [](auto& a, auto& b) { return a[3] < b[3]; });
+            if (b == 3)
+                batch.insert(batch.begin(), detailPatches.begin(), detailPatches.end());
             rows[b] = bands[b];
             rows[b][0] = float(rows.size());
             ranges[b].instanceCount = unsigned(batch.size());
@@ -162,12 +175,13 @@ struct Field
         slot.field.Update(slot.arena, cmd, std::as_bytes(std::span(rows)), sizeof(Row));
     }
 
-    auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, const Chain& grass, bool shade,
+    auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, const Chain& grass, Pass pass,
               bool motion, bool gi, StreamStats& stats) const -> std::uint64_t
     {
         if (!density)
             return 0;
-        const std::array resources{Binding{slot.camera.gpu},
+        const bool shade = pass != Pass::Direct;
+        const std::array resources{Binding{pass == Pass::Detail ? slot.detailCamera.gpu : slot.camera.gpu},
                                    Binding{slot.field.gpu},
                                    Binding{slot.tileMasks.gpu},
                                    Binding{.mipChain = grass},
@@ -175,11 +189,14 @@ struct Field
                                    Binding{target.shadow},
                                    Binding{target.farShadow},
                                    Binding{target.transmittance},
-                                   Binding{.filter = G::Filter::Linear}};
+                                   Binding{.filter = G::Filter::Linear},
+                                   Binding{target.detail ? target.detailShadow : target.shadow}};
         std::uint64_t count = 0;
         for (unsigned b = shade ? 3 : 0; b < (shade ? 4u : 3u); ++b)
         {
-            const auto& args = ranges[b];
+            auto args = ranges[b];
+            if (pass == Pass::Detail)
+                args.instanceCount = unsigned(detailPatches.size());
             if (!args.instanceCount)
                 continue;
             if (!count)

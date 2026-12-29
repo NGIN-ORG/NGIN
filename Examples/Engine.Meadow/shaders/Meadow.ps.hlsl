@@ -57,7 +57,7 @@ float4 main(Pixel p) : SV_Target0
         bump=TangentNormal(xy,map==24?.64:.97);
     }
     if (material == 102) textureColor=leafAtlas.SampleGrad(tiled,p.uv,tx,ty);
-    if (p.camera.w>0)
+    if (p.camera.w>0 && p.camera.w<5)
     {
         clip(textureColor.a-p.surface.w);
         float level=p.emissionMetal.z;
@@ -102,7 +102,7 @@ float4 main(Pixel p) : SV_Target0
         clip(textureColor.a*smoothstep(.06,.24,incidence)-p.surface.w);
 #endif
     }
-    if (model==117)
+    if (model==117 && p.camera.w<5)
         return River(p,eye,distance);
     float3 normal = p.normal;
     bool ground = model == 115 || model == 116;
@@ -225,7 +225,11 @@ float4 main(Pixel p) : SV_Target0
     }
 
     float cloud = CloudLight(p.world);
-    float vis = Visibility(p.world, surfaceNormal) * cloud;
+    float3 plane = cross(dx,dy);
+    float3 receiver = foliage || dot(plane,plane)<1e-18 || skyView.effects.x==1 ? surfaceNormal : normalize(plane);
+    float visibility = Visibility(p.world, receiver, !foliage);
+    if (p.camera.w>=5) return float4(visibility.xxx,1);
+    float vis = visibility * cloud;
     float facing = dot(normal, Sun);
     float viewSun = dot(eye, Sun);
     float3 hemi = lerp(AmbientSky()*float3(.39,.33,.16), AmbientSky(), saturate(0.5 + 0.5 * normal.y));

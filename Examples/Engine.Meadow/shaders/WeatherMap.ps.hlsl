@@ -7,7 +7,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
 {
     skyView = FromClimate(climate);
     float2 ground = (uv - 0.5) * 640;
-    if (skyView.shadow.w > 31)
+    if (skyView.cascades.x > 0)
         ground += skyView.shadow.xz;
     float transmittance = CloudShadow(float3(ground.x,0,ground.y));
     return float4(transmittance.xxx,1);
