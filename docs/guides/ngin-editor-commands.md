@@ -50,12 +50,44 @@ hierarchy operations and other actions cannot be included in this batch.
 | Edit 3D terrain | `scene.landscape.list` returns wind, trees, strokes and `capabilities`. Check `paintAndTrees`, `streamHalfExtent` (XZ metres, zero for a local scene), `treeMin`, `treeMaxExclusive` and `treesPer16m`. `scene.landscape.paint` appends an array of XZ disks. Use `scene.landscape.wind`, `scene.tree.set` and `scene.tree.remove` for wind and planted trees. |
 | Edit a track | `scene.camera.list`, `scene.camera.set` and `scene.camera.remove` use the 60 Hz track. Key positions are in metres and angles in radians. Use `timeline.seek` to view a tick. |
 | Grade a 3D scene | `scene.postProcessing` reads the settings. `scene.setPostProcessing` updates one or more fields. `scene.resetPostProcessing` restores defaults. |
+| Light a 3D scene | `scene.lights` lists point and spot lights. Use `scene.setLight`, `scene.setCircuit` and `scene.removeLight` to edit them. |
 
 Page lists and asset uses with `offset` (starting at 0) and `limit`
 (1 to 100, default 50). Landscape pages apply the same offset and limit
 to both lists. Each tile or terrain stroke is a single undo step. Keep
 requests within the host's size limit even when the scene format permits
 more cells or disks.
+
+## Lights and circuits
+
+Choose **Window > Lights** or invoke `inspector.lights`. Use **Previous**
+and **Next** to select a light, or send `inspector.selectLight` with
+`{"id":5}`. **Add** places a point light at the camera focus. Drag a value
+to preview it. Release for one undo step or press Escape to cancel.
+**Spot** reveals the aim vector and cone half angles. **Shadow** requests a
+shadow map from the renderer. The renderer may have fewer available maps
+than requests. **Object** returns to the object inspector.
+
+Light and circuit IDs are **integers** in commands. Queries page through
+authored values with `scene.lights`, returning `total` and `lights`.
+Use [the scene fields](ngin-scene.md#local-lights) in `scene.setLight`.
+A new ID creates a light with defaults. An existing ID changes only the
+specified fields. For example, `{"id":5,"color":[1,0.4,0.1],"intensity":3}`
+changes the color and intensity together. `scene.removeLight` takes a light
+ID and requires the destructive grant.
+
+Use `scene.setCircuit` with `{"circuit":2,"enabled":false}` to turn off all
+members in one undo step. Switching preserves intensity. A mixed circuit
+turns all members off when clicked. Undo restores individual switch states.
+The lift door control appears when one object has a positive numeric
+`doorLift` annotation. `scene.toggleDoor` moves its local Y between zero
+and that height in metres. With multiple doors pass an explicit object
+ID as a string, such as `{"id":"9001"}`. Save scene edits with Ctrl+S or
+`scene.save`.
+
+With the After Hours live preview, compare **Surface GI** and **Direct
+only** without changing scene history. For a reproducible 3D editor
+capture add `--lights-panel` alongside `--capture`.
 
 ## Scene post processing
 

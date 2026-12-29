@@ -8,6 +8,7 @@
 #include "ProjectJobs.hpp"
 #include "Commands.hpp"
 #include "AssetRecipes.hpp"
+#include "LightPanel.hpp"
 #include "Palette.hpp"
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Editor/Session.hpp>
@@ -73,7 +74,7 @@ namespace NGIN::Editor
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
         Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse, ProjectJob,
         OpenCopy, ForgetDraft, Palette, ReloadShaders, Author, AdjustAsset, UndoAsset, RedoAsset, SaveAssets, BakeAssets,
-        PostInspector, PostControl, Count
+        PostInspector, PostControl, LightInspector, LightControl, Count
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -96,6 +97,8 @@ namespace NGIN::Editor
         CommandRegistry commands;
         Palette palette;
         AssetInspector studio;
+        LightTools lighting;
+        [[nodiscard]] auto LightPreview() const -> std::span<const Scene::Light>;
         struct PostTools
         {
             bool open{}, advanced{};
@@ -150,6 +153,7 @@ namespace NGIN::Editor
         PreviewWeather previewWeather{};
         bool supportsWeather{};
         bool supportsPostProcessing{}, freezeExposure{};
+        bool supportsLights{}, supportsSurfaceGI{};
         unsigned postDebug{};
         PreviewDiagnostics previewStats{};
         std::chrono::steady_clock::time_point lastEditAccepted{};
@@ -290,6 +294,9 @@ namespace NGIN::Editor
         void LandscapeControls();
         void AssetControls(Rect area);
         void PostControls(Rect area);
+        void LightControls(Rect area);
+        void LightInput(Control hit, bool held);
+        void LightSlide(bool finish, bool cancel);
         void PostInput(Control hit, bool held, bool reset);
         void PostSlide(bool finish, bool cancel, bool reset = false);
         void LandscapeCommand(Action action, UInt64 id);

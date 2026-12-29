@@ -262,6 +262,22 @@ namespace NGIN::Editor
         case Action::PostInspector:
             if (!hit.id) tip.reason = "Edit tone mapping, exposure and effects for the whole scene";
             break;
+        case Action::LightInspector: tip.reason = "Edit scene lights and switch whole circuits"; break;
+        case Action::LightControl:
+        {
+            const auto item = LightItem(hit.id);
+            if (item >= LightItem::Switch) tip.reason = "Switch all members together. A mixed circuit turns off";
+            else if (IsLightSlider(item))
+            {
+                tip.label = LightLabels[hit.id];
+                tip.reason = "Drag to adjust, release to apply, Esc to cancel";
+            }
+            else if (item == LightItem::Add) tip.reason = "Add a point light at the camera focus";
+            else if (item == LightItem::Shadow) tip.reason = "Request a map within the runtime shadow budget";
+            else if (item == LightItem::Spot) tip.reason = "Switch between point and spot lighting";
+            else if (item == LightItem::Enabled) tip.reason = "Switch only this light";
+            break;
+        }
         case Action::PostControl:
             if (const auto item = PostItem(hit.id); item >= PostItem::Exposure)
             {

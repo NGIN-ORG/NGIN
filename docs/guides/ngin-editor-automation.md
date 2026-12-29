@@ -112,6 +112,15 @@ clears these preview controls. They leave the scene file and undo history
 unchanged. Use the [scene commands](ngin-editor-commands.md#scene-post-processing)
 to save tone mapping, exposure and grading.
 
+## Inspect local lights
+
+The [light commands](ngin-editor-commands.md#lights-and-circuits) work
+headlessly and in the native editor. In a lit After Hours preview,
+`view.gi` starts in `surface` mode. Compare `view.gi.direct` with
+`view.gi.surface` using empty arguments. This changes the preview only.
+The [live test](../../Tools/NGIN.Editor/tests/AfterHours.py) exercises
+the commands on a temporary copy of the scene.
+
 ## Inspect a streamed world
 
 Add `-Scene Basin` to the paired launch above to open
@@ -138,7 +147,7 @@ Choosing a lighting mode clears the tile overlay so the next draw shows
 the result. You can inspect LOD or normals and return to overlay 0 without
 losing the selected lighting mode. The choice is transient. Opening a scene
 resets it and leaves the document and undo history unchanged. Rebuild the
-editor and preview modules together for private preview ABI version 9.
+editor and preview modules together for private preview ABI version 10.
 
 Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
 eye position. The general `view.setCamera` command uses the orbit focus.

@@ -9,7 +9,7 @@ namespace NGIN::Editor
     struct Options
     {
         Graphics::DeviceDesc device{.presentation = true};
-        bool d3d12{}, postPanel{}, verify{}, verifyDocking{}, verifyPlay{}, verifyEdit{};
+        bool d3d12{}, postPanel{}, lightsPanel{}, verify{}, verifyDocking{}, verifyPlay{}, verifyEdit{};
         static constexpr UInt32 WarmupCycles = 8, TestCycles = 100;
         UInt32 frames{};
         CommandOptions commands;

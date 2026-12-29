@@ -5,6 +5,7 @@
 #include <NGIN/World/World.hpp>
 #include <NGIN/Editor/PreviewQuery.hpp>
 #include <cstdint>
+#include <span>
 
 namespace NGIN::Editor
 {
@@ -32,11 +33,13 @@ namespace NGIN::Editor
         Scene::PostProcessing postProcessing{};
         bool freezeExposure{};
         unsigned postDebug{}; // 0 off, 1 histogram, 2 false color, 3 calibration
+        std::span<const Scene::Light> lights{};
+        std::span<const Scene::Object> objects{}; // Includes authored transform-only nodes.
     };
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 9;
+        static constexpr std::uint32_t Version = 10;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -58,6 +61,8 @@ namespace NGIN::Editor
         bool supportsLocalLandscape{true};
         bool supportsSunViews{};
         bool supportsPostProcessing{};
+        bool supportsSurfaceGI{}; // Switch between indirect bounce and direct-only.
+        bool supportsLights{};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

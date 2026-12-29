@@ -193,6 +193,54 @@ namespace
         Check(doc.Document().objects.Size() == 3, "Tile erase failed to undo as one edit");
     }
 
+    void Lights(const char* pack, const fs::path& path)
+    {
+        std::ofstream(path) << R"({"version":1,"objects":[{"id":83,"doorLift":2.45},{"id":1}],
+            "lights":[{"id":5,"circuit":2,"enabled":false},{"id":6,"circuit":3}]})";
+        const auto sources = [&] {
+            Containers::Vector<Source> result;
+            result.PushBack({"Rig", {path, pack}, Pipeline::ThreeD});
+            return result;
+        };
+        Controller app(sources());
+        Client client{app};
+        const auto& doc = app.Document();
+        const auto& lights = doc.Document().lights;
+        client.Write("scene.setLight", R"({"id":4,"color":[1,0.12,0],"spot":true,"shadow":true,"circuit":2})");
+        client.Write("scene.setLight", R"({"id":4,"intensity":6.2,"direction":[-1,0,0]})");
+        const auto page = client.Read("scene.lights", R"({"offset":2,"limit":1})");
+        Check(Result(page).Find("total")->TryUInt64() == 3 && Result(page).Find("lights")->TryArray()->Size() == 1 &&
+              lights[2].spot && lights[2].shadow && lights[2].color[1] == .12f && lights[2].direction[0] == -1,
+              "Light paging or partial patch");
+        const auto revision = doc.Revision();
+        client.Write("scene.setLight", R"({"id":4,"radius":10})", false);
+        client.Write("scene.setLight", R"({"id":4,"outer":10})", false);
+        client.Write("scene.setLight", R"({"id":4,"position":[1,null,3]})", false);
+        client.Write("scene.setCircuit", R"({"circuit":4,"enabled":true})", false);
+        client.Write("scene.removeLight", R"({"id":4})", false, Access::Edit);
+        client.Write("scene.removeLight", R"({"id":9})", false);
+        client.Write("scene.toggleDoor", R"({"id":"1"})", false);
+        Check(doc.Revision() == revision && lights.Size() == 3, "Rejected lighting edits changed history");
+        client.Write("scene.setCircuit", R"({"circuit":2,"enabled":false})");
+        Check(!lights[0].enabled && lights[1].enabled && !lights[2].enabled &&
+              lights[2].intensity == 6.2f && doc.Revision() == revision + 1, "Circuit changed other lights");
+        app.Invoke(Action::Undo);
+        Check(!lights[0].enabled && lights[2].enabled, "Undo lost per-light switch states");
+        app.Invoke(Action::Redo);
+        client.Write("scene.removeLight", R"({"id":6})");
+        Check(lights.Size() == 2 && lights[1].id == 4 && !lights[1].enabled, "Removal reordered lights");
+        app.Invoke(Action::Undo);
+        client.Write("scene.toggleDoor");
+        Check(doc.Find(83)->local(1,3) == 2.45f, "Opening door");
+        client.Write("scene.toggleDoor", R"({"id":"83"})");
+        Check(doc.Find(83)->local(1,3) == 0, "Closing door");
+        app.Invoke(Action::Undo);
+        client.Write("scene.save");
+        Controller reopened(sources());
+        Check(std::ranges::equal(reopened.LightPreview(), app.LightPreview()) &&
+              reopened.Document().Find(83)->local(1,3) == 2.45f, "Saved rig or door changed on reload");
+    }
+
     void PostProcessing(const char* pack, const fs::path& path)
     {
         std::ofstream(path) << R"({"version":1,"objects":[{"id":1,"mesh":102}]})";
@@ -290,6 +338,7 @@ try
     Landscape(client);
     Tiles(argv[1], quad);
     PostProcessing(argv[1], scratch / "post.scene.json");
+    Lights(argv[1], scratch / "lights.scene.json");
     LargeId(argv[1], scratch / "large.scene.json");
     return 0;
 }

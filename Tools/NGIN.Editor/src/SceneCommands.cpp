@@ -1,4 +1,5 @@
 #include <NGIN/Graphics/DiagnosticLog.hpp>
+#include <NGIN/Scene/LightFields.hpp>
 #include <NGIN/Scene/PostProcessingFields.hpp>
 #include "Commands.hpp"
 #include "Controller.hpp"
@@ -521,6 +522,73 @@ namespace NGIN::Editor
             return DescribePost(app);
         }
 
+        static auto Lights(Controller& app, const Arguments& args) -> std::string
+        {
+            const auto& lights = app.Document().Document().lights;
+            const Page page(args);
+            std::string entries;
+            for (UIntSize i = 0; i < lights.Size(); ++i)
+                if (page.Contains(i)) Append(entries, Scene::SerializeLight(lights[i]));
+            return std::format(R"({{"total":{},"lights":[{}]}})", lights.Size(), entries);
+        }
+
+        static auto SetLight(Controller& app, const Arguments& args, bool remove) -> std::string
+        {
+            auto& doc = app.m_scene->session;
+            auto lights = doc.Document().lights;
+            const auto id = unsigned(Integer(args, "id", 65535));
+            const auto found = std::ranges::find(lights, id, &Scene::Light::id);
+            if (remove)
+            {
+                if (found == lights.end()) throw Error("Unknown light ID");
+                lights.Erase(found - lights.begin());
+                return Publish(app, doc.SetLights(std::move(lights)));
+            }
+            auto light = found == lights.end() ? Scene::Light{} : *found;
+            if (!Scene::ReadLight(args, light)) throw Error("Invalid light fields, direction, radius or cone angles");
+            if (found != lights.end()) *found = light;
+            else
+            {
+                if (lights.Size() == Scene::MaxLights) throw Error("Scene already contains 512 lights");
+                lights.PushBack(light);
+            }
+            Require(doc.SetLights(std::move(lights)));
+            app.lighting.selected = id;
+            Publish(app, {});
+            return Scene::SerializeLight(light);
+        }
+
+        static auto Circuit(Controller& app, const Arguments& args) -> std::string
+        {
+            auto& doc = app.m_scene->session;
+            auto lights = doc.Document().lights;
+            const auto circuit = Integer(args, "circuit", 65535);
+            const auto enabled = Flag(args, "enabled");
+            unsigned members{};
+            for (auto& light : lights)
+                if (light.circuit == circuit)
+                {
+                    light.enabled = enabled;
+                    ++members;
+                }
+            if (!members) throw Error("Unknown light circuit");
+            Publish(app, doc.SetLights(std::move(lights)));
+            return std::format(R"({{"circuit":{},"enabled":{},"members":{}}})", circuit, enabled, members);
+        }
+
+        static auto ToggleDoor(Controller& app, const Arguments& args) -> std::string
+        {
+            auto& doc = app.m_scene->session;
+            const auto* object = args.Find("id") ? &Object(doc, Id(args)) : SingleDoor(doc.Document());
+            if (!object || !DoorLift(*object)) throw Error("Select an object with a positive doorLift annotation");
+            Pose pose{object->id, object->local, object->tint};
+            const auto lift = DoorLift(*object);
+            pose.local(1,3) = pose.local(1,3) < lift * .5f ? lift : 0;
+            Require(doc.PreviewPoses({&pose, 1}));
+            Publish(app, doc.Commit());
+            return std::format(R"({{"id":"{}","height":{}}})", pose.id, pose.local(1,3));
+        }
+
         static auto Select(Controller& app, const Arguments& args) -> std::string
         {
             const auto id = Id(args);
@@ -643,6 +711,41 @@ namespace NGIN::Editor
             R"("space":{"type":"string","enum":["parent","local"]},)"
             R"("field":{"type":"integer","minimum":0,"maximum":11},"value":{"type":"number"},"matrix":{"type":"boolean"},)"
             R"("tint":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":0,"maximum":1}}}})", 1, 64};
+
+        const Parameter lightId{"id",Kind::Integer,"Light ID in [1,65535]",true};
+        const auto vector = [](std::string key, std::string description) {
+            return Parameter{std::move(key), Kind::Array, std::move(description), false, R"({"type":"number"})", 3, 3};
+        };
+        add({.id="scene.lights", .label="Browse lights", .description="Page through point and spot lights in authoring order.",
+             .parameters={offset,limit}, .run=SceneCommands::Lights, .disabled=ThreeD});
+        add({.id="inspector.selectLight", .label="Select light", .access=Access::Edit, .parameters={lightId},
+             .run=[](Controller& app, const Arguments& args) {
+                 const auto id = unsigned(Integer(args, "id", 65535));
+                 const auto& lights = app.Document().Document().lights;
+                 if (std::ranges::find(lights, id, &Scene::Light::id) == lights.end()) throw Error("Unknown light ID");
+                 app.lighting.selected = id;
+                 app.Reflow();
+                 return std::format(R"({{"id":{}}})", id);
+             }, .disabled=ThreeD});
+        add({.id="scene.setLight", .label="Create or edit light",
+             .description="Patch an existing light or add one with defaults. Radius cannot exceed range. Keep inner < outer.",
+             .access=Access::Edit, .parameters={lightId,{"circuit", Kind::Integer,"Circuit in [0,65535]"},
+                {"enabled",Kind::Boolean,"Switch this light on or off"},{"spot",Kind::Boolean,"Spot if true, point otherwise"},
+                {"shadow",Kind::Boolean,"Request a shadow map"},
+                vector("position","World XYZ in metres"),vector("color","Linear RGB, each in [0,16]"),
+                vector("direction","Nonzero world XYZ axis pointing away from the source"),
+                {"intensity",Kind::Number,"Linear intensity in [0,65504]"},{"range",Kind::Number,"Cutoff in [0.001,65504] m"},
+                {"radius",Kind::Number,"Source radius in [0,range] m"},{"inner",Kind::Number,"Inner half angle in [0,outer) degrees"},
+                {"outer",Kind::Number,"Outer half angle in (inner,90) degrees"}},
+             .run=[](Controller& app, const Arguments& args) { return SceneCommands::SetLight(app,args,false); }, .disabled=ThreeD});
+        add({.id="scene.removeLight", .label="Remove light", .access=Access::Destructive, .parameters={lightId},
+             .run=[](Controller& app, const Arguments& args) { return SceneCommands::SetLight(app,args,true); }, .disabled=ThreeD});
+        add({.id="scene.setCircuit", .label="Switch a circuit", .description="Set every light in a circuit in one undo step.",
+             .access=Access::Edit, .parameters={{"circuit",Kind::Integer,"Circuit in [0,65535]",true},
+                {"enabled",Kind::Boolean,"New switch state for all members",true}}, .run=SceneCommands::Circuit, .disabled=ThreeD});
+        add({.id="scene.toggleDoor", .label="Toggle lift door", .description="Switch local Y between zero and the authored doorLift.",
+             .access=Access::Edit, .parameters={{"id",Kind::Id,"Object ID, optional for scenes with one lift door"}},
+             .run=SceneCommands::ToggleDoor, .disabled=ThreeD});
 
         std::vector<Parameter> post{
             {"tone", Kind::String, "classic, interior, agx, aces2 or neutral"},

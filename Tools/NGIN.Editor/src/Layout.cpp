@@ -175,6 +175,7 @@ namespace NGIN::Editor
         }
         if (const auto area = Area(Panel::Inspector); area.w && studio.mesh) AssetControls(area);
         else if (area.w && post.open) PostControls(area);
+        else if (area.w && lighting.open) LightControls(area);
         else if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
         {
             const auto fields = Properties();
@@ -330,6 +331,69 @@ namespace NGIN::Editor
             }
     }
 
+    void Controller::LightControls(Rect p)
+    {
+        using enum LightItem;
+        const auto lights = LightPreview();
+        const bool edit = !Playing();
+        controls.PushBack({Action::Author, 0, {p.x+p.w-75, p.y+8, 63, 28}, edit});
+        // Collapse large rigs to one switch per circuit, sorted by authored ID.
+        std::vector<unsigned> circuits;
+        for (const auto& light : lights) circuits.push_back(light.circuit);
+        std::ranges::sort(circuits);
+        circuits.erase(std::unique(circuits.begin(), circuits.end()), circuits.end());
+        const auto door = SingleDoor(Document().Document());
+        const auto rows = [&](bool emit) {
+            float y = p.y + 64 - inspectorOffset;
+            const auto row = [&](std::initializer_list<LightItem> items) {
+                if (emit && y >= p.y + 60 && y + 28 <= p.y + p.h)
+                {
+                    const auto w = (p.w - 24 - (items.size()-1)*4) / items.size();
+                    auto x = p.x + 12;
+                    for (auto item : items)
+                    {
+                        const bool enabled = edit && (item != Add || lights.size() < Scene::MaxLights) &&
+                            ((item != Previous && item != Next) || lights.size() > 1);
+                        controls.PushBack({Action::LightControl, UInt64(item), {x, y, w, 28}, enabled});
+                        x += w + 4;
+                    }
+                }
+                y += 32;
+            };
+            if (supportsSurfaceGI && previewLit) row({Surface, Direct});
+            if (door) row({Door});
+            for (UIntSize i = 0; i < circuits.size(); i += 2)
+            {
+                const auto item = LightItem(unsigned(Switch) + circuits[i]);
+                if (i + 1 < circuits.size()) row({item, LightItem(unsigned(Switch) + circuits[i+1])});
+                else row({item});
+            }
+            if (lights.empty()) row({Add});
+            else
+            {
+                y += 10;
+                row({Previous,Next});
+                row({Enabled, Spot, Shadow});
+                row({Intensity});
+                row({Range});
+                row({Radius});
+                row({Circuit});
+                row({X,Y,Z});
+                row({Red,Green,Blue});
+                if (lights[lighting.Index(lights)].spot)
+                {
+                    row({AimX,AimY,AimZ});
+                    row({Inner,Outer});
+                }
+                row({Add,Remove});
+            }
+            return y - p.y + inspectorOffset + 8;
+        };
+        inspectorLimit = std::max(0.f, rows(false) - p.h);
+        inspectorOffset = std::clamp(inspectorOffset, 0.f, inspectorLimit);
+        rows(true);
+    }
+
     void Controller::PostControls(Rect p)
     {
         using enum PostItem;
@@ -412,6 +476,7 @@ namespace NGIN::Editor
         {
             for (int i = 0; i < PanelCount; ++i) append(Action::Show, i);
             append(Action::PostInspector);
+            append(Action::LightInspector);
             y += 6;
             append(Action::Arrange, UInt64(Arrangement::Terrain));
             append(Action::Arrange, UInt64(Arrangement::Rendering));

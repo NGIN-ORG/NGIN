@@ -1,5 +1,6 @@
 #include "Controller.hpp"
 #include "PostPanel.hpp"
+#include <NGIN/Scene/LightFields.hpp>
 #include <NGIN/Text/Unicode/Utf8.hpp>
 #include <algorithm>
 #include <cmath>
@@ -56,6 +57,8 @@ namespace NGIN::Editor
         if (control.action == Action::DividerDrag)
             return desktop.nodes[control.id].vertical ? Cursor::ResizeVertical : Cursor::ResizeHorizontal;
         if (control.action == Action::PostControl && PostItem(control.id) >= PostItem::Exposure)
+            return Cursor::ResizeHorizontal;
+        if (control.action == Action::LightControl && IsLightSlider(LightItem(control.id)))
             return Cursor::ResizeHorizontal;
         if (Dragging() && m_moved) return Cursor::Move;
         if (control.action == Action::Field) return ActiveField() < 0 ? Cursor::ResizeHorizontal : Cursor::Text;
@@ -319,6 +322,96 @@ namespace NGIN::Editor
         Reflow();
     }
 
+    auto Controller::LightPreview() const -> std::span<const Scene::Light>
+    {
+        const auto& lights = m_drag.action == Action::LightControl ? lighting.preview : Document().Document().lights;
+        return {lights.data(), lights.Size()};
+    }
+
+    void Controller::LightInput(Control hit, bool held)
+    {
+        using enum LightItem;
+        const auto item = LightItem(hit.id);
+        const auto lights = LightPreview();
+        const auto command = LightCommand(item);
+        if (item == Add)
+        {
+            Scene::Light light;
+            while (std::ranges::find(lights, light.id, &Scene::Light::id) != lights.end()) ++light.id;
+            light.position = {float(camera.focus.X()), float(camera.focus.Y()), float(camera.focus.Z())};
+            commands.RunNative(*this, command, Scene::SerializeLight(light));
+        }
+        else if (item == Door || item == Surface || item == Direct) commands.RunNative(*this, command);
+        else if (item >= Switch)
+        {
+            const auto circuit = unsigned(item) - unsigned(Switch);
+            const auto turnOn = std::ranges::none_of(lights, [=](const auto& light) {
+                return light.circuit == circuit && light.enabled;
+            });
+            commands.RunNative(*this, command, std::format(R"({{"circuit":{},"enabled":{}}})", circuit, turnOn));
+        }
+        else if (!lights.empty())
+        {
+            const auto index = lighting.Index(lights);
+            if (IsLightSlider(item))
+            {
+                lighting.preview = Document().Document().lights;
+                m_drag = hit;
+                m_grab = mouse;
+                LightSlide(!held, false);
+                return;
+            }
+            if (item == Previous || item == Next || item == Remove)
+            {
+                const auto offset = item == Next ? 1 : item == Previous ? lights.size() - 1 : 0;
+                const auto id = lights[(index + offset) % lights.size()].id;
+                commands.RunNative(*this, command, std::format(R"({{"id":{}}})", id));
+            }
+            else
+            {
+                auto light = lights[index];
+                if (item == Enabled) light.enabled = !light.enabled;
+                if (item == Spot) light.spot = !light.spot;
+                if (item == Shadow) light.shadow = !light.shadow;
+                commands.RunNative(*this, command, Scene::SerializeLight(light));
+            }
+        }
+        Reflow();
+    }
+
+    void Controller::LightSlide(bool finish, bool cancel)
+    {
+        using enum LightItem;
+        if (cancel) { m_drag = {}; lighting.preview.Clear(); return; }
+        const auto index = lighting.Index(LightPreview());
+        const auto item = LightItem(m_drag.id);
+        const auto& initial = Document().Document().lights[index];
+        auto next = initial;
+        const auto dx = float(mouse.X() - m_grab.X());
+        const auto step = [&](float& field, float rate, float low, float high) {
+            field = std::clamp(field + dx * rate, low, high);
+        };
+        switch (item)
+        {
+        case Intensity: step(next.intensity, std::max(.01f, initial.intensity * .01f), 0, 65504); break;
+        case Range: step(next.range, .05f, std::max(.001f, next.radius), 65504); break;
+        case Radius: step(next.radius, .005f, 0, next.range); break;
+        case Circuit: next.circuit = unsigned(std::clamp(initial.circuit + std::round(dx/12), 0.f, 65535.f)); break;
+        case Inner: step(next.inner, .25f, 0, std::nextafter(next.outer, 0.f)); break;
+        case Outer: step(next.outer, .25f, std::nextafter(next.inner, 90.f), std::nextafter(90.f, 0.f)); break;
+        default:
+            if (item >= AimX) step(next.direction[unsigned(item)-unsigned(AimX)], .01f, -1e6f, 1e6f);
+            else if (item >= Red) step(next.color[unsigned(item)-unsigned(Red)], .01f, 0, 16);
+            else step(next.position[unsigned(item)-unsigned(X)], .02f, -1e6f, 1e6f);
+        }
+        if (!next.Valid()) next = initial;
+        lighting.preview[index] = next;
+        if (!finish) return;
+        m_drag = {};
+        lighting.preview.Clear();
+        if (next != initial) commands.RunNative(*this, "scene.setLight", Scene::SerializeLight(next));
+    }
+
     auto Controller::PostPreview() const -> const Scene::PostProcessing&
     {
         return m_drag.action == Action::PostControl ? post.preview : Document().Document().postProcessing;
@@ -374,6 +467,11 @@ namespace NGIN::Editor
         if (Dragging())
         {
             const bool cancel = pressed(Key::Escape) || !input.focused || input.captureLost;
+            if (m_drag.action == Action::LightControl)
+            {
+                LightSlide(!held, cancel);
+                return true;
+            }
             if (m_drag.action == Action::PostControl)
             {
                 PostSlide(!held, cancel);
@@ -465,7 +563,7 @@ namespace NGIN::Editor
             }
             return true;
         }
-        if ((studio.mesh || post.open) && !Playing() && Showing(Panel::Inspector) && pressed(Key::Escape))
+        if ((studio.mesh || post.open || lighting.open) && !Playing() && Showing(Panel::Inspector) && pressed(Key::Escape))
         {
             Invoke(Action::Author);
             return true;
@@ -565,6 +663,11 @@ namespace NGIN::Editor
             Reflow();
         }
         if (click && DoubleClick(hit, input)) return true;
+        if (hit.action == Action::LightControl && hit.enabled && click)
+        {
+            LightInput(hit, held);
+            return true;
+        }
         if (hit.action == Action::PostControl && hit.enabled && (click || pressed(Key::MouseRight)))
         {
             PostInput(hit, held, !click);

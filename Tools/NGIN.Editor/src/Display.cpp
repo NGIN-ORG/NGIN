@@ -466,6 +466,8 @@ namespace NGIN::Editor
             app.Resize(Width, Height);
             if (options.postPanel && !app.commands.Run(app, "inspector.postProcessing"))
                 throw std::runtime_error(app.message);
+            if (options.lightsPanel && !app.commands.Run(app, "inspector.lights"))
+                throw std::runtime_error(app.message);
             if (!options.assetPage.empty())
             {
                 app.Invoke(Action::Author, options.assetPage == "material" ? 1 : options.assetPage == "graph" ? 2 : 3);

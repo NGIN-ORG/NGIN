@@ -13,6 +13,57 @@ namespace JSON = NGIN::Serialization::JSON;
 
 namespace
 {
+    void LightInspector(Controller& app)
+    {
+        using Platform::Key;
+        app.Resize(1408,900);
+        if (!app.commands.Run(app, "inspector.lights")) throw std::runtime_error(app.message);
+        Platform::InputFrame input;
+        input.focused = true;
+        const auto move = [&](LightItem item, int delta, bool held) {
+            for (const auto& c : app.controls)
+                if (c.action == Action::LightControl && c.enabled && c.id == UInt64(item))
+                {
+                    input.MoveTo(float(c.box.x + c.box.width*.5 + delta), float(c.box.y + 14));
+                    input.Set(Key::MouseLeft,held);
+                    app.Update(input,0);
+                    input.BeginFrame();
+                    return;
+                }
+            throw std::runtime_error("Missing native lighting control");
+        };
+        move(LightItem::Add,0,true);
+        move(LightItem::Enabled,0,false);
+        const auto revision = app.Document().Revision();
+        move(LightItem::Intensity,0,true);
+        move(LightItem::Intensity,50,true);
+        if (app.LightPreview()[0].intensity != 1.5f || app.Document().Document().lights[0].intensity != 1)
+            throw std::runtime_error("Drag affected scene before release");
+        input.Set(Key::Escape,true);
+        move(LightItem::Intensity,50,false);
+        input.Set(Key::Escape,false);
+        if (app.LightPreview()[0].intensity != 1 || app.Document().Revision() != revision)
+            throw std::runtime_error("Cancel changed light history");
+        move(LightItem::Intensity,0,true);
+        move(LightItem::Intensity,50,true);
+        move(LightItem::Intensity,50,false);
+        if (app.Document().Revision() != revision+1 || app.LightPreview()[0].intensity != 1.5f)
+            throw std::runtime_error("Light drag didn't commit exactly one edit");
+        move(LightItem::Switch,0,true);
+        move(LightItem::Switch,0,false);
+        if (app.LightPreview()[0].enabled) throw std::runtime_error("Circuit switch did not disable light");
+        move(LightItem::Add,0,true);
+        move(LightItem::Add,0,false);
+        move(LightItem::Switch,0,true);
+        move(LightItem::Switch,0,false);
+        if (app.LightPreview().size() != 2 || app.LightPreview()[0].enabled || app.LightPreview()[1].enabled)
+            throw std::runtime_error("A mixed circuit should switch off first");
+        for (int i=0; i<5; ++i) app.Invoke(Action::Undo);
+        app.Invoke(Action::Author);
+        if (app.lighting.open || !app.LightPreview().empty() || app.Document().Dirty())
+            throw std::runtime_error("Native light undo left changes");
+    }
+
     void PostInspector(Controller& app)
     {
         using Platform::Key;
@@ -203,6 +254,7 @@ try
     press(Platform::Key::Z,true);
 
     PostInspector(app);
+    LightInspector(app);
 
     // Use the existing supervised child fixture. Only the trusted host supplies executable and root.
     namespace fs = std::filesystem;

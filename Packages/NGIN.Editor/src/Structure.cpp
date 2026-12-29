@@ -49,8 +49,25 @@ namespace NGIN::Editor
         return {};
     }
 
+    auto Session::SetLights(Containers::Vector<Scene::Light> lights) -> Result
+    {
+        if (Editing() || Path().IsEmpty()) return Error("Lighting requires an open, idle scene");
+        if (!Scene::ValidLights({lights.data(), lights.Size()})) return Error("Invalid or duplicate light");
+        if (std::ranges::equal(m_document.lights, lights)) return {};
+        Change change;
+        change.lights = std::make_unique<Containers::Vector<Scene::Light>>(std::move(m_document.lights));
+        m_document.lights = std::move(lights);
+        Record(std::move(change));
+        return {};
+    }
+
     auto Session::Replay(Change& change, bool forward) -> Result
     {
+        if (change.lights)
+        {
+            std::swap(m_document.lights, *change.lights);
+            return {};
+        }
         if (change.postProcessing)
         {
             std::swap(m_document.postProcessing, *change.postProcessing);

@@ -374,6 +374,7 @@ namespace NGIN::Editor
         previewLit = previewAvailable = flying = false;
         supportsWeather = false;
         supportsPostProcessing = freezeExposure = false;
+        supportsLights = supportsSurfaceGI = false;
         postDebug = 0;
         previewWeather = {};
         supportsStreamLighting = supportsSunViews = false;
@@ -395,6 +396,7 @@ namespace NGIN::Editor
         m_search = Panel::Count;
         inspectorOffset = 0;
         post = {};
+        lighting = {};
         tintOwner = 0;
         asset = 0;
         studio = {};
@@ -961,6 +963,7 @@ namespace NGIN::Editor
             if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) PaintLandscape(false, true);
             if (m_drag.action == Action::TileBrush) PaintTiles(false, true);
             if (m_drag.action == Action::PostControl) PostSlide(false, true);
+            if (m_drag.action == Action::LightControl) LightSlide(false, true);
             if (host) { desktop.ReturnWindow(host); UseWindow(0); }
             else Invoke(Action::Close);
             return;

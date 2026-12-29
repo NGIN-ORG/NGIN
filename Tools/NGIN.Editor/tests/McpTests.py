@@ -259,6 +259,17 @@ EDITS = {"edits": [{"id": HIGH, "translate": [1, 0, 0], "space": "local"},
 
 def edit(client, peer):
     tools = reads(client)
+    position = tools["scene.setLight"]["inputSchema"]["properties"]["position"]
+    check(position["minItems"] == position["maxItems"] == 3 and position["items"]["type"] == "number",
+          "Light vector schema differs from editor")
+    client.write("scene.setLight", {"id": 8, "position": [1, 2]}, fail=True)
+    client.write("scene.setLight", {"id": 8, "position": [1, 2, 3], "intensity": 0, "circuit": 2})
+    peer.write("scene.setCircuit", {"circuit": 2, "enabled": False})
+    light = client.call("scene.lights")["result"]["lights"][0]
+    check(light["id"] == 8 and light["intensity"] == 0 and not light["enabled"], "Light edit did not propagate")
+    peer.write("scene.undo")
+    client.write("scene.undo")
+    check(peer.call("scene.lights")["result"]["total"] == 0, "Light undo did not propagate")
     check(tools["scene.setPostProcessing"]["inputSchema"]["minProperties"] == 4, "Missing patch requirement")
     check(client.write("scene.setPostProcessing", fail=True)["error"]["code"] == "invalid_arguments",
           "Write context counted as post-processing fields")

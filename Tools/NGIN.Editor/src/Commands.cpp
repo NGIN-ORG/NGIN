@@ -126,11 +126,26 @@ namespace NGIN::Editor
         RegisterSceneCommands(*this);
         RegisterAssetCommands(*this);
         RegisterBoundsExtension(*this);
+        Add({.id="inspector.lights", .label="Lights",
+             .description="Edit local lights, circuits and door switches", .access=Access::Edit,
+             .run=[](Controller& app, const Arguments&) {
+                 app.studio = {};
+                 app.post.open = false;
+                 app.lighting.open = true;
+                 app.inspectorOffset = 0;
+                 app.tintOwner = 0;
+                 app.desktop.Show(Panel::Inspector);
+                 app.Reflow();
+                 return std::string("{}");
+             },
+             .disabled=[](const Controller& app) { return app.camera.orthographic ? "Open a 3D scene first" : ""; },
+             .action=Action::LightInspector});
         Add({.id="inspector.postProcessing", .label="Post processing",
              .description="Inspect scene-wide tone mapping, exposure and effects", .access=Access::Edit,
              .run=[](Controller& app, const Arguments&) {
                  app.studio = {};
                  app.post.open = true;
+                 app.lighting.open = false;
                  app.inspectorOffset = 0;
                  app.tintOwner = 0;
                  app.desktop.Show(Panel::Inspector);
@@ -324,6 +339,7 @@ namespace NGIN::Editor
         switch (action)
         {
         case Action::None: case Action::Count: return nullptr;
+        case Action::LightControl: return Find(LightCommand(LightItem(id)));
         case Action::PostControl:
             return Find(PostItem(id) < PostItem::Exposure ? PostButtons[id].command : "scene.setPostProcessing");
         case Action::Field: case Action::Hue: case Action::Saturation: case Action::Opacity:

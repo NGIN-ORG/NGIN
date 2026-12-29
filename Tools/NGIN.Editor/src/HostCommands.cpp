@@ -394,6 +394,7 @@ namespace NGIN::Editor
             return app.Playing() ? "Stop play first" : "";
         };
         const auto lightingDisabled = [=](const Controller& app) -> std::string {
+            if (app.supportsSurfaceGI && app.previewLit) return app.Playing() ? "Stop play first" : "";
             if (const auto reason = streamDisabled(app); !reason.empty()) return reason;
             return app.supportsStreamLighting ? "" : "This preview has no GI controls";
         };
@@ -410,7 +411,11 @@ namespace NGIN::Editor
                      app.previewLighting = mode;
                      app.previewView = PreviewView::Lit;
                      return lightingState(app);
-                 }, .disabled=lightingDisabled});
+                 }, .disabled=[=](const Controller& app) -> std::string {
+                     if (app.supportsSurfaceGI && mode != PreviewLighting::Surface && mode != PreviewLighting::Direct)
+                         return "This preview supports surface GI and direct-only lighting";
+                     return lightingDisabled(app);
+                 }});
         };
         lighting(PreviewLighting::Ambient, "Ambient sky");
         lighting(PreviewLighting::Surface, "Surface cache");

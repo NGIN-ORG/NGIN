@@ -64,7 +64,7 @@ namespace
                       "Menu and registry disagree about a command");
                 ++rows;
             }
-            Check(rows == (menu == Action::WindowMenu ? PanelCount + 6 : 9), "Missing menu binding");
+            Check(rows == (menu == Action::WindowMenu ? PanelCount + 7 : 9), "Missing menu binding");
             tap(Key::Escape);
         }
         open();

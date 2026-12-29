@@ -53,6 +53,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto SetMesh(Assets::AssetId mesh, const Assets::PackView& pack) -> Result;
         [[nodiscard]] auto SetLandscape(Scene::Landscape landscape) -> Result;
         [[nodiscard]] auto SetPostProcessing(Scene::PostProcessing settings) -> Result;
+        [[nodiscard]] auto SetLights(Containers::Vector<Scene::Light> lights) -> Result;
         [[nodiscard]] auto ValidateAssets(const Assets::PackView& proposed) const -> Result;
 
         [[nodiscard]] auto BeginEdit() -> Result;
@@ -107,6 +108,7 @@ namespace NGIN::Editor
             UInt64 selectionBefore{}, selectionAfter{};
             std::unique_ptr<Scene::Landscape> landscape;
             std::unique_ptr<Scene::PostProcessing> postProcessing;
+            std::unique_ptr<Containers::Vector<Scene::Light>> lights;
         };
 
         struct Node

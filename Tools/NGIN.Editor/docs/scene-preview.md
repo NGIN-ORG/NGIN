@@ -7,6 +7,16 @@ and saving. No preview module is needed to edit a cooked project.
 
 ## Try a provider
 
+After [preparing the After Hours assets](../../../Examples/Engine.AfterHours/tools/README.md),
+run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene AfterHours -Api d3d12`.
+Choose **Window > Lights** to compare direct light and surface GI, open
+the shutter, switch circuits or drag a light parameter. Use **Post FX** to
+grade the image. Save the document with Ctrl+S. The custom provider loads
+the shop from staged materials and meshes. The regular scene pack holds a
+linear 16 × 16 swatch of Rob Tuytel's Metal Plate scan, averaged from the
+2048 × 2048 base color. With **F8** or `-Lightweight` only the transform
+node and editing grid remain available.
+
 Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Meadow -Api d3d12` to
 open [Alder Reach](../../../Examples/Engine.Meadow/README.md). Its
 [provider](../../../Examples/Engine.Meadow/preview/Preview.cpp) shares
@@ -66,7 +76,7 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the host for version 9.
+creating the context. Rebuild all providers with the host for version 10.
 The host sends `PreviewFrame::weather` by value on each draw. A provider
 that implements those controls sets `PreviewProvider::supportsWeather`.
 The [weather commands](../../../docs/guides/ngin-editor-automation.md)
@@ -81,6 +91,14 @@ for [exposure inspection](../../../docs/guides/ngin-editor-automation.md#inspect
 Debug modes 0 through 3 select the normal image, histogram, false color
 and calibration respectively. Providers without this capability leave
 the flag false. The editor can still save the authored settings.
+
+For [live local lights](../../../docs/guides/ngin-editor-commands.md#lights-and-circuits)
+set `PreviewProvider::supportsLights`. The host passes `PreviewFrame::lights`
+including transient drags and `PreviewFrame::objects` including transform-only
+nodes. Both spans expire when the draw returns. A non-streamed provider
+that supports a direct-only comparison sets `supportsSurfaceGI` and
+honors `PreviewLighting::Surface` and `PreviewLighting::Direct`. See the
+[After Hours provider](../../../Examples/Engine.AfterHours/preview/Preview.cpp).
 
 The host supplies a borrowed device, a color target and a rectangle in
 physical pixels with a top-left origin. Submit work on the graphics queue.

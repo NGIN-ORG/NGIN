@@ -344,11 +344,16 @@ namespace NGIN::Editor
             void Inspector(Editor::Rect p)
             {
                 if (app.studio.mesh) { AssetPanel(p); return; }
-                if (app.post.open)
+                if (app.post.open || app.lighting.open)
                 {
-                    Label(p.x+12, p.y+11, p.w-92, "Post processing", White, 14, true);
-                    const auto status = app.previewLit && app.supportsPostProcessing ?
-                        (app.freezeExposure ? "Scene   /   Exposure held" : "Scene   /   Live preview") :
+                    const auto lighting = app.lighting.open;
+                    const auto lights = app.LightPreview();
+                    const auto title = !lighting ? std::string("Post processing") : lights.empty() ? std::string("Lights") :
+                        std::format("{} light  #{}", lights[app.lighting.Index(lights)].spot ? "Spot" : "Point",
+                                    lights[app.lighting.Index(lights)].id);
+                    Label(p.x+12, p.y+11, p.w-92, title, White, 14, true);
+                    const auto status = app.previewLit && (lighting ? app.supportsLights : app.supportsPostProcessing) ?
+                        (!lighting && app.freezeExposure ? "Scene   /   Exposure held" : "Scene   /   Live preview") :
                         app.previewAvailable && !app.previewLit ? "Scene   /   F8 for lit preview" : "Scene   /   Preview unavailable";
                     Label(p.x+12, p.y+33, p.w-24, status, Muted, 12);
                     Box(p.x, p.y+55, p.w, 1, Line);
@@ -800,10 +805,58 @@ namespace NGIN::Editor
                     break;
                 }
                 case Action::PostControl: PostSetting(c,over,ink,accent); break;
+                case Action::LightControl:
+                {
+                    using enum LightItem;
+                    const auto item = LightItem(c.id);
+                    const auto lights = app.LightPreview();
+                    const auto* light = lights.empty() ? nullptr : &lights[app.lighting.Index(lights)];
+                    if (light && IsLightSlider(item))
+                    {
+                        const auto value = LightValue(*light,item);
+                        const auto compact = item >= X && item <= AimZ;
+                        const auto label = LightLabels[c.id];
+                        const auto name = compact ? (item >= Red && item <= Blue ? label.substr(0,1) : label.substr(label.size()-1)) : label;
+                        const auto color = compact ? Axes[(c.id-unsigned(X))%3] : ink;
+                        Box(x,y,a,b,over ? Hover : Rail,2);
+                        Label(x+6,y+5,a-12,name,color,12,true);
+                        Label(x+6,y+5,a-12,item == Circuit ? std::format("{}",light->circuit) :
+                              std::format("{:.{}f}",value,item == Radius ? 3 : 2),c.enabled ? Paper : Dim,12,true,TextAlignment::End);
+                        break;
+                    }
+                    std::string label;
+                    bool active{};
+                    if (item >= Switch)
+                    {
+                        const auto circuit = unsigned(item) - unsigned(Switch);
+                        unsigned count{}, on{};
+                        for (const auto& member : lights)
+                            if (member.circuit == circuit) { ++count; on += member.enabled; }
+                        active = on != 0;
+                        label = std::format("Circuit {}   {}", circuit, !on ? "Off" : on == count ? "On" : "Mix");
+                    }
+                    else if (item == Door)
+                    {
+                        const auto* door = SingleDoor(app.Document().Document());
+                        active = door && door->local(1,3) >= DoorLift(*door)*.5f;
+                        label = active ? "Close door" : "Open door";
+                    }
+                    else
+                    {
+                        label = LightLabels[c.id];
+                        active = (item == Surface && app.previewLighting == PreviewLighting::Surface) ||
+                                 (item == Direct && app.previewLighting == PreviewLighting::Direct) ||
+                                 (light && ((item == Enabled && light->enabled) || (item == Spot && light->spot) ||
+                                            (item == Shadow && light->shadow)));
+                    }
+                    Box(x,y,a,b,active ? Selected : (over ? Hover : Rail),2);
+                    caption(label,active ? accent : ink,12);
+                    break;
+                }
                 case Action::Author:
                 {
                     constexpr std::string_view names[]{"Object","Material","Graph","Mesh"};
-                    const auto active = !app.post.open && UInt64(app.studio.page) == c.id;
+                    const auto active = !app.post.open && !app.lighting.open && UInt64(app.studio.page) == c.id;
                     Box(x,y,a,b,active ? Selected : (over ? Hover : Rail),2);
                     caption(names[c.id],active ? accent : ink,a < 57 ? 11 : 12);
                     break;
@@ -1277,6 +1330,10 @@ namespace NGIN::Editor
                 switch (hover.action)
                 {
                 case Action::Palette: tip = "Search commands and shortcuts    F1    or    Ctrl Shift P"; break;
+                case Action::LightControl:
+                    tip = IsLightSlider(LightItem(hover.id)) ? "Drag to preview    Release to apply    Esc to cancel" :
+                        "Switch lights individually or as a circuit    Ctrl Z to undo scene changes";
+                    break;
                 case Action::PostControl:
                     tip = PostItem(hover.id) >= PostItem::Exposure ?
                         "Drag to preview    Release to apply    Esc to cancel    Right-click to reset" : PostButtons[hover.id].hint;
@@ -1548,8 +1605,8 @@ namespace NGIN::Editor
                 Box(x-2, 45, MenuWidth+4, length+4, Pane, 2);
                 if (windows)
                 {
-                    Box(x+8, 49+31*(PanelCount+1), MenuWidth-16, 1, Line);
-                    Box(x+8, 55+31*(PanelCount+4), MenuWidth-16, 1, Line);
+                    Box(x+8, 49+31*(PanelCount+2), MenuWidth-16, 1, Line);
+                    Box(x+8, 55+31*(PanelCount+5), MenuWidth-16, 1, Line);
                 }
                 for (const auto& c : app.controls)
                 {
@@ -1559,7 +1616,8 @@ namespace NGIN::Editor
                     const auto* command = app.commands.Binding(c.action, c.id);
                     if (!command) continue;
                     if (c.action == Action::Show && app.desktop.HostOf(Panel(c.id)) >= 0) Box(x+8,y+13,5,5,Gold,3);
-                    if (c.action == Action::PostInspector && app.post.open && app.Showing(Panel::Inspector))
+                    if (((c.action == Action::PostInspector && app.post.open) ||
+                         (c.action == Action::LightInspector && app.lighting.open)) && app.Showing(Panel::Inspector))
                         Box(x+8,y+13,5,5,Gold,3);
                     const auto keys = command->shortcut.empty() ? 0.f : 90.f;
                     Label(x+21,y+6,MenuWidth-34-keys,command->label,c.enabled ? White : Dim,13);
