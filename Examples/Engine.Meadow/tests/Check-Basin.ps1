@@ -30,6 +30,7 @@ try {
         Basin = @("$out/Terrain.obj")
         Population = @("$out/Terrain.obj", "$out/Canopy.obj")
         Coverage = @("$out/Terrain.obj", "$out/Canopy.obj", "$out/TileStream.obj", 'Synchronization.lib') + $libs
+        Edits = @("$out/Terrain.obj", "$out/Canopy.obj", "$out/TileStream.obj", 'Synchronization.lib') + $libs
         Survey = @("$out/Terrain.obj", "$out/Canopy.obj")
     }
     if ($Film) { $programs['Continuity'] = @() }

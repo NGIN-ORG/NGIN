@@ -4,9 +4,12 @@
 #include <NGIN/Execution/ThreadPoolScheduler.hpp>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <exception>
 #include <limits>
+#include <mutex>
 #include <ranges>
 #include <stdexcept>
 #include <utility>
@@ -164,6 +167,8 @@ namespace Meadow
         std::vector<unsigned> horizon;
         std::vector<TileView> draws;
         std::array<Job, Jobs> jobs{};
+        std::mutex wakeMutex;
+        std::condition_variable wake;
         // Destroy workers first. A completed job publishes its private result
         // with release/acquire. Worker threads never access the resident map.
         NGIN::Execution::ThreadPoolScheduler workers{4, Jobs};
@@ -382,7 +387,7 @@ namespace Meadow
                 job.revision = p.revision;
                 ++stats.pending;
                 stats.peakPending = std::max(stats.peakPending, stats.pending);
-                if (!workers.Execute(NGIN::Execution::WorkItem([&job, tile = p.tile, config = settings,
+                if (!workers.Execute(NGIN::Execution::WorkItem([this, &job, tile = p.tile, config = settings,
                                                                snapshot = recipe]() noexcept {
                         try
                         {
@@ -392,7 +397,11 @@ namespace Meadow
                         {
                             job.failure = std::current_exception();
                         }
-                        job.ready.store(true, std::memory_order_release);
+                        {
+                            std::lock_guard lock(wakeMutex);
+                            job.ready.store(true, std::memory_order_release);
+                        }
+                        wake.notify_one();
                     })))
                     throw std::runtime_error("Landscape queue unavailable");
             }
@@ -496,6 +505,20 @@ namespace Meadow
     auto TileStream::Draws() const -> std::span<const TileView>
     {
         return m_impl->draws;
+    }
+    void TileStream::WaitForPage()
+    {
+        auto& stream = *m_impl;
+        if (!stream.stats.pending)
+            return;
+        // Avoid a full scheduler tick at every upload batch. Keep the
+        // caller's overall settlement deadline effective if a job stalls.
+        std::unique_lock lock(stream.wakeMutex);
+        stream.wake.wait_for(lock, std::chrono::milliseconds(100), [&] {
+            return std::ranges::any_of(stream.jobs, [](const Job& job) {
+                return job.ready.load(std::memory_order_acquire);
+            });
+        });
     }
     auto TileStream::Stats() const -> StreamStats
     {

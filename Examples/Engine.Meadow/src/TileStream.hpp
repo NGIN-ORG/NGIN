@@ -90,6 +90,8 @@ namespace Meadow
         // Wait-free selection. A parent is always retained when children
         // are absent. First arrival and camera cuts may settle explicitly.
         auto Step(std::span<const StreamEye> views, float dt, const Install& install, bool settle) -> bool;
+        // For explicit settlement only. Normal interactive traversal never waits.
+        void WaitForPage();
         auto Draws() const -> std::span<const TileView>;
         auto Stats() const -> StreamStats;
         auto Capacity() const -> unsigned;
