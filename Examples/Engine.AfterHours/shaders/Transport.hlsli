@@ -4,7 +4,10 @@
 #ifndef COMPUTE_TRAVERSAL
 RaytracingAccelerationStructure room : register(t0);
 #define SOFTWARE_SLOT t6
+#define NGIN_INLINE_QUERY
 #endif
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Trace.hlsli"
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
 #include "Software.hlsli"
 struct Hit { float4 normalAndFixture, albedoAndEmission; };
 StructuredBuffer<Hit> hits : register(t1);
@@ -13,7 +16,14 @@ RWTexture2D<float4> cache : register(u3);
 RWTexture2D<float4> specular : register(u4);
 #ifdef REBOUND
 Texture2D<float4> field : register(t5);
+#ifndef SURFACE_GI
 #include "Bounce.hlsli"
+#endif
+#endif
+#ifdef SURFACE_GI
+#define NGIN_PATCH_SLOT t8
+#define NGIN_PATCH_VISIBLE(a,b,d) ClearPath(a,b,d)
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceAtlas.hlsli"
 #endif
 StructuredBuffer<float4> grid : register(t7);
 
@@ -23,18 +33,8 @@ bool Intersect(float3 p,float3 d,bool anyHit,inout float len,out uint primitive)
 #ifdef COMPUTE_TRAVERSAL
     return SoftwareTrace(p,d,c.options.xyz,anyHit,len,primitive);
 #else
-    RayDesc r={p,.002,d,len};
-    RayQuery<RAY_FLAG_NONE> q;
-    q.TraceRayInline(room,anyHit?RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH:RAY_FLAG_NONE,255,r);
-    while(q.Proceed()) {}
-    bool hit=q.CommittedStatus()==COMMITTED_TRIANGLE_HIT;
-    primitive=0;
-    if(hit)
-    {
-        if(anyHit) return true;
-        len=q.CommittedRayT();
-        primitive=q.CommittedPrimitiveIndex();
-    }
+    bool hit=NgQuery(room,p,d,.002,anyHit,len,primitive);
+    if(hit && anyHit) return true;
     // Keep the cart in its local frame. Both paths translate the ray,
     // leaving the 1.5M-triangle shop untouched during motion.
     uint moving;
@@ -109,28 +109,45 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
 #ifdef REBOUND
     // One additional diffuse reflection from the first, immutable solve.
     // Rebuild on every change instead of feeding the previous frame back.
+#ifdef SURFACE_GI
+    float moving=primitive>=uint(c.options.w)?1:0;
+    irradiance+=LookupSurface(at,n,c.upDoor.w,float4(c.options.xyz*moving,moving));
+#else
     irradiance+=Bounce(at,n,c.upDoor.w,c.quality.y!=0,c.quality.w!=0);
+#endif
 #endif
     return irradiance*h.albedoAndEmission.rgb+(reflection?source:0);
 }
 
-// One group per diffuse probe. No screen history, sample jitter or
-// dependence on the camera. Six lobes carry irradiance/pi and distance moments.
-groupshared float4 energy[64];
-groupshared float3 moments[64];
+#ifdef SURFACE_GI
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceSolve.hlsli"
+#else
+float3 TraceProbe(float3 p,float3 d,uint sampleIndex,out float distance,out float inside)
+{
+    return Trace(p,d,distance,false,inside);
+}
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeIntegrate.hlsli"
+#endif
+
 [numthreads(64,1,1)]
 void main(uint3 group : SV_GroupID,uint lane : SV_GroupIndex)
 {
-    if(group.y>=8)
+#ifdef SURFACE_GI
+    uint width,rows;
+    cache.GetDimensions(width,rows);
+#else
+    uint rows=8;
+#endif
+    if(group.y>=rows)
     {
         uint size,height;
         specular.GetDimensions(size,height);
         if(group.x>=size/8) return;
-        uint tile=(group.y-8)/(size/8);
-        uint2 ij=uint2(group.x*8+(lane&7),((group.y-8)%(size/8))*8+lane/8);
+        uint tile=(group.y-rows)/(size/8);
+        uint2 ij=uint2(group.x*8+(lane&7),((group.y-rows)%(size/8))*8+lane/8);
         float2 s=(ij+.5)*(2./size)-1;
         float3 d=float3(s,1-abs(s.x)-abs(s.y));
-        if(d.z<0) d.xy=OctWrap(d.xy);
+        if(d.z<0) d.xy=NgOctWrap(d.xy);
         float distance,inside;
         float3 color=0;
         distance=0;
@@ -138,53 +155,12 @@ void main(uint3 group : SV_GroupID,uint lane : SV_GroupIndex)
         specular[ij+uint2(0,size*tile)]=float4(color,distance);
         return;
     }
+    if(view[0].features.y==0) return;
+#ifdef SURFACE_GI
+    IntegrateSurface(group.xy,lane,uint(view[0].features.y),view[0].options.xyz);
+#else
     bool lab=view[0].quality.y!=0;
     float3 p=FieldOrigin(lab)+FieldStep(lab)*float3(group.x%18,group.y,group.x/18);
-    float4 flux[6];
-    float2 dist[6];
-    float backfaces=0;
-    [unroll] for(int k=0;k<6;k++){flux[k]=0;dist[k]=0;}
-    uint count=uint(view[0].features.y);
-    [loop] for(uint i=lane;i<count;i+=64)
-    {
-        float z=1-2*(i+.5)/count;
-        float a=2.39996323*i;
-        float3 dir=float3(float2(cos(a),sin(a))*sqrt(saturate(1-z*z)),z);
-        float distance,inside;
-        float3 L=Trace(p,dir,distance,false,inside);
-        backfaces+=inside;
-        [unroll] for(int j=0;j<6;j++)
-        {
-            float w=saturate(dir[j/2]*((j&1)?-1:1));
-            flux[j]+=float4(min(L,4),1)*w;
-            dist[j]+=float2(distance,distance*distance)*w;
-        }
-    }
-    [loop] for(int face=0;face<6;face++)
-    {
-        energy[lane]=flux[face];
-        moments[lane]=float3(dist[face],backfaces);
-        GroupMemoryBarrierWithGroupSync();
-        [unroll] for(int stride=32;stride>0;stride>>=1)
-        {
-            if(lane<stride)
-            {
-                energy[lane]+=energy[lane+stride];
-                moments[lane]+=moments[lane+stride];
-            }
-            GroupMemoryBarrierWithGroupSync();
-        }
-        if(lane==0)
-        {
-            float norm=rcp(max(.0001,energy[0].w));
-            uint2 uv=uint2(group.x,group.y*12+face*2);
-            cache[uv]=float4(energy[0].rgb*norm,1);
-            float confidence=1-smoothstep(.57,.84,moments[0].z/max(1,count));
-            float mean=moments[0].x*norm;
-            // Compute variance once per refresh, shared by every receiver.
-            float variance=max(.001,moments[0].y*norm-mean*mean);
-            cache[uv+uint2(0,1)]=float4(variance,confidence,mean,0);
-        }
-        GroupMemoryBarrierWithGroupSync();
-    }
+    IntegrateProbe(group.xy,lane,p,uint(view[0].features.y));
+#endif
 }

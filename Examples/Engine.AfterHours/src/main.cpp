@@ -69,7 +69,9 @@ namespace AfterHours
             Path scene, capture, linear;
             Frame frame;
             Settings settings;
-            bool requireHardware{}, sequence{}, ballPosition{};
+            NGIN::Renderer::Pipeline pipeline{.indirect = NGIN::Renderer::IndirectMode::IrradianceProbes,
+                                              .local = NGIN::Renderer::LocalMode::Clustered};
+            bool sequence{}, ballPosition{};
         };
 
         auto Load(const Path& path) -> S::Document
@@ -131,27 +133,19 @@ namespace AfterHours
                 else if (flag == "--supersample")
                     o.frame.aa = Antialias::Supersample;
                 else if (flag == "--aa")
-                {
-                    const auto mode = next();
-                    if (mode == "off")
-                        o.frame.aa = Antialias::Off;
-                    else if (mode == "spatial")
-                        o.frame.aa = Antialias::Spatial;
-                    else if (mode == "quality")
-                        o.frame.aa = Antialias::Quality;
-                    else if (mode == "ssaa")
-                        o.frame.aa = Antialias::Supersample;
-                    else
-                        throw std::runtime_error("Choose --aa off, spatial, quality or ssaa");
-                }
+                    o.frame.aa = NGIN::Renderer::ParseAntialias(next());
                 else if (flag == "--traversal")
+                    o.pipeline.traversal = NGIN::Renderer::ParseTraversal(next());
+                else if (flag == "--indirect")
+                    o.pipeline.indirect = NGIN::Renderer::ParseIndirect(next());
+                else if (flag == "--local")
                 {
-                    const auto mode = next();
-                    if (mode != "auto" && mode != "compute" && mode != "hardware")
-                        throw std::runtime_error("Choose --traversal auto, compute or hardware");
-                    o.settings.compute = mode == "compute";
-                    o.requireHardware = mode == "hardware";
+                    o.pipeline.local = NGIN::Renderer::ParseLocal(next());
+                    if (o.pipeline.local == NGIN::Renderer::LocalMode::Traced)
+                        throw std::runtime_error("After Hours supports --local clustered or off");
                 }
+                else if (flag == "--patch-size")
+                    o.settings.patchSize = Number(next(), .08f, .5f);
                 else if (flag == "--lab")
                     o.settings.lab = true;
                 else if (flag == "--neutral-ball")
@@ -172,14 +166,9 @@ namespace AfterHours
                 else if (flag == "--tour")
                     o.tour = true;
                 else if (flag == "--shadow-size")
-                {
-                    const auto size = Number(next(), 512u, 2048u);
-                    if (size != 512 && size != 1024 && size != 2048)
-                        throw std::runtime_error("Choose --shadow-size 512, 1024 or 2048");
-                    o.frame.shadowResolution = size;
-                }
+                    o.pipeline.shadowResolution = Number(next(), 512u, 2048u);
                 else if (flag == "--fixed-shadows")
-                    o.frame.softShadows = false;
+                    o.pipeline.softShadows = false;
                 else if (flag == "--linear-probes")
                     o.settings.smoothProbes = false;
                 else if (flag == "--reflection-size")
@@ -190,7 +179,7 @@ namespace AfterHours
                     o.settings.reflectionSize = size;
                 }
                 else if (flag == "--shadows")
-                    o.frame.shadows = Number(next(), 0u, 8u);
+                    o.pipeline.shadowBudget = Number(next(), 0u, 8u);
                 else if (flag == "--bounce")
                     o.frame.bounceLights = Number(next(), 0u, 512u);
                 else if (flag == "--gi")
@@ -233,6 +222,17 @@ namespace AfterHours
                 else
                     throw std::runtime_error("Unknown or incomplete option " + std::string(flag));
             }
+            using namespace NGIN::Renderer;
+            if (!o.frame.rays) o.pipeline.indirect = IndirectMode::Off;
+            if (o.pipeline.indirect == IndirectMode::Off) o.frame.rays = 0;
+            if (o.settings.patchSize && o.pipeline.indirect != IndirectMode::SurfaceCache)
+                throw std::runtime_error("--patch-size needs --indirect surface");
+            o.pipeline.traceReflections = o.settings.reflections = o.frame.reflections;
+            o.settings.indirect = o.pipeline.indirect;
+            o.settings.compute = o.pipeline.traversal == Traversal::Compute;
+            o.frame.shadows = o.pipeline.ShadowSlots();
+            o.frame.shadowResolution = o.pipeline.shadowResolution;
+            o.frame.softShadows = o.pipeline.softShadows;
             o.device.presentation = o.capture.empty() && o.linear.empty();
             if (o.profile && o.device.presentation)
                 throw std::runtime_error("--profile requires a --capture or --linear path");
@@ -478,7 +478,8 @@ namespace AfterHours
                             light.enabled = false;
                     }
                 }
-                frame.lights = active;
+                if (options.pipeline.local != NGIN::Renderer::LocalMode::Off)
+                    frame.lights = active;
                 return frame;
             }
         };
@@ -508,7 +509,9 @@ namespace AfterHours
                       << l.redrawn << " redrawn, " << l.draws << " shadow draws, " << l.triangles
                       << " shadow triangles, " << l.atlasBytes << " atlas bytes, " << l.shadowResolution
                       << " cube size | " << s.bounced << " indirect, " << s.rays << " rays, " << s.peakBounce
-                      << " peak per cell, " << s.clippedCells << " clipped cells, " << rebuilds << " probe updates\n";
+                      << " peak per cell, " << s.clippedCells << " clipped cells, " << rebuilds << " probe updates";
+            if (s.patches) std::cout << " | " << s.patches << " surface patches";
+            std::cout << '\n';
         }
 
         void Capture(G::Device& gpu, const Options& o, Player& player, const Path& directory)
@@ -811,13 +814,15 @@ namespace AfterHours
 #else
         auto gpu = Require(G::Vulkan::CreateDevice(o.device));
 #endif
-        if (o.requireHardware && !gpu->Info().rayQueries)
-            throw std::runtime_error("Requested hardware ray queries are unavailable");
+        const bool hardware = NGIN::Renderer::UseRayQueries(o.pipeline.traversal, gpu->Info().rayQueries);
         std::cout << "After Hours | " << gpu->Info().adapter << " | "
                   << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | "
                   << NGIN::Renderer::ToneName(o.frame.display.post.tone) << " | "
-                  << (o.frame.brute ? "brute force" : "clustered")
-                  << (gpu->Info().rayQueries && !o.settings.compute ? " | ray queries" : " | compute traversal")
+                  << (o.pipeline.local == NGIN::Renderer::LocalMode::Off ? "lights off" :
+                      o.frame.brute ? "brute force" : "clustered")
+                  << (!o.pipeline.NeedsRays() ? " | rays off" : hardware ? " | ray queries" : " | compute traversal")
+                  << (o.settings.indirect == NGIN::Renderer::IndirectMode::SurfaceCache ? " | surface" :
+                      o.frame.rays ? " | probes" : " | GI off")
                   << " | AA " << AaName(o.frame.aa) << " | " << o.frame.bounces << " diffuse passes" << '\n';
         if (o.device.presentation)
             Window(*gpu, o, player, directory);

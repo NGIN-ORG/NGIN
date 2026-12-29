@@ -1,8 +1,10 @@
 #include "Shop.hpp"
+#include <NGIN/Renderer/SurfacePatches.hpp>
 #include "ProbeGrid.hpp"
 #include "Software.hpp"
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 #include <NGIN/Renderer/Transparency.hpp>
+#include <NGIN/Renderer/Reflection.hpp>
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -21,6 +23,8 @@ namespace AfterHours
         using G::BindingType;
         using G::Format;
         using G::Memory;
+        using NGIN::Renderer::IndirectMode;
+        using NGIN::Renderer::SurfacePatches;
 
         template <class T> auto Check(G::Result<T> result) -> T
         {
@@ -107,7 +111,7 @@ namespace AfterHours
             unsigned width, height, outputWidth, outputHeight;
             G::Texture depth, scene, normals, hdr, haze, mirror, mirrorDepth, reduced{};
             Access initial{Access::Undefined};
-            Targets(G::Device& gpu, unsigned w, unsigned h, unsigned outW, unsigned outH)
+            Targets(G::Device& gpu, unsigned w, unsigned h, unsigned outW, unsigned outH, bool reflections)
                 : heap(gpu), width(w), height(h), outputWidth(outW), outputHeight(outH)
             {
                 if (w != outW || h != outH)
@@ -116,7 +120,7 @@ namespace AfterHours
                 scene = heap.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Surface radiance"}));
                 normals = heap.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Normal and roughness"}));
                 hdr = heap.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Linear workshop"}));
-                const unsigned mw = (w + 1) / 2, mh = (h + 1) / 2;
+                const unsigned mw = reflections ? (w + 1) / 2 : 1, mh = reflections ? (h + 1) / 2 : 1;
                 mirror = heap.Keep(gpu.CreateTexture({mw, mh, Format::RGBA16Float, "Window reflection"}));
                 mirrorDepth = heap.Keep(gpu.CreateTexture({mw, mh, Format::D32Float, "Window depth"}));
                 haze = heap.Keep(gpu.CreateTexture({(w + 3) / 4, (h + 3) / 4, Format::RGBA16Float, "Workshop haze"}));
@@ -147,7 +151,7 @@ namespace AfterHours
         constexpr std::array Mist{View, Tex(1), Lamps[0], Lamps[1]};
         constexpr std::array Combine{View, Tex(1), Tex(2), Tex(3), Tex(4), Sampler(5)};
         constexpr std::array Resolve{View, Tex(1), Sampler(2), Post[0], Post[1], Post[2], Post[3]};
-        auto ProbeLayout(bool hardware, bool rebound) -> std::vector<BindingLayout>
+        auto ProbeLayout(bool hardware, bool rebound, bool patches) -> std::vector<BindingLayout>
         {
             std::vector<BindingLayout> result{hardware
                                                   ? BindingLayout{0, BindingType::AccelerationStructure}
@@ -161,6 +165,8 @@ namespace AfterHours
             if (hardware)
                 result.push_back({6, BindingType::ReadBuffer, sizeof(SoftwareWord)});
             result.push_back({7, BindingType::ReadBuffer, sizeof(Row)});
+            if (patches)
+                result.push_back(Tex(8));
             return result;
         }
         constexpr Binding Linear{.filter = G::Filter::Linear};
@@ -214,7 +220,10 @@ namespace AfterHours
         ProbeGrid assignment;
         bool hardware{}, lab{}, scratchReady{};
         unsigned fixedCount{};
-        static constexpr unsigned Columns = 18 * 24;
+        const IndirectMode indirect;
+        const bool reflections, traceEnabled;
+        unsigned columns{18 * 24}, rows{8};
+        G::Texture anchors{};
         const unsigned reflectionSize;
         const bool smoothProbes;
         G::AccelerationStructure room;
@@ -270,24 +279,33 @@ namespace AfterHours
         }
         Impl(G::Device& device, Format format, const std::filesystem::path& directory, Settings settings)
             : gpu(device), hardware(gpu.Info().rayQueries && !settings.compute), lab(settings.lab),
+              indirect(settings.indirect), reflections(settings.reflections),
+              traceEnabled(settings.NeedsRays()),
               reflectionSize(settings.reflectionSize), smoothProbes(settings.smoothProbes)
         {
             if (reflectionSize != 128 && reflectionSize != 256)
                 throw std::invalid_argument("Invalid reflection resolution");
+            const bool patches = indirect == IndirectMode::SurfaceCache;
+            if (settings.patchSize && (!patches || !(settings.patchSize >= .08f && settings.patchSize <= .5f)))
+                throw std::invalid_argument("Surface patch size must be 0.08 to 0.5 m");
+            std::vector<BindingLayout> surface(Surface.begin(), Surface.end());
+            if (patches)
+                surface.push_back(Tex(11));
             post.SetDirectory(directory);
             const auto code = [&](const char* name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
             constexpr auto hdr = Format::RGBA16Float;
             constexpr std::array extra{G::ColorTarget{hdr}};
             shade = Create({.vertex = code("Workshop.vs"),
-                            .fragment = code("Workshop.ps"),
-                            .bindings = Surface,
+                            .fragment = code(patches ? "PatchShade.ps" : "Workshop.ps"),
+                            .bindings = surface,
                             .colorFormat = hdr,
                             .label = "Shop materials",
                             .depth = G::DepthMode::GreaterEqual,
                             .additionalColors = extra});
-            mirror = Create({.vertex = code("Mirror.vs"),
-                             .fragment = code("Mirror.ps"),
-                             .bindings = Surface,
+            if (reflections)
+                mirror = Create({.vertex = code("Mirror.vs"),
+                             .fragment = code(patches ? "PatchMirror.ps" : "Mirror.ps"),
+                             .bindings = surface,
                              .colorFormat = hdr,
                              .label = "Reflected workshop",
                              .depth = G::DepthMode::GreaterEqual});
@@ -322,12 +340,14 @@ namespace AfterHours
                               .label = "After Hours"});
             for (auto& s : slots)
             {
-                s.gridUpload =
-                    heap.Keep(gpu.CreateBuffer({sizeof(ProbeGrid::Packet), Memory::Upload, "Probe lights upload"}));
+                if (traceEnabled)
+                    s.gridUpload =
+                        heap.Keep(gpu.CreateBuffer({sizeof(ProbeGrid::Packet), Memory::Upload, "Probe lights upload"}));
                 s.upload = heap.Keep(gpu.CreateBuffer({sizeof(Camera), Memory::Upload, "View upload"}));
                 s.packet = heap.Keep(gpu.CreateBuffer({sizeof(Camera), Memory::Device, "View"}));
             }
-            grid = heap.Keep(gpu.CreateBuffer({sizeof(ProbeGrid::Packet), Memory::Device, "Probe lights"}));
+            if (traceEnabled)
+                grid = heap.Keep(gpu.CreateBuffer({sizeof(ProbeGrid::Packet), Memory::Device, "Probe lights"}));
             Shop shop(directory, settings);
             stats.triangles = unsigned(shop.indices.size() / 3);
             opaque = std::move(shop.opaque);
@@ -351,20 +371,67 @@ namespace AfterHours
             full = upload(tri, Access::IndexRead);
             vertices = upload(shop.vertices, Access::VertexRead);
             indices = upload(shop.indices, Access::IndexRead);
-            field = heap.Keep(gpu.CreateTexture({Columns, 96, Format::RGBA32Float, "Irradiance and moments", true}));
-            first = heap.Keep(gpu.CreateTexture({Columns, 96, Format::RGBA32Float, "First diffuse bounce", true}));
-            captures = heap.Keep(gpu.CreateTexture(
-                {reflectionSize, 27 * reflectionSize, Format::RGBA32Float, "Shop reflections", true}));
-            raw = heap.Keep(gpu.CreateTexture(
-                {reflectionSize, 9 * reflectionSize, Format::RGBA32Float, "Unfiltered radiance", true}));
-            constexpr std::array blur{Tex(0), BindingLayout{1, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
-            filter = Create({.compute = code("Filter.cs"), .bindings = blur, .label = "Reflection filter"});
-            probes = Create({.compute = code(hardware ? "Probes.ray.cs" : "Traverse.cs"),
-                             .bindings = ProbeLayout(hardware, false),
-                             .label = "Workshop probes"});
-            rebound = Create({.compute = code(hardware ? "Rebound.ray.cs" : "ReboundSoft.cs"),
-                              .bindings = ProbeLayout(hardware, true),
-                              .label = "Second diffuse bounce"});
+            // The direct-only path needs valid descriptor bindings, but no
+            // ray geometry, transport pipelines or full-size atlas storage.
+            if (!traceEnabled)
+            {
+                field = captures = materials.front().front().front();
+                Check(gpu.Wait(Check(gpu.Submit(Check(cmd.Close())))));
+                return;
+            }
+            if (patches)
+            {
+                const auto spacing = settings.patchSize ? settings.patchSize : (lab ? .08f : .16f);
+                const auto layout = SurfacePatches::Build(shop.triangles, shop.cartTriangles, spacing,
+                                                          [&](std::size_t i) { return XYZ(shop.hits[i].normalAndFixture); });
+                stats.patches = layout.count;
+                columns = SurfacePatches::Width;
+                rows = (layout.count + columns - 1) / columns;
+                anchors = heap.Keep(gpu.CreateTexture({columns, unsigned(layout.records.size() / columns),
+                                                       Format::RGBA32Float, "Surface anchors"}));
+                auto bytes = std::as_bytes(std::span(layout.records));
+                auto transfer = scratch.Keep(gpu.CreateBuffer({bytes.size(), Memory::Upload, "Surface anchors"}));
+                Check(gpu.Write(transfer, 0, bytes));
+                Check(cmd.Barrier(anchors, Access::Undefined, Access::CopyDest));
+                Check(cmd.CopyTexture(anchors, transfer, columns * sizeof(Row), true));
+                Check(cmd.Barrier(anchors, Access::CopyDest, Access::ComputeRead));
+            }
+            const auto createField = [&](const char* label) {
+                const auto w = indirect == IndirectMode::Off ? 1u : patches ? columns * 2 : columns;
+                const auto h = indirect == IndirectMode::Off ? 1u : patches ? rows : 96u;
+                return heap.Keep(gpu.CreateTexture({w, h, Format::RGBA32Float, label, true}));
+            };
+            field = createField(patches ? "Surface irradiance" : "Irradiance and moments");
+            if (indirect != IndirectMode::Off)
+                first = createField("First diffuse bounce");
+            if (reflections)
+            {
+                captures = heap.Keep(gpu.CreateTexture(
+                    {reflectionSize, 27 * reflectionSize, Format::RGBA32Float, "Shop reflections", true}));
+                raw = heap.Keep(gpu.CreateTexture(
+                    {reflectionSize, 9 * reflectionSize, Format::RGBA32Float, "Unfiltered radiance", true}));
+                constexpr std::array blur{Tex(0), BindingLayout{1, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
+                filter = Create({.compute = code("Filter.cs"), .bindings = blur, .label = "Reflection filter"});
+            }
+            else
+            {
+                captures = materials.front().front().front();
+                raw = heap.Keep(gpu.CreateTexture({1, 1, Format::RGBA32Float, "Unused capture output", true}));
+            }
+            auto primary = hardware ? "Probes.ray.cs" : "Traverse.cs";
+            auto secondary = hardware ? "Rebound.ray.cs" : "ReboundSoft.cs";
+            if (patches)
+            {
+                primary = hardware ? "PatchTrace.ray.cs" : "PatchTrace.cs";
+                secondary = hardware ? "PatchRebound.ray.cs" : "PatchRebound.cs";
+            }
+            probes = Create({.compute = code(primary),
+                             .bindings = ProbeLayout(hardware, false, patches),
+                             .label = patches ? "Workshop surface cache" : "Workshop probes"});
+            if (indirect != IndirectMode::Off)
+                rebound = Create({.compute = code(secondary),
+                                  .bindings = ProbeLayout(hardware, true, patches),
+                                  .label = "Second diffuse bounce"});
             hits = upload(shop.hits, Access::ComputeRead);
             fixedCount = unsigned(shop.triangles.size() / 3);
             if (hardware)
@@ -378,33 +445,34 @@ namespace AfterHours
         auto Render(const Frame& f, G::Texture target, unsigned width, unsigned height, G::Rect r, Access before,
                     G::Buffer readback, unsigned pitch, bool present, G::Buffer linear) -> Stats
         {
-            const auto internal = [&](unsigned size) {
-                if (f.aa == Antialias::Quality)
-                    return size + size / 2;
-                return f.aa == Antialias::Supersample ? size * 2 : size;
-            };
-            const unsigned w = internal(r.width), h = internal(r.height);
+            const unsigned w = NGIN::Renderer::RenderSize(r.width, f.aa);
+            const unsigned h = NGIN::Renderer::RenderSize(r.height, f.aa);
             const bool supersample = w != r.width || h != r.height;
             if (!targets || targets->width != w || targets->height != h || targets->outputWidth != r.width ||
                 targets->outputHeight != r.height)
-                targets = std::make_unique<Targets>(gpu, w, h, r.width, r.height);
+                targets = std::make_unique<Targets>(gpu, w, h, r.width, r.height, reflections);
             auto& rt = *targets;
             auto& s = slots[next];
             if (s.last.value)
                 Check(gpu.Wait(s.last));
             Check(gpu.Collect());
-            const bool changed = assignment.Update(f.lights, f.rays || f.reflections ? f.bounceLights : 0u);
+            const auto rays = indirect == IndirectMode::Off ? 0u : f.rays;
+            const bool glossy = reflections && f.reflections;
+            const bool patches = indirect == IndirectMode::SurfaceCache;
+            const bool changed = traceEnabled && assignment.Update(f.lights, rays || glossy ? f.bounceLights : 0u);
             Camera c = MakeCamera(f, width, height, r, lab, fixedCount, unsigned(assignment.active.size()));
             // Fixed for the renderer lifetime, like the reflection atlas.
             c.quality[3] = float(smoothProbes);
+            c.features[1] = float(rays);
+            c.features[3] = float(glossy);
             const auto submit = [&](G::CommandRecorder& cmd) { return Check(gpu.Submit(Check(cmd.Close()))); };
             auto record = [&](const char* name) { return Check(gpu.Record(G::Queue::Graphics, name)); };
             auto shadows = record("Local shadows");
             Check(gpu.Write(s.upload, 0, std::as_bytes(std::span(&c, 1))));
             Check(shadows.Barrier(s.packet, s.last.value ? Access::VertexRead : Access::Undefined, Access::CopyDest));
             Check(shadows.CopyBuffer(s.upload, 0, s.packet, 0, sizeof(c)));
-            stats.rebuilt = changed || !ready || !last.SameCache(c);
-            if (!ready || changed)
+            stats.rebuilt = traceEnabled && (changed || !ready || !last.SameCache(c));
+            if (traceEnabled && (!ready || changed))
             {
                 auto bytes = std::as_bytes(std::span(&assignment.packet, 1));
                 Check(gpu.Write(s.gridUpload, 0, bytes));
@@ -419,18 +487,19 @@ namespace AfterHours
                                        c.rightAspect[3], f.shadowResolution, f.softShadows},
                                       next, f.shadows, f.shutter, f.brute, XYZ(c.options));
             stats.local = b.stats;
-            stats.bounced = f.rays ? assignment.used : 0;
+            stats.bounced = rays ? assignment.used : 0;
             stats.peakBounce = assignment.peak;
             stats.clippedCells = assignment.clipped;
             stats.rays = unsigned(c.features[1]);
             submit(shadows);
             if (stats.rebuilt)
             {
-                auto trace = record("Probe refresh");
-                for (auto image : {field, captures})
-                    Check(trace.Barrier(image, ready ? Access::FragmentRead : Access::Undefined, Access::ComputeWrite));
+                auto trace = record(patches ? "Surface refresh" : "Probe refresh");
+                if (patches && ready)
+                    Check(trace.Barrier(anchors, Access::FragmentRead, Access::ComputeRead));
+                Check(trace.Barrier(field, ready ? Access::FragmentRead : Access::Undefined, Access::ComputeWrite));
                 Check(trace.Barrier(raw, ready ? Access::ComputeRead : Access::Undefined, Access::ComputeWrite));
-                const auto solve = [&](G::Texture output, bool second, bool glossy) {
+                const auto solve = [&](G::Texture output, bool second, bool withCapture) {
                     std::vector<Binding> inputs{hardware ? Binding{room} : Binding{software}, Binding{hits},
                                                 Binding{s.packet}, Binding{output}, Binding{raw}};
                     if (second)
@@ -438,10 +507,12 @@ namespace AfterHours
                     if (hardware)
                         inputs.push_back(Binding{software});
                     inputs.push_back(Binding{grid});
+                    if (patches)
+                        inputs.push_back(Binding{anchors});
                     Check(trace.Bind(second ? rebound : probes, inputs));
-                    Check(trace.Dispatch(Columns, glossy ? 8 + (reflectionSize / 8) * 9 : 8));
+                    Check(trace.Dispatch(columns, withCapture ? rows + (reflectionSize / 8) * 9 : rows));
                 };
-                const bool twice = f.bounces == 2 && f.rays;
+                const bool twice = f.bounces == 2 && rays;
                 if (twice)
                 {
                     Check(trace.Barrier(first, scratchReady ? Access::ComputeRead : Access::Undefined,
@@ -450,12 +521,21 @@ namespace AfterHours
                     Check(trace.Barrier(first, Access::ComputeWrite, Access::ComputeRead));
                     scratchReady = true;
                 }
-                solve(field, twice, true);
+                solve(field, twice, glossy);
                 Check(trace.Barrier(raw, Access::ComputeWrite, Access::ComputeRead));
-                Check(trace.Bind(filter, std::array{Binding{raw}, Binding{captures}}));
-                Check(trace.Dispatch(reflectionSize / 8, (reflectionSize / 8) * 9));
-                for (auto image : {field, captures})
-                    Check(trace.Barrier(image, Access::ComputeWrite, Access::FragmentRead));
+                if (reflections)
+                {
+                    Check(trace.Barrier(captures, ready ? Access::FragmentRead : Access::Undefined, Access::ComputeWrite));
+                    if (glossy)
+                    {
+                        Check(trace.Bind(filter, std::array{Binding{raw}, Binding{captures}}));
+                        Check(trace.Dispatch(reflectionSize / 8, (reflectionSize / 8) * 9));
+                    }
+                    Check(trace.Barrier(captures, Access::ComputeWrite, Access::FragmentRead));
+                }
+                if (patches)
+                    Check(trace.Barrier(anchors, Access::ComputeRead, Access::FragmentRead));
+                Check(trace.Barrier(field, Access::ComputeWrite, Access::FragmentRead));
                 Check(trace.Barrier(s.packet, Access::ComputeRead, Access::VertexRead));
                 submit(trace);
                 last = c;
@@ -475,8 +555,9 @@ namespace AfterHours
             const auto surfaces = [&](G::CommandRecorder& cmd, G::Pipeline pipeline) {
                 for (auto& batch : opaque)
                 {
-                    Check(cmd.Bind(pipeline, std::array{packet, mesh, map(batch, 0), map(batch, 1), map(batch, 2),
-                                                        Repeat, Binding{field}, environment, Linear, lights, atlas}));
+                    const std::array inputs{packet, mesh, map(batch, 0), map(batch, 1), map(batch, 2),
+                                            Repeat, Binding{field}, environment, Linear, lights, atlas, Binding{anchors}};
+                    Check(cmd.Bind(pipeline, std::span(inputs).first(Surface.size() + unsigned(patches))));
                     Check(cmd.DrawIndexed({batch.count, 1, batch.first, 0, 0}));
                     ++stats.draws;
                 }
@@ -491,17 +572,15 @@ namespace AfterHours
             const float edge = c.forwardTan[0] + c.forwardTan[3] * (std::abs(c.rightAspect[0]) * c.rightAspect[3] +
                                                                     std::abs(c.upDoor[0]));
             auto reflection = record("Window reflection");
-            Check(reflection.Barrier(rt.mirror, rt.initial, Access::ColorAttachment));
-            Check(reflection.Barrier(rt.mirrorDepth, rt.initial, Access::DepthWrite));
-            Check(reflection.BeginAttachments(std::array{G::ColorAttachment{rt.mirror}}, {rt.mirrorDepth, 0}));
-            if (f.glass && f.reflections && edge > 0 && f.eye[0] < 4.42f)
-            {
-                Check(reflection.SetIndexBuffer(indices));
-                surfaces(reflection, mirror);
-            }
-            Check(reflection.EndRendering());
-            Check(reflection.Barrier(rt.mirror, Access::ColorAttachment, Access::FragmentRead));
-            Check(reflection.Barrier(rt.mirrorDepth, Access::DepthWrite, Access::FragmentRead));
+            Check(NGIN::Renderer::PlanarReflection(reflection, rt.mirror, rt.mirrorDepth, rt.initial,
+                [&]() -> G::Result<void> {
+                    if (f.glass && glossy && edge > 0 && f.eye[0] < 4.42f)
+                    {
+                        Check(reflection.SetIndexBuffer(indices));
+                        surfaces(reflection, mirror);
+                    }
+                    return {};
+                }));
             submit(reflection);
             auto window = record("Sorted glass");
             if (f.glass)

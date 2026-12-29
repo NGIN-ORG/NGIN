@@ -1,3 +1,5 @@
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
+
 // Weathering follows strata in metres. The projection uses a different
 // horizontal axis on the return faces of a cliff to avoid vertical streaks.
 void Outcrop(inout float3 base,inout float3 normal,float3 pos,float3 dx,float3 dy,float footprint)
@@ -70,9 +72,9 @@ float4 River(Pixel p,float3 eye,float distance)
     {
         float2 uv=p.position.xy/p.viewport + float2(n.x,n.z)*float2(.048,.15);
         float4 mirror=reflectionMap.SampleLevel(clampLinear,uv,0);
-        spec=spec*(1-mirror.a)+mirror.rgb;
+        spec=NgPlanar(spec,mirror);
     }
-    float fresnel=.022+.978*pow(1-saturate(dot(n,eye)),5);
+    float fresnel=NgFresnel(dot(n,eye),.022,1);
     float3 transmit=exp(-depth*float3(1.8,.78,.62)/max(.37,eye.y));
     float3 gravel=float3(.22,.19,.108)*(.49+.76*Noise(flow*5.1+ripples));
     float3 indirect=AmbientSky()*.62+SunlightColor()*visibility*saturate(dot(n,Sun));

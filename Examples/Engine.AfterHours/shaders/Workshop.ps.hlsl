@@ -1,4 +1,9 @@
 #include "Material.hlsli"
+#ifdef SURFACE_GI
+#define NGIN_PATCH_SLOT t11
+#define NGIN_PATCH_VISIBLE(a,b,d) ClearPath(a,b,d)
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceAtlas.hlsli"
+#endif
 struct Result
 {
     float4 color : SV_Target0;
@@ -28,7 +33,15 @@ Result main(Surface p)
     if(abs(p.pos.z+3.45)<.0002) receiver.z=p.eye.z>-3.45?-3.449:-3.451;
     if(p.light.w==3) receiver.z=p.eye.z>-3.45?-3.41:-3.49;
     float3 direct=LocalLighting(receiver,n,geom,p.eye.xyz,base,rough,arm.b);
-    float3 irradiance=Bounce(receiver,n,p.eye.w,p.light.w==4,p.smoothProbes!=0);
+    float3 irradiance=0;
+    [branch] if(p.smoothProbes!=2)
+    {
+#ifdef SURFACE_GI
+        irradiance=LookupSurface(receiver,geom,p.eye.w,p.patchMotion);
+#else
+        irradiance=Bounce(receiver,n,p.eye.w,p.light.w==4,p.smoothProbes!=0);
+#endif
+    }
     float3 f0=lerp(.04,base,arm.b);
     float3 grazing=max(1-rough,f0);
     float3 spec=f0+(grazing-f0)*pow(1-saturate(dot(n,v)),5);

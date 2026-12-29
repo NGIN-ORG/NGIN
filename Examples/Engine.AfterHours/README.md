@@ -8,6 +8,23 @@ lighting passes. [M8.9.2](../../docs/journal/m892.md) examines shadow
 resolution and visible probe boundaries. The example uses its own player and a native
 [preview provider](preview/Preview.cpp). Neither runtime depends on the editor.
 
+## Choose the rendering passes
+
+The [M8.10 guide](../../docs/guides/ngin-render-pipeline.md) covers the common
+renderer settings and the combined review kit. The numbered launchers below
+refer to the earlier standalone M8.9.2 kit.
+
+Irradiance probes remain the default. Try the same frame with the
+[geometry-based surface cache](../../Packages/NGIN.Renderer.Lighting/SurfacePatches.md)
+by adding `--indirect surface`. It can resolve small patches of colour on
+a floor, at the cost of more work when geometry or lighting changes.
+`--patch-size` accepts 0.08 to 0.50 metres in surface mode. The workshop
+defaults to 0.16 and the lab to 0.08. `--gi cached` and `--gi reference`
+control the sample count on either provider. `--indirect off` or `--gi off`
+disables both diffuse solves. Add `--no-reflections` to skip ray geometry.
+`--local off` removes local lights independently of the GI selection.
+The default is `--local clustered`.
+
 ## Walk through the shop
 
 In the Windows kit, extract everything to a writable folder and run

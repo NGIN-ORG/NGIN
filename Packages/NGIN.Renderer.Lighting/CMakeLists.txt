@@ -27,6 +27,10 @@ if(NGIN_LIGHTING_BUILD_TESTS)
     target_include_directories(NGINLightingTests PRIVATE src)
     add_test(NAME Lighting.Clusters COMMAND NGINLightingTests)
 
+    add_executable(NGINSurfaceTests tests/SurfaceTests.cpp)
+    target_link_libraries(NGINSurfaceTests PRIVATE NGIN::Renderer::Lighting)
+    add_test(NAME Lighting.SurfacePatches COMMAND NGINSurfaceTests)
+
     foreach(backend IN ITEMS D3D12 Vulkan)
         string(TOUPPER "${backend}" name)
         option(NGIN_LIGHTING_TEST_${name} "Run offscreen shadow and shading tests on ${backend}" OFF)

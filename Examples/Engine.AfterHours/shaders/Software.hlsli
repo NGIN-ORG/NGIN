@@ -23,12 +23,7 @@ bool SoftwareTrace(float3 p,float3 d,float3 cartTranslation,bool anyHit,inout fl
         if(at==end.x) p-=cartTranslation;
         uint4 lo=software[at],hi=software[at+1];
         // A little padding for grazing hits and zero-thickness boxes.
-        float3 a=(asfloat(lo.xyz)-p-.00001)*inv;
-        float3 b=(asfloat(hi.xyz)-p+.00001)*inv;
-        float3 nearT=min(a,b),farT=max(a,b);
-        float enter=max(max(nearT.x,nearT.y),max(nearT.z,.002));
-        float leave=min(min(farT.x,farT.y),min(farT.z,len));
-        if(enter>leave)
+        if(!NgHitBox(asfloat(lo.xyz)-p-.00001,asfloat(hi.xyz)-p+.00001,inv,.002,len))
         {
             at=hi.w;
             continue;
@@ -43,14 +38,10 @@ bool SoftwareTrace(float3 p,float3 d,float3 cartTranslation,bool anyHit,inout fl
             uint4 v=software[j];
             float3 e1=asfloat(software[j+1].xyz);
             float3 e2=asfloat(software[j+2].xyz);
-            float3 h=cross(d,e2);
-            float det=dot(e1,h);
-            if(abs(det)<1e-14) continue;
-            float3 s=p-asfloat(v.xyz);
-            float3 q=cross(s,e1);
-            float3 hit=float3(dot(s,h),dot(d,q),dot(e2,q))/det;
-            if(min(hit.x,hit.y)<-1e-6 || hit.x+hit.y>1.000001 || hit.z<.002 || hit.z>len) continue;
-            len=hit.z;
+            float distance;
+            if(!NgHitTriangle(p,d,asfloat(v.xyz),e1,e2,1e-14,1e-6,distance) ||
+               distance<.002 || distance>len) continue;
+            len=distance;
             primitive=v.w;
             if(anyHit) return true;
         }

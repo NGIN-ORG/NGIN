@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -105,6 +106,38 @@ def main():
         report['floor'] = dict(red=r.tolist(), neutral=n.tolist(), moved=floor(relocated).tolist())
         check(r.min() > 0 and n.min() > 0 and r[0] / r[1] > n[0] / n[1] + .1,
               'No reflected colour change on the white floor')
+        # Keep the camera and ray budget fixed when switching providers.
+        # The surface cache follows geometry, including the translated sphere.
+        def patches(name):
+            count = re.search(r'(\d+) surface patches', report['cases'][name]['stats'])
+            return int(count.group(1)) if count else 0
+        surface = '--indirect surface'
+        booth = capture('surfaceShop', '--shot 0 ' + surface)
+        check(patches('surfaceShop') > 0 and not patches('cached'), 'Incorrect cache allocation')
+        check(booth.mean() > direct.mean() and np.mean(abs(booth - base)) > 1e-5,
+              'Workshop surface estimate is absent or identical to probes')
+        check(not capture('surfaceClosed', lamp + ' ' + surface).any(), 'Surface cache crossed a closed shutter')
+        patch_lab = lab + ' ' + surface
+        patch_red = capture('surfaceRed', patch_lab)
+        patch_neutral = capture('surfaceNeutral', patch_lab + ' --neutral-ball')
+        p, q = floor(patch_red), floor(patch_neutral)
+        report['surface_floor'] = dict(red=p.tolist(), neutral=q.tolist())
+        check(p.min() > 0 and q.min() > 0 and p[0] / p[1] > q[0] / q[1] + .1,
+              'Surface cache lost coloured bounce on the floor')
+        check(patch_red.mean() > capture('surfaceOne', patch_lab + ' --bounces 1').mean(),
+              'Second surface pass added no light')
+        capture('surfaceCoarse', patch_lab + ' --patch-size 0.16')
+        check(patches('surfaceRed') > patches('surfaceCoarse') > 0, 'Surface density setting ignored')
+        slide = '--lab --indirect surface --ball 0.52 --no-reflections'
+        shifted = capture('surfaceRight', slide)
+        fallback = capture('surfaceCompute', slide + ' --traversal compute')
+        report['surface_compute_mae'] = np.mean(abs(shifted - fallback))
+        check(report['surface_compute_mae'] < 1e-4, 'Translated surface disagrees between tracers')
+        unlit = capture('directOnly', '--lab --indirect off --ball 0.52 --no-reflections')
+        state = report['cases']['directOnly']
+        check('rays off' in state['device'] and not patches('directOnly') and
+              '0 probe updates' in state['stats'] and 0 < unlit.mean() < shifted.mean(),
+              'Direct-only configuration did work for a disabled feature or lost direct light')
         # Reproduce the lamp-side view without letting fog veil a black material.
         view = json.loads((stage / 'after-hours.scene.json').read_text())
         view['landscape']['camera'][0].update(x=1.07, y=1.41, z=2.61, yaw=-1.506, pitch=-.139, fov=.81)

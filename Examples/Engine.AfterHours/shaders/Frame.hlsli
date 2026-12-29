@@ -15,6 +15,7 @@ struct Surface
     nointerpolation float4 eye : TEXCOORD4;
     nointerpolation float reflections : TEXCOORD6;
     nointerpolation uint smoothProbes : TEXCOORD7;
+    nointerpolation float4 patchMotion : TEXCOORD8;
 };
 
 float3 Ray(float2 uv,Camera c)
@@ -37,8 +38,4 @@ float3 ProbeCenter(uint i, bool lab)
 {
     if(lab) return float3((int)(i%3)-1,1.52,(int)(i/3)-1);
     return float3((int)(i%3)*3-3,1.52,(int)(i/3)*3-2.25);
-}
-float2 OctWrap(float2 xy)
-{
-    return (1-abs(xy.yx))*float2(xy.x>=0?1:-1,xy.y>=0?1:-1);
 }

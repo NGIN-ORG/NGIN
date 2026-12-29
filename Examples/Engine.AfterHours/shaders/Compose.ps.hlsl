@@ -1,3 +1,4 @@
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
 Texture2D<float> depth : register(t1);
 Texture2D<float4> scene : register(t2);
 Texture2D<float4> normals : register(t3);
@@ -38,7 +39,7 @@ float4 main(float4 screen:SV_Position,float2 uv:TEXCOORD0,float3 ray:TEXCOORD1,
         float3 dir=reflect(v,material.xyz);
         float3 start=z*ray+.015*material.xyz;
         float fade=1-smoothstep(.18,.42,material.a);
-        float fresnel=.045+.8*pow(1-saturate(-dot(v,material.xyz)),5);
+        float fresnel=NgFresnel(-dot(v,material.xyz),.045,.845);
         [loop] for(int i=1;i<=26;i++)
         {
             float3 p=start+dir*(.044*i+.009*i*i);

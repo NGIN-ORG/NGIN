@@ -6,6 +6,7 @@
 #include <thread>
 
 #include <NGIN/Assets/Mip.hpp>
+#include <NGIN/Renderer/Reflection.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 
 #include <algorithm>
@@ -1049,13 +1050,11 @@ namespace Meadow
             if (mirror)
             {
                 begin("Reflection");
-                Check(cmd.Barrier(target.mirrorDepth, target.initial, Access::DepthWrite));
-                Check(cmd.Barrier(target.reflection, target.initial, Access::ColorAttachment));
-                Check(cmd.BeginRendering(target.reflection, {.clearDepth = 0.f}, target.mirrorDepth));
-                Draw(cmd, slot, Pass::Mirror);
-                Check(cmd.EndRendering());
-                Check(cmd.Barrier(target.mirrorDepth, Access::DepthWrite, Access::FragmentRead));
-                Check(cmd.Barrier(target.reflection, Access::ColorAttachment, Access::FragmentRead));
+                Check(NGIN::Renderer::PlanarReflection(cmd, target.reflection, target.mirrorDepth, target.initial,
+                    [&]() -> G::Result<void> {
+                        Draw(cmd, slot, Pass::Mirror);
+                        return {};
+                    }));
             }
 
             begin("Direct lighting");

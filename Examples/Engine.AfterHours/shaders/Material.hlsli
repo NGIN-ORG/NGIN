@@ -1,4 +1,5 @@
 #include "Frame.hlsli"
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
 #include "Partition.hlsli"
 #include "../../../Packages/NGIN.Renderer.Lighting/shaders/Lighting.hlsli"
 Texture2D<float4> paint : register(t2);
@@ -33,20 +34,5 @@ float3 Environment(float3 p,float3 r,float rough,bool lab)
     if(lab) tile=uint(clamp(round(p.x)+1,0,2))+3*uint(clamp(round(p.z)+1,0,2));
     float3 boxLo=lab?float3(-2,0,-2):float3(-4.5,0,-3.45);
     float3 boxHi=lab?float3(2,3.5,2):float3(4.5,3.65,4.8);
-    float3 t=(lerp(boxLo,boxHi,step(0,r))-p)/
-        (r+float3(abs(r.x)<1e-5,abs(r.y)<1e-5,abs(r.z)<1e-5)*.00001);
-    float3 ray=p+r*max(0,min(t.x,min(t.y,t.z)))-ProbeCenter(tile,lab);
-    ray/=max(1e-5,dot(abs(ray),1));
-    float2 uv=(ray.z<0?OctWrap(ray.xy):ray.xy)*.5+.5;
-    // Blend in the filtered lobe sooner for polished surfaces. Clamp to
-    // half a texel at either capture resolution.
-    float level=clamp(rough*3.4-.09,0,2);
-    uint size,height;
-    captures.GetDimensions(size,height);
-    float inset=.5/size;
-    float2 coord=clamp(uv,inset,1-inset);
-    coord.y=(coord.y+tile+9*min(1,floor(level)))/27;
-    return lerp(captures.SampleLevel(linearClamp,coord,0).rgb,
-                captures.SampleLevel(linearClamp,coord+float2(0,1./3.),0).rgb,
-                level-min(1,floor(level)));
+    return NgEnvironment(captures,linearClamp,p,r,rough,boxLo,boxHi,ProbeCenter(tile,lab),tile,9);
 }

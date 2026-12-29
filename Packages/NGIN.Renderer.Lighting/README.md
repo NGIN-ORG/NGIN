@@ -27,6 +27,10 @@ An explicit hardware request fails on that device. The render size helper
 returns the internal image extent for one axis. Output and picking
 coordinates stay in viewport pixels even with supersampling.
 
+For diffuse bounce, see [surface patch placement and filtering](SurfacePatches.md).
+The bounded-room layout and the streaming surface cache share receiver
+tests. Each selects its own placement and refresh strategy.
+
 ## Recording
 
 1. Link `NGIN::Renderer::Lighting` through the package's default library.

@@ -8,7 +8,7 @@ float4 main(Surface p) : SV_Target0
     float3 n=Bump(p,geom,.71);
     float streak=paint.Sample(wrapMap,p.uv).a;
     float rough=clamp(packed.Sample(wrapMap,p.uv).g,.09,.38);
-    float fresnel=.048+.76*pow(1-saturate(dot(n,v)),5);
+    float fresnel=NgFresnel(dot(n,v),.048,.808);
     float3 light=LocalLighting(p.pos,n,geom,p.eye.xyz,.007,rough,0);
     // Both layers use the same planar capture. Perturb the sample
     // using the measured wet normals and keep probe coverage at the edge.
@@ -16,7 +16,8 @@ float4 main(Surface p) : SV_Target0
     float2 edge=saturate(30*min(tc,1-tc));
     float3 planar=mirror.SampleLevel(linearClamp,tc,0).rgb;
     float3 env=p.reflections?Environment(p.pos,reflect(-v,n),rough,false):0;
-    env=lerp(env,planar,edge.x*edge.y);
+    float coverage=edge.x*edge.y;
+    env=NgPlanar(env,float4(planar*coverage,coverage));
     float alpha=saturate(fresnel+.052+.16*streak);
     return float4(light+env*fresnel,alpha);
 }

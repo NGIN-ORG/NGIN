@@ -102,6 +102,7 @@ namespace AfterHours
         {
             Shop& shop;
             std::filesystem::path directory;
+            bool needsRays;
             std::map<std::string, Asset> assets;
             std::map<unsigned, std::vector<unsigned>> groups;
             std::vector<Vec> moving, cartCasters;
@@ -139,7 +140,8 @@ namespace AfterHours
                         const Vec p = vertices[base + i].position;
                         if (!tag[1])
                             cartCasters.push_back(p);
-                        shop.cartTriangles.push_back(p);
+                        if (needsRays)
+                            shop.cartTriangles.push_back(p);
                         continue;
                     }
                     if (tag[3])
@@ -154,10 +156,11 @@ namespace AfterHours
                     {
                         if (!tag[1])
                             shop.casters.push_back(vertices[base + i].position);
-                        shop.triangles.push_back(vertices[base + i].position);
+                        if (needsRays)
+                            shop.triangles.push_back(vertices[base + i].position);
                     }
                 }
-                if (tag[3] > 0)
+                if (!needsRays || tag[3] > 0)
                     return; // the moving curtain is intersected analytically
                 for (unsigned i = 0; i < indices.size(); i += 3)
                 {
@@ -497,7 +500,7 @@ namespace AfterHours
 
     Shop::Shop(const std::filesystem::path& directory, Settings settings)
     {
-        Workshop workshop{*this, directory};
+        Workshop workshop{*this, directory, settings.NeedsRays()};
         if (settings.lab)
             workshop.Lab(settings.neutralBall);
         else

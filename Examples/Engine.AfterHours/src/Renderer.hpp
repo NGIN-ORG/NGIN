@@ -2,23 +2,25 @@
 
 #include <NGIN/Renderer/Display.hpp>
 #include <NGIN/Renderer/Lighting.hpp>
+#include <NGIN/Renderer/Pipeline.hpp>
 
 namespace AfterHours
 {
     namespace G = NGIN::Graphics;
     using Vec = std::array<float, 3>;
-    enum class Antialias
-    {
-        Off,
-        Spatial,
-        Quality,
-        Supersample
-    };
+    using NGIN::Renderer::Antialias;
     struct Settings
     {
         bool compute{}, lab{}, neutralBall{};
         bool smoothProbes{true};
         unsigned reflectionSize{128};
+        NGIN::Renderer::IndirectMode indirect{NGIN::Renderer::IndirectMode::IrradianceProbes};
+        bool reflections{true};
+        float patchSize{}; // Metres. Zero selects the scene's default.
+        auto NeedsRays() const -> bool
+        {
+            return NGIN::Renderer::Pipeline{.indirect = indirect, .traceReflections = reflections}.NeedsRays();
+        }
     };
     struct Frame
     {
@@ -39,6 +41,7 @@ namespace AfterHours
         unsigned triangles{}, draws{}, bounced{}, rays{}, peakBounce{}, clippedCells{};
         std::uint64_t textureBytes{};
         bool rebuilt{};
+        unsigned patches{};
     };
     class Renderer
     {
