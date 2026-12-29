@@ -52,7 +52,7 @@ Run `python -I Examples/Engine.Meadow/tests/Shadows.py d3d12` or substitute
   `--legacy-history` disables the new weighting for comparisons,
   including the foliage coverage resolve. Subpixel leaf edges retain
   locally bounded colour when a gap reveals a different depth. Moving
-  edges lose that extra history by 0.68 pixels per frame.
+  edges lose that extra history by 0.32 pixels per frame.
 - These history views require a window, film or sequence. Single stills,
   quality 0, tile overlays and authored terrain use the spatial path.
   Surface GI keeps its own history.

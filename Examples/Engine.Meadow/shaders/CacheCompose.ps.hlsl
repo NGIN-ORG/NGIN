@@ -1,3 +1,5 @@
+#include "TreeLight.hlsli"
+
 Texture2D<float> depthMap : register(t1);
 Texture2D<float4> normalMap : register(t2);
 Texture2D<float4> albedo : register(t3);
@@ -103,6 +105,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     float3 fallback=info.z==4?0:ambient*(normal.w<.75?.57:.22)*(.74+.26*n.y);
     float3 light=weight>.001?max(0,sum/max(.001,weight)):fallback;
     if(info.z==2) return float4(light,1);
+    light*=IndirectShare(normal.w);
 #ifdef RESOLVE_LOCAL
     light+=lamps.rgb/max(.001,lamps.a);
 #endif

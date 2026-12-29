@@ -30,5 +30,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
         float3 light=Incident(back?s.pos-s.n*.014:pos,back?-d:d,seed);
         sum+=back?light*float3(.82,1,.49):light;
     }
-    result[pixel]=float4(sum/128+LocalLight(pos,s.n),s.z);
+    float share=IndirectShare(normalMap.Load(int3(pixel,0)).w);
+    result[pixel]=float4(sum*(share/128)+LocalLight(pos,s.n),s.z);
 }

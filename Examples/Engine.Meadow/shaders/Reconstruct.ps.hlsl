@@ -99,7 +99,7 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0,
         // only at subpixel speeds, with separate bounds for real motion.
         if(leaf || priorDepth<0)
         {
-            float coverage=(1-smoothstep(.06,.68,speed))*smoothstep(.65,.98,motion.w);
+            float coverage=(1-smoothstep(.045,.32,speed))*smoothstep(.65,.98,motion.w);
             float3 bounded=clamp(last.rgb,lo,hi);
             safe=lerp(safe,bounded,coverage);
             weight=lerp(weight,.956*(1-reactive),coverage);

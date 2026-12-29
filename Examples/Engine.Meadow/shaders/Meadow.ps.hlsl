@@ -14,6 +14,7 @@ SamplerState clampLinear : register(s10);
 Texture2D<float4> skyMap : register(t11);
 #ifdef WORLD_TILE
 #include "TileMask.hlsli"
+#include "TreeLight.hlsli"
 
 // Four fixed positions inside the projected pixel. Keep these out of the
 // wind and jitter sequences so the footprint itself never rotates.
@@ -331,13 +332,10 @@ float4 main(Pixel p) : SV_Target0
 #ifdef WORLD_TILE
     // Retain broad sky and ground fill at every distance. The traced
     // component replaces only the remaining fraction in the near field.
-    if(leaf || model==114)
-    {
-        receiverNormal.w=.625;
-        if(!(uint(p.surface.z)&1u)) weight*=.68;
-    }
-    if(wood && !(uint(p.surface.z)&1u)) weight*=.77;
-    receiverColor.a=weight;
+    if(leaf || model==114) receiverNormal.w=CrownReceiver;
+    if(wood) receiverNormal.w=BarkReceiver;
+    // Keep the full receiver weight for local lamps and contact shadows.
+    if(!(uint(p.surface.z)&1u)) weight*=IndirectShare(receiverNormal.w);
 #endif
     hemi *= 1-weight;
 #endif

@@ -1,4 +1,5 @@
 #include "Daylight.hlsli"
+#include "TreeLight.hlsli"
 
 struct Lamp { float4 positionRange, colorRadius; };
 struct Settings
@@ -58,7 +59,7 @@ SamplePoint ReadSurface(uint2 pixel)
     float2 ndc=(float2(pixel)+.5)/float2(Extent())*float2(2,-2)+float2(-1,1);
     bool stone=surface.w>.75 && surface.w<.9;
     s.stone=stone;
-    s.crown=surface.w>.55 && surface.w<.7;
+    s.crown=IsCrown(surface.w);
     if(!stone) ndc-=settings[0].jitter.xy;
     float3 dir=skyView.forwardTan.xyz+skyView.forwardTan.w*
        (skyView.rightAspect.xyz*skyView.rightAspect.w*ndc.x+skyView.upDebug.xyz*ndc.y);
