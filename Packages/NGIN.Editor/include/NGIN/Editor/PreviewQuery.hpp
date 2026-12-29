@@ -10,7 +10,7 @@ namespace NGIN::World { struct Snapshot; }
 
 namespace NGIN::Editor
 {
-    enum class PreviewView : unsigned { Lit, Normals, Materials, Distance, Levels };
+    enum class PreviewView : unsigned { Lit, Normals, Materials, Distance, Levels, SunVisibility, SunCascades };
     enum class PreviewLighting : unsigned { Ambient, Surface, Indirect, Patches, Direct };
 
     // Transient view settings, in degrees and linear multipliers. Providers

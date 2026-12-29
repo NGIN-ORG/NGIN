@@ -374,7 +374,7 @@ namespace NGIN::Editor
         previewLit = previewAvailable = flying = false;
         supportsWeather = false;
         previewWeather = {};
-        supportsStreamLighting = false;
+        supportsStreamLighting = supportsSunViews = false;
         landscapeSupported = true;
         previewLighting = {};
         streamExtent = {};
@@ -568,7 +568,8 @@ namespace NGIN::Editor
         {
             capture = {};
             detailsOffset = 0;
-            if (previewLit && id <= UInt64(PreviewView::Levels)) previewView = PreviewView(id);
+            if (previewLit && id <= UInt64(supportsSunViews ? PreviewView::SunCascades : PreviewView::Levels))
+                previewView = PreviewView(id);
             else if (!previewLit && id <= UInt64(Overlay::Bounds)) overlay = Overlay(id);
             frozen = false;
             metrics = {};

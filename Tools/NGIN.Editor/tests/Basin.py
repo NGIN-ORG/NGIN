@@ -52,11 +52,12 @@ def exercise(client):
     client.write("view.unpin")
     client.write("view.swap", fail=True)
     check(stream()["pinnedEye"] is None, "Pinned camera was retained")
-    for mode in (1, 2, 3, 4, 0):
+    for mode in (1, 2, 3, 4, 5, 6, 0):
         client.write("view.overlay", {"index": mode})
         check(stream()["overlay"] == mode, "Streaming overlay did not update")
     check(client.call("view.gi")["result"]["mode"] == "ambient", "Unexpected initial GI mode")
-    client.write("view.overlay", {"index": 2})
+    client.write("view.overlay", {"index": 7}, fail=True)
+    client.write("view.overlay", {"index": 5})
     for mode in ("surface", "indirect", "patches", "direct", "ambient"):
         changed = client.write(f"view.gi.{mode}")["result"]
         check(changed == {"mode": mode} == client.call("view.gi")["result"], changed)

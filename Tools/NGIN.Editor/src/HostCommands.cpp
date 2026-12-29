@@ -259,10 +259,12 @@ namespace NGIN::Editor
             add({.id=std::move(key), .label=label, .description=label, .access=Access::Edit,
                  .parameters={{"index", Kind::Integer, std::move(options), true}},
                  .run=[=](Controller& app, const Arguments& args) {
-                     return execute(app, action, Index(args, "index", count ? count : app.sources.Size()));
+                     const auto limit = action == A::Overlay && app.previewLit && app.supportsSunViews
+                                            ? UInt64(PreviewView::SunCascades) + 1 : count;
+                     return execute(app, action, Index(args, "index", limit ? limit : app.sources.Size()));
                  }, .disabled=[=](const Controller& app) { return Unavailable(app, action); }, .action=action});
         };
-        choose(A::Overlay,"view.overlay","Select viewport overlay","0 scene, 1 levels, 2 overdraw, 3 motion, 4 bounds. Live preview uses lit, normals, materials, distance, levels. Streamed worlds use lit, LOD, blend, error, normals.",5);
+        choose(A::Overlay,"view.overlay","Select viewport overlay","0 scene, 1 levels, 2 overdraw, 3 motion, 4 bounds. Live preview uses lit, normals, materials, distance, levels. Streamed worlds use lit, LOD, blend, error, normals. Sun-enabled previews add 5 visibility and 6 cascades.",5);
         choose(A::Project,"project.open","Switch project","Zero-based project index from project.list",0);
         choose(A::Brush,"terrain.brush","Select landscape brush","Brush index 0 to 7",8);
         choose(A::PassStep,"view.pass","Inspect adjacent render pass","0 previous, 1 next",2);

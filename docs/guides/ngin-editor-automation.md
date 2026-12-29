@@ -112,7 +112,7 @@ arguments as in the [live test](../../Tools/NGIN.Editor/tests/Basin.py).
 | `view.teleport` | `{"x":-72,"z":88}` | Place the eye 1.62 m above terrain or water. Optional `y` is an absolute altitude. Optional `yaw` and `pitch` use the camera track's radians. |
 | `view.swap`, `view.unpin` | `{}` | Exchange the active and pinned cameras or release the pin. |
 | `view.nextKey` | `{}` | Seek the next authored camera key, wrapping to the first after the last. |
-| `view.overlay` | `{"index":2}` | Select lit (0), LOD (1), blend (2), projected error (3) or normals (4) in Basin. |
+| `view.overlay` | `{"index":2}` | Select lit (0), LOD (1), blend (2), projected error (3) or normals (4) in Basin. Providers with `supportsSunViews` also offer raw sun visibility (5) and cascades (6). |
 | `view.gi` | `{}` | Read the selected lighting mode, initially `{"mode":"ambient"}`. |
 | `view.gi.surface`, `view.gi.ambient` | `{}` | Compare surface cache lighting with the original ambient sky approximation. |
 | `view.gi.direct`, `view.gi.indirect`, `view.gi.patches` | `{}` | Inspect direct illumination, indirect illumination or cache patches. |
@@ -122,7 +122,7 @@ Choosing a lighting mode clears the tile overlay so the next draw shows
 the result. You can inspect LOD or normals and return to overlay 0 without
 losing the selected lighting mode. The choice is transient. Opening a scene
 resets it and leaves the document and undo history unchanged. Rebuild the
-editor and preview modules together for private preview ABI version 7.
+editor and preview modules together for private preview ABI version 8.
 
 Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
 eye position. The general `view.setCamera` command uses the orbit focus.

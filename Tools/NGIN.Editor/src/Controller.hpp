@@ -137,7 +137,7 @@ namespace NGIN::Editor
         bool previewAvailable{}, previewLit{}, flying{};
         PreviewView previewView{};
         PreviewLighting previewLighting{};
-        bool supportsStreamLighting{};
+        bool supportsStreamLighting{}, supportsSunViews{};
         bool landscapeSupported{true};
         PreviewWeather previewWeather{};
         bool supportsWeather{};

@@ -313,6 +313,7 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         [](float x, float z, const NGIN::Scene::Landscape& edits) noexcept { return Meadow::BasinHeight(x, z, edits); },
         {1536.f, 2560.f},
         true,
-        false};
+        false,
+        true};
     return &provider;
 }

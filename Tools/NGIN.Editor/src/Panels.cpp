@@ -491,7 +491,7 @@ namespace NGIN::Editor
 
             void Details(Editor::Rect p, std::string_view api)
             {
-                const auto top = p.y + (app.previewLit ? 80.f : 111.f);
+                const auto top = p.y + (app.previewLit && !app.supportsSunViews ? 80.f : 111.f);
                 const auto height = p.y + p.h - top;
                 if (height <= 0) return;
                 float y = top - app.detailsOffset;
@@ -781,7 +781,10 @@ namespace NGIN::Editor
                         const std::string_view streaming[]{lighting[unsigned(app.previewLighting)], "LOD", "Blend", "Error", "Normals"};
                         const auto chosen = c.id == UInt64(app.previewView);
                         if (chosen) Box(x,y,a,b,Selected,2);
-                        caption(app.Streaming() ? streaming[c.id] : views[c.id], chosen ? accent : ink, 12);
+                        const auto label = c.id == UInt64(PreviewView::SunVisibility) ? "Sun visibility" :
+                                           c.id == UInt64(PreviewView::SunCascades) ? "Cascades" :
+                                           app.Streaming() ? streaming[c.id] : views[c.id];
+                        caption(label, chosen ? accent : ink, 12);
                         break;
                     }
                     constexpr std::string_view names[]{"Scene", "LOD", "Overdraw", "Motion", "Bounds", "Freeze"};

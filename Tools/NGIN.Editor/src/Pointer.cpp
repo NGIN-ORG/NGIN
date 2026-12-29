@@ -258,7 +258,11 @@ namespace NGIN::Editor
         case Action::Find: tip.label = hit.id == UInt64(Panel::Tree) ? "Find object" : "Find mesh"; break;
         case Action::PassStep: tip.label = hit.id ? "Next pass" : "Previous pass"; break;
         case Action::AdjustAsset: tip.label = hit.id % 3 == 1 ? "Reset override" : "Adjust value"; break;
-        case Action::Overlay: tip.label = "Switch diagnostic view"; break;
+        case Action::Overlay:
+            tip.label = hit.id == UInt64(PreviewView::SunVisibility) ? "Direct sun before clouds and GI" :
+                        hit.id == UInt64(PreviewView::SunCascades) ? "Brighter regions use closer shadow maps" :
+                        "Switch diagnostic view";
+            break;
         case Action::Play: tip.label = Playing() ? "Stop play" : "Play scene"; break;
         case Action::Preview: tip.label = previewLit ? "Edit cooked meshes" : "Show lit preview"; break;
         default: break;

@@ -152,6 +152,12 @@ namespace NGIN::Editor
                 add(i == 5 ? (previewLit ? Action::Preview : Action::Freeze) : Action::Overlay,
                     p.x + 10 + col * (i%3), p.y + 9 + 31 * (i / 3), col - 2, 29, previewLit || active, i);
             }
+            if (previewLit && supportsSunViews && p.h >= 114)
+            {
+                const auto half = (p.w - 20) / 2;
+                add(Action::Overlay, p.x + 10, p.y + 71, half - 2, 29, true, UInt64(PreviewView::SunVisibility));
+                add(Action::Overlay, p.x + 10 + half, p.y + 71, half - 2, 29, true, UInt64(PreviewView::SunCascades));
+            }
             if (!previewLit && p.h >= 114)
             {
                 const bool held = capture.passes.Size() != 0;

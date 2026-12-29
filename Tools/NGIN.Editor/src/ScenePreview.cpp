@@ -47,7 +47,7 @@ namespace NGIN::Editor
     {
         m_app.previewPick = nullptr;
         m_app.supportsWeather = false;
-        m_app.supportsStreamLighting = false;
+        m_app.supportsStreamLighting = m_app.supportsSunViews = false;
         m_app.previewPlay = nullptr;
         m_app.previewContext = nullptr;
         m_app.previewHit = {};
@@ -90,6 +90,7 @@ namespace NGIN::Editor
                 m_app.streamExtent = m_provider->streamExtent;
                 m_app.landscapeSupported = true;
             }
+            m_app.supportsSunViews = m_provider->supportsSunViews;
             m_app.previewAvailable = m_app.previewLit = true;
             const auto& keys = m_app.Document().Document().landscape.camera;
             if (keys.Size()) m_app.Seek(F64(keys[0].tick));
@@ -155,6 +156,7 @@ namespace NGIN::Editor
         m_app.previewPick = m_provider->pick;
         m_app.previewPlay = m_app.Streaming() ? nullptr : m_provider->play;
         m_app.supportsWeather = m_provider->supportsWeather;
+        m_app.supportsSunViews = m_provider->supportsSunViews;
         m_app.supportsStreamLighting = m_app.Streaming() && m_provider->supportsStreamLighting;
         return true;
     }
