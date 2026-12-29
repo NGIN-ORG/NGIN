@@ -49,6 +49,7 @@ $game = '.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe'
 | View option | Effect |
 | --- | --- |
 | `--indirect surface`, `probes`, `off`, `hybrid` | Surface remains the default in the indoor demos. Hybrid mixes probes and patches on Sponza and chapel architecture only. Use `--gi` to select the signal. Repair and reference require surface mode. Patch diagnostics in hybrid mode show the patch input. |
+| `--contact-detail off`, `gtao`, `filtered`, `visibility`, `ssilvb` | **N** cycles contact policies in Sponza's DDGI surface view. The last three require DDGI. Filtered GTAO and the 32-sector visibility mask run at half resolution per axis. SSILVB returns local sunlit diffuse colour through that mask. See [measurements](../../docs/journal/m8114.md). Choose a single policy, including when using the existing `--gtao` switch. |
 | `--probe-room uniform`, `sealed`, `divider` | Use with `--demo sponza` without a shot. The divider accepts `--door 0..1`, **O** and `--switch-door` in a sequence. |
 | `--gi-debug` | Hybrid views include `probe`, `patch`, `weight`, `strongest`, `rejection`, `backfaces`, `validity`, `age`, `clamp`, `mix`, `result` and `segments`. Compare the result against `shading-bias`, `ignore-validity` or `fixed-weight` to isolate receiver bias, support and patch confidence. |
 | `--indirect ddgi` | **C** in Sponza or its diagnostic rooms. Fixed grid plus two scrolling grids. Use `--gi-debug levels`, `age`, `relocation`, `visibility` or `confidence`. |

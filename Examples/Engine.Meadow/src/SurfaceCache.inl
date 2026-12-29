@@ -163,7 +163,7 @@ namespace
         Storage arena;
         unsigned width, height;
         G::Texture normal, diffuse, motion, irradiance{}, scratch{}, lit;
-        G::Texture oldNormal{}, oldLight{}, newLight{}, audit{};
+        G::Texture oldNormal{}, oldLight{}, newLight{}, audit{}, contact{};
         bool first{true}, motionUsed{};
 
         CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool fullResolution, unsigned step, bool indoor, bool patches)
@@ -616,7 +616,7 @@ namespace
             if (patches || reference || cascades)
                 Check(cmd.Barrier(s.irradiance, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
             if (ddgi)
-                ddgi->Record(cmd, uniforms, target.depth, s, *rays, camera, config, data, lightingChanged, still, slot, finishPass);
+                ddgi->Record(cmd, uniforms, target, s, *rays, camera, config, data, lightingChanged, still, slot, finishPass);
             else if (splitRC)
                 splitRC->Record(cmd, uniforms, target.depth, s, *rays, camera, config, data, lightingChanged, still, finishPass);
             else if (reference)

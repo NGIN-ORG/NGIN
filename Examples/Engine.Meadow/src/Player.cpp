@@ -59,6 +59,8 @@ namespace Meadow
             }
         }
 
+        constexpr std::array ContactNames{"off", "gtao", "filtered", "visibility", "ssilvb"};
+
         struct Options
         {
             G::DeviceDesc device{};
@@ -180,7 +182,7 @@ namespace Meadow
             unsigned explicitBounces{}, explicitPatches{};
             o.weather.display.post = doc.postProcessing;
             o.weather.localLights = {doc.lights.data(), doc.lights.Size()};
-            bool overrideResolution{}, explicitView{};
+            bool overrideResolution{}, explicitView{}, explicitContact{};
             std::optional<R::IndirectMode> indirect;
             bool explicitDetail{}, explicitDoor{}, ddgiOptions{}, splitOptions{};
             R::Pipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
@@ -573,8 +575,22 @@ namespace Meadow
                     o.hdr = next();
                 else if (i + 1 < argc && o.weather.display.Option(flag, argv[i + 1]))
                     ++i;
-                else if (flag == "--gtao")
-                    o.weather.interiorOcclusion = choice("on", "off");
+                else if (flag == "--gtao" || flag == "--contact-detail")
+                {
+                    if (explicitContact)
+                        throw std::runtime_error("Select a single contact policy with --contact-detail or --gtao");
+                    explicitContact = true;
+                    if (flag == "--gtao")
+                        o.weather.contact = choice("on", "off") ? Weather::Contact::GTAO : Weather::Contact::Off;
+                    else
+                    {
+                        const std::string_view name = next();
+                        auto it = std::ranges::find(ContactNames, name);
+                        if (it == ContactNames.end())
+                            throw std::runtime_error("Choose off, gtao, filtered, visibility or ssilvb for --contact-detail");
+                        o.weather.contact = Weather::Contact(it - ContactNames.begin());
+                    }
+                }
                 else if (flag == "--intensity")
                 {
                     overrideSun = true;
@@ -818,7 +834,12 @@ namespace Meadow
                  !o.lighting.stochasticGather || o.lighting.history < 8 ||
                  (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect)))
                 throw std::runtime_error("Use --surface-filter with indoor adaptive surface GI, stochastic gather and history >= 8");
-            if (o.weather.interiorOcclusion && (!o.Demo() || o.lighting.view != LightingView::Surface || o.overlay))
+            if (o.weather.contact >= Weather::Contact::Filtered &&
+                (o.lighting.indirect != R::IndirectMode::DDGI || o.lighting.giDiagnostic || o.overlay ||
+                 (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect)))
+                throw std::runtime_error("Use filtered, visibility or ssilvb with --demo sponza --indirect ddgi without diagnostics");
+            if (o.weather.contact == Weather::Contact::GTAO &&
+                (!o.Demo() || o.lighting.view != LightingView::Surface || o.overlay || o.lighting.giDiagnostic))
                 throw std::runtime_error("Use --gtao on with --demo sponza or chapel and --gi surface without overlays");
             if (o.lighting.repair &&
                 (!o.Demo() || o.lighting.quarterResolution || o.lighting.trace == TraceMode::Compute ||
@@ -1166,7 +1187,7 @@ namespace Meadow
             std::string title =
                 !o.probeRoom.empty() ? "GI room  |  L light   O divider   P surface/probes   H hybrid   C DDGI   V Split RC"
                 : o.lighting.sphereEmitters ? "Sponza  |  WASD move   RMB look   I lighting   L emission   R reset"
-                : o.sponza                ? "Sponza  |  WASD move   RMB look   I lighting   P surface/probes   H hybrid   C DDGI   V Split RC   R reset"
+                : o.sponza                ? "Sponza  |  WASD move   RMB look   I lighting   P surface/probes   H hybrid   C DDGI   V Split RC   N contact   B filter"
                 : o.stream.chapel         ? "Chapel  |  WASD move   RMB look   I lighting   L lamps   O door   R reset"
                 : o.world ? "Alder Basin  |  WASD move   RMB look   I lighting   G ground   Q/E altitude   Shift fast  "
                             " R reset"
@@ -1419,6 +1440,14 @@ namespace Meadow
                                         (o.Demo() ? "   H hybrid" : "") + (o.sponza ? "   C DDGI   V Split RC" : "");
                                 window.SetTitle(title.c_str());
                             }
+                            if (input.Pressed(Key::N) && o.sponza && o.lighting.indirect == R::IndirectMode::DDGI &&
+                                o.lighting.view == LightingView::Surface && !o.lighting.giDiagnostic && !o.overlay)
+                            {
+                                const auto next = (unsigned(o.weather.contact) + 1) % ContactNames.size();
+                                o.weather.contact = Weather::Contact(next);
+                                title = std::string("DDGI  |  ") + ContactNames[next] + "   N next contact   P surface";
+                                window.SetTitle(title.c_str());
+                            }
                             if (input.Pressed(Key::B) && o.Demo() && o.lighting.indirect == R::IndirectMode::SurfaceCache &&
                                 o.lighting.adaptiveFilter && o.lighting.stochasticGather && o.lighting.history >= 8)
                             {
@@ -1588,7 +1617,7 @@ namespace Meadow
         log.Configure(argv[0], asset, std::format(
             "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} aa={} contact={} overlay={} "
             "temporal={} reactive={} leafAA={} historyView={} textureMiB={} budgetMiB={} grass={} authored={} "
-            "exposure={} tone={} gtao={} repair={} ev={} automatic={} bloom={} postView={}",
+            "exposure={} tone={} contactDetail={} repair={} ev={} automatic={} bloom={} postView={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
@@ -1596,7 +1625,7 @@ namespace Meadow
             options.weather.traceContact, options.overlay, options.stream.temporal, options.stream.reactive,
             options.stream.leafAA, options.stream.historyView,
             options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored,
-            options.weather.exposure, NGIN::Renderer::ToneName(options.weather.display.post.tone), options.weather.interiorOcclusion,
+            options.weather.exposure, NGIN::Renderer::ToneName(options.weather.display.post.tone), ContactNames[unsigned(options.weather.contact)],
             options.lighting.repair, options.weather.display.post.ev, options.weather.display.post.automatic,
             options.weather.display.post.bloom, unsigned(options.weather.display.view)));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
@@ -1642,7 +1671,8 @@ namespace Meadow
                           << ", merge " << (config.splitMerge && config.giDiagnostic != 40 ? "on" : "off") << '\n';
             else if (config.indirect == R::IndirectMode::DDGI)
                 std::cout << "DDGI | " << (hardware ? "hardware" : "compute") << " | levels " << config.probeLevels
-                          << ", budget " << config.probeBudget << ", rays " << config.probeRays << '\n';
+                          << ", budget " << config.probeBudget << ", contact " << ContactNames[unsigned(options.weather.contact)]
+                          << ", rays " << config.probeRays << '\n';
             else if (config.indirect == R::IndirectMode::IrradianceProbes)
                 std::cout << "Irradiance probes | " << (hardware ? "hardware" : "compute") << " | rays "
                           << config.probeRays << ", density " << config.probeDensity << '\n';

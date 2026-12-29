@@ -4,6 +4,40 @@
 StructuredBuffer<float4> atlas : register(t4);
 RWTexture2D<float4> result : register(u8);
 
+Texture2D<float4> contact : register(t5);
+
+// Reconstruct the replacement fraction and its premultiplied bounce
+// together. A pixel with no compatible tap keeps its exact DDGI result.
+float3 ApplyContact(uint2 pixel,SamplePoint s,float3 light)
+{
+    float3 ray=(s.pos-skyView.eyeTime.xyz)/s.z;
+    float scale=2*skyView.forwardTan.w/Extent().y;
+    float3 dx=skyView.rightAspect.xyz*scale,dy=-skyView.upDebug.xyz*scale;
+    float4 total=0;
+    float weights=0;
+    [unroll] for(int y=-1;y<=1;++y)
+    [unroll] for(int x=-1;x<=1;++x)
+    {
+        int2 h=int2(pixel/2)+int2(x,y);
+        if(any(h<0) || any(h>=int2((Extent()+1)/2))) continue;
+        int2 q=min(h*2+1,int2(Extent())-1);
+        float4 encoded=normalMap.Load(int3(q,0));
+        float z=.045/max(depthMap.Load(int3(q,0)),1e-8);
+        float2 offset=float2(q)-float2(pixel);
+        float3 d=(z-s.z)*ray+z*(dx*offset.x+dy*offset.y);
+        float3 n=GeometryNormal(encoded);
+        float separation=max(abs(dot(d,s.n)),abs(dot(d,n)));
+        float w=saturate(1-separation/(.002+.35*s.z*scale))*smoothstep(.85,.98,dot(n,s.n));
+        w*=IsStone(encoded.w) && abs(z-s.z)<.06+5*s.z*scale;
+        w*=rcp(1+.6*dot(offset,offset));
+        total+=w*contact.Load(int3(h,0));
+        weights+=w;
+    }
+    total/=max(.1,weights);
+    float edge=min(min(pixel.x,pixel.y),min(Extent().x-1-pixel.x,Extent().y-1-pixel.y));
+    return light+saturate(edge/12.)*(total.rgb-total.a*light);
+}
+
 uint3 Lobes(float3 d)
 {
     return uint3(0,2,4)+uint3(d<0);
@@ -123,5 +157,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
             weight+=w;
         }
     }
-    result[pixel]=float4(value/max(weight,.00001),weight);
+    float3 light=value/max(weight,.00001);
+    [branch] if((uint(skyView.effects.w)>>7)>=2 && settings[0].cascade[0].w==0 && s.stone && weight>0 && s.z<14)
+        light=ApplyContact(pixel,s,light);
+    result[pixel]=float4(light,weight);
 }

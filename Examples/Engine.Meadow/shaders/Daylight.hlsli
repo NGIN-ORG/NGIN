@@ -12,7 +12,7 @@ struct Camera
     float4 params; // valley, reflection pass, exposure, wind multiplier
     float4 cascades; // follows eye, depth span, far half width, detail half width
     float4 effects; // sun filter, debug view, spatial filter, flags (1 sun contact, 2 GTAO, 4 interior tone, 8 indoor AA,
-                    // 16 spatial patches, 32 extended warmup, 64 explicit cut)
+                    // 16 spatial patches, 32 extended warmup, 64 explicit cut, bits 7+ DDGI contact mode)
 };
 
 // NGIN structured buffers are vertex inputs. Carry the uniform climate

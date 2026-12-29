@@ -57,7 +57,7 @@ namespace Meadow
         SunMap sunMap{SunMap::Auto};
         SpatialFilter spatial{SpatialFilter::Edge};
         bool traceContact{};
-        bool interiorOcclusion{};
+        enum class Contact { Off, GTAO, Filtered, Visibility, SSILVB } contact{};
         enum class SurfaceFilter { Original, Spatial, Stable } surfaceFilter{};
         NGIN::Renderer::DisplaySettings display{};
         NGIN::Renderer::LocalMode localMode{NGIN::Renderer::LocalMode::Traced};

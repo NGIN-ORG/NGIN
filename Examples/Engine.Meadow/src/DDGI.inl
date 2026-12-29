@@ -13,7 +13,7 @@ struct DDGI
 
     Storage arena;
     G::Buffer field;
-    G::Pipeline invalidate, integrate, resolve;
+    G::Pipeline invalidate, integrate, resolve, contact;
     bool initialized{}, reset{}, scroll{};
     unsigned tick{}, revision{}, pending{}, maxAge{};
     std::array<Row, 2> anchors{};
@@ -57,9 +57,14 @@ struct DDGI
             BindingLayout{11, BindingType::ReadBuffer, sizeof(CanopyColumn)}};
         integrate = create(hardware ? "DDGIIntegrate.ray.cs" : "DDGIIntegrate.cs", traceInputs,
                            "DDGI relocate, classify and trace");
+        constexpr std::array contactInputs{
+            params, BindingLayout{1, BindingType::SampledTexture}, BindingLayout{2, BindingType::SampledTexture},
+            BindingLayout{3, BindingType::SampledTexture}, BindingLayout{4, BindingType::SampledTexture},
+            BindingLayout{5, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
+        contact = create("DDGIContact.cs", contactInputs, "DDGI local visibility");
         constexpr std::array gatherInputs{
             params, BindingLayout{1, BindingType::SampledTexture}, BindingLayout{2, BindingType::SampledTexture},
-            BindingLayout{4, BindingType::ReadBuffer, sizeof(Row)},
+            BindingLayout{4, BindingType::ReadBuffer, sizeof(Row)}, BindingLayout{5, BindingType::SampledTexture},
             BindingLayout{8, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
         resolve = create("DDGIGather.cs", gatherInputs, "DDGI cascade resolve");
     }
@@ -191,8 +196,8 @@ struct DDGI
                       << ", path ceiling " << selected.size() * pathCount << ", scroll " << unsigned(scroll) << '\n';
     }
 
-    void Record(G::CommandRecorder& cmd, G::Buffer uniforms, G::Texture depth, CacheScreen& s, const RayRegion& rays,
-                const Camera&, const Lighting&, CacheConstants&, bool, bool, Slot& slot, auto&& finishPass)
+    void Record(G::CommandRecorder& cmd, G::Buffer uniforms, const Targets& target, CacheScreen& s, const RayRegion& rays,
+                const Camera& camera, const Lighting& config, CacheConstants&, bool, bool, Slot& slot, auto&& finishPass)
     {
         const Binding params{uniforms};
         if (!selected.empty())
@@ -215,8 +220,28 @@ struct DDGI
             initialized = true;
             finishPass("DDGI resolve");
         }
-        Check(cmd.Bind(resolve, std::array{params, Binding{depth}, Binding{s.normal}, Binding{field},
-                                           Binding{s.irradiance}}));
+        const bool detail = (unsigned(camera.effects[3]) >> 7) >= 2 && !config.giDiagnostic;
+        if (detail)
+        {
+            finishPass("DDGI contacts");
+            const auto width = (s.width + 1) / 2, height = (s.height + 1) / 2;
+            const auto before = s.contact.device ? Access::ComputeRead : Access::Undefined;
+            if (!s.contact.device)
+                s.contact = s.arena.Keep(s.arena.device.CreateTexture({width, height, Format::RGBA32Float,
+                                                                  "Local GI and coverage", true}));
+            Check(cmd.Barrier(s.contact, before, Access::ComputeWrite));
+            Check(cmd.Barrier(target.hdr, Access::FragmentRead, Access::ComputeRead));
+            Check(cmd.Barrier(s.diffuse, Access::FragmentRead, Access::ComputeRead));
+            Check(cmd.Bind(contact, std::array{params, Binding{target.depth}, Binding{s.normal}, Binding{s.diffuse},
+                                               Binding{target.hdr}, Binding{s.contact}}));
+            Check(cmd.Dispatch((width + 7) / 8, (height + 7) / 8));
+            Check(cmd.Barrier(s.contact, Access::ComputeWrite, Access::ComputeRead));
+            Check(cmd.Barrier(target.hdr, Access::ComputeRead, Access::FragmentRead));
+            Check(cmd.Barrier(s.diffuse, Access::ComputeRead, Access::FragmentRead));
+            finishPass("DDGI reconstruction");
+        }
+        Check(cmd.Bind(resolve, std::array{params, Binding{target.depth}, Binding{s.normal}, Binding{field},
+                                           Binding{detail ? s.contact : s.normal}, Binding{s.irradiance}}));
         Check(cmd.Dispatch((s.width + 7) / 8, (s.height + 7) / 8));
     }
 };

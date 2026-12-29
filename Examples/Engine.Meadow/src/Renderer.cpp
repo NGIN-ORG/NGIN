@@ -909,10 +909,14 @@ namespace Meadow
             if (split)
                 camera.shadow[3] = 8;
             const auto filter = frame.weather.surfaceFilter;
-            const auto features = (unsigned(filter != Weather::SurfaceFilter::Original) << 4) |
+            const auto contact = frame.weather.contact;
+            const bool contactDetail = lighting.indirect == IndirectMode::DDGI && !lighting.giDiagnostic &&
+                                       (lighting.view == LightingView::Surface || lighting.view == LightingView::Indirect);
+            const auto features = ((contactDetail ? unsigned(contact) : 0u) << 7) |
+                                  (unsigned(filter != Weather::SurfaceFilter::Original) << 4) |
                                   (unsigned(filter == Weather::SurfaceFilter::Stable) << 5) |
                                   (unsigned(frame.weather.display.cut) << 6) |
-                                  unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
+                                  unsigned(frame.weather.traceContact) | (unsigned(contact == Weather::Contact::GTAO) << 1) |
                                   (unsigned((!tiles || tiles->settings.chapel) &&
                                             lighting.view != LightingView::Patches) << 3);
             const auto spatial = !explicitAA ? weather.spatial

@@ -38,7 +38,11 @@ def main():
     parser.add_argument("--modes", nargs="+", choices=PROVIDERS, default=PROVIDERS)
     parser.add_argument("--traversal", choices=("hardware", "compute"))
     parser.add_argument("--switch-door", action="store_true", help="Also measure live recovery after closing the door")
+    parser.add_argument("--contact-detail", choices=("filtered", "visibility", "ssilvb"))
     args = parser.parse_args()
+    if args.contact_detail and args.modes != ["ddgi"]:
+        parser.error("Choose --modes ddgi with --contact-detail")
+    detail = ["--contact-detail", args.contact_detail] if args.contact_detail else []
     traversal = ["--traversal", args.traversal] if args.traversal else []
     with tempfile.TemporaryDirectory(prefix="NGIN probe room ") as folder:
         ppm, pfm = Path(folder) / "room.ppm", Path(folder) / "room.pfm"
@@ -51,7 +55,7 @@ def main():
             output = ["--sequence", "48", "--switch-door"] if live else ["--capture-hdr", pfm]
             command = [args.game, "--" + args.api, "--validation", "--width", str(width), "--height", str(height),
                        "--demo", "sponza", "--probe-room", room, *slider, "--aa", "native", "--gi", "indirect",
-                       "--indirect", mode, *traversal, "--capture", ppm, *output]
+                       "--indirect", mode, *detail, *traversal, "--capture", ppm, *output]
             run = subprocess.run(command, capture_output=True, timeout=120, text=True)
             log = run.stdout + run.stderr
             check(run.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-", log, re.I),
