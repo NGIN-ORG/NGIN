@@ -1,8 +1,9 @@
 # NGIN engine roadmap
 
-**[M8.8 is ready for Windows review](../journal/m88.md).** Compare
-the Sponza paving, moving chapel door and Alder Basin trail. M8.6.3b
-remains the GI baseline. Radiance Cascades remains deferred.
+**[M8.8.1 is ready for Windows review](../journal/m881.md).** Walk towards
+the trees above the Alder Basin trail and compare the branch and wind
+captures. The surface cache now accounts for light passing through
+foliage. Radiance Cascades remains deferred.
 
 For a Windows lighting check, start in
 [the dim Sponza atrium](../journal/m863b.md) and toggle the colored
@@ -24,9 +25,9 @@ Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review M8.8 before the proposed [dark room](pre-m9-review.md#5--test-a-furnished-room-after-closing) ahead of [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
+| What comes next? | Review M8.8.1 before the proposed [dark room](pre-m9-review.md#5--test-a-furnished-room-after-closing) ahead of [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -73,6 +74,7 @@ shared contract. A failed gate stays open even when later experiments start.
 | M8.6 · Dynamic diffuse light | Trace indirect light from the sun, sky, local and emissive sources. | Change the chapel door, inspect Sponza and walk the trail on both Windows APIs. Compare with a per-pixel control and measure frame cost. |
 | M8.7 · Editor and diagnostics | Edit streamed terrain, inspect real preview work and navigate detached views. | Save a hill and a tree, reopen in the editor and player, account for 10,000 frames and export an issue report. |
 | M8.8 · Sun shadows | Keep close shadows attached through motion and inspect coverage in the player and editor. | Compare the Sponza floor with a fine control, move the chapel door, inspect motion history and time the full flight. |
+| M8.8.1 · Tree lighting | Keep shaded branches visible as the camera approaches a tree. | Compare transmitted light at the fork, measure stationary flashes and check leaf edges in wind and motion. |
 | M9 · World authoring | Shape roads, rivers, zones, habitats and landmarks with editable rules. | Reroute a road across tiles, preserve a hand-placed oak, undo and reproduce the cook from a clean checkout. |
 | M10 · Effects authoring | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
 | M11 · Networked game | Run an authoritative multiplayer scenario with optional client prediction. | Two clients interact across streaming boundaries, recover from loss and reconnect to consistent state. The offline game still runs without networking. |
@@ -281,6 +283,14 @@ include raw sun visibility, overlap, history and spatial comparisons.
 Both native previews need a rebuild for ABI 8. The provider opts in to
 two extra views through `supportsSunViews`. The [existing overlay command](../guides/ngin-editor-automation.md#inspect-a-streamed-world)
 also selects them. The dark-room lighting study remains a separate proposal.
+
+### M8.8.1 Tree lighting and leaf motion
+
+The [journal](../journal/m881.md) separates the influence of solid GI
+proxies from frame-to-frame leaf coverage. The [tree lighting controls](../../Examples/Engine.Meadow/README.md#tree-lighting)
+reproduce both views. The extra mask samples remain optional. The
+workstation was in concurrent use during timing runs, so the 5% GPU cost
+goal still needs a controlled measurement.
 
 ### M9 through M11
 

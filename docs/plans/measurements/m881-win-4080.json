@@ -1,0 +1,386 @@
+{
+  "milestone": "M8.8.1",
+  "date": "2026-12-29",
+  "revision": "7ed6c72",
+  "machine": "Windows 11 x64, i7-13700KF, NVIDIA RTX 4080, 32.0.16.1742, clang-cl Release",
+  "sha256": {
+    "NGIN-M8.8.1-Windows-x64.zip": "cd35cd57dc4620307661dd0694fef0a5c204e6a92fd8bd8a9a0a326a90e198e0",
+    "Review/bin/Engine.Meadow.exe": "805b307b62a1c42a37a2451b3e5fdfc31cc34a35acdf7c667e2b46e3b4fd6f7c",
+    "Review/plugins/Meadow.Preview.dll": "35decc086ea16c8ede2f1a5079827ff6b00c212beda34334454ee20d76e8d96d",
+    "Review/bin/NGIN.Editor.exe": "3139cfe7792a9bde2a02956d3b6543d2dc4bd5180473bc21519cbf9c442173de",
+    "Review/content.ngap": "beb4e51e925ac7f683fd205b433602b804e40115b20ba2b2fd39cdd512cd1341",
+    "Review/trees.bin": "cfdaabf8f7a7375722d20c25cd93c29c40dd876c9faab96c5b6267319d885f6d",
+    "Review/spray.bin": "f6d0c38dce07143bd1bb61e049d911d9c08a45eff0febf4ec9ba3495fcf07604",
+    "../m88/Review/bin/Engine.Meadow.exe": "9fa56836d705b968662112707be8b8800f0012c18180adb49dfaa9574a2e491c"
+  },
+  "ppmSHA256": {
+    "newsurface": "6c17ad054b33ad35c2e01d8be66a70df27f59a05b3a72fb7ece314f8ee09a595",
+    "newdirect": "73f3d84d016ad34eb96e4427e69469d94855d6b657676d90e7a5389772a94492",
+    "newreference": "0526abc98c7e03bcc420cffe8b5b5da7289ff0687d6fe1994224521e2700e151",
+    "newindirect": "6a5fe47e2ffac0f3a6d2ded2a351cb0eafcfb8397c9198299db01e6a0591a752",
+    "newsoft": "6c76d8a56746f4d89eea5b972bca9e91c4aaba4858b53336236c26530cf7bfce",
+    "newhd": "786cf30486b030ef177234584c661d9433f4ab89a62fcfc48e01539265eb8444",
+    "newlegacy": "f0d98e3e3ff90362fe11bf4586e8ebb86d8ae5a7481faecca7c303d5fbfd6f0a",
+    "newaahd": "6d3dde3edfb13e2a40a587d6736b3912cf6ab13924334797a2c665271130d45d",
+    "newrev": "ab986ee53f051386d8a729b863e74464460b7fac9de3816cb07289c7159694cf",
+    "newaarev": "962316a380ce14e15c77d14979bf97cd8177e9cdbafc20ca6127d4b80771b2d9",
+    "trunks": "a9135a0c93ef3d4e0b2c4466797b0137230c56b733756059d19e02eb442917c3",
+    "trunksref": "7081ad0cf98927e04b86fafb5f046633588f2f51f229d428c7cc7066f216a6c5",
+    "newtrail": "b666d73e37d84f486d653b805449bf9748426cd742a84b24b8e32fe038069aa9",
+    "endz112": "d213f01afe19a993295fd22d85bbc1184e2ae15e40db88d770c4dada3c7e0a9a",
+    "endz108": "15dada522d087feaa85e19f89840c74a4da394343132633eb01522ab7454823f",
+    "endz104": "8b96c9111525d00a1b8fccab516aeb63e058200dcb93804cb8dd6bc33efd0534",
+    "endz100": "5000eba074aff90ac1ad0f843a2d3d0b7d60d98668b26d6a90a4f836b5a88b20",
+    "endz96": "c3cb443fc4750126cb451181688bd46772fa706d6d4d5788e856225615eba68a",
+    "endz92": "ce07f71413a61c7e93ebc518886dce1533ee26db843d297d23c44946627e7647",
+    "end00": "f037756c61d3e102600b67f0ad11073c15e1ba92f5794e83c41b07c5663d9540",
+    "end01": "3176aa4ab4924eee81900a7ceec93640df619c199fe86db6f241921d1556a126",
+    "end02": "19f925b295dcc7c8a64cdd95592d385d87f2d059f4ab491ca6d54c5e69c12cde",
+    "end10": "50f0a360c0c72727a02be26bf31efbf67b0f391b8b386ed530613a48cc4c8755",
+    "end11": "0632de55ad93f11c9e3b86112e3bb5368bc6013854f34534d1078c59dded5244",
+    "end12": "4d9e357d4cf14651ac29b9afd92e249a4a4fd2ed35f77d5db1a58678800f7079"
+  },
+  "method": {
+    "conditions": "Workstation in concurrent use. Timing is indicative only. No controlled performance gate.",
+    "api": "D3D12, default quality and balanced hardware GI. HUD disabled.",
+    "scenario": "--world reach --shot trail --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 720 --trace <output>",
+    "warmup": 8,
+    "units": "Milliseconds. Present p95 uses nearest rank. GPU is the median of per-frame sums of the nine GPU pass durations after warm-up. Pass medians recorded separately.",
+    "order": "ABBAAB. A is M8.8 and B is M8.8.1. Prefix build/m881/final in the local workspace."
+  },
+  "runs": [
+    {
+      "run": "finala0",
+      "version": "M8.8",
+      "n": 720,
+      "presentMedian": 9.0296,
+      "presentP95": 11.9589,
+      "gpuMedian": 8.8809,
+      "gpuPassMedians": {
+        "Uploads": 0.0326,
+        "Detail shadow": 0.1782,
+        "Near shadow": 0.386,
+        "Far shadow": 0.6021,
+        "Atmosphere": 0.1454,
+        "Reflection": 0.8023,
+        "Direct lighting": 3.3126,
+        "GI surface cache": 2.4407,
+        "Meadow presentation": 0.3052
+      }
+    },
+    {
+      "run": "finalb1",
+      "version": "M8.8.1",
+      "n": 720,
+      "presentMedian": 9.2154,
+      "presentP95": 11.9604,
+      "gpuMedian": 8.9022,
+      "gpuPassMedians": {
+        "Uploads": 0.0326,
+        "Detail shadow": 0.1894,
+        "Near shadow": 0.4065,
+        "Far shadow": 0.6185,
+        "Atmosphere": 0.1454,
+        "Reflection": 1.0368,
+        "Direct lighting": 3.4053,
+        "GI surface cache": 2.2707,
+        "Meadow presentation": 0.3062
+      }
+    },
+    {
+      "run": "finalb2",
+      "version": "M8.8.1",
+      "n": 720,
+      "presentMedian": 9.2433,
+      "presentP95": 12.1052,
+      "gpuMedian": 8.982,
+      "gpuPassMedians": {
+        "Uploads": 0.0327,
+        "Detail shadow": 0.1894,
+        "Near shadow": 0.4076,
+        "Far shadow": 0.6175,
+        "Atmosphere": 0.1464,
+        "Reflection": 1.0383,
+        "Direct lighting": 3.5062,
+        "GI surface cache": 2.1893,
+        "Meadow presentation": 0.3052
+      }
+    },
+    {
+      "run": "finala3",
+      "version": "M8.8",
+      "n": 720,
+      "presentMedian": 9.0357,
+      "presentP95": 11.8845,
+      "gpuMedian": 8.8828,
+      "gpuPassMedians": {
+        "Uploads": 0.0326,
+        "Detail shadow": 0.1782,
+        "Near shadow": 0.3871,
+        "Far shadow": 0.6067,
+        "Atmosphere": 0.1464,
+        "Reflection": 0.8023,
+        "Direct lighting": 3.2558,
+        "GI surface cache": 2.4003,
+        "Meadow presentation": 0.3052
+      }
+    },
+    {
+      "run": "finala4",
+      "version": "M8.8",
+      "n": 720,
+      "presentMedian": 9.3396,
+      "presentP95": 12.33,
+      "gpuMedian": 9.1362,
+      "gpuPassMedians": {
+        "Uploads": 0.0326,
+        "Detail shadow": 0.1782,
+        "Near shadow": 0.386,
+        "Far shadow": 0.6088,
+        "Atmosphere": 0.1454,
+        "Reflection": 1.0076,
+        "Direct lighting": 3.4145,
+        "GI surface cache": 2.3388,
+        "Meadow presentation": 0.3072
+      }
+    },
+    {
+      "run": "finalb5",
+      "version": "M8.8.1",
+      "n": 720,
+      "presentMedian": 9.99,
+      "presentP95": 13.1391,
+      "gpuMedian": 9.5723,
+      "gpuPassMedians": {
+        "Uploads": 0.0326,
+        "Detail shadow": 0.1905,
+        "Near shadow": 0.4076,
+        "Far shadow": 0.6195,
+        "Atmosphere": 0.1475,
+        "Reflection": 1.0148,
+        "Direct lighting": 3.8026,
+        "GI surface cache": 2.5242,
+        "Meadow presentation": 0.3072
+      }
+    }
+  ],
+  "imageMethod": {
+    "common": "--world reach --wind 0 --cloud 0 --fog 0 --time 0 --d3d12",
+    "fork": "--at -72 88 10 75 -9 --width 960 --height 540",
+    "crown": "--at -33 96 7 0 -21",
+    "units": "8-bit display luma, PIL L conversion. Boxes [left,top,right,bottom), coordinates start at top left. Flash = absolute difference at least 25.",
+    "baseline": "M8.8 investigations use the same poses. The branch layout changed, so the boxes may include different leaves.",
+    "trunks": "Temporary M8.8 isolation run excluding GI crown proxies. Direct shadows retained.",
+    "newsoft": "--gi surface --tracer compute --rays 8"
+  },
+  "fork": {
+    "box": [
+      387,
+      311,
+      392,
+      337
+    ],
+    "baseline": 11.08,
+    "withoutCrowns": 33.23,
+    "newsurface": 23.546,
+    "newdirect": 11.246,
+    "newreference": 24.015,
+    "newindirect": 86.762,
+    "newsoft": 23.654
+  },
+  "held": {
+    "flags": "--gi surface --width 1600 --height 900 --sequence 48",
+    "box": [
+      575,
+      283,
+      877,
+      675
+    ],
+    "transitions": 24,
+    "baseline": {
+      "mad": 0.7111,
+      "flashes": 1334
+    },
+    "newhd": {
+      "mad": 0.29711,
+      "flashes": 203
+    },
+    "newlegacy": {
+      "mad": 0.67777,
+      "flashes": 1245
+    },
+    "newaahd": {
+      "mad": 0.29619,
+      "flashes": 156
+    }
+  },
+  "reverse": {
+    "flags": "--gi surface --width 960 --height 540 --sequence 65 --slide 1.5 --sequence-path reverse",
+    "box": [
+      345,
+      170,
+      526,
+      405
+    ],
+    "pairs": "Zero-based i from 12 to 29 compared with 64-i",
+    "baseline": 4.016,
+    "newrev": 3.821,
+    "newaarev": 3.849
+  },
+  "motion": {
+    "flags": "--gi ambient --width 960 --height 540 --sequence 49",
+    "region": "Same as reverse, frames 16 through 48",
+    "wind": "--wind 1 --advance .4",
+    "slide": "--wind 0 --slide .35 --sequence-path reverse",
+    "reference": "--no-temporal --supersample",
+    "windDefault": {
+      "referenceError": 5.548,
+      "mad": 0.365
+    },
+    "windLegacy": {
+      "referenceError": 5.642,
+      "mad": 0.867
+    },
+    "slideDefault": {
+      "referenceError": 7.193,
+      "mad": 1.727
+    },
+    "slideLegacy": {
+      "referenceError": 7.175,
+      "mad": 1.863
+    }
+  },
+  "approach": [
+    {
+      "z": 112,
+      "box": [
+        423,
+        154,
+        497,
+        250
+      ],
+      "baseline": {
+        "mean": 61.0,
+        "percentBelow20": 0.0
+      },
+      "current": {
+        "mean": 57.12,
+        "percentBelow20": 0.0
+      }
+    },
+    {
+      "z": 108,
+      "box": [
+        416,
+        201,
+        500,
+        311
+      ],
+      "baseline": {
+        "mean": 60.04,
+        "percentBelow20": 0.0
+      },
+      "current": {
+        "mean": 56.33,
+        "percentBelow20": 0.0
+      }
+    },
+    {
+      "z": 104,
+      "box": [
+        409,
+        218,
+        503,
+        344
+      ],
+      "baseline": {
+        "mean": 60.91,
+        "percentBelow20": 0.08
+      },
+      "current": {
+        "mean": 57.57,
+        "percentBelow20": 0.0
+      }
+    },
+    {
+      "z": 100,
+      "box": [
+        399,
+        223,
+        507,
+        371
+      ],
+      "baseline": {
+        "mean": 59.02,
+        "percentBelow20": 1.88
+      },
+      "current": {
+        "mean": 56.59,
+        "percentBelow20": 0.01
+      }
+    },
+    {
+      "z": 96,
+      "box": [
+        383,
+        202,
+        511,
+        382
+      ],
+      "baseline": {
+        "mean": 56.44,
+        "percentBelow20": 3.36
+      },
+      "current": {
+        "mean": 54.05,
+        "percentBelow20": 0.18
+      }
+    },
+    {
+      "z": 92,
+      "box": [
+        356,
+        137,
+        520,
+        377
+      ],
+      "baseline": {
+        "mean": 52.13,
+        "percentBelow20": 5.53
+      },
+      "current": {
+        "mean": 51.23,
+        "percentBelow20": 0.91
+      }
+    }
+  ],
+  "traceSHA256": {
+    "finala0.csv": "688124e601bd0fbfd987429fb5d57687a0c1b5af6d68fa6b250a10e04cfb4fe5",
+    "finala0.csv.gpu.csv": "e28b1c72c0d57183bd4705a69a80f2206abdc1472105c0d071f84b820e8f90b4",
+    "finala3.csv": "f8d5efc55406ff08f91ce26afa8a44bef755ff8c9149052c9d9cd23508496d38",
+    "finala3.csv.gpu.csv": "8817f26682f1791715c56c8db900ddd4ef3c7724e07bd25abf1e5b859e88a721",
+    "finala4.csv": "10d3ce3ffdf274123fe7c543f6d81e6de8b55d005bc38e015210228cd591b0dd",
+    "finala4.csv.gpu.csv": "80e479c0aa9fe8942ad2b513ff4c8f6f61d61c83f0e94f915d03dc3005fc4a02",
+    "finalb1.csv": "6beb9d33cec41e7b5c5980af2db0665366672b8fa48fdbc7054339ef06b4c304",
+    "finalb1.csv.gpu.csv": "d0339e0300c27099b97f0b42e982a177fdd4163f8c531e5b15b92a8c064bb472",
+    "finalb2.csv": "78a07b1b29a09870a0dbd9368740690ac3e82a7b0e1efa005dd4de7d6963ea62",
+    "finalb2.csv.gpu.csv": "79b8a323dcb71dc68fa91d965cf5d3b6d6f2d890f729c2489119fb3fd473f429",
+    "finalb5.csv": "1b571ce9da52f079b623ec529e1192dfc5190f07942a9b69c25dff6cb5a9b516",
+    "finalb5.csv.gpu.csv": "d2e461861c9b9aa659a68466e0511ae4592d32b1365050a63af628f7e76f64c2"
+  },
+  "clips": {
+    "layout": "RGB crop pairs at 24 fps. Left legacy history, right default. Held frames 23 to 47. Wind and slide frames 0 to 48.",
+    "held.png": [
+      "newlegacy",
+      "newhd"
+    ],
+    "wind.png": [
+      "end01",
+      "end00"
+    ],
+    "slide.png": [
+      "end11",
+      "end10"
+    ]
+  }
+}

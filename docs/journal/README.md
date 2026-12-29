@@ -28,6 +28,7 @@ reproduction instructions. These entries explain why we made each change.
 | [Before M9 · The shadow edge and the missing tree](pre-m9.md) | What does a sharper shadow cost, and does a saved edit reach the streamed world? |
 | [M8.7 · What the editor can see](m87.md) | Can the world, saved document and live diagnostics agree? |
 | [M8.8 · Where the sunlight starts](m88.md) | Can a close shadow stay attached as the camera and blocker move? |
+| [M8.8.1 · Light through the canopy](m881.md) | Why did nearby trees turn black and why did stationary leaves flicker? |
 
 ## How to keep the record
 
