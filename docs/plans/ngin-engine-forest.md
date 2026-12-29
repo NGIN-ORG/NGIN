@@ -1,8 +1,8 @@
 # NGIN engine roadmap
 
-**[M8.9.1 After Hours is ready for Windows review](../journal/m891.md).**
-[Run the shop](../../Examples/Engine.AfterHours/README.md), inspect the bin,
-compare the red and neutral balls, move the cart and cycle AA with F4.
+**[M8.9.2 After Hours is ready for Windows review](../journal/m892.md).**
+[Open the colour lab](../../Examples/Engine.AfterHours/README.md), compare
+Shadow detail and Control at the same camera, then move the ball with L.
 M9 awaits review. Radiance Cascades remains deferred.
 
 For a Windows lighting check, start in
@@ -25,9 +25,9 @@ Briar and Mosslight remain independent stylized examples.
 
 | Planning question | Where to look |
 | --- | --- |
-| What can I test today? | [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
+| What can I test today? | [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review [After Hours](../journal/m891.md) before [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
+| What comes next? | Review [After Hours](../journal/m892.md) before [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -79,6 +79,7 @@ shared contract. A failed gate stays open even when later experiments start.
 | M8.8.3 · Exposure and colour | Share the SDR display transform across Meadow, its editor preview and Quay. | Match grey on the chart, turn into the aisle and undo a grade in the editor. |
 | M8.9 · After Hours | Light a furnished radio repair shop with switchable circuits, diffuse probes and wet glass. | Check the isolated lamp through the shutter, switch off the reflected sign and reopen a saved light edit. |
 | M8.9.1 · Indirect lighting and AA | Correct cooked occlusion, move a shadow caster, compare compute and inline traversal and test colour transfer. | Check the lamp-side view without fog, compare a white floor against Cycles and replay the moving bench at four AA settings. |
+| M8.9.2 · Shadow detail | Separate shadow resolution and softening from the reconstruction of indirect light. | Compare the sphere shadow to a disc light, measure the grid lines and check the workshop cost. |
 | M9 · World authoring | Shape roads, rivers, zones, habitats and landmarks with editable rules. | Reroute a road across tiles, preserve a hand-placed oak, undo and reproduce the cook from a clean checkout. |
 | M10 · Effects authoring | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
 | M11 · Networked game | Run an authoritative multiplayer scenario with optional client prediction. | Two clients interact across streaming boundaries, recover from loss and reconnect to consistent state. The offline game still runs without networking. |
@@ -330,6 +331,16 @@ the shutter can move independently. [Windows measurements](measurements/m891-win
 include both traversal paths and a moving-edge comparison. Remaining checks
 include physical hardware without ray queries and indirect colour in deep
 contact shadows. General mesh animation and other demos remain separate.
+
+### M8.9.2 Shadow detail
+
+[The sphere close-up](../journal/m892.md) measures shadow coverage and
+gradients in a shaded patch. After Hours requests compact 1024² faces and
+a bounded contact-hardening filter. The shared lighting defaults remain
+unchanged. [Windows results](measurements/m892-win-4080.json) include
+the cost of wider interpolation and a direct shadow ray experiment.
+The penumbra is still bounded and colour transfer in deep shade remains
+weaker than the offline reference. Adaptive spatial subdivision remains open.
 
 ### M9 through M11
 

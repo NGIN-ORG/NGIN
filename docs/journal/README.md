@@ -33,6 +33,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.8.3 · Exposure and colour](m883.md) | How do we compare views fairly and keep the meter stable while walking into shade? |
 | [M8.9 · After Hours](m89.md) | Can a closed shutter block a work lamp while a wet window reflects a sign behind the camera? |
 | [M8.9.1 · The dark side of the bin](m891.md) | How much colour returns to a shaded surface, and does it survive a change of ray tracer? |
+| [M8.9.2 · The shadow under the sphere](m892.md) | How can we distinguish a coarse shadow from the grid showing through indirect light? |
 
 ## How to keep the record
 
