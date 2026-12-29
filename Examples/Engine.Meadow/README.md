@@ -171,7 +171,9 @@ your edits to reproduce an unsaved change. The file fingerprints are
 64-bit FNV-1a identifiers. The procedural Basin run identifies the staged
 Basin document. A custom `--scene` uses that file instead.
 
-The recorder keeps 256 event groups and counts consecutive repeats.
+The recorder keeps 256 event groups. Repeats among the last 16 groups
+within two seconds update their counts. File output records the first
+occurrence and each doubling. The JSON report keeps the full counts.
 Set `NGIN_LOG_DIR` to an existing directory to enable the optional
 NGIN.Log rotating file sink with a 1 MiB rotation threshold and
 `maxFiles=3`. Use `--validation` for graphics validation messages. Paths

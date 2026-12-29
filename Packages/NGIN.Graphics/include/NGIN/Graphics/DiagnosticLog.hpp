@@ -6,6 +6,7 @@
 #include <NGIN/Log/Sinks/RotatingFileSink.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -80,21 +81,26 @@ namespace NGIN::Graphics
             auto tag = Safe(subsystem), body = Safe(message);
             std::scoped_lock lock(m_mutex);
             const auto time = Now();
-            if (m_sink)
-                m_sink->Write({.timestampEpochNanoseconds = time, .level = level, .loggerName = tag,
-                               .message = body, .source = {}});
-            if (!m_events.empty())
+            // Validation often alternates the same two warnings every draw.
+            // Retain distinct failures and limit synchronous file writes during a burst.
+            std::uint64_t count = 1;
+            const auto begin = m_events.end() - std::min<std::size_t>(16, m_events.size());
+            const auto match = std::find_if(begin, m_events.end(), [&](const Event& e) {
+                return time - e.time <= 2'000'000'000ull && e.tag == tag && e.body == body && e.level == level;
+            });
+            if (match != m_events.end())
             {
-                auto& last = m_events.back();
-                if (last.tag == tag && last.body == body && last.level == level)
-                {
-                    last.time = time;
-                    ++last.count;
-                    return;
-                }
+                count = match->count + 1;
+                m_events.erase(match);
+            }
+            if (m_sink && std::has_single_bit(count))
+            {
+                const auto line = count == 1 ? body : std::format("{} ({} occurrences)", body, count);
+                m_sink->Write({.timestampEpochNanoseconds = time, .level = level, .loggerName = tag,
+                               .message = line, .source = {}});
             }
             if (m_events.size() == 256) m_events.pop_front();
-            m_events.push_back({time, level, std::move(tag), std::move(body)});
+            m_events.push_back({time, level, std::move(tag), std::move(body), count});
         }
 
         void Frame(std::array<double, 3> eye, std::array<double, 3> forward, unsigned width, unsigned height, double ms)

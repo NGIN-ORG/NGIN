@@ -14,7 +14,11 @@ try
     Log log;
     log.Device({.api = NGIN::Graphics::Api::Vulkan, .adapter = "test", .driver = "123"});
     log.Record("app", Level::Info, "start");
-    for (int i = 0; i < 10; ++i) log.Record("graphics", Level::Warn, "validation");
+    for (int i = 0; i < 10; ++i)
+    {
+        log.Record("graphics", Level::Warn, "validation");
+        log.Record("graphics", Level::Warn, "another warning");
+    }
     check(log.Events(Level::Warn).contains(R"("count":10)") && !log.Events(Level::Warn).contains("start"), "Repeat grouping");
     check(log.Events(Level::Error) == "[]" && log.Events(Level::Warn, "shader") == "[]", "Severity and subsystem");
     log.Record("shader", Level::Error, R"(C:\Users\someone\private.hlsl)");
