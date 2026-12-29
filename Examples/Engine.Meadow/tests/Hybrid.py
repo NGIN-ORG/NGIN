@@ -84,6 +84,14 @@ def measure(args, scratch, name):
             brightOutliers=int(((held[-1] > ref + 25) & (ref < 35) & (direct < 35)).sum()),
             referenceError=float(diff.mean()), referenceP95=float(np.percentile(diff, 95)),
         )
+        # Block-average signed error to separate broad mottling from fine noise.
+        residual = (held[-1] - ref).astype(float)
+        result["bias"] = float(residual.mean())
+        result["spread"] = {}
+        for side in (8, 16, 32):
+            rows, cols = (dim // side for dim in residual.shape)
+            blocks = residual[:rows * side, :cols * side].reshape(rows, side, cols, side)
+            result["spread"][str(side)] = float(blocks.mean(axis=(1, 3)).std())
         print(name, mode, "flicker, return, error, outliers, mean, reference",
               *(round(result[k], 4) for k in ("heldFlicker", "matchedPoseError", "referenceError",
                                             "brightOutliers", "mean")), round(float(ref.mean()), 3), flush=True)

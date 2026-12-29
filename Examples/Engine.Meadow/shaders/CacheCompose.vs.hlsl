@@ -47,6 +47,9 @@ float4 main(uint id : SV_VertexID,out nointerpolation float4 info : TEXCOORD0,
     roomOrigin=settings[0].roomOrigin;
     roomStep=settings[0].roomStep;
     probeCounts=settings[0].probeCounts;
+    // Hybrid samples the building only. Keep the terrain marker for pure probes.
+    probeCounts.w=settings[0].cascade[7].y;
+    roomStep.w=settings[0].cascade[7].z;
 #endif
     displacement=settings[0].displacement;
     oldF=settings[0].oldForward;

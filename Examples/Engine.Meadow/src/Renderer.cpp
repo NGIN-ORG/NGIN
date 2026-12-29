@@ -1,4 +1,5 @@
 #include "Renderer.hpp"
+#include <iostream>
 #include "Geometry.hpp"
 #include "Basin.hpp"
 #include "TileStream.hpp"
@@ -1234,6 +1235,7 @@ namespace Meadow
             throw std::runtime_error("Invalid surface cache budgets");
         if (settings.view == LightingView::Ambient || settings.trace != r.lighting.trace ||
             settings.indirect != r.lighting.indirect || settings.repair != r.lighting.repair ||
+            settings.giDiagnostic != r.lighting.giDiagnostic ||
             settings.probeDensity != r.lighting.probeDensity ||
             (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
             settings.capacity != r.lighting.capacity || settings.quarterResolution != r.lighting.quarterResolution)

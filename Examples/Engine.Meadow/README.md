@@ -49,8 +49,10 @@ $game = '.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe'
 | View option | Effect |
 | --- | --- |
 | `--indirect surface`, `probes`, `off`, `hybrid` | Surface remains the default in the indoor demos. Hybrid mixes probes and patches on Sponza and chapel architecture only. Use `--gi` to select the signal. Repair and reference require surface mode. Patch diagnostics in hybrid mode show the patch input. |
+| `--probe-room uniform`, `sealed`, `divider` | Use with `--demo sponza` without a shot. The divider accepts `--door 0..1`, **O** and `--switch-door` in a sequence. |
+| `--gi-debug` | Hybrid views include `probe`, `patch`, `weight`, `strongest`, `rejection`, `backfaces`, `validity`, `age`, `clamp`, `mix`, `result` and `segments`. Compare the result against `shading-bias`, `ignore-validity` or `fixed-weight` to isolate receiver bias, support and patch confidence. |
 | `--probe-density 1` or `2` | Default 1. In indoor probe or hybrid mode, 2 doubles each building grid dimension. Sponza uses 18 MiB instead of 2.25 MiB for the field. Try it with a fixed sun. |
-| `--hybrid-detail 0..1` | Maximum surface weight on a well-supported receiver, default 0.35. At 0, buildings show the probe estimate while both passes still run. At 1, missing support can still draw on probes. |
+| `--hybrid-detail 0..1` | Surface weight when estimates agree and both have support, default 0.8. The surface takes over on disagreement or invalid probes. At 0, buildings show the probe estimate while both passes still run. At 1, missing support can still draw on probes. |
 | `--local traced`, `clustered`, `off` | Traced is the original four-source path. Clustered uses shared point and spot materials, up to 512 direct lights and eight shadow slots. Only four point lights enter the current indirect estimator. |
 | `--probe-rays 16..512` | Directions per probe, default 64. `--bounces` controls path length. Light or geometry changes can refresh the entire volume. |
 | `--shadow-size 512`, `1024`, `2048` | Local map request. Use `--shadow-budget 0..8` and `--fixed-shadows` to control the shared atlas. The sun uses its own settings below. |

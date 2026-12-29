@@ -1,0 +1,410 @@
+{
+  "aisle": {
+    "crop": [
+      521,
+      110,
+      843,
+      321
+    ],
+    "results": {
+      "reference": {
+        "held": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --gi reference",
+          "sha256": "0ca62433b2323920a7ac2f28c944872ea1ddc8c63c4f1a5bbead3f12df6ef684"
+        },
+        "mean": 14.85861470077419
+      },
+      "direct": {
+        "held": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --gi direct --sequence 4",
+          "sha256": "f417189c53c1307c1f9a0279e047dab89af72aab57f5b979f99aae403b2424b4"
+        },
+        "mean": 12.087957375408436
+      },
+      "surface": {
+        "held": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --sequence 48",
+          "sha256": "00080d6df5b716c0d7b3c6a354aac30334c5e7d7ff2f076b47f25e4d20e28f53"
+        },
+        "mean": 14.855877071619911,
+        "motion": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "b83764fac18e33396661873f95e59b2bf835aace61cfd1d7aa493be82b6c84d9"
+        },
+        "heldFlicker": 0.016735336876519916,
+        "heldP99": 1.0,
+        "heldJumps": 0,
+        "matchedPoseError": 0.3878520568197057,
+        "matchedP99": 2.0,
+        "jumps": 0,
+        "brightOutliers": 0,
+        "referenceError": 1.564275411380295,
+        "referenceP95": 4.0,
+        "bias": -0.0027376291542786494,
+        "spread": {
+          "8": 0.6566799977248068,
+          "16": 0.5066605073355855,
+          "32": 0.41684180679616356
+        }
+      },
+      "hybrid": {
+        "held": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect hybrid --sequence 48",
+          "sha256": "606e82802fea2fbfa4040abedbd38e978df5344b64b5e6dbd75776cfa699909d"
+        },
+        "mean": 14.641002619881665,
+        "motion": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect hybrid --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "5de73f027715f4a748dc346a6fdf91eaba6fb085a949beae078860d279b0be4e"
+        },
+        "heldFlicker": 0.015293879694350304,
+        "heldP99": 1.0,
+        "heldJumps": 0,
+        "matchedPoseError": 0.35145581688956923,
+        "matchedP99": 2.0,
+        "jumps": 0,
+        "brightOutliers": 0,
+        "referenceError": 1.5536634187983869,
+        "referenceP95": 4.0,
+        "bias": -0.21761208089252598,
+        "spread": {
+          "8": 0.6865693400827617,
+          "16": 0.5410829423558886,
+          "32": 0.45438904873623776
+        }
+      },
+      "dense": {
+        "held": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect hybrid --probe-density 2 --sequence 48",
+          "sha256": "8b1aaeeeae9074d1db112cba8239e226ccff1224122daa630b1016094719d441"
+        },
+        "mean": 14.771643460598746,
+        "motion": {
+          "flags": "--demo sponza --at -10 3.9 1.53 80 -2 --indirect hybrid --probe-density 2 --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "d188bc28ba768a93f141033d84722f47fd0a707bce4bb59f46ef4b3e7205adb9"
+        },
+        "heldFlicker": 0.015313820801613521,
+        "heldP99": 1.0,
+        "heldJumps": 0,
+        "matchedPoseError": 0.35091368781869503,
+        "matchedP99": 2.0,
+        "jumps": 0,
+        "brightOutliers": 0,
+        "referenceError": 1.5704718730682052,
+        "referenceP95": 4.0,
+        "bias": -0.08697124017544376,
+        "spread": {
+          "8": 0.7113527227646554,
+          "16": 0.5739548942687843,
+          "32": 0.4822664686833809
+        }
+      }
+    }
+  },
+  "curtain": {
+    "crop": [
+      710,
+      160,
+      933,
+      251
+    ],
+    "results": {
+      "reference": {
+        "held": {
+          "flags": "--demo sponza --shot atrium --gi reference",
+          "sha256": "c02483a7455afa5f87318312c971297547c1dd685654d08e0dbf8cd15218c1eb"
+        },
+        "mean": 11.410338540383384
+      },
+      "direct": {
+        "held": {
+          "flags": "--demo sponza --shot atrium --gi direct --sequence 4",
+          "sha256": "9e70e3103301706c2dcc321423affec0e223b5a7d8199bd6a72d71102567dfa4"
+        },
+        "mean": 7.705514216724979
+      },
+      "surface": {
+        "held": {
+          "flags": "--demo sponza --shot atrium --indirect surface --sequence 48",
+          "sha256": "531ea7d2a2526cd4d65f94561fdde62d849e6f96e16bf501f355b3d746562226"
+        },
+        "mean": 11.455674370472577,
+        "motion": {
+          "flags": "--demo sponza --shot atrium --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "462521c7aea251d5eae67c850abd791fa717451a6f6550886c1f0cd8fd251564"
+        },
+        "heldFlicker": 0.013142939802855903,
+        "heldP99": 1.0,
+        "heldJumps": 0,
+        "matchedPoseError": 0.2854706330042653,
+        "matchedP99": 2.0,
+        "jumps": 643,
+        "brightOutliers": 0,
+        "referenceError": 0.8862169220913616,
+        "referenceP95": 2.0,
+        "bias": 0.04533583008919332,
+        "spread": {
+          "8": 0.46186187141902485,
+          "16": 0.33923836505769145,
+          "32": 0.16582712679419495
+        }
+      },
+      "hybrid": {
+        "held": {
+          "flags": "--demo sponza --shot atrium --indirect hybrid --sequence 48",
+          "sha256": "cfd9323a21b1e4a934e94b94024f87bb6a601a070b1a5314f5dad9c2b7b41ca4"
+        },
+        "mean": 11.551027447888435,
+        "motion": {
+          "flags": "--demo sponza --shot atrium --indirect hybrid --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "d12e623562108e199dd703aefcb7693579beacf7ae1cb3e2cea10750e0d5295f"
+        },
+        "heldFlicker": 0.012151019817734702,
+        "heldP99": 1.0,
+        "heldJumps": 0,
+        "matchedPoseError": 0.2622743474761412,
+        "matchedP99": 2.0,
+        "jumps": 685,
+        "brightOutliers": 0,
+        "referenceError": 0.9013452914798207,
+        "referenceP95": 2.0,
+        "bias": 0.140688907505051,
+        "spread": {
+          "8": 0.4752938459905067,
+          "16": 0.3555515694128304,
+          "32": 0.18660685841325816
+        }
+      },
+      "dense": {
+        "held": {
+          "flags": "--demo sponza --shot atrium --indirect hybrid --probe-density 2 --sequence 48",
+          "sha256": "dc47dc3489438ca655da06f292cd92f0016ca1a8128a6e631760a859fb1b4d67"
+        },
+        "mean": 11.474843542108117,
+        "motion": {
+          "flags": "--demo sponza --shot atrium --indirect hybrid --probe-density 2 --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "fae8a32f3ee42726aa43a0bf298d6dac8148015e150c6dfbf1d316ecb4a1cbfd"
+        },
+        "heldFlicker": 0.011373697906317608,
+        "heldP99": 1.0,
+        "heldJumps": 0,
+        "matchedPoseError": 0.25804738360792173,
+        "matchedP99": 2.0,
+        "jumps": 671,
+        "brightOutliers": 0,
+        "referenceError": 0.9092297836692456,
+        "referenceP95": 2.0,
+        "bias": 0.06450500172473267,
+        "spread": {
+          "8": 0.5210291842596008,
+          "16": 0.41215086730078576,
+          "32": 0.20347257367459246
+        }
+      }
+    }
+  },
+  "arcade": {
+    "crop": [
+      382,
+      167,
+      598,
+      368
+    ],
+    "results": {
+      "reference": {
+        "held": {
+          "flags": "--demo sponza --shot arcade --gi reference",
+          "sha256": "46b016aa256672c21d141ce95be839f35b0c4f95938a5092f850252b2cc0bb5d"
+        },
+        "mean": 44.899023401510966
+      },
+      "direct": {
+        "held": {
+          "flags": "--demo sponza --shot arcade --gi direct --sequence 4",
+          "sha256": "1dfcef71537ab75ccd277ced8b8fb3fa0c7fbe87038291abf74421ac285f3721"
+        },
+        "mean": 18.329440759167127
+      },
+      "surface": {
+        "held": {
+          "flags": "--demo sponza --shot arcade --indirect surface --sequence 48",
+          "sha256": "ccdd5e576e45a8494e4a9cf79d9e12be2e125ddcd0215e4225d7754de7e0d01f"
+        },
+        "mean": 44.98021466740372,
+        "motion": {
+          "flags": "--demo sponza --shot arcade --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "30e5d518422260bdb9fe0593cdee8f418eedf331a454505fe97c12e662ae9d43"
+        },
+        "heldFlicker": 0.039945136919940324,
+        "heldP99": 1.0,
+        "heldJumps": 52,
+        "matchedPoseError": 1.1800066027885265,
+        "matchedP99": 8.0,
+        "jumps": 42097,
+        "brightOutliers": 37,
+        "referenceError": 3.0730375898286346,
+        "referenceP95": 10.0,
+        "bias": 0.08119126589275844,
+        "spread": {
+          "8": 2.410962593254336,
+          "16": 1.3531388116296998,
+          "32": 0.7507752010137895
+        }
+      },
+      "hybrid": {
+        "held": {
+          "flags": "--demo sponza --shot arcade --indirect hybrid --sequence 48",
+          "sha256": "593f949b3228cf5e1daac786a144cba48abbd6369a7a20efee00b97477047d5d"
+        },
+        "mean": 44.89215957250783,
+        "motion": {
+          "flags": "--demo sponza --shot arcade --indirect hybrid --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "e37018eb0c9868eb0cc66030d6266c406f1f9f535da2312b2c33f8e40927d382"
+        },
+        "heldFlicker": 0.03641886148706884,
+        "heldP99": 1.0,
+        "heldJumps": 54,
+        "matchedPoseError": 1.0787830395348361,
+        "matchedP99": 7.0,
+        "jumps": 41008,
+        "brightOutliers": 35,
+        "referenceError": 3.0579509858116825,
+        "referenceP95": 10.0,
+        "bias": -0.006863829003132486,
+        "spread": {
+          "8": 2.445936327498241,
+          "16": 1.4969585370902594,
+          "32": 0.9498828297017217
+        }
+      },
+      "dense": {
+        "held": {
+          "flags": "--demo sponza --shot arcade --indirect hybrid --probe-density 2 --sequence 48",
+          "sha256": "8ebf36f538ad8eb585e439c3c20e8130949074f3e9fd5cdba473e391f5f92015"
+        },
+        "mean": 44.826170075548184,
+        "motion": {
+          "flags": "--demo sponza --shot arcade --indirect hybrid --probe-density 2 --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "358a425081af4e3a3ddf902a75ca9529025885fc091e8b8bd9248086cc84a8fd"
+        },
+        "heldFlicker": 0.03638988450816408,
+        "heldP99": 1.0,
+        "heldJumps": 58,
+        "matchedPoseError": 1.0660048522818009,
+        "matchedP99": 7.0,
+        "jumps": 40234,
+        "brightOutliers": 35,
+        "referenceError": 3.0591256679565135,
+        "referenceP95": 10.0,
+        "bias": -0.0728533259627787,
+        "spread": {
+          "8": 2.477213001967314,
+          "16": 1.5236865632499978,
+          "32": 0.9646513279842392
+        }
+      }
+    }
+  },
+  "gallery": {
+    "crop": [
+      365,
+      155,
+      592,
+      358
+    ],
+    "results": {
+      "reference": {
+        "held": {
+          "flags": "--demo sponza --shot gallery --gi reference",
+          "sha256": "59db6cc8ec2f114af8fdc5132e7f48ca45698542788e1f15d349142ddab2681e"
+        },
+        "mean": 20.235802174431978
+      },
+      "direct": {
+        "held": {
+          "flags": "--demo sponza --shot gallery --gi direct --sequence 4",
+          "sha256": "ba75fee7f1450ae6495c72fd0edcdde5a9e43f05e36f3c94d0c08197116e20e4"
+        },
+        "mean": 11.110935092554415
+      },
+      "surface": {
+        "held": {
+          "flags": "--demo sponza --shot gallery --indirect surface --sequence 48",
+          "sha256": "f182d121faa86df927f92a64d4c9e46e6af2bb24914228521817ca762ba226e3"
+        },
+        "mean": 20.187474230159935,
+        "motion": {
+          "flags": "--demo sponza --shot gallery --indirect surface --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "b27f34678a01cde6e8883488c4bbc90a01d2699a197fb667ddd67e790a623ccb"
+        },
+        "heldFlicker": 0.018445080226893597,
+        "heldP99": 1.0,
+        "heldJumps": 3,
+        "matchedPoseError": 0.4667252591451285,
+        "matchedP99": 4.0,
+        "jumps": 10767,
+        "brightOutliers": 0,
+        "referenceError": 1.6127037173672447,
+        "referenceP95": 6.0,
+        "bias": -0.048327944272042705,
+        "spread": {
+          "8": 1.4987820516383088,
+          "16": 1.2334618170629208,
+          "32": 0.8615348541507504
+        }
+      },
+      "hybrid": {
+        "held": {
+          "flags": "--demo sponza --shot gallery --indirect hybrid --sequence 48",
+          "sha256": "0aaec02eff4f7f122b5af375df5d97edd5c8bf04dbef7710908a973028ae2a6c"
+        },
+        "mean": 20.325926086673466,
+        "motion": {
+          "flags": "--demo sponza --shot gallery --indirect hybrid --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "84f787d2a22dccf76b325844259132cd59f9a7f05b4a6da6364a342049205dd7"
+        },
+        "heldFlicker": 0.01719692743003029,
+        "heldP99": 1.0,
+        "heldJumps": 5,
+        "matchedPoseError": 0.4263711966127278,
+        "matchedP99": 4.0,
+        "jumps": 10799,
+        "brightOutliers": 0,
+        "referenceError": 1.6465137475315206,
+        "referenceP95": 6.0,
+        "bias": 0.09012391224148782,
+        "spread": {
+          "8": 1.6728377441830278,
+          "16": 1.4299344932050835,
+          "32": 1.125016145789749
+        }
+      },
+      "dense": {
+        "held": {
+          "flags": "--demo sponza --shot gallery --indirect hybrid --probe-density 2 --sequence 48",
+          "sha256": "651cb04bd8d37fa0add0e8b11ec6a3d70fc9c23ebcd1581956971f8f5b2ca433"
+        },
+        "mean": 20.306894381632343,
+        "motion": {
+          "flags": "--demo sponza --shot gallery --indirect hybrid --probe-density 2 --slide .35 --sequence-path reverse --sequence 65",
+          "sha256": "c5551325559e561eabcdb028868e821c7992cde4045c531c622162efb3efd5b7"
+        },
+        "heldFlicker": 0.016902214963692964,
+        "heldP99": 1.0,
+        "heldJumps": 6,
+        "matchedPoseError": 0.4295552035184422,
+        "matchedP99": 4.0,
+        "jumps": 10963,
+        "brightOutliers": 0,
+        "referenceError": 1.6098174952800504,
+        "referenceP95": 6.0,
+        "bias": 0.07109220720036458,
+        "spread": {
+          "8": 1.437208041246132,
+          "16": 1.2080631564780429,
+          "32": 0.9296499822016576
+        }
+      }
+    }
+  }
+}

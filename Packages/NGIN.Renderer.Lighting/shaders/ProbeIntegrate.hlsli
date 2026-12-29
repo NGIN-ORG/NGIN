@@ -48,7 +48,7 @@ void IntegrateProbe(uint2 group,uint lane,float3 p,uint count)
             float mean=moments[0].x*norm;
             // Compute variance once per refresh, shared by every receiver.
             float variance=max(.001,moments[0].y*norm-mean*mean);
-            cache[uv+uint2(0,1)]=float4(variance,confidence,mean,0);
+            cache[uv+uint2(0,1)]=float4(variance,confidence,mean,moments[0].z/max(1,count));
         }
         GroupMemoryBarrierWithGroupSync();
     }

@@ -9,6 +9,7 @@
 #include "TileStream.hpp"
 #include "Chapel.hpp"
 #include "Sponza.hpp"
+#include "ProbeRoom.inl"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #include <NGIN/Graphics/DiagnosticLog.hpp>
@@ -53,7 +54,7 @@ namespace Meadow
 #endif
             bool replay{}, verify{}, supersample{};
             std::filesystem::path scene, capture, hdr, trace, save{"alder.save"};
-            std::string_view shot;
+            std::string_view shot, probeRoom;
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             unsigned sequence{};
             float slide{}, turn{}, sunSweep{};
@@ -97,6 +98,7 @@ namespace Meadow
             {
                 if (custom)
                     return {0, x, Floor(x, z) + altitude, z, yaw, pitch, 1.08f};
+                if (!probeRoom.empty()) return ProbeRoomCamera();
                 if (initial) return *initial;
                 if (stream.chapel)
                     return ChapelCamera(shot);
@@ -167,7 +169,7 @@ namespace Meadow
             o.weather.localLights = {doc.lights.data(), doc.lights.Size()};
             bool overrideResolution{}, explicitView{};
             std::optional<R::IndirectMode> indirect;
-            bool explicitDetail{};
+            bool explicitDetail{}, explicitDoor{};
             R::Pipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
                                                ? R::LocalMode::Clustered : R::LocalMode::Traced};
             StreamSettings preset;
@@ -205,6 +207,19 @@ namespace Meadow
                     indirect = R::ParseIndirect(next());
                 else if (flag == "--local")
                     pipeline.local = R::ParseLocal(next());
+                else if (flag == "--probe-room")
+                    o.probeRoom = next();
+                else if (flag == "--gi-debug")
+                {
+                    const std::string_view value = next();
+                    constexpr std::string_view names[]{"off", "probe", "patch", "weight", "strongest", "rejection",
+                                                       "backfaces", "validity", "age", "clamp", "segments", "mix", "result",
+                                                       "shading-bias", "ignore-validity", "fixed-weight"};
+                    const auto found = std::ranges::find(names, value);
+                    if (found == std::end(names))
+                        throw std::runtime_error("Unknown --gi-debug view");
+                    o.lighting.giDiagnostic = unsigned(found - std::begin(names));
+                }
                 else if (flag == "--hybrid-detail")
                 {
                     o.lighting.hybridDetail = Number(next(), 0.f, 1.f);
@@ -307,8 +322,7 @@ namespace Meadow
                     o.lighting.emission = Number(next(), 0.f, 10.f);
                 else if (flag == "--door")
                 {
-                    if (!o.stream.chapel)
-                        throw std::runtime_error("Use --door with --demo chapel");
+                    explicitDoor = true;
                     o.door = Number(next(), 0.f, 1.f);
                 }
                 else if (flag == "--gpu-timings")
@@ -613,6 +627,18 @@ namespace Meadow
                     (o.lighting.view == LightingView::Patches || o.lighting.view >= LightingView::Reference || o.lighting.repair))
                     throw std::runtime_error("Patch diagnostics, reference and repair require --indirect surface");
             }
+            if (!o.probeRoom.empty())
+            {
+                if (!o.sponza || authoredRoom || !o.shot.empty() ||
+                    (o.probeRoom != "divider" && o.probeRoom != "sealed" && o.probeRoom != "uniform"))
+                    throw std::runtime_error("Use --demo sponza --probe-room uniform, sealed or divider without --shot");
+                o.weather.intensity = 0;
+            }
+            if (explicitDoor && !o.stream.chapel && o.probeRoom != "divider")
+                throw std::runtime_error("Use --door with --demo chapel or --probe-room divider");
+            if (o.lighting.giDiagnostic && (indirect != R::IndirectMode::Hybrid ||
+                (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect)))
+                throw std::runtime_error("Use --gi-debug with --indirect hybrid in surface or indirect view");
             if (o.lighting.probeDensity != 1 && (!o.Demo() || (indirect != R::IndirectMode::Hybrid &&
                                                             indirect != R::IndirectMode::IrradianceProbes)))
                 throw std::runtime_error("--probe-density 2 requires indoor probes or hybrid GI");
@@ -723,7 +749,7 @@ namespace Meadow
                                          "views of Sponza or chapel with hardware queries");
             if (o.lighting.view >= LightingView::Missing && (o.overlay || o.stream.historyView || o.verify))
                 throw std::runtime_error("Use GI inspection views without overlays, history inspection or --verify");
-            if (o.switchDoor && !o.stream.chapel)
+            if (o.switchDoor && !o.stream.chapel && o.probeRoom != "divider")
                 throw std::runtime_error("Use --switch-door with --demo chapel");
             if ((o.stream.historyView || !o.stream.reactive) &&
                 (!o.world || !o.stream.temporal || o.stream.authored || !o.weather.quality || o.overlay ||
@@ -902,7 +928,13 @@ namespace Meadow
                                                                    : progress;
                         frame.seconds += progress * o.advance * scene.wind;
                         if (o.switchDoor && i == frames / 2)
-                            renderer.ReplaceArchitecture(BuildChapel(directory, o.door > .5f ? 0.f : 1.f));
+                        {
+                            const float door = o.door > .5f ? 0.f : 1.f;
+                            if (o.probeRoom == "divider")
+                                renderer.Load(ProbeRoom(door, false, false));
+                            else
+                                renderer.ReplaceArchitecture(BuildChapel(directory, door));
+                        }
                         const auto shift = o.slide * t;
                         frame.eye[0] += shift * std::cos(yaw);
                         frame.eye[2] += shift * std::sin(yaw);
@@ -1294,6 +1326,7 @@ namespace Meadow
                                     o.lighting.indirect = o.lighting.indirect == Mode::SurfaceCache
                                         ? Mode::IrradianceProbes : Mode::SurfaceCache;
                                 o.lighting.view = LightingView::Surface;
+                                o.lighting.giDiagnostic = 0;
                                 o.overlay = 0;
                                 renderer.SetLighting(o.lighting);
                                 const auto method = o.lighting.indirect == Mode::Hybrid ? "Hybrid GI"
@@ -1304,6 +1337,7 @@ namespace Meadow
                             }
                             if (input.Pressed(Key::I))
                             {
+                                o.lighting.giDiagnostic = 0;
                                 o.lighting.view = LightingView((unsigned(o.lighting.view) + 1) % 5);
                                 if (o.lighting.indirect == R::IndirectMode::Off)
                                     o.lighting.indirect = R::IndirectMode::SurfaceCache;
@@ -1336,6 +1370,11 @@ namespace Meadow
                                 if (o.stream.chapel)
                                     o.lighting.lamps = o.lighting.emission;
                                 renderer.SetLighting(o.lighting);
+                            }
+                            if (o.probeRoom == "divider" && input.Pressed(Key::O))
+                            {
+                                o.door = o.door > .5f ? 0 : 1;
+                                renderer.Load(ProbeRoom(o.door, false, false));
                             }
                             if (o.stream.chapel && input.Pressed(Key::O))
                             {
@@ -1480,7 +1519,9 @@ namespace Meadow
         renderer.SetDisplayDirectory(directory);
         if (options.Demo())
         {
-            auto models = options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
+            auto models = !options.probeRoom.empty()
+                              ? ProbeRoom(options.door, options.probeRoom == "sealed", options.probeRoom == "uniform")
+                              : options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
             if (options.EmissionGallery())
                 AddSponzaEmitters(models, options.lighting);
             PlaceArchitecture(valley, models);

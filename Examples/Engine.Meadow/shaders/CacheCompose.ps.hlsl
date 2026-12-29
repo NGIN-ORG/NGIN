@@ -1,6 +1,9 @@
 #include "TreeLight.hlsli"
 #include "SurfaceNormals.hlsli"
 #if defined(PROBE_FIELD) || defined(HYBRID_GI)
+#ifdef HYBRID_GI
+#define NGIN_PROBE_DIAGNOSTICS
+#endif
 #include "ProbeMap.hlsli"
 #include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
 #endif
@@ -192,7 +195,10 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         float3 p=origin+ray*z;
         if(!stone) p-=z*.5*(dx*info.x*roomOrigin.w-dy*info.y*roomStep.w);
         float3 shading=MaterialNormal(normal);
-        light=ProbeIrradiance(irradiance,p,shading,m.origin,m.spacing,m.count-1,m.column,true,0);
+        if(stone)
+            light=SampleIrradiance(irradiance,p,shading,n,m.origin,m.spacing,m.count-1,m.column,true,0).light;
+        else
+            light=ProbeIrradiance(irradiance,p,shading,m.origin,m.spacing,m.count-1,m.column,true,0);
         if(IsCrown(normal.w))
         {
             float3 back=ProbeIrradiance(irradiance,p,-shading,m.origin,m.spacing,m.count-1,m.column,true,0);
@@ -267,9 +273,16 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
 #ifdef HYBRID_GI
         // Keep only surface light in history. Mixing the result back into the
         // next frame would progressively wash out the surface estimate.
-        float3 probe=ProbeIrradiance(roomProbes,origin+ray*z,MaterialNormal(normal),
-                                    roomOrigin.xyz,roomStep.xyz,int3(probeCounts.xyz)-1,0,true,0);
-        light=HybridLight(probe,light,confidence,roomOrigin.w);
+        uint debug=uint(probeCounts.w);
+        if(debug==10) return float4(roomProbes.Load(int3(pixel,0)).rgb,1);
+        ProbeSample probe=SampleIrradiance(roomProbes,origin+ray*z,MaterialNormal(normal),
+                                          debug==13?MaterialNormal(normal):n,
+                                          roomOrigin.xyz,roomStep.xyz,int3(probeCounts.xyz)-1,0,true,0);
+        float3 patch=light;
+        float limited,share;
+        if(debug==14) probe.validity=1;
+        light=HybridLight(probe,patch,confidence,roomOrigin.w,limited,share,debug==15);
+        if(debug!=0) return float4(HybridDebug(probe,patch,light,debug,limited,share,roomStep.w),1);
 #endif
     }
 #endif

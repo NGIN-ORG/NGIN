@@ -10,13 +10,25 @@ float3 ProbeWeights(float3 t)
     return lerp(1-d,edge*edge/(4*Shoulder),step(1-Shoulder,d))-center*center/(2*Shoulder);
 }
 
+// Report support separately so a black measurement and no measurement
+// have distinct meanings. Preserve the legacy result for other callers.
+struct ProbeSample
+{
+    float3 weighted;
+    float3 light;
+    float support, strongest, rejected, backfaces, validity;
+    float3 audit;
+};
+
 // Six signed lobes per probe. Each lobe occupies two successive rows
 // (irradiance, then variance, confidence and mean distance). Adjacent
 // volumes can share an atlas by using a horizontal column offset.
-float3 ProbeIrradiance(Texture2D<float4> field,float3 p,float3 n,float3 origin,float3 spacing,
+ProbeSample SampleIrradiance(Texture2D<float4> field,float3 p,float3 n,float3 geometric,float3 origin,float3 spacing,
                        int3 last,int firstColumn,bool smoothProbes,float pathState)
 {
-    float3 g=clamp((p+.17*spacing*n-origin)/spacing,0,last);
+    float3 g=clamp((p+.17*spacing*geometric-origin)/spacing,0,last);
+    ProbeSample result=(ProbeSample)0;
+    float candidate=0,accepted=0;
     // A clipped support on a boundary plane is renormalized by the weight sum.
     float radius=smoothProbes?Shoulder:0;
     int3 base=max(0,int3(floor(g-radius)));
@@ -32,7 +44,7 @@ float3 ProbeIrradiance(Texture2D<float4> field,float3 p,float3 n,float3 origin,f
         float3 t=smoothProbes?ProbeWeights(g-k):1-abs(g-k);
         float3 target=origin+spacing*k;
         float3 delta=target-p;
-        float w=t.x*t.y*t.z*saturate(.6+dot(delta,n)*2);
+        float w=t.x*t.y*t.z*saturate(.6+dot(delta,geometric)*2);
         if(w<=0) continue;
 #ifdef NGIN_PROBE_VISIBLE
         if(!NGIN_PROBE_VISIBLE(p,target,pathState)) continue;
@@ -55,9 +67,39 @@ float3 ProbeIrradiance(Texture2D<float4> field,float3 p,float3 n,float3 origin,f
         float d2=dot(delta,delta);
         float3 beyond=max(0,sqrt(d2)-mean);
         float3 vis=variance/(variance+beyond*beyond);
-        w*=confidence*(d2>.000001?dot(vis,delta*delta)/d2:1);
+        float visibility=d2>.000001?dot(vis,delta*delta)/d2:1;
+        candidate+=w;
+        accepted+=w*confidence;
+        result.rejected+=w*confidence*(1-visibility);
+#ifdef NGIN_PROBE_DIAGNOSTICS
+        result.backfaces+=w*field.Load(int3(uv+int2(0,1),0)).w;
+#endif
+#ifdef NGIN_PROBE_SEGMENT
+        // Probability mass attributed to a blocked segment, rejected on
+        // a clear segment, or correctly attributed to a clear segment.
+        float clear=NGIN_PROBE_SEGMENT(p,target,geometric);
+        float estimate=confidence*visibility;
+        result.audit+=w*float3((1-clear)*estimate,clear*(1-estimate),clear*estimate);
+#endif
+        w*=confidence*visibility;
+        result.strongest=max(result.strongest,w);
         total+=radiance*w;
         sum+=w;
     }
-    return total/max(.03,sum);
+    result.weighted=total;
+    result.light=total/max(1e-6,sum);
+    result.support=sum;
+    result.strongest/=max(1e-6,sum);
+    result.rejected/=max(1e-6,accepted);
+    result.backfaces/=max(1e-6,candidate);
+    result.audit/=max(1e-6,candidate);
+    result.validity=smoothstep(.008,.08,sum)*smoothstep(.15,.55,accepted/max(1e-6,candidate));
+    return result;
+}
+
+float3 ProbeIrradiance(Texture2D<float4> field,float3 p,float3 n,float3 origin,float3 spacing,
+                       int3 last,int firstColumn,bool smoothProbes,float pathState)
+{
+    ProbeSample probe=SampleIrradiance(field,p,n,n,origin,spacing,last,firstColumn,smoothProbes,pathState);
+    return probe.weighted/max(.03,probe.support);
 }

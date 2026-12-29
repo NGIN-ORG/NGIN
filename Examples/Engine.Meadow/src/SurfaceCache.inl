@@ -13,8 +13,9 @@ namespace
         std::array<LocalLight, 4> lights;
         std::array<unsigned, 4> reuse, tuning;
         std::array<Row, 4> reprojection, field;
+        std::array<Row, 8> cascade{};
     };
-    static_assert(sizeof(CacheConstants) == 544);
+    static_assert(sizeof(CacheConstants) == 672);
 
     struct RayRegion
     {
@@ -155,7 +156,7 @@ namespace
         Storage arena;
         unsigned width, height;
         G::Texture normal, diffuse, motion, irradiance{}, scratch{}, lit;
-        G::Texture oldNormal{}, oldLight{}, newLight{};
+        G::Texture oldNormal{}, oldLight{}, newLight{}, audit{};
         bool first{true}, motionUsed{};
 
         CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference, unsigned step, bool indoor, bool patches)
@@ -189,13 +190,13 @@ namespace
         G::Device& gpu;
         Storage arena;
         G::Pipeline stone{}, clear{}, keys{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
-        G::Pipeline integrateProbes{}, updateHits{}, directLocal{}, composeLocal{}, repair{};
+        G::Pipeline audit{}, integrateProbes{}, updateHits{}, directLocal{}, composeLocal{}, repair{};
         Access scratchAccess{Access::Undefined};
         bool reference{}, regionChanged{}, haveHits{}, indoor{}, patches{}, probes{}, hybrid{};
         std::unique_ptr<ProbeAtlas> atlas;
         G::Buffer owners{}, hits{}, winners{}, proposals{};
         std::array<G::Buffer, 2> history{};
-        unsigned capacity{}, frame{}, generation{}, step{}, density{};
+        unsigned capacity{}, frame{}, generation{}, step{}, density{}, fieldAge{};
         bool hardware{};
         Camera previous{};
         std::unique_ptr<CacheScreen> screen;
@@ -287,6 +288,15 @@ namespace
                                      .bindings = probeInputs,
                                      .label = "Trace irradiance probes"});
             }
+            if (hybrid && settings.giDiagnostic == 10)
+            {
+                const std::array auditInputs{params, depth, surface, Color, tracing[7],
+                                             BindingLayout{8, BindingType::StorageTexture, 0, 1, Format::RGBA32Float},
+                                             tracing[6]};
+                audit = pipeline({.compute = code(hardware ? "ProbeAudit.ray.cs" : "ProbeAudit.cs"),
+                                  .bindings = std::span(auditInputs).first(hardware ? 6 : 7),
+                                  .label = "Verify probe visibility against geometry"});
+            }
             if (patches)
             {
                 clear = pipeline({.compute = code("CacheClear.cs"), .bindings = writable, .label = "Clear patch table"});
@@ -370,6 +380,8 @@ namespace
             if (!screen || screen->width != w || screen->height != h)
             {
                 screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step, indoor, patches);
+                if (audit.device)
+                    screen->audit = screen->arena.Keep(gpu.CreateTexture({w, h, Format::RGBA32Float, "Visibility audit", true}));
                 scratchAccess = Access::Undefined;
             }
             if (!reference && (!patches || hybrid) && !atlas)
@@ -503,7 +515,7 @@ namespace
                                     });
             const bool interleave =
                 local && step == 2 && config.interleave && !still && s.height >= 1080 && config.rays <= 4;
-            const CacheConstants data{
+            CacheConstants data{
                 camera,
                 {capacity, generation, paths, config.bounces},
                 {config.lamps, config.emission, float(config.view), float(rays->nodes)},
@@ -517,6 +529,9 @@ namespace
                      (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3) |
                      (unsigned(step == 4) << 4) | (unsigned(local) << 5) | (unsigned(!config.tracedLocal) << 6)},
                 {displacement, oldCamera.forward, oldCamera.right, oldCamera.up}, field};
+            if (probes)
+                fieldAge = refresh ? 0u : std::min(fieldAge + 1, 96u);
+            data.cascade[7] = {float(regionChanged), float(config.giDiagnostic), float(fieldAge), 0};
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -545,6 +560,17 @@ namespace
                 }
                 else if (!atlas->ready)
                     Check(cmd.Barrier(atlas->texture, Access::Undefined, Access::FragmentRead));
+                if (audit.device)
+                {
+                    Check(cmd.Barrier(atlas->texture, Access::FragmentRead, Access::ComputeRead));
+                    Check(cmd.Barrier(s.audit, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
+                    std::array bindings{args, depth, normal, Binding{atlas->texture}, Binding{rays->trace},
+                                        Binding{s.audit}, Binding{rays->hits}};
+                    Check(cmd.Bind(audit, std::span(bindings).first(hardware ? 6 : 7)));
+                    Check(cmd.Dispatch((s.width + 7) / 8, (s.height + 7) / 8));
+                    Check(cmd.Barrier(s.audit, Access::ComputeWrite, Access::FragmentRead));
+                    Check(cmd.Barrier(atlas->texture, Access::ComputeRead, Access::FragmentRead));
+                }
                 atlas->ready = true;
             }
             if (patches || reference)
@@ -667,7 +693,7 @@ namespace
             }
             auto count = (useScratch ? 7 : 6) + (indoor ? 2 : 0);
             if (hybrid)
-                inputs[count++] = Binding{atlas->texture};
+                inputs[count++] = Binding{audit.device ? s.audit : atlas->texture};
             Check(cmd.Bind(useScratch ? composeLocal : compose, std::span(inputs).first(count)));
             Check(cmd.SetIndexBuffer(fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));

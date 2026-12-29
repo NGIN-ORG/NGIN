@@ -36,6 +36,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.9.2 · The shadow under the sphere](m892.md) | How can we distinguish a coarse shadow from the grid showing through indirect light? |
 | [M8.10 · One lighting choice in four scenes](m810.md) | How can the editor switch GI without uploading the room again? |
 | [Sponza experiment · Revisiting the same shadow](m810-hybrid.md) | Does adding probes reduce flicker without lighting the wrong side of an arch? |
+| [M8.11 · The light behind a curtain](m811.md) | How much can we share across a wall before the wrong side lights up? |
 
 ## How to keep the record
 
