@@ -167,3 +167,5 @@ For a live review, press **L** in the emission gallery, then hold **J**
 or **K** in the arcade. Turn under the leaves on the trail. Can we retain
 the new stability at those edges while recovering more of the fine detail
 during motion?
+
+[Next experiment · Light in the shadows](m863b.md)

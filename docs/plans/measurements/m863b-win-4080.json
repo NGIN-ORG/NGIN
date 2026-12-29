@@ -1,0 +1,852 @@
+{
+  "revision": "bac23c1d3ca8a3ff6b9e0a9f0ac177d2b5be316e",
+  "machine": "Windows 11 x64, Core i7-13700KF, NVIDIA RTX 4080 driver 617.42, clang-cl Release, D3D12 inline queries",
+  "baseline": "3a66c28 with emission start pose changed only, now selectable as --demo sponza --shot shadows. The chapel control uses the archived M8.6.3 player.",
+  "camera": {
+    "x": 11.46,
+    "y": 1.52,
+    "z": -0.17,
+    "yawDeg": -94.42,
+    "pitchDeg": -4.4,
+    "fovRad": 1.08
+  },
+  "scope": "b0 original. b1 7ac7b17. b2 interleaving and sampling changes before stable ownership. b3 671acfe. b4 review build. Raw sequence digests include PPM headers. Large 1440p streams measured then discarded. Other streams in build/rim.",
+  "sequenceCommand": "--d3d12 --width 768 --height 430 --sequence 64 --capture build/rim/NAME.seq",
+  "views": {
+    "shadow": "--demo sponza --shot shadows",
+    "walk": "--demo sponza --shot shadows --slide 0.75",
+    "pan": "--demo sponza --shot shadows --turn 12",
+    "switch": "--demo sponza --shot shadows --switch-emission",
+    "hall": "--demo sponza --at -10 3.9 1.53 80 -2",
+    "chapel": "--demo chapel --lamps 0 --emission 0",
+    "court": "--demo sponza --shot arcade",
+    "bright": "--demo sponza --shot shadows --exposure 6",
+    "performance": "--demo sponza --shot shadows --gi-profile performance",
+    "high": "--demo sponza --shot shadows --gi-profile high",
+    "ultra": "--demo sponza --shot shadows --gi-profile ultra"
+  },
+  "sequences": {
+    "b0-shadow": {
+      "sha256": "e23c54be93ddfaacac0712a1c94e49e4a86ab04f1803f73671f898b5c93332bd",
+      "change": 0.039942,
+      "redOnFloorStrip": 18.0521,
+      "meanImageRgbError": 0.87053
+    },
+    "b0-walk": {
+      "sha256": "62d3d73afbf4cdc700341efa81c5b334d3b34e52a287fcfed42c3c7e1270f418",
+      "change": 0.598081
+    },
+    "b0-pan": {
+      "sha256": "e6b2cef5e1524ec1de02969e2f48b33a256e3af76cb2b84c516048f82ddb6ed1",
+      "change": 1.093911
+    },
+    "b0-switch": {
+      "sha256": "62404c2cbaf8bce9f78d524406699fae152e82d863cce151fbb773c580c9a9e9",
+      "change": 0.128265,
+      "redOnFloorStrip": 14.4444,
+      "meanImageRgbError": 0.86749
+    },
+    "b0-hall": {
+      "sha256": "af95b3e61d015085848d39cc03439624a275462634f427c63b589cfbea830833",
+      "change": 0.069812
+    },
+    "b0-chapel": {
+      "sha256": "8f1697f448135cd339eabb153c586ae097b56a127be067907c1a86aeea4a77f4",
+      "change": 0.430665
+    },
+    "b0-court": {
+      "sha256": "d0acbfbc65a598162257a00158f93c4e6ffb607edfe24c7f261b24050314171b",
+      "change": 0.161752
+    },
+    "b0-bright": {
+      "sha256": "6723f7ce0adbe8ff260097fb5a5b484f8602da14243d906335d97c1318b4f376",
+      "change": 0.087127
+    },
+    "b3-shadow": {
+      "sha256": "4a8cd6fa6ffbb6d52d6f9d672d3015d5020e1ebb95dadfcc292944119ae6d4aa",
+      "change": 0.005499,
+      "redOnFloorStrip": 24.0604,
+      "meanImageRgbError": 0.62596
+    },
+    "b3-walk": {
+      "sha256": "eb6ad61cd9e453dc3167d0111a62b69f9ce75519019a279c062f07f32400a779",
+      "change": 0.606511
+    },
+    "b3-pan": {
+      "sha256": "1b16765d15fcf87bcd7f138b49291d14e7aa1bf7086fe88289f7f18161661f8c",
+      "change": 1.105305
+    },
+    "b3-switch": {
+      "sha256": "e655909db0ff0418c3c853fef462aba15f1b900015aac66333fb1872916af9bf",
+      "change": 0.056194,
+      "redOnFloorStrip": 15.9576,
+      "meanImageRgbError": 0.67359
+    },
+    "b3-hall": {
+      "sha256": "2f0e8cbd389c8a0a58508cdd68db81f20441f9cc7a6abe2acee9d01672e65c02",
+      "change": 0.011164
+    },
+    "b3-chapel": {
+      "sha256": "e1a5a1d42c1af73d9dc73e7263be056fceff3f15f0e83b423f284497f923c3ef",
+      "change": 0.236278
+    },
+    "b3-court": {
+      "sha256": "1871e3679e5729f9f53abdec4626adb7feb7f3db6c0951f133ab05dcdb15872e",
+      "change": 0.023864
+    },
+    "b3-bright": {
+      "sha256": "f292889ce7ff7ec91d653428e20cf72f835b2b2555495f00119cdcb15074e768",
+      "change": 0.011972
+    },
+    "b4-shadow": {
+      "sha256": "71ba0f3232c433fc1b619c81a2617ee572f782ef57a072b9023a70aa4f9b2add",
+      "change": 0.005499,
+      "redOnFloorStrip": 24.0604,
+      "meanImageRgbError": 0.62596
+    },
+    "b4-walk": {
+      "sha256": "eb6ad61cd9e453dc3167d0111a62b69f9ce75519019a279c062f07f32400a779",
+      "change": 0.606511
+    },
+    "b4-pan": {
+      "sha256": "1b16765d15fcf87bcd7f138b49291d14e7aa1bf7086fe88289f7f18161661f8c",
+      "change": 1.105305
+    },
+    "b4-switch": {
+      "sha256": "e1a2873b4f8512ef444f0ebb907c22ebcbbd789c8850756b97127684d81f95db",
+      "change": 0.056194,
+      "redOnFloorStrip": 15.9576,
+      "meanImageRgbError": 0.67359
+    },
+    "b4-hall": {
+      "sha256": "2f0e8cbd389c8a0a58508cdd68db81f20441f9cc7a6abe2acee9d01672e65c02",
+      "change": 0.011164
+    },
+    "b4-chapel": {
+      "sha256": "e1a5a1d42c1af73d9dc73e7263be056fceff3f15f0e83b423f284497f923c3ef",
+      "change": 0.236278
+    },
+    "b4-court": {
+      "sha256": "1871e3679e5729f9f53abdec4626adb7feb7f3db6c0951f133ab05dcdb15872e",
+      "change": 0.023864
+    },
+    "b4-bright": {
+      "sha256": "f292889ce7ff7ec91d653428e20cf72f835b2b2555495f00119cdcb15074e768",
+      "change": 0.011972
+    },
+    "b4-performance": {
+      "sha256": "f1789bebc765221af34923c897e32592381d086c3963d4fe52e8a44199db9a33",
+      "change": 0.007624,
+      "redOnFloorStrip": 20.1333
+    },
+    "b4-high": {
+      "sha256": "0f64c4c28af99d2a7ed265080670717031f27bd4ad3d6a1794eb52bef6524d63",
+      "change": 0.004107,
+      "redOnFloorStrip": 23.9382,
+      "meanImageRgbError": 0.61184
+    },
+    "b4-ultra": {
+      "sha256": "f53c89c4434a8011fbc0012c3e24f2e58729fc8caad33077119ddbdf1fd0e250",
+      "change": 0.003464,
+      "redOnFloorStrip": 24.2847
+    }
+  },
+  "referenceCommand": "--d3d12 --demo sponza --shot shadows --width 768 --height 430 --gi reference --capture build/rim/NAME.ppm",
+  "references": {
+    "dimRef": {
+      "extra": "",
+      "sha256": "3228d4467bee69c287b8112825f07751f28e61b97a29019fe69338cdf5b49a20"
+    },
+    "dimRefOff": {
+      "extra": "--emission 0",
+      "sha256": "6b510c7befa3cae0cede47b40fd2f0bcb2a0067ebb8afa8c2362b58ac3f804bf"
+    },
+    "dimBoostRef": {
+      "extra": "--exposure 6",
+      "sha256": "5d6ea15a5a069e92c74d93d7dc1ac58fc975ef55484b8112ebafd237ece6e8b7"
+    }
+  },
+  "media": {
+    "shadows-before.png": "d257c39b8ca161817efb8030f3bef8b4480b5f55584b823d8c4e5eea3db90782",
+    "shadows-after.png": "6360b699fb65a6795c80d3fe8bbfe7ac2b3d0cc38d38874e2833d93d6fd15ddc",
+    "curtain-before.png": "c2ed077bdf18408b324097d99c370f82e75fe4ac68f6092a8ac5cbedfcb4165e",
+    "curtain-after.png": "c90be954e64c08fa21a95aa4c4a0d0f373d6bf2cd445fa5645cfc969e44af7ba",
+    "curtain-reference.png": "fb74736f0cf6aa1a359e951fe68b9c12b522f26cca192fb9333da3d9ec643660",
+    "interior.mp4": "f2b6b40f454f355d9044e22fe146b13cb7f51cd07e1b5ff4b2d066d15218cb01"
+  },
+  "noise": "Absolute change in display Y using 0.2126 R + 0.7152 G + 0.0722 B. First 7 pairs and last 31 of 64. One capture per run. Regions below use exclusive upper bounds in 768x430 scaled independently to 2560x1440 with round().",
+  "regions": {
+    "floor": [
+      300,
+      300,
+      550,
+      408
+    ],
+    "pillar": [
+      102,
+      136,
+      172,
+      375
+    ],
+    "edge": [
+      281,
+      231,
+      362,
+      297
+    ],
+    "fabric": [
+      574,
+      130,
+      670,
+      251
+    ],
+    "arch": [
+      229,
+      40,
+      278,
+      75
+    ]
+  },
+  "regionCommand": "--d3d12 --demo sponza --shot shadows --gi surface --width 2560 --height 1440 --sequence 64 --capture build/rim/benchCrop-NAME.seq",
+  "series": {
+    "b0": {
+      "sha256": "e6c1769470c9a10230bde4add04c5c9db251a641f13ad643bf4e986dd77105ae",
+      "regions": {
+        "floor": {
+          "meanLuma": 11.5,
+          "first7": 1.0633,
+          "last31": 0.19313,
+          "p95TemporalStdDev": 1.067
+        },
+        "pillar": {
+          "meanLuma": 5.2,
+          "first7": 0.357,
+          "last31": 0.02361,
+          "p95TemporalStdDev": 0.3569
+        },
+        "edge": {
+          "meanLuma": 11.7,
+          "first7": 0.4919,
+          "last31": 0.20478,
+          "p95TemporalStdDev": 0.6662
+        },
+        "fabric": {
+          "meanLuma": 6.4,
+          "first7": 0.234,
+          "last31": 0.02276,
+          "p95TemporalStdDev": 0.3585
+        },
+        "arch": {
+          "meanLuma": 14.0,
+          "first7": 0.5723,
+          "last31": 0.09958,
+          "p95TemporalStdDev": 0.4537
+        }
+      }
+    },
+    "b1": {
+      "sha256": "10dde1b2787e277fe79ec16089d328a46b3df13aa9f864243bc65e72841cdb6a",
+      "regions": {
+        "floor": {
+          "meanLuma": 12.9,
+          "first7": 0.5629,
+          "last31": 0.05637,
+          "p95TemporalStdDev": 0.5982
+        },
+        "pillar": {
+          "meanLuma": 4.9,
+          "first7": 0.1618,
+          "last31": 0.00707,
+          "p95TemporalStdDev": 0.3504
+        },
+        "edge": {
+          "meanLuma": 12.3,
+          "first7": 0.3095,
+          "last31": 0.11874,
+          "p95TemporalStdDev": 0.5272
+        },
+        "fabric": {
+          "meanLuma": 5.9,
+          "first7": 0.1601,
+          "last31": 0.00534,
+          "p95TemporalStdDev": 0.3216
+        },
+        "arch": {
+          "meanLuma": 13.0,
+          "first7": 0.2579,
+          "last31": 0.05453,
+          "p95TemporalStdDev": 0.4601
+        }
+      }
+    },
+    "b2": {
+      "sha256": "d6b0b45c55ebbe52791dc11bcacbc9b8e0ad2c8835c6d6457f8f3a1b17007da7",
+      "regions": {
+        "floor": {
+          "meanLuma": 12.7,
+          "first7": 0.5849,
+          "last31": 0.05606,
+          "p95TemporalStdDev": 0.6848
+        },
+        "pillar": {
+          "meanLuma": 5.0,
+          "first7": 0.1604,
+          "last31": 0.00691,
+          "p95TemporalStdDev": 0.346
+        },
+        "edge": {
+          "meanLuma": 12.4,
+          "first7": 0.3207,
+          "last31": 0.12896,
+          "p95TemporalStdDev": 0.5964
+        },
+        "fabric": {
+          "meanLuma": 6.0,
+          "first7": 0.1616,
+          "last31": 0.00523,
+          "p95TemporalStdDev": 0.3216
+        },
+        "arch": {
+          "meanLuma": 13.0,
+          "first7": 0.2535,
+          "last31": 0.05387,
+          "p95TemporalStdDev": 0.4842
+        }
+      }
+    },
+    "b3": {
+      "sha256": "1470f48bdb5754bb2122d5cac96ba47d43a3a8efa83c5f20d6fa73830cb83580",
+      "regions": {
+        "floor": {
+          "meanLuma": 12.8,
+          "first7": 0.5483,
+          "last31": 0.01488,
+          "p95TemporalStdDev": 0.4432
+        },
+        "pillar": {
+          "meanLuma": 5.0,
+          "first7": 0.1594,
+          "last31": 0.00615,
+          "p95TemporalStdDev": 0.3462
+        },
+        "edge": {
+          "meanLuma": 12.4,
+          "first7": 0.3069,
+          "last31": 0.00914,
+          "p95TemporalStdDev": 0.3782
+        },
+        "fabric": {
+          "meanLuma": 6.0,
+          "first7": 0.1484,
+          "last31": 0.00561,
+          "p95TemporalStdDev": 0.3397
+        },
+        "arch": {
+          "meanLuma": 13.2,
+          "first7": 0.3329,
+          "last31": 0.01039,
+          "p95TemporalStdDev": 0.3636
+        }
+      }
+    },
+    "b4": {
+      "sha256": "8807a62b5c95c1e328d86e4b59f84fc926802b4ee26ab6376f273fe792b7172a",
+      "regions": {
+        "floor": {
+          "meanLuma": 12.8,
+          "first7": 0.5483,
+          "last31": 0.01488,
+          "p95TemporalStdDev": 0.4432
+        },
+        "pillar": {
+          "meanLuma": 5.0,
+          "first7": 0.1594,
+          "last31": 0.00615,
+          "p95TemporalStdDev": 0.3462
+        },
+        "edge": {
+          "meanLuma": 12.4,
+          "first7": 0.3069,
+          "last31": 0.00914,
+          "p95TemporalStdDev": 0.3782
+        },
+        "fabric": {
+          "meanLuma": 6.0,
+          "first7": 0.1484,
+          "last31": 0.00561,
+          "p95TemporalStdDev": 0.3397
+        },
+        "arch": {
+          "meanLuma": 13.2,
+          "first7": 0.3329,
+          "last31": 0.01039,
+          "p95TemporalStdDev": 0.3636
+        }
+      }
+    }
+  },
+  "benchmarkCommand": "--demo sponza --shot shadows --d3d12 --width 2560 --height 1440 --gi surface --gpu-timings --benchmark 320",
+  "measurement": "Milliseconds. 320 unpaced Present intervals after 8 warm-ups. GI dispatch and composite GPU timestamps include warm-up. Three runs per setting.",
+  "order": [
+    [
+      "base",
+      "fast",
+      "high",
+      "ultra",
+      "dense"
+    ],
+    [
+      "dense",
+      "ultra",
+      "high",
+      "fast",
+      "base"
+    ],
+    [
+      "high",
+      "base",
+      "fast",
+      "dense",
+      "ultra"
+    ]
+  ],
+  "options": {
+    "base": "",
+    "fast": "--gi-profile performance",
+    "high": "--gi-profile high",
+    "ultra": "--gi-profile ultra",
+    "dense": "--local-sampling dense"
+  },
+  "previous": {
+    "median": {
+      "presentP50": 3.8584,
+      "presentP95": 4.5526,
+      "gpuP50": 1.88621,
+      "gpuP95": 2.92762
+    },
+    "runs": [
+      {
+        "presentP50": 3.8172,
+        "presentP95": 4.2542,
+        "gpuP50": 1.94253,
+        "gpuP95": 2.71053
+      },
+      {
+        "presentP50": 3.8868,
+        "presentP95": 4.6128,
+        "gpuP50": 1.86573,
+        "gpuP95": 2.97062
+      },
+      {
+        "presentP50": 3.8584,
+        "presentP95": 4.5526,
+        "gpuP50": 1.88621,
+        "gpuP95": 2.92762
+      }
+    ]
+  },
+  "beforeProfileTuning": {
+    "base": {
+      "median": {
+        "presentP50": 4.1532,
+        "presentP95": 4.8022,
+        "gpuP50": 2.16166,
+        "gpuP95": 3.26758
+      },
+      "runs": [
+        {
+          "presentP50": 3.9998,
+          "presentP95": 4.5801,
+          "gpuP50": 2.07872,
+          "gpuP95": 2.90099
+        },
+        {
+          "presentP50": 4.1532,
+          "presentP95": 4.8022,
+          "gpuP50": 2.16166,
+          "gpuP95": 3.26758
+        },
+        {
+          "presentP50": 4.4186,
+          "presentP95": 5.1723,
+          "gpuP50": 2.54464,
+          "gpuP95": 3.46419
+        }
+      ]
+    },
+    "fast": {
+      "median": {
+        "presentP50": 3.8696,
+        "presentP95": 4.6975,
+        "gpuP50": 1.82989,
+        "gpuP95": 2.84979
+      },
+      "runs": [
+        {
+          "presentP50": 3.8811,
+          "presentP95": 4.4512,
+          "gpuP50": 1.82989,
+          "gpuP95": 2.51904
+        },
+        {
+          "presentP50": 3.831,
+          "presentP95": 4.7927,
+          "gpuP50": 2.01216,
+          "gpuP95": 2.84979
+        },
+        {
+          "presentP50": 3.8696,
+          "presentP95": 4.6975,
+          "gpuP50": 1.82579,
+          "gpuP95": 3.0464
+        }
+      ]
+    },
+    "high": {
+      "median": {
+        "presentP50": 4.6477,
+        "presentP95": 5.2909,
+        "gpuP50": 2.95117,
+        "gpuP95": 3.66592
+      },
+      "runs": [
+        {
+          "presentP50": 4.7226,
+          "presentP95": 5.31,
+          "gpuP50": 2.92454,
+          "gpuP95": 3.66592
+        },
+        {
+          "presentP50": 4.6477,
+          "presentP95": 5.152,
+          "gpuP50": 2.95834,
+          "gpuP95": 3.6311
+        },
+        {
+          "presentP50": 4.6445,
+          "presentP95": 5.2909,
+          "gpuP50": 2.95117,
+          "gpuP95": 3.69562
+        }
+      ]
+    },
+    "ultra": {
+      "median": {
+        "presentP50": 7.5685,
+        "presentP95": 9.0376,
+        "gpuP50": 5.84294,
+        "gpuP95": 7.20282
+      },
+      "runs": [
+        {
+          "presentP50": 7.8242,
+          "presentP95": 9.2716,
+          "gpuP50": 6.23718,
+          "gpuP95": 7.3001
+        },
+        {
+          "presentP50": 7.3914,
+          "presentP95": 9.0376,
+          "gpuP50": 5.80915,
+          "gpuP95": 7.20282
+        },
+        {
+          "presentP50": 7.5685,
+          "presentP95": 8.6057,
+          "gpuP50": 5.84294,
+          "gpuP95": 6.96422
+        }
+      ]
+    },
+    "dense": {
+      "median": {
+        "presentP50": 4.3893,
+        "presentP95": 5.1651,
+        "gpuP50": 2.60608,
+        "gpuP95": 3.46112
+      },
+      "runs": [
+        {
+          "presentP50": 4.4463,
+          "presentP95": 5.1651,
+          "gpuP50": 2.60608,
+          "gpuP95": 3.46112
+        },
+        {
+          "presentP50": 4.3893,
+          "presentP95": 5.1673,
+          "gpuP50": 2.67162,
+          "gpuP95": 3.42528
+        },
+        {
+          "presentP50": 4.3356,
+          "presentP95": 5.1287,
+          "gpuP50": 2.48115,
+          "gpuP95": 3.49082
+        }
+      ]
+    }
+  },
+  "profiles": {
+    "base": {
+      "median": {
+        "presentP50": 4.0555,
+        "presentP95": 4.8464,
+        "gpuP50": 2.02342,
+        "gpuP95": 3.18976
+      },
+      "runs": [
+        {
+          "presentP50": 4.0555,
+          "presentP95": 4.6887,
+          "gpuP50": 2.01523,
+          "gpuP95": 3.11603
+        },
+        {
+          "presentP50": 4.1561,
+          "presentP95": 4.8995,
+          "gpuP50": 2.34598,
+          "gpuP95": 3.30342
+        },
+        {
+          "presentP50": 4.0513,
+          "presentP95": 4.8464,
+          "gpuP50": 2.02342,
+          "gpuP95": 3.18976
+        }
+      ]
+    },
+    "fast": {
+      "median": {
+        "presentP50": 2.8633,
+        "presentP95": 3.6304,
+        "gpuP50": 0.985088,
+        "gpuP95": 1.82067
+      },
+      "runs": [
+        {
+          "presentP50": 2.74,
+          "presentP95": 3.5568,
+          "gpuP50": 0.917504,
+          "gpuP95": 1.59846
+        },
+        {
+          "presentP50": 2.8951,
+          "presentP95": 3.6924,
+          "gpuP50": 1.02912,
+          "gpuP95": 1.82067
+        },
+        {
+          "presentP50": 2.8633,
+          "presentP95": 3.6304,
+          "gpuP50": 0.985088,
+          "gpuP95": 1.8647
+        }
+      ]
+    },
+    "high": {
+      "median": {
+        "presentP50": 4.599,
+        "presentP95": 5.3235,
+        "gpuP50": 2.80269,
+        "gpuP95": 3.78061
+      },
+      "runs": [
+        {
+          "presentP50": 4.5623,
+          "presentP95": 5.2332,
+          "gpuP50": 2.77811,
+          "gpuP95": 3.67616
+        },
+        {
+          "presentP50": 4.6976,
+          "presentP95": 5.4231,
+          "gpuP50": 2.88768,
+          "gpuP95": 3.80211
+        },
+        {
+          "presentP50": 4.599,
+          "presentP95": 5.3235,
+          "gpuP50": 2.80269,
+          "gpuP95": 3.78061
+        }
+      ]
+    },
+    "ultra": {
+      "median": {
+        "presentP50": 5.6623,
+        "presentP95": 6.5016,
+        "gpuP50": 4.0489,
+        "gpuP95": 4.85683
+      },
+      "runs": [
+        {
+          "presentP50": 5.6361,
+          "presentP95": 6.638,
+          "gpuP50": 4.05709,
+          "gpuP95": 4.85683
+        },
+        {
+          "presentP50": 5.6623,
+          "presentP95": 6.4404,
+          "gpuP50": 4.02432,
+          "gpuP95": 4.84659
+        },
+        {
+          "presentP50": 5.7047,
+          "presentP95": 6.5016,
+          "gpuP50": 4.0489,
+          "gpuP95": 4.90803
+        }
+      ]
+    },
+    "dense": {
+      "median": {
+        "presentP50": 4.1464,
+        "presentP95": 4.8479,
+        "gpuP50": 2.25382,
+        "gpuP95": 3.23379
+      },
+      "runs": [
+        {
+          "presentP50": 4.1983,
+          "presentP95": 4.8479,
+          "gpuP50": 2.25382,
+          "gpuP95": 3.33414
+        },
+        {
+          "presentP50": 4.1464,
+          "presentP95": 4.784,
+          "gpuP50": 2.06438,
+          "gpuP95": 3.20307
+        },
+        {
+          "presentP50": 4.1321,
+          "presentP95": 5.0871,
+          "gpuP50": 2.28762,
+          "gpuP95": 3.23379
+        }
+      ]
+    }
+  },
+  "other": {
+    "sponza": {
+      "command": "--demo sponza --shot arcade --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 25 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+        "Sponza 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 275.998 fps | p50 3.621 ms, p95 4.4667 ms, p99 4.7703 ms, max 4.9521 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.59642 ms, p95 2.68698 ms",
+        "Sun shadow updates | near 248, distant 120",
+        "Scene triangles submitted per frame across all views | 645324"
+      ]
+    },
+    "chapel": {
+      "command": "--demo chapel --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Chapel | NVIDIA GeForce RTX 4080 | D3D12 | 6 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+        "Chapel 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 76.3775 fps | p50 13.0487 ms, p95 13.9947 ms, p99 14.5833 ms, max 14.9763 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.97222 ms, p95 2.49139 ms",
+        "Surface bytes 169171008, grass triangles 1501536",
+        "Area 1024x1024 m, logical stems 36523 | resident 193, selected 144, visible 63, submitted stems 2142, proxies 16005, mesh groups 0",
+        "Streaming bytes 362843240, peak 362843240, upload 362843240, largest batch 12574928",
+        "Loads 193, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 24, blending 18",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 9254872"
+      ]
+    },
+    "trail": {
+      "command": "--world reach --shot trail --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 107.464 fps | p50 9.2564 ms, p95 10.1341 ms, p99 10.696 ms, max 13.278 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.72646 ms, p95 2.53235 ms",
+        "Surface bytes 169171008, grass triangles 1624390",
+        "Area 3072x5120 m, logical stems 474244 | resident 351, selected 218, visible 88, submitted stems 2365, proxies 28861, mesh groups 0",
+        "Streaming bytes 584857116, peak 584857116, upload 584857116, largest batch 12465140",
+        "Loads 351, evictions 0, stale 0, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 31, blending 15",
+        "Sun shadow updates | near 248, distant 248",
+        "Scene triangles submitted per frame across all views | 11989055"
+      ]
+    },
+    "flight": {
+      "command": "--world reach --shot flight --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 2000 --trace build/rim/perfB4-flight.csv",
+      "log": [
+        "Alder Basin | NVIDIA GeForce RTX 4080 | D3D12 | 0 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+        "Alder Basin 2560x1440 | 8 warm-up frames, 2000 unpaced Present intervals | 113.909 fps | p50 8.5876 ms, p95 15.0485 ms, p99 16.453 ms, max 26.5513 ms",
+        "GI dispatch and composite GPU | samples 661, p50 0.385024 ms, p95 1.74592 ms",
+        "Surface bytes 169171008, grass triangles 1623814",
+        "Area 3072x5120 m, logical stems 474244 | resident 400, selected 218, visible 87, submitted stems 2365, proxies 28170, mesh groups 0",
+        "Streaming bytes 803270292, peak 805305980, upload 3969966140, largest batch 12581444",
+        "Loads 1943, evictions 1543, stale 28, denied 0, pending 0, peak pending 12, parent fallback 0, peak fallback 40, blending 15",
+        "Sun shadow updates | near 2008, distant 2008",
+        "Scene triangles submitted per frame across all views | 7665458"
+      ]
+    },
+    "colors": {
+      "command": "--demo sponza --shot emission --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 240",
+      "log": [
+        "Sponza | NVIDIA GeForce RTX 4080 | D3D12 | 27 instances",
+        "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+        "Sponza 2560x1440 | 8 warm-up frames, 240 unpaced Present intervals | 271.775 fps | p50 3.7207 ms, p95 4.4548 ms, p99 4.7439 ms, max 5.5806 ms",
+        "GI dispatch and composite GPU | samples 248, p50 1.80634 ms, p95 2.92864 ms",
+        "Sun shadow updates | near 248, distant 120",
+        "Scene triangles submitted per frame across all views | 673019"
+      ]
+    }
+  },
+  "flight": {
+    "sha256": "74754b266482ebd153df4bbdc31a698def4cf4f1389130142c76fd0bbf11be0e",
+    "overBudget": 13
+  },
+  "package": {
+    "sha256": "167a849ea85e8bea0e16645aaf710a71eb43de14d0ba1a7e00f34cf832b25018",
+    "exeSha256": "f0a88548bc5d7e180abacffc96fda60f6b8021315a65ceefb7bdba54e1d6fe37"
+  },
+  "validation": {
+    "b4test-d3d12": [
+      "Live arcade mean frame delta 0.028",
+      "Cold arcade error, adaptive 3.737, fixed 4.896",
+      "Live trail mean frame delta 1.931",
+      "--at -10 3.9 1.53 80 -2 --turn -65 final RGB error 1.261",
+      "--shot arcade --sun-sweep 24 final RGB error 3.518",
+      "Shadows floor mean red delta 0.0071",
+      "Shadows pillar mean red delta 0.0056",
+      "--demo sponza --shot arcade mean absolute RGB error, ambient 26.022, cache 2.474",
+      "--demo chapel mean absolute RGB error, ambient 32.547, cache 3.203",
+      "--world reach --shot trail mean absolute RGB error, ambient 8.102, cache 0.607",
+      "Two traversal methods, mean absolute RGB difference 0.000",
+      "Lighting checks passed on d3d12"
+    ],
+    "b4test-vulkan": [
+      "Live arcade mean frame delta 0.028",
+      "Cold arcade error, adaptive 3.722, fixed 4.895",
+      "Live trail mean frame delta 1.897",
+      "--at -10 3.9 1.53 80 -2 --turn -65 final RGB error 1.253",
+      "--shot arcade --sun-sweep 24 final RGB error 3.521",
+      "Shadows floor mean red delta 0.0097",
+      "Shadows pillar mean red delta 0.0040",
+      "--demo sponza --shot arcade mean absolute RGB error, ambient 26.049, cache 2.474",
+      "--demo chapel mean absolute RGB error, ambient 32.549, cache 3.200",
+      "--world reach --shot trail mean absolute RGB error, ambient 8.099, cache 0.599",
+      "Two traversal methods, mean absolute RGB difference 0.000",
+      "Lighting checks passed on vulkan"
+    ],
+    "b4editor-d3d12": [
+      "Alder Basin d3d12 streaming, teleport, pinned view, overlays, GI and saved edits passed"
+    ],
+    "b4editor-vulkan": [
+      "Alder Basin vulkan streaming, teleport, pinned view, overlays, GI and saved edits passed"
+    ],
+    "zipB4": [
+      "Vulkan validation warning: Layer \"VK_LAYER_OWE_EXTMEM\" forced disabled because name matches filter of env var 'VK_LOADER_LAYERS_DISABLE'.",
+      "Sponza | NVIDIA GeForce RTX 4080 | Vulkan | 27 instances",
+      "Surface cache | hardware | patches 131072, rays 4 (first two updates 8), bounces 2, gather stochastic, bounce cache on, GI profile balanced, adaptive on, history 96, GI resolution half, filter adaptive, patch detail adaptive, guiding on",
+      "Sun shadow updates | near 45, distant 3",
+      "Scene triangles submitted per frame across all views | 566789"
+    ]
+  }
+}

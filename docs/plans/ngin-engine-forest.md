@@ -1,6 +1,8 @@
 # NGIN engine roadmap
 
-**M8.6.1 through M8.6.3 are ready for Windows review.** Open the
+**M8.6.1 through M8.6.3b are ready for Windows review.** Start in
+[the dim Sponza atrium](../journal/m863b.md) and toggle the colored
+globes with **L**. Compare the four GI profiles, then open the
 [woodland chapel and Sponza](../../Examples/Engine.Meadow/README.md#surface-cache-lighting).
 Move the doors, turn off the lanterns and compare the arcade with the
 [per-pixel reference](../journal/m86.md). Review the [live stability fixes
@@ -240,6 +242,13 @@ secondary hits, extra paths on newly visible surfaces and sky through
 leaves. Compare the default hardware budget with `--rays 4` during turns.
 Check the moving shadow edge with `--sun-sweep 24` and the response to
 switching the lamps off before accepting this lighting profile.
+
+**M8.6.3b** separates direct local light from the bounce cache, guides
+new paths using previous samples and stabilizes history on curved surfaces.
+Use `--demo sponza --shot shadows` as the interior control. Keep the
+[before and after sequences](../journal/m863b.md) and the original
+exposure when evaluating the next lighting solution. Report per-profile
+time and noise in shadowed regions as well as total frame time.
 
 **Deferred.** M8.6.4 would compare experimental Radiance Cascades with
 the surface cache under equal time and ray budgets. M8.6.5 would decide
