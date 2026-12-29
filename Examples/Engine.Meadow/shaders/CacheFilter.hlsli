@@ -33,6 +33,8 @@ void main(uint2 id : SV_DispatchThreadID)
             float3 d=(depth-s.z)*dir+depth*(delta.x*toX+delta.y*toY);
             float normalWeight=saturate(3*dot(n,s.n)-2);
             float onPlane=saturate(1-abs(dot(s.n,d))/separation);
+            if(settings[0].tuning.z)
+                onPlane=min(onPlane,saturate(1-abs(dot(n,d))/(1.5*separation)));
             float kernel=rcp(1+x*x+y*y);
             float w=normalWeight*onPlane*kernel*(red.x>=0 && abs(depth-s.z)<.55+.04*s.z);
             r+=red*w;

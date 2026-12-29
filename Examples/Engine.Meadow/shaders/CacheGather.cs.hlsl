@@ -36,6 +36,9 @@ void main(uint2 id : SV_DispatchThreadID)
         float cold=0;
         if(settings[0].reuse.y && own!=0xffffffffu)
             cold=1-saturate((cache[own].moments.w-4)/16);
+        bool adaptive=settings[0].tuning.z!=0;
+        if(adaptive && own!=0xffffffffu)
+            cold=max(cold,.64*saturate(cache[own].response.w));
         // Keep the receiver tap. Rotate and stratify the eight surrounding
         // taps per pixel, without adding frame-to-frame sampling noise.
         uint seed=MixBits(id.x+id.y*4096);
@@ -63,6 +66,24 @@ void main(uint2 id : SV_DispatchThreadID)
             Patch v=cache[index];
             float3 d=(v.originAge.xyz-s.pos)/s.size;
             float error=abs(dot(d,s.n));
+            if(adaptive)
+            {
+                // Check both tangent planes. For wide taps, reject a
+                // foreground occluder crossing the screen-space segment.
+                error=max(error,.65*abs(dot(d,v.normal)));
+                if(i!=4 && stepSize>=5)
+                {
+                    float nearDepth=.045/max(depthMap.Load(int3((pixel+q)/2,0)),1e-8);
+                    if(nearDepth+max(.025,.35*s.size)<min(s.z,dot(v.originAge.xyz-skyView.eyeTime.xyz,skyView.forwardTan.xyz)))
+                        continue;
+                }
+                float4 anchor=float4(1,v.normal);
+                float3 raw=float3(dot(v.r,anchor),dot(v.g,anchor),dot(v.b,anchor));
+                float3 correction=v.response.rgb-raw;
+                v.r.x=max(0,v.r.x+correction.r);
+                v.g.x=max(0,v.g.x+correction.g);
+                v.b.x=max(0,v.b.x+correction.b);
+            }
             float w=saturate(1-error*3.1)*saturate((dot(s.n,v.normal)-.61)*2.57)*rcp(1+dot(d,d)*lerp(.58,.14,cold));
             if(settings[0].reuse.y)
             {

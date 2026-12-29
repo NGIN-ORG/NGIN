@@ -54,6 +54,7 @@ namespace Meadow
             float time{};
             Weather weather;
             Lighting lighting;
+            std::string_view giProfile{"balanced"};
             bool sponza{}, timings{};
             float door{.76f};
             auto Demo() const -> bool { return sponza || stream.chapel; }
@@ -138,6 +139,7 @@ namespace Meadow
                 }
             bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{},
                 overrideSun{};
+            unsigned explicitBounces{}, explicitPatches{};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
             o.scene = directory / "alder.scene.json";
@@ -148,6 +150,14 @@ namespace Meadow
                     if (++i >= argc || !*argv[i])
                         throw std::runtime_error("Missing value for " + std::string(flag));
                     return argv[i];
+                };
+                const auto choice = [&](std::string_view enabled, std::string_view disabled)
+                {
+                    const std::string_view value = next();
+                    if (value != enabled && value != disabled)
+                        throw std::runtime_error("Choose " + std::string(enabled) + " or " + std::string(disabled) +
+                                                 " for " + std::string(flag));
+                    return value == enabled;
                 };
                 if (flag == "--vulkan")
                 {
@@ -191,26 +201,46 @@ namespace Meadow
                     else
                         throw std::runtime_error("Choose auto, hardware or compute");
                 }
+                else if (flag == "--gi-profile")
+                {
+                    o.giProfile = next();
+                    const auto budget = [&](unsigned rays, unsigned bounces, unsigned patches)
+                    {
+                        o.lighting.rays = rays;
+                        o.lighting.bounces = bounces;
+                        o.lighting.capacity = patches;
+                    };
+                    if (o.giProfile == "performance")
+                        budget(2, 1, 65536);
+                    else if (o.giProfile == "balanced")
+                        budget(4, 2, 131072);
+                    else if (o.giProfile == "high")
+                        budget(8, 2, 131072);
+                    else if (o.giProfile == "ultra")
+                        budget(16, 3, 262144);
+                    else
+                        throw std::runtime_error("Choose performance, balanced, high or ultra for --gi-profile");
+                }
                 else if (flag == "--rays")
-                    o.lighting.stillRays = o.lighting.rays = Number(next(), 1u, 64u);
+                    o.lighting.stillRays = Number(next(), 1u, 64u);
+                else if (flag == "--adaptive")
+                    o.lighting.adaptive = choice("on", "off");
+                else if (flag == "--history")
+                    o.lighting.history = Number(next(), 1u, 96u);
+                else if (flag == "--filter")
+                    o.lighting.adaptiveFilter = choice("adaptive", "fixed");
+                else if (flag == "--patch-detail")
+                    o.lighting.adaptiveDetail = choice("adaptive", "fixed");
+                else if (flag == "--guiding")
+                    o.lighting.guiding = choice("on", "off");
                 else if (flag == "--bounce-cache")
-                {
-                    const std::string_view value = next();
-                    if (value != "on" && value != "off")
-                        throw std::runtime_error("Choose on or off for --bounce-cache");
-                    o.lighting.bounceCache = value == "on";
-                }
+                    o.lighting.bounceCache = choice("on", "off");
                 else if (flag == "--gather")
-                {
-                    const std::string_view value = next();
-                    if (value != "stochastic" && value != "grid")
-                        throw std::runtime_error("Choose stochastic or grid for --gather");
-                    o.lighting.stochasticGather = value == "stochastic";
-                }
+                    o.lighting.stochasticGather = choice("stochastic", "grid");
                 else if (flag == "--bounces")
-                    o.lighting.bounces = Number(next(), 1u, 4u);
+                    explicitBounces = Number(next(), 1u, 4u);
                 else if (flag == "--patches")
-                    o.lighting.capacity = Number(next(), 16384u, 524288u);
+                    explicitPatches = Number(next(), 16384u, 524288u);
                 else if (flag == "--lamps")
                     o.lighting.lamps = Number(next(), 0.f, 10.f);
                 else if (flag == "--emission")
@@ -420,6 +450,13 @@ namespace Meadow
                 else
                     throw std::runtime_error("Unknown Alder Reach option " + std::string(flag));
             }
+            // Explicit limits take precedence regardless of the order of the profile and overrides.
+            if (o.lighting.stillRays)
+                o.lighting.rays = o.lighting.stillRays;
+            if (explicitBounces)
+                o.lighting.bounces = explicitBounces;
+            if (explicitPatches)
+                o.lighting.capacity = explicitPatches;
             if (o.Demo())
             {
                 if (o.stream.authored || (o.custom && !o.shot.empty()))
@@ -1126,7 +1163,12 @@ namespace Meadow
                     std::cout << " (first two updates " << config.WarmupPaths(hardware) << ")";
                 std::cout << ", bounces " << config.bounces << ", gather "
                           << (config.stochasticGather ? "stochastic" : "grid") << ", bounce cache "
-                          << (live && config.ReuseBounces() ? "on" : "off") << '\n';
+                          << (live && config.ReuseBounces() ? "on" : "off") << ", GI profile " << options.giProfile
+                          << ", adaptive " << (live && config.AdaptivePaths(hardware) ? "on" : "off") << ", history "
+                          << (live ? config.history : 1u) << ", filter "
+                          << (config.adaptiveFilter ? "adaptive" : "fixed") << ", patch detail "
+                          << (config.adaptiveDetail ? "adaptive" : "fixed") << ", guiding "
+                          << (config.guiding ? "on" : "off") << '\n';
             }
         }
         if (options.device.presentation)

@@ -38,20 +38,26 @@ namespace Meadow
     {
         LightingView view{LightingView::Ambient};
         TraceMode trace{TraceMode::Automatic};
-        unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{};
+        unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{}, history{96};
         float lamps{1}, emission{1};
         bool sphereEmitters{};
         bool bounceCache{true}, stochasticGather{true};
+        bool adaptive{true}, adaptiveFilter{true}, adaptiveDetail{true}, guiding{true};
         std::array<LocalLight, 4> lights{};
         auto StillPaths(bool hardware) const -> unsigned { return stillRays ? stillRays : hardware ? 32u : 8u; }
-        auto WarmupPaths(bool hardware) const -> unsigned
+        auto AdaptivePaths(bool hardware) const -> bool
         {
             // An explicit --rays budget applies even to newly exposed surfaces.
-            return hardware && !stillRays && rays == 4 && view != LightingView::Direct ? 8u : 0u;
+            return adaptive && hardware && history > 1 && !stillRays && view != LightingView::Direct;
+        }
+        auto WarmupPaths(bool hardware) const -> unsigned
+        {
+            return AdaptivePaths(hardware) && rays == 4 ? 8u : 0u;
         }
         auto ReuseBounces() const -> bool
         {
-            return bounceCache && bounces > 1 && (view == LightingView::Surface || view == LightingView::Indirect);
+            return bounceCache && history > 1 && bounces > 1 &&
+                   (view == LightingView::Surface || view == LightingView::Indirect);
         }
     };
 

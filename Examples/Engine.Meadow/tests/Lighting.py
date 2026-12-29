@@ -101,6 +101,39 @@ def main():
             require(channel(lit, x, y, c) > max(channel(off, x, y, c), channel(lit, x, y, 2-c)) + 40,
                     "Lost colored emission on the arcade")
 
+        # A narrow strip under the curtain formerly disappeared into the
+        # patch average. Measure the extra red on the strip and either side.
+        pose = "--demo sponza --shot shadows"
+        shadow = capture(pose, frames=48)
+        dark = capture(pose + " --emission 0", frames=48)
+
+        def red_gain(y):
+            begin = (640*y + 334)*3
+            return sum(sum(a[begin:begin+30:3]) - sum(b[begin:begin+30:3])
+                       for a, b in zip(shadow[32:], dark[32:])) / 160
+
+        gain = red_gain(231)
+        require(gain > 5 and gain > max(red_gain(225), red_gain(236)) + 3,
+                f"Lost definition at the curtain, red gain {gain:.3f}")
+        for region, x, y, w, h, limit in (("floor", 250, 250, 210, 90, .04), ("pillar", 85, 115, 57, 195, .012)):
+            samples = [b"".join(frame[(640*i+x)*3:(640*i+x+w)*3:9] for i in range(y, y+h, 2))
+                       for frame in shadow[32:]]
+            change = sum(difference(a, b) for a, b in zip(samples, samples[1:])) / 15
+            print(f"Shadows {region} mean red delta {change:.4f}", flush=True)
+            require(change < limit, "Unstable dim " + region)
+
+        # Explicit limits should win even when the profile appears last.
+        limits = " --rays 3 --patches 32768 --bounces 1 --history 1"
+        before = capture(pose + limits + " --gi-profile ultra", frames=4)
+        after = capture(pose + " --gi-profile performance" + limits, frames=4)
+        require(before == after, "Profile changed explicit limits")
+        # The local-light pass must remain available without inline queries.
+        hardware = capture(pose + " --gi direct --tracer hardware")
+        software = capture(pose + " --gi direct --tracer compute")
+        require(difference(hardware, software) < .5, "Direct lighting traversal mismatch")
+        require(difference(hardware, capture(pose + " --gi direct --emission 0")) > .5,
+                "Local emitters missing in direct lighting")
+
         # Each pair uses the same exposure, clock and camera. Comparing against
         # a per-pixel control also catches an accidental return to ambient fill.
         for pose in ("--demo sponza --shot arcade", "--demo chapel", "--world reach --shot trail"):
@@ -143,7 +176,11 @@ def main():
                         "--demo sponza --patches 25000", "--world sector --bounces 0",
                         "--demo sponza --slide 1", "--demo sponza --sequence 2", "--demo chapel --turn 90",
                         "--demo sponza --sun-sweep 10", "--demo sponza --switch-emission",
-                        "--demo sponza --gather invalid", "--demo chapel --bounce-cache invalid"):
+                        "--demo sponza --gather invalid", "--demo chapel --bounce-cache invalid",
+                        "--demo sponza --gi-profile invalid", "--demo sponza --history 0",
+                        "--demo sponza --history 97", "--demo sponza --adaptive invalid",
+                        "--demo sponza --filter invalid", "--demo sponza --guiding invalid",
+                        "--demo sponza --patch-detail invalid"):
             result = subprocess.run([GAME, *options.split(), "--frames", "1"], capture_output=True, timeout=30)
             require(result.returncode != 0, f"Accepted invalid options {options}")
     print(f"Lighting checks passed on {args.api}")

@@ -86,10 +86,29 @@ player demos.
 | `--gi` | `ambient`, `surface`, `indirect`, `patches`, `direct` or the still-only `reference`. The false colors identify spatial patches. Black can indicate missing slots or the distance cutoff. |
 | `--tracer` | `auto` prefers inline ray queries. Force `hardware` or `compute` for comparison. Start with `--rays 1 --bounces 1` on slower hardware. |
 | `--patches` | A power of two from 16384 to 524288. Default 131072. |
-| `--rays` | Fix the budget at 1–64 paths per winning patch. By default live hardware tracing uses 8 paths for a patch's first two updates, then 4. Live compute uses 4 throughout. Stills use 32 on hardware and 8 on compute. |
+| `--gi-profile` | `performance`, `balanced` (default), `high` or `ultra`. Independent of the landscape's `--profile`. |
+| `--rays` | Fix the budget at 1–64 paths per winning patch, including warm-up. Stills otherwise use 32 on hardware and 8 on compute. |
 | `--bounces` | 1–4 path segments, default 2. |
 | `--bounce-cache` | `on` (default) or `off`. Reuse indirect light from secondary hits, including off-screen surfaces, in live multi-segment surface and indirect views. Disabling reuse keeps the same buffer allocation. |
 | `--gather` | `stochastic` (default) rotates eight neighbor taps around each receiver. `grid` uses regular spacing as a control. |
+| `--adaptive` | `on` (default) adjusts live hardware path counts using past variance. `off` fixes the count. Compute uses fixed counts. |
+| `--history` | Maximum primary GI history from 1 to 96 updates. At 1, secondary reuse and adaptive ray counts are disabled. |
+| `--filter` | `adaptive` (default) smooths noisy directional estimates and tests for occluders. `fixed` uses the original spatial kernels and single temporal average. |
+| `--guiding` | `on` (default) favors directions near the normal and the brighter half of the hemisphere. `off` tests the original uniform estimator. |
+| `--patch-detail` | `adaptive` (default) splits close architectural patches from 16 to 8 cm. `fixed` keeps 16 cm throughout the building. |
+
+| Live GI profile | Base paths | Segments | Primary slots |
+| --- | ---: | ---: | ---: |
+| Performance | 2 | 1 | 65,536 |
+| Balanced | 4 | 2 | 131,072 |
+| High | 8 | 2 | 131,072 |
+| Ultra | 16 | 3 | 262,144 |
+
+Explicit `--rays`, `--bounces` and `--patches` take precedence in either
+order. In Balanced, new hardware patches start with eight paths for two
+updates. Press **I** to see the indirect contribution by itself. Light
+reaching a receiver directly from a lamp or globe is now in the direct
+view. See [the dim atrium experiment](../../docs/journal/m863b.md).
 
 Use the same camera and resolution for the three controls. Reference mode
 traces 128 samples per receiving pixel and requires hardware queries, no
@@ -113,7 +132,7 @@ held fixed. This preserves sampling variation, jitter and history. The
 optional `--slide` specifies total lateral travel in metres, from −10 to
 10. Use `--turn` for camera yaw and `--sun-sweep` for sun azimuth. Both
 take a total change from −360 to 360 degrees. `--switch-emission` toggles
-the Sponza emission gallery or the chapel's lanterns halfway through.
+the Sponza globes in `emission` or `shadows`, or the chapel's lanterns halfway through.
 Output is a stream of 2–600 concatenated P6 images. A 64-frame
 640 × 360 capture occupies about 42 MiB. Use with a world or demo,
 separately from `--film`, `--verify`, `--cold` and the still-only reference.

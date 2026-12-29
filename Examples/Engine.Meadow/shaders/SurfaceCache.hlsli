@@ -9,6 +9,7 @@ struct Settings
     float4 jitter;      // projection offset XY, temporal limit, sphere emitters
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
+    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 adaptive detail, 4 reset)
 };
 struct Patch
 {
@@ -17,6 +18,7 @@ struct Patch
     uint key;
     float4 r,g,b; // Irradiance coefficients, constant + linear XYZ
     float4 moments; // Running luminance, variance, hidden frames, paths up to convergence
+    float4 response; // Smoothed irradiance at the patch normal, relative noise
 };
 
 StructuredBuffer<Settings> settings : register(t0);
@@ -62,6 +64,15 @@ SamplePoint ReadSurface(uint2 pixel)
     // plants limit churn as the wind moves individual leaves.
     // Anchor architectural patches in world space even as the viewer turns.
     s.size=stone ? .16 : (surface.w<.75 ? .38 : .16)*exp2(floor(log2(max(1,s.z/5))));
+    if(stone && (settings[0].tuning.w&2u) && s.z<5)
+    {
+        // Split an entire parent cell together. Anchor the transition to
+        // its world center so rotating in place never changes resolution.
+        float3 parent=floor(s.pos/.16);
+        float3 delta=(parent+.5)*.16-skyView.eyeTime.xyz;
+        uint h=MixBits(asuint(parent.x)*73856093u ^ asuint(parent.y)*19349663u ^ asuint(parent.z)*83492791u);
+        if(dot(delta,delta)<6.25+13*(h&255u)/255.) s.size=.08;
+    }
     int3 cell=(int3)floor(s.pos/s.size);
     // Center a bin on zero. Small normal map changes around a principal
     // axis should not alternate between four unrelated surface histories.

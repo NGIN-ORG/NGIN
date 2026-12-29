@@ -3,6 +3,9 @@ Texture2D<float4> normalMap : register(t2);
 Texture2D<float4> albedo : register(t3);
 Texture2D<float4> direct : register(t4);
 Texture2D<float4> irradiance : register(t5);
+#ifdef RESOLVE_LOCAL
+Texture2D<float4> local : register(t6);
+#endif
 
 float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD0,
             nointerpolation float3 ambient : TEXCOORD1, float3 ray : TEXCOORD2,
@@ -21,6 +24,9 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     float4 basis=float4(1,n);
     float3 sum=0;
     float weight=0;
+#ifdef RESOLVE_LOCAL
+    float4 lamps=0;
+#endif
     int2 last=int2(info.xy)-1;
     int2 plane=int2(0,(last.y+2)/2);
     // Linear depth diverges at grazing angles. Two consecutive samples
@@ -39,7 +45,14 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         float tolerance=.012+z*info.w*6/info.y+.08*abs(otherZ-z);
         float error=abs(dot(n,d))/tolerance;
         float w=rcp(1+error*error*3)*saturate((dot(n,other)-.55)*2.3);
-        w*=red.x>=0 && abs(otherZ-z)<.15+.12*z;
+        w*=abs(otherZ-z)<.15+.12*z;
+#ifdef RESOLVE_LOCAL
+        // A narrow reconstruction preserves slivers of light under curtains.
+        // A missing indirect patch must not hide a valid local-light sample.
+        float2 kernel=saturate(1-.48*abs(delta));
+        lamps+=local.Load(int3(h,0))*(kernel.x*kernel.y*w);
+#endif
+        w*=red.x>=0;
         w/=1+.55*dot(delta,delta);
         float4 green=irradiance.Load(int3(h+plane,0));
         float4 blue=irradiance.Load(int3(h+plane*2,0));
@@ -49,5 +62,8 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     float3 fallback=info.z==4?0:ambient*(normal.w<.75?.57:.22)*(.74+.26*n.y);
     float3 light=weight>.001?max(0,sum/max(.001,weight)):fallback;
     if(info.z==2) return float4(light,1);
+#ifdef RESOLVE_LOCAL
+    light+=lamps.rgb/max(.001,lamps.a);
+#endif
     return float4(base+response.rgb*response.a*light,1);
 }

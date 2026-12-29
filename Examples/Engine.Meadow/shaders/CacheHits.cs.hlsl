@@ -22,7 +22,7 @@ void main(uint id : SV_DispatchThreadID)
     Secondary sampleHit=proposals[index & 0x7ffffu];
     if(Compatible(old,sampleHit.key,sampleHit.pos,sampleHit.normal))
     {
-        sampleHit.age=min(old.age+1,16u);
+        sampleHit.age=min(old.age+1,min(settings[0].tuning.y,16u));
         sampleHit.incoming=lerp(old.incoming,sampleHit.incoming,rcp(float(sampleHit.age)));
     }
     hits[id]=sampleHit;

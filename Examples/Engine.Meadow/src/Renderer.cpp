@@ -1044,9 +1044,9 @@ namespace Meadow
     void Renderer::SetLighting(const Lighting& settings)
     {
         auto& r = *m_impl;
-        if (!settings.rays || settings.rays > 64 || settings.stillRays > 64 || !settings.bounces ||
-            settings.bounces > 4 || !std::has_single_bit(settings.capacity) || settings.capacity < 16384 ||
-            settings.capacity > 524288)
+        if (!settings.history || settings.history > 96 || !settings.rays || settings.rays > 64 ||
+            settings.stillRays > 64 || !settings.bounces || settings.bounces > 4 ||
+            !std::has_single_bit(settings.capacity) || settings.capacity < 16384 || settings.capacity > 524288)
             throw std::runtime_error("Invalid surface cache budgets");
         if (settings.view == LightingView::Ambient || settings.trace != r.lighting.trace ||
             (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
