@@ -1,6 +1,10 @@
 # NGIN engine roadmap
 
-**M8.6.1 through M8.6.3b are ready for Windows review.** Start in
+**M8.6.3b is the current GI baseline.** Prioritize fixes to existing features
+and the Alder Basin visual review before [M9 world authoring](ngin-authoring.md#directed-procedural-worlds).
+Radiance Cascades is deferred.
+
+For a Windows lighting check, start in
 [the dim Sponza atrium](../journal/m863b.md) and toggle the colored
 globes with **L**. Compare the four GI profiles, then open the
 [woodland chapel and Sponza](../../Examples/Engine.Meadow/README.md#surface-cache-lighting).
@@ -22,7 +26,7 @@ Briar and Mosslight remain independent stylized examples.
 | --- | --- |
 | What can I test today? | [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What should we implement next? | [M8.6 lighting review](#m86-dynamic-diffuse-light) before choosing the next experiment or [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
+| What comes next? | Review [Alder Basin](#m85-alder-basin-at-walking-height) for grass transitions, canopy silhouettes and ridge detail. Address any issues before [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -56,7 +60,7 @@ to an exact player, editor, content revision and machine.
 
 ## Delivery milestones
 
-This is the single sequence for new work. M8.6.4 onward is proposed. Each row
+M9 is the next proposed feature milestone. Each row
 ends with a reviewable build and a decision about what can safely become a
 shared contract. A failed gate stays open even when later experiments start.
 
@@ -219,7 +223,9 @@ Resolve these observations before starting the first M9 authoring zones.
 ### M8.6 Dynamic diffuse light
 
 The [journal](../journal/m86.md) and [player guide](../../Examples/Engine.Meadow/README.md#surface-cache-lighting)
-cover the first three steps. Stop here for visual review.
+cover the first three steps. Sponza and the chapel start with surface GI.
+Alder Basin retains ambient lighting by default, with surface GI available
+for comparison.
 
 1. **M8.6.1** introduced inline triangle queries and out-of-place refits
    on D3D12 and Vulkan, a compute fallback, ray materials and inspection
@@ -250,11 +256,12 @@ Use `--demo sponza --shot shadows` as the interior control. Keep the
 exposure when evaluating the next lighting solution. Report per-profile
 time and noise in shadowed regions as well as total frame time.
 
-**Deferred.** M8.6.4 would compare experimental Radiance Cascades with
-the surface cache under equal time and ray budgets. M8.6.5 would decide
-which profiles to support after motion, memory and cross-device measurements.
-Neither experiment blocks reviewing these three scenes. The forest retains
-its ambient default pending that decision.
+**Deferred research.** M9 can proceed independently of the Radiance
+Cascades experiment (M8.6.4) and the choice between GI implementations
+(M8.6.5). Revisit them if a scene exposes a limitation worth the cost
+of a second approach.
+The [lighting comparison plan](ngin-rendering-research.md#lighting-comparison)
+preserves the tests for that decision.
 
 ### M9 through M11
 
