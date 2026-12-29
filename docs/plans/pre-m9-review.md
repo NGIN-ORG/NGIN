@@ -11,6 +11,8 @@ low-light noise in the chapel and Sponza. [M8.8.3](../journal/m883.md)
 adds a shared display transform and a scene-wide exposure policy.
 [M8.9 After Hours](../journal/m89.md) records step 5, including the
 closed-shutter test, the reflected sign and worst-case light overlap.
+[M8.9.1](../journal/m891.md) follows the bin material into the lighting
+cache, compares against Cycles and tests moving shadows, AA and compute traversal.
 The measurements and implementation links below describe the original review.
 
 **Recommendation.** Keep M8.6.3b surface GI. First fix misleading diagnostics
