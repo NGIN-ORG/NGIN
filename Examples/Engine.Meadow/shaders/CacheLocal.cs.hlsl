@@ -38,7 +38,7 @@ void main(uint2 id : SV_DispatchThreadID)
             local[uint2(id.x^1,id.y)]=0;
         }
     }
-    if(any(id*2>=Extent())) return;
+    if(any(id>=GridExtent())) return;
     SamplePoint s=ReadSurface(PixelOf(id));
     float3 light=0;
     if(s.key) light=LocalLight(s.pos+s.n*.014,s.n);

@@ -140,6 +140,7 @@ namespace Meadow
             bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{},
                 overrideSun{};
             unsigned explicitBounces{}, explicitPatches{};
+            bool overrideResolution{};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
             o.scene = directory / "alder.scene.json";
@@ -204,6 +205,8 @@ namespace Meadow
                 else if (flag == "--gi-profile")
                 {
                     o.giProfile = next();
+                    if (!overrideResolution)
+                        o.lighting.quarterResolution = o.giProfile == "performance";
                     const auto budget = [&](unsigned rays, unsigned bounces, unsigned patches)
                     {
                         o.lighting.rays = rays;
@@ -217,7 +220,7 @@ namespace Meadow
                     else if (o.giProfile == "high")
                         budget(8, 2, 131072);
                     else if (o.giProfile == "ultra")
-                        budget(16, 3, 262144);
+                        budget(12, 3, 131072);
                     else
                         throw std::runtime_error("Choose performance, balanced, high or ultra for --gi-profile");
                 }
@@ -235,6 +238,11 @@ namespace Meadow
                     o.lighting.guiding = choice("on", "off");
                 else if (flag == "--local-sampling")
                     o.lighting.interleave = choice("auto", "dense");
+                else if (flag == "--gi-resolution")
+                {
+                    o.lighting.quarterResolution = choice("quarter", "half");
+                    overrideResolution = true;
+                }
                 else if (flag == "--bounce-cache")
                     o.lighting.bounceCache = choice("on", "off");
                 else if (flag == "--gather")
@@ -1167,7 +1175,8 @@ namespace Meadow
                           << (config.stochasticGather ? "stochastic" : "grid") << ", bounce cache "
                           << (live && config.ReuseBounces() ? "on" : "off") << ", GI profile " << options.giProfile
                           << ", adaptive " << (live && config.AdaptivePaths(hardware) ? "on" : "off") << ", history "
-                          << (live ? config.history : 1u) << ", filter "
+                          << (live ? config.history : 1u) << ", GI resolution "
+                          << (config.quarterResolution ? "quarter" : "half") << ", filter "
                           << (config.adaptiveFilter ? "adaptive" : "fixed") << ", patch detail "
                           << (config.adaptiveDetail ? "adaptive" : "fixed") << ", guiding "
                           << (config.guiding ? "on" : "off") << '\n';

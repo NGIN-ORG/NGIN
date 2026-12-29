@@ -8,7 +8,7 @@ RWStructuredBuffer<uint> owners : register(u3);
 void main(uint2 id : SV_DispatchThreadID)
 {
     skyView=settings[0].camera;
-    if(any(id*2>=Extent())) return;
+    if(any(id>=GridExtent())) return;
     uint key=ReadSurface(PixelOf(id)).key;
     if(!key) return;
     uint base=Bucket(key);

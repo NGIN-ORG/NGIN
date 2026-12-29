@@ -123,10 +123,16 @@ def main():
             require(change < limit, "Unstable dim " + region)
 
         # Explicit limits should win even when the profile appears last.
-        limits = " --rays 3 --patches 32768 --bounces 1 --history 1"
+        limits = " --rays 3 --patches 32768 --bounces 1 --history 1 --gi-resolution half"
         before = capture(pose + limits + " --gi-profile ultra", frames=4)
         after = capture(pose + " --gi-profile performance" + limits, frames=4)
         require(before == after, "Profile changed explicit limits")
+        # A partial cell on the right and bottom must never sample an
+        # adjacent color plane, including during local illumination.
+        quarter = capture(pose + " --gi-profile performance", 4, 641, 361)
+        half = capture(pose + " --gi-profile performance --gi-resolution half", 4, 641, 361)
+        delta = difference(quarter[-1], half[-1])
+        require(0 < delta < 3, f"Unexpected GI resolution delta {delta:.3f}")
         # The local-light pass must remain available without inline queries.
         hardware = capture(pose + " --gi direct --tracer hardware")
         software = capture(pose + " --gi direct --tracer compute")
@@ -188,7 +194,8 @@ def main():
                         "--demo sponza --gi-profile invalid", "--demo sponza --history 0",
                         "--demo sponza --history 97", "--demo sponza --adaptive invalid",
                         "--demo sponza --filter invalid", "--demo sponza --guiding invalid",
-                        "--demo sponza --patch-detail invalid", "--demo sponza --local-sampling invalid"):
+                        "--demo sponza --patch-detail invalid", "--demo sponza --local-sampling invalid",
+                        "--demo sponza --gi-resolution invalid"):
             result = subprocess.run([GAME, *options.split(), "--frames", "1"], capture_output=True, timeout=30)
             require(result.returncode != 0, f"Accepted invalid options {options}")
     print(f"Lighting checks passed on {args.api}")

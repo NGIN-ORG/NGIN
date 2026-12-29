@@ -1050,12 +1050,13 @@ namespace Meadow
             throw std::runtime_error("Invalid surface cache budgets");
         if (settings.view == LightingView::Ambient || settings.trace != r.lighting.trace ||
             (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
-            settings.capacity != r.lighting.capacity)
+            settings.capacity != r.lighting.capacity || settings.quarterResolution != r.lighting.quarterResolution)
             r.cache.reset();
         if (r.tiles &&
-            (settings.view != r.lighting.view || settings.lamps != r.lighting.lamps ||
-             settings.emission != r.lighting.emission || settings.sphereEmitters != r.lighting.sphereEmitters ||
-             settings.lights != r.lighting.lights || settings.bounces != r.lighting.bounces))
+            (settings.view != r.lighting.view || settings.quarterResolution != r.lighting.quarterResolution ||
+             settings.lamps != r.lighting.lamps || settings.emission != r.lighting.emission ||
+             settings.sphereEmitters != r.lighting.sphereEmitters || settings.lights != r.lighting.lights ||
+             settings.bounces != r.lighting.bounces))
             r.tiles->history.reset();
         r.lighting = settings;
     }

@@ -5,7 +5,7 @@ RWStructuredBuffer<uint> owners : register(u3);
 void main(uint2 id : SV_DispatchThreadID)
 {
     skyView=settings[0].camera;
-    if(any(id*2>=Extent())) return;
+    if(any(id>=GridExtent())) return;
     SamplePoint s=ReadSurface(PixelOf(id));
     if(!s.key) return;
     // Keep tracing from a real receiver. On curved stone, changing the

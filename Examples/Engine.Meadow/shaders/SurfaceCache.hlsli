@@ -9,7 +9,7 @@ struct Settings
     float4 jitter;      // projection offset XY, temporal limit, sphere emitters
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
-    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave)
+    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter)
 };
 struct Patch
 {
@@ -88,4 +88,10 @@ SamplePoint ReadSurface(uint2 pixel)
 
 static const uint Ways=4;
 uint Bucket(uint key) { return key & (settings[0].counts.x-Ways); }
-uint2 PixelOf(uint2 halfPixel) { return min(halfPixel*2+1,Extent()-1); }
+uint GridShift() { return 1+((settings[0].tuning.w>>4)&1u); }
+uint2 GridExtent() { return ((Extent()-1)>>GridShift())+1; }
+uint2 PixelOf(uint2 cell)
+{
+    uint shift=GridShift();
+    return min((cell<<shift)+(1u<<(shift-1)),Extent()-1);
+}

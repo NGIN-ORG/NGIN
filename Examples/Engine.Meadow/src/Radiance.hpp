@@ -43,6 +43,7 @@ namespace Meadow
         bool sphereEmitters{};
         bool bounceCache{true}, stochasticGather{true};
         bool adaptive{true}, adaptiveFilter{true}, adaptiveDetail{true}, guiding{true}, interleave{true};
+        bool quarterResolution{};
         std::array<LocalLight, 4> lights{};
         auto StillPaths(bool hardware) const -> unsigned { return stillRays ? stillRays : hardware ? 32u : 8u; }
         auto AdaptivePaths(bool hardware) const -> bool

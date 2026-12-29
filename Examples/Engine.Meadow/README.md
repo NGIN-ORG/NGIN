@@ -96,16 +96,17 @@ player demos.
 | `--filter` | `adaptive` (default) smooths noisy directional estimates and tests for occluders. `fixed` uses the original spatial kernels and single temporal average. |
 | `--guiding` | `on` (default) favors directions near the normal and the brighter half of the hemisphere. `off` tests the original uniform estimator. |
 | `--patch-detail` | `adaptive` (default) splits close architectural patches from 16 to 8 cm. `fixed` keeps 16 cm throughout the building. |
-| `--local-sampling` | `auto` (default) traces alternate local-light samples at 1080p and above for live budgets of four paths or fewer. `dense` keeps every half-resolution sample, as do stills and higher ray budgets. |
+| `--local-sampling` | `auto` (default) traces alternate local-light samples on the half-resolution grid at 1080p and above for live budgets of four paths or fewer. `dense` keeps every grid sample, as do stills and higher ray budgets. |
+| `--gi-resolution` | `half` or `quarter` along each axis for the lighting grid. Rasterization and composition stay at full resolution. Reference always traces each receiving pixel. |
 
-| Live GI profile | Base paths | Segments | Primary slots |
-| --- | ---: | ---: | ---: |
-| Performance | 2 | 1 | 65,536 |
-| Balanced | 4 | 2 | 131,072 |
-| High | 8 | 2 | 131,072 |
-| Ultra | 16 | 3 | 262,144 |
+| Live GI profile | Base paths | Segments | Primary slots | Grid |
+| --- | ---: | ---: | ---: | --- |
+| Performance | 2 | 1 | 65,536 | Quarter |
+| Balanced | 4 | 2 | 131,072 | Half |
+| High | 8 | 2 | 131,072 | Half |
+| Ultra | 12 | 3 | 131,072 | Half |
 
-Explicit `--rays`, `--bounces` and `--patches` take precedence in either
+Explicit `--rays`, `--bounces`, `--patches` and `--gi-resolution` take precedence in either
 order. In Balanced, new hardware patches start with eight paths for two
 updates. Press **I** to see the indirect contribution by itself. Light
 reaching a receiver directly from a lamp or globe is now in the direct

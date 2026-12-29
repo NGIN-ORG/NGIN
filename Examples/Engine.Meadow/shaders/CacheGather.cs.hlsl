@@ -16,10 +16,10 @@ uint FindPatch(uint key)
 void main(uint2 id : SV_DispatchThreadID)
 {
     skyView=settings[0].camera;
-    if(any(id*2>=Extent())) return;
+    if(any(id>=GridExtent())) return;
     uint2 pixel=PixelOf(id);
     SamplePoint s=ReadSurface(pixel);
-    uint2 plane=uint2(0,(Extent().y+1)/2);
+    uint2 plane=uint2(0,GridExtent().y);
     if(settings[0].strengths.z==3)
     {
         uint h=MixBits(s.key);

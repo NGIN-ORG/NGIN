@@ -80,18 +80,20 @@ namespace
         G::Texture normal, diffuse, motion, irradiance, scratch, lit;
         bool first{true}, motionUsed{};
 
-        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference) : arena(gpu), width(w), height(h)
+        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference, unsigned step)
+            : arena(gpu), width(w), height(h)
         {
             normal = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI normals"}));
             diffuse = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI reflectance"}));
             motion = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "GI motion"}));
             // Three stacked float4 planes hold directional RGB until the
             // full-resolution resolve. Reference pixels already contain RGB.
-            const auto planes = 3 * ((h + 1) / 2);
-            irradiance = arena.Keep(gpu.CreateTexture({reference ? w : (w + 1) / 2, reference ? h : planes,
-                                                       Format::RGBA32Float, "GI irradiance", true}));
+            const auto samples = (w + step - 1) / step;
+            const auto planes = 3 * ((h + step - 1) / step);
+            irradiance = arena.Keep(gpu.CreateTexture(
+                {reference ? w : samples, reference ? h : planes, Format::RGBA32Float, "GI irradiance", true}));
             if (!reference)
-                scratch = arena.Keep(gpu.CreateTexture({(w + 1) / 2, planes, Format::RGBA32Float, "GI filter", true}));
+                scratch = arena.Keep(gpu.CreateTexture({samples, planes, Format::RGBA32Float, "GI filter", true}));
             lit = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "GI combined light"}));
         }
     };
@@ -106,7 +108,7 @@ namespace
         bool reference{}, regionChanged{}, haveHits{};
         G::Buffer owners{}, hits{}, winners{}, proposals{};
         std::array<G::Buffer, 2> history{};
-        unsigned capacity{}, frame{}, generation{};
+        unsigned capacity{}, frame{}, generation{}, step{};
         bool hardware{};
         Camera previous{};
         std::unique_ptr<CacheScreen> screen;
@@ -116,7 +118,7 @@ namespace
         Lighting prior{};
 
         SurfaceCache(G::Device& device, const Lighting& settings)
-            : gpu(device), arena(device), capacity(settings.capacity)
+            : gpu(device), arena(device), capacity(settings.capacity), step(settings.quarterResolution ? 4u : 2u)
         {
             hardware = settings.trace != TraceMode::Compute && gpu.Info().rayQueries;
             reference = settings.view == LightingView::Reference;
@@ -229,7 +231,7 @@ namespace
         {
             if (!screen || screen->width != w || screen->height != h)
             {
-                screen = std::make_unique<CacheScreen>(gpu, w, h, reference);
+                screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step);
                 scratchAccess = Access::Undefined;
             }
             const std::array<int, 2> cell =
@@ -334,7 +336,8 @@ namespace
                                         return (config.sphereEmitters ? light.radius : light.range) > 0 &&
                                                std::ranges::max(light.intensity) > 0;
                                     });
-            const bool interleave = local && config.interleave && !still && s.height >= 1080 && config.rays <= 4;
+            const bool interleave =
+                local && step == 2 && config.interleave && !still && s.height >= 1080 && config.rays <= 4;
             const CacheConstants data{
                 camera,
                 {capacity, generation, paths, config.bounces},
@@ -345,7 +348,8 @@ namespace
                  unsigned(!haveHits || regionChanged || turn > 0), still ? 0u : config.WarmupPaths(hardware)},
                 {unsigned(!still && config.AdaptivePaths(hardware)), config.history, unsigned(config.adaptiveFilter),
                  unsigned(config.guiding && !reference) | (unsigned(config.adaptiveDetail && !reference) << 1) |
-                     (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3)}};
+                     (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3) |
+                     (unsigned(step == 4) << 4)}};
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -381,7 +385,8 @@ namespace
                 Check(cmd.Dispatch(capacity / 64));
                 Check(cmd.Barrier(winners, Access::ComputeWrite, Access::ComputeWrite));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeWrite));
-                const auto x = (s.width + 15) / 16, y = (s.height + 15) / 16;
+                const auto span = 8 * step;
+                const auto x = (s.width + span - 1) / span, y = (s.height + span - 1) / span;
                 Check(cmd.Bind(keys, std::array{args, depth, normal, Binding{owners}}));
                 Check(cmd.Dispatch(x, y));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeWrite));

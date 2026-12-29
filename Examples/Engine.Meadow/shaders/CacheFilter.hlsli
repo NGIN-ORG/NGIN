@@ -8,10 +8,10 @@ RWTexture2D<float4> filtered : register(u4);
 void main(uint2 id : SV_DispatchThreadID)
 {
     skyView=settings[0].camera;
-    if(any(id*2>=Extent())) return;
+    if(any(id>=GridExtent())) return;
     uint2 pixel=PixelOf(id);
     SamplePoint s=ReadSurface(pixel);
-    uint2 plane=uint2(0,(Extent().y+1)/2);
+    uint2 plane=uint2(0,GridExtent().y);
     float4 r=0,g=0,b=0;
     float weight=0;
     if(s.key)
@@ -24,7 +24,7 @@ void main(uint2 id : SV_DispatchThreadID)
         [loop] for(int y=-2;y<=2;++y)
         [loop] for(int x=-2;x<=2;++x)
         {
-            int2 h=clamp(int2(id)+STEP*int2(x,y),int2(0,0),int2(Extent()-1)/2);
+            int2 h=clamp(int2(id)+STEP*int2(x,y),int2(0,0),int2(GridExtent())-1);
             int2 q=PixelOf(h);
             float4 red=source.Load(int3(h,0));
             float depth=.045/max(depthMap.Load(int3(q,0)),1e-8);
