@@ -5,6 +5,28 @@ owns its grid, shadow atlas and caster geometry. Materials retain ownership of
 ambient light, indirect light, environment reflections, emission and compositing.
 Zero local lights contribute exactly zero.
 
+## View configuration
+
+[Pipeline.hpp](include/NGIN/Renderer/Pipeline.hpp) defines the independent
+choices for direct lighting, indirect transport, ray traversal, local
+shadow quality and antialiasing. A default-constructed policy needs no
+shadow atlas or ray geometry. Choose the supported features for a view
+before creating resources. For example, a clustered view can rasterize
+without a ray scene until diffuse GI or traced reflections are enabled.
+
+```cpp
+using namespace NGIN::Renderer;
+Pipeline view{.indirect = IndirectMode::IrradianceProbes,
+              .local = LocalMode::Clustered, .shadowBudget = 4};
+const auto slots = view.ShadowSlots();
+const auto inlineRays = view.NeedsRays() && UseRayQueries(view.traversal, device.Info().rayQueries);
+```
+
+Automatic traversal selects compute on a device without ray queries.
+An explicit hardware request fails on that device. The render size helper
+returns the internal image extent for one axis. Output and picking
+coordinates stay in viewport pixels even with supersampling.
+
 ## Recording
 
 1. Link `NGIN::Renderer::Lighting` through the package's default library.

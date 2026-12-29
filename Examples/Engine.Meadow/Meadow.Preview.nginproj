@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Library Name="Meadow.Preview" Version="0.1.0" Kind="Plugin">
   <Uses>
+    <Package Name="NGIN.Renderer.Lighting" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
     <Package Name="NGIN.ExampleShaders" Version="0.1">
       <Library Name="Meadow" />
     </Package>

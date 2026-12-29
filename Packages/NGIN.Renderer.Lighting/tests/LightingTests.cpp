@@ -1,4 +1,5 @@
 #include "LightGrid.hpp"
+#include <NGIN/Renderer/Pipeline.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -20,6 +21,44 @@ namespace
     {
         const auto group = unsigned(grid.data[1][3]) * cell + i / 64;
         return unsigned(grid.data[Masks + group][i / 16 % 4]) & (1u << (i % 16));
+    }
+
+    void TestPipeline()
+    {
+        Pipeline p;
+        Check(!p.NeedsRays() && !p.ShadowSlots(), "disabled transport must be idle");
+        p.local = ParseLocal("clustered");
+        Check(!p.NeedsRays() && p.ShadowSlots() == 8, "clustered lights need no ray geometry");
+        p.local = ParseLocal("traced");
+        Check(p.NeedsRays() && !p.ShadowSlots(), "traced light visibility");
+        p.local = ParseLocal("off");
+        p.traceReflections = true;
+        Check(p.NeedsRays(), "gloss without indirect");
+        p.traceReflections = false;
+        for (auto mode : {"surface", "probes"})
+        {
+            p.indirect = ParseIndirect(mode);
+            Check(p.NeedsRays(), "indirect without local lights");
+        }
+        Check(!UseRayQueries(ParseTraversal("auto"), false), "automatic compute fallback");
+        Check(UseRayQueries(ParseTraversal("auto"), true), "automatic device selection");
+        Check(!UseRayQueries(ParseTraversal("compute"), true), "explicit compute");
+        Check(RenderSize(641, ParseAntialias("quality")) == 961 &&
+              RenderSize(641, ParseAntialias("ssaa")) == 1282 &&
+              RenderSize(641, ParseAntialias("spatial")) == 641, "sample dimensions");
+        const auto reject = [](auto request) {
+            try { request(); }
+            catch (const std::invalid_argument&) { return; }
+            catch (const std::runtime_error&) { return; }
+            throw std::runtime_error("bad pipeline accepted");
+        };
+        reject([] { (void)UseRayQueries(ParseTraversal("hardware"), false); });
+        reject([] { (void)ParseIndirect("direct"); });
+        reject([] { (void)ParseAntialias("invalid"); });
+        reject([] { (void)ParseLocal("ambient"); });
+        reject([] { (void)ParseTraversal("probes"); });
+        reject([] { (void)Pipeline{.shadowResolution = 768}.ShadowSlots(); });
+        reject([] { (void)Pipeline{.shadowBudget = 9}.ShadowSlots(); });
     }
 
     void TestSelection(unsigned count)
@@ -173,6 +212,7 @@ int main()
 {
     try
     {
+        TestPipeline();
         TestSelection(32);
         TestSelection(128);
         TestSelection(512);
