@@ -314,5 +314,7 @@ float4 main(Pixel p) : SV_Target0
     if (debug == 2) radiance = base;
     if (debug == 3) radiance = distance / 55;
     if (debug == 4) radiance = lerp(float3(0.04,0.10,0.20), float3(0.89,0.68,0.21), vis);
-    return float4(max(0,radiance),1);
+    // Only the diffuse sunlight term is eligible for the short contact
+    // trace. The cache resolve already has albedo and a receiver mask.
+    return float4(max(0,radiance),vis*diffuse);
 }

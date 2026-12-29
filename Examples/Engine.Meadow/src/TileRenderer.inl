@@ -72,20 +72,22 @@ namespace
     struct TemporalView
     {
         Storage arena;
-        G::Texture motion;
+        G::Texture motion, diagnostic{};
         std::array<G::Texture, 2> history{};
         unsigned width, height, frame{};
         Camera previous{};
         Row jitter{};
 
-        TemporalView(G::Device& device, unsigned w, unsigned h) : arena(device), width(w), height(h)
+        TemporalView(G::Device& device, unsigned w, unsigned h, bool inspect) : arena(device), width(w), height(h)
         {
+            if (inspect)
+                diagnostic = arena.Keep(device.CreateTexture({w, h, Format::RGBA8, "Basin history inspection"}));
             motion = arena.Keep(device.CreateTexture({w, h, Format::RGBA16Float, "Basin motion vectors"}));
             for (auto& image : history)
                 image = arena.Keep(device.CreateTexture({w, h, Format::RGBA16Float, "Basin temporal history"}));
         }
 
-        void SetCamera(const Camera& c, std::vector<Row>& masks)
+        void SetCamera(const Camera& c, std::vector<Row>& masks, const StreamSettings& settings)
         {
             constexpr std::array<std::array<float, 2>, 8> sequence = {{{0, -.166667f},
                                                                        {-.25f, .166667f},
@@ -107,7 +109,7 @@ namespace
             masks[3] = previous.right;
             masks[4] = previous.up;
             jitter = {2 * offset[0] / width, 2 * offset[1] / height, 0, 0};
-            masks[5] = jitter;
+            masks[5] = {jitter[0], jitter[1], float(settings.reactive), float(settings.historyView)};
             previous = c;
         }
 
@@ -132,7 +134,13 @@ namespace
                 Check(cmd.Barrier(prior, Access::ColorAttachment, Access::FragmentRead));
             }
             Check(cmd.Barrier(next, frame ? Access::FragmentRead : Access::Undefined, Access::ColorAttachment));
-            Check(cmd.BeginRendering(next));
+            if (diagnostic.device)
+            {
+                Check(cmd.Barrier(diagnostic, frame ? Access::FragmentRead : Access::Undefined, Access::ColorAttachment));
+                Check(cmd.BeginAttachments(std::array{G::ColorAttachment{next}, G::ColorAttachment{diagnostic}}));
+            }
+            else
+                Check(cmd.BeginRendering(next));
             const std::array resources{Binding{radiance}, Binding{target.depth}, Binding{motion}, Binding{prior},
                                        Binding{.filter = G::Filter::Linear}, Binding{slot.camera.gpu},
                                        Binding{slot.tileMasks.gpu}};
@@ -142,6 +150,11 @@ namespace
             Check(cmd.EndRendering());
             Check(cmd.Barrier(next, Access::ColorAttachment, Access::FragmentRead));
             ++frame;
+            if (diagnostic.device)
+            {
+                Check(cmd.Barrier(diagnostic, Access::ColorAttachment, Access::FragmentRead));
+                return diagnostic;
+            }
             return next;
         }
     };
@@ -259,11 +272,13 @@ namespace
                                         BindingLayout{2, BindingType::SampledTexture}, Color, CastBindings[4],
                                         BindingLayout{5, BindingType::ReadBuffer, sizeof(Camera)},
                                         BindingLayout{6, BindingType::ReadBuffer, sizeof(Row)}};
+                const std::array debugTarget{G::ColorTarget{Format::RGBA8}};
                 filter = pipeline({.vertex = code("Reconstruct.vs"),
-                                   .fragment = code("Reconstruct.ps"),
+                                   .fragment = code(settings.historyView ? "InspectHistory.ps" : "Reconstruct.ps"),
                                    .bindings = inputs,
                                    .colorFormat = Format::RGBA16Float,
-                                   .label = "Basin history rejection"});
+                                   .label = "Basin history rejection",
+                                   .additionalColors = std::span(debugTarget).first(settings.historyView ? 1 : 0)});
             }
             auto trees = TreeKit(kit);
             Model bladesMap;
@@ -286,8 +301,8 @@ namespace
                 const auto w = unsigned(view.resolution[0] * view.resolution[2]),
                            h = unsigned(view.resolution[1] * view.resolution[2]);
                 if (!history || history->width != w || history->height != h)
-                    history = std::make_unique<TemporalView>(device, w, h);
-                history->SetCamera(view, masks);
+                    history = std::make_unique<TemporalView>(device, w, h, settings.historyView != 0);
+                history->SetCamera(view, masks, settings);
             }
             else
             {

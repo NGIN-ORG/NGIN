@@ -17,6 +17,15 @@ float3 Breeze(float3 root,float time,float bend)
     return bend*float3(.6+sweep,-.13*sweep*sweep,.35*sweep+.18*flutter);
 }
 
+float CoverageAt(uint band,float dist,float reach)
+{
+    float span=band==0 ? 1-smoothstep(5,reach,dist) :
+               band==1 ? (.42+.58*smoothstep(2,17,dist))*(1-smoothstep(30,reach,dist)) :
+               band==2 ? smoothstep(26,52,dist)*(1-smoothstep(74,reach,dist)) :
+                         1-smoothstep(17,reach,dist);
+    return span;
+}
+
 GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
 {
     GrassPixel o=(GrassPixel)0;
@@ -55,11 +64,7 @@ GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
     float chance=Hash(cell*114.97+16);
     float density=smoothstep(.22,.96,sampleAt.y)*smoothstep(.65,1.36,sampleAt.x+.28*(jitter.x-.5));
     float survival=smoothstep(0,.14,density-.86*chance)*smoothstep(.15,.55,sampleAt.y);
-    float span=band==0 ? 1-smoothstep(5,info.z,dist) :
-               band==1 ? (.42+.58*smoothstep(2,17,dist))*(1-smoothstep(30,info.z,dist)) :
-               band==2 ? smoothstep(26,52,dist)*(1-smoothstep(74,info.z,dist)) :
-                         1-smoothstep(17,info.z,dist);
-    float amount=span*survival;
+    float amount=CoverageAt(band,dist,info.z)*survival;
     if(amount<.001)
     {
         o.position=float4(0,0,-1,1);
@@ -118,7 +123,20 @@ GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
     float4 prior=draws[2];
     if(prior.w>0)
     {
-        float3 old=stem+Breeze(root,draws[1].w*c.params.w,wind)-draws[1].xyz;
+        // Distance changes both the silhouette and wind amplitude during
+        // a transition. Reconstruct the prior blade, even when time is held.
+        float oldDist=length(root-draws[1].xyz);
+        float oldAmount=CoverageAt(band,oldDist,info.z)*survival;
+        if(oldAmount<.001) return o;
+        float oldWidth=band ? width : (.004+.005*jitter.y+.00041*oldDist)*clamp(rsqrt(info.w),.78,1.42);
+        float3 old=root+float3(0,(height+inset)*t-inset,0)*sqrt(oldAmount);
+        old+=tip*height*t*t*bend*oldAmount+axis*signEdge*oldWidth*(band?1:1-t)*oldAmount;
+        if(band)
+        {
+            float2 slope=(f.x>f.y?float2(b.x-a.x,e.x-b.x):float2(e.x-d.x,d.x-a.x))/tile.z;
+            old.y+=dot(old.xz-root.xz,clamp(slope,-1.4,1.4));
+        }
+        old+=Breeze(root,draws[1].w*c.params.w,t*t*height*.22*oldAmount)-draws[1].xyz;
         float z=dot(old,prior.xyz);
         float2 projected=float2(dot(old,draws[3].xyz)/draws[3].w,dot(old,draws[4].xyz));
         o.previous=float3(projected/prior.w+pattern.xy*z,z);

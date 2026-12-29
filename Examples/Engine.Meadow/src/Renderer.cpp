@@ -787,7 +787,7 @@ namespace Meadow
                                    .fragment = Shader("Finish.ps"),
                                    .bindings = ResolveBindings,
                                    .colorFormat = format,
-                                   .label = "Meadow contact and display"});
+                                   .label = "Meadow spatial filter and display"});
             return pipeline;
         }
 
@@ -877,7 +877,10 @@ namespace Meadow
                                detail ? 8.f : 0.f};
             if (split)
                 camera.shadow[3] = 8;
-            camera.effects = {float(sunMap), float(frame.debug), 0, 0};
+            camera.effects = {float(sunMap), float(frame.debug), float(frame.weather.spatial),
+                              float(frame.weather.traceContact)};
+            if (tiles && tiles->settings.historyView && !frame.settle)
+                camera.effects[1] = 7;
             camera.resolution[2] = float(scale);
             camera.resolution[3] = float(side);
             const bool mirror = frame.weather.ravine && frame.weather.reflections && frame.weather.quality != 0;

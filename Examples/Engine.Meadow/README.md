@@ -32,6 +32,28 @@ in the fixed valley. The editor preview shares the automatic layout.
 Run `python -I Examples/Engine.Meadow/tests/Shadows.py d3d12` or substitute
 `vulkan` after staging. The fine reference requires an extra 512 MiB of GPU memory.
 
+### Image stability
+
+- `--aa edge` keeps the standard spatial edge filter. Compare `--aa native`
+  (no spatial filter) and `--aa morph` (an experimental staircase search).
+  Use `--no-temporal` as well for a native live landscape control. Avoid
+  `--supersample` when comparing native pixels.
+- `--contact-trace` tests a 14 cm screen-space trace with `--gi surface`
+  or `--gi direct`. It reduces diffuse sunlight on nearby receivers.
+  World shadows remain active and handle offscreen blockers. The old
+  final-image darkening has been removed.
+- For live, unauthored Basin or chapel runs with temporal sampling,
+  `--history-view weight` displays the fraction reused in white.
+  `--history-view rejection` shows absent vectors or resets in red,
+  out-of-frame samples in magenta, depth disagreement in blue,
+  large radiance changes in amber, partial coverage in cyan and
+  accepted history in green. The colours indicate the test that fired.
+  Stationary silhouettes can retain partial coverage after a depth mismatch.
+  `--legacy-history` disables the new weighting for comparisons.
+- These history views require a window, film or sequence. Single stills,
+  quality 0, tile overlays and authored terrain use the spatial path.
+  Surface GI keeps its own history.
+
 ## Run on Windows
 
 Use PowerShell 7 from the repository root with the [native CLI and
@@ -152,7 +174,11 @@ python -I Examples/Engine.Meadow/tests/Lighting.py vulkan
 ### Measuring stability
 
 Use `--sequence 64` to capture successive live frames with the scene clock
-held fixed. This preserves sampling variation, jitter and history. The
+held fixed. This preserves sampling variation, jitter and history.
+Use `--advance 0.4` to animate 0.4 seconds of wind over the sequence.
+`--sequence-path reverse` turns the motion back at the midpoint and
+`--sequence-path cut` applies it all at once there. The default is linear.
+`--switch-door` toggles both chapel doors at the midpoint. The
 optional `--slide` specifies total lateral travel in metres, from −10 to
 10. Use `--turn` for camera yaw and `--sun-sweep` for sun azimuth. Both
 take a total change from −360 to 360 degrees. `--switch-emission` toggles

@@ -35,6 +35,13 @@ namespace Meadow
         Soft = 4
     };
 
+    enum class SpatialFilter
+    {
+        Native,
+        Edge,
+        Morphological
+    };
+
     struct Weather
     {
         float azimuth{119.f}, elevation{46.f}, intensity{1.f};
@@ -44,6 +51,8 @@ namespace Meadow
         bool ravine{}, reflections{true};
         bool cullRegions{true};
         SunMap sunMap{SunMap::Auto};
+        SpatialFilter spatial{SpatialFilter::Edge};
+        bool traceContact{};
     };
 
     struct Frame

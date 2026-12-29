@@ -20,10 +20,8 @@ float RidgeLight(float3 world, float3 normal, float side)
     float2 f=frac(t);
     int2 at=clamp(int2(floor(t)),0,int(side)-2);
     float z=light.z-.45/side;
-    float a=step(z,ridgeMap.Load(int3(at,0)));
-    float b=step(z,ridgeMap.Load(int3(at+int2(1,0),0)));
-    float c=step(z,ridgeMap.Load(int3(at+int2(0,1),0)));
-    float d=step(z,ridgeMap.Load(int3(at+1,0)));
+    float4 taps=step(z,ridgeMap.GatherRed(clampLinear,(at+1)/side));
+    float a=taps.w, b=taps.z, c=taps.x, d=taps.y;
     return lerp(lerp(lerp(a,b,f.x),lerp(c,d,f.x),f.y),1,smoothstep(.86,1,edge));
 }
 
@@ -106,15 +104,19 @@ float ReceiverVisibility(Texture2D<float> map, float3 light, float3 normal, floa
             return lit/total;
         }
     }
+    // Four 2x2 gathers cover the continuous tent. Gather order starts
+    // at bottom left and runs counter-clockwise in texture coordinates.
     float visibility=0;
-    [unroll] for(int y=-1;y<=2;++y)
-    [unroll] for(int x=-1;x<=2;++x)
+    [unroll] for(int y=-1;y<=1;y+=2)
+    [unroll] for(int x=-1;x<=1;x+=2)
     {
-        float2 offset=float2(x,y)-f;
-        float2 weight=2-abs(offset);
-        int2 at=clamp(base+int2(x,y),0,int(side)-1);
-        float receiver=z+dot(slope,offset)*texel/depth;
-        visibility+=weight.x*weight.y*step(receiver,map.Load(int3(at,0)));
+        float2 delta=float2(x,y)-f;
+        float4 dx=delta.x+float4(0,1,1,0);
+        float4 dy=delta.y+float4(1,1,0,0);
+        float4 weight=(2-abs(dx))*(2-abs(dy));
+        float4 receiver=z+(slope.x*dx+slope.y*dy)*texel/depth;
+        float4 depths=map.GatherRed(clampLinear,(base+int2(x,y)+1)/side);
+        visibility+=dot(weight,step(receiver,depths));
     }
     return visibility/16;
 }

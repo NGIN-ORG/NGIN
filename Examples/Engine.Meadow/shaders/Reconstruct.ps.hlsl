@@ -4,7 +4,12 @@ Texture2D<float4> vectors : register(t2);
 Texture2D<float4> previous : register(t3);
 SamplerState linearClamp : register(s4);
 
-float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0) : SV_Target0
+float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0,
+            nointerpolation float2 controls : TEXCOORD1
+#ifdef INSPECT_HISTORY
+            ,out float4 diagnostic : SV_Target1
+#endif
+            ) : SV_Target0
 {
     uint w,h;
     radiance.GetDimensions(w,h);
@@ -21,6 +26,11 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0) : SV_Target0
     float2 uv=at.xy/float2(w,h)+motion.xy;
     // The alpha channel holds the depth of the surface at this tap on
     // the previous frame. Rejected samples start a fresh accumulation.
+#ifdef INSPECT_HISTORY
+    // Keep diagnostics in a separate target so future history stays clean.
+    diagnostic=controls.y==1 ? float4(0,0,0,1) :
+               motion.w<=0 ? float4(.94,.12,.19,1) : float4(.89,.18,.97,1);
+#endif
     if(motion.w<=0 || any(uv<=0) || any(uv>=1))
         return float4(center,z);
     float4 last=previous.SampleLevel(linearClamp,uv,0);
@@ -34,6 +44,7 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0) : SV_Target0
     // covers the pixel. Reuse its resolved coverage only if the previous
     // depth is still represented locally. Motion and cuts keep strict tests.
     float edge=0;
+    float initial=confidence;
     float3 lo=center, hi=center,mean=0;
     [unroll] for(int y=-1;y<=1;++y)
     [unroll] for(int x=-1;x<=1;++x)
@@ -55,5 +66,34 @@ float4 main(float4 at : SV_Position,float3 previousSky : TEXCOORD0) : SV_Target0
     safe=lerp(safe,clamp(last.rgb,lo,hi),edge);
     confidence=max(confidence,.96*edge);
     float weight=lerp(.925,.37,smoothstep(.35,22,speed))*confidence*motion.w;
+    float reactive=0;
+    if(controls.x>0)
+    {
+        // A passing shadow changes radiance on the *same* receiver. Test
+        // unclamped light so the neighbourhood clamp cannot hide the change.
+        // Tolerate coverage jitter on leaves when the camera is stationary.
+        float3 luma=float3(.2126,.7152,.0722);
+        float change=dot(abs(last.rgb-center),luma)/(.065+dot(max(last.rgb,center),luma));
+        float highlight=smoothstep(1.6,4,max(dot(last.rgb,luma),dot(center,luma)));
+        reactive=smoothstep(.22,.8,change)*lerp(.8,1,highlight);
+        // The current subsample can differ even on a static edge. Use
+        // changes in the local mean for slow motion, never a single tap.
+        float shift=dot(abs(last.rgb-mean),luma)/(.08+dot(max(last.rgb,mean),luma));
+        float coherence=smoothstep(.35,.8,shift);
+        float moving=smoothstep(.15,1.4,speed);
+        reactive*=lerp(.24*coherence,1,moving)*lerp(1,.12,edge);
+        // Keep subpixel coverage only while the same silhouette is present.
+        // Fast motion and fading tile masks cannot resurrect a missed depth.
+        float disocclusion=(1-initial)*smoothstep(.15,1.8,speed);
+        weight*=1-max(reactive,disocclusion);
+        weight*=lerp(1,lerp(.65,1,smoothstep(.45,.94,motion.w)),moving);
+    }
+#ifdef INSPECT_HISTORY
+    float3 cause=float3(.12,.77,.44)*weight;
+    if(motion.w<.9) cause=float3(.16,.76,.98);
+    if(reactive>.35) cause=float3(1,.64,.08);
+    if(initial<.5) cause=float3(.2,.3,1);
+    diagnostic=float4(controls.y==1 ? weight.xxx : cause,1);
+#endif
     return float4(lerp(center,safe,weight),z);
 }

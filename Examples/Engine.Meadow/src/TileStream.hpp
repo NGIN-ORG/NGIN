@@ -29,6 +29,8 @@ namespace Meadow
         unsigned textureMiB{164};
         float grass{1.f};
         bool chapel{};
+        bool reactive{true};
+        unsigned historyView{};
     };
 
     struct StreamEye

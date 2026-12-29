@@ -54,7 +54,9 @@ namespace Meadow
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             unsigned sequence{};
             float slide{}, turn{}, sunSweep{};
-            bool switchEmission{};
+            bool switchEmission{}, switchDoor{};
+            std::string_view sequencePath{"linear"};
+            float advance{};
             float time{};
             Weather weather;
             Lighting lighting;
@@ -307,6 +309,28 @@ namespace Meadow
                     o.filmRate = Number(next(), 1u, 120u);
                 else if (flag == "--sequence")
                     o.sequence = Number(next(), 2u, 600u);
+                else if (flag == "--advance")
+                    o.advance = Number(next(), 0.f, 30.f);
+                else if (flag == "--sequence-path")
+                {
+                    o.sequencePath = next();
+                    if (o.sequencePath != "linear" && o.sequencePath != "reverse" && o.sequencePath != "cut")
+                        throw std::runtime_error("Choose linear, reverse or cut for --sequence-path");
+                }
+                else if (flag == "--switch-door")
+                    o.switchDoor = true;
+                else if (flag == "--history-view")
+                {
+                    const std::string_view mode = next();
+                    if (mode == "weight")
+                        o.stream.historyView = 1;
+                    else if (mode == "rejection")
+                        o.stream.historyView = 2;
+                    else
+                        throw std::runtime_error("Choose weight or rejection for --history-view");
+                }
+                else if (flag == "--legacy-history")
+                    o.stream.reactive = false;
                 else if (flag == "--slide")
                     o.slide = Number(next(), -10.f, 10.f);
                 else if (flag == "--turn")
@@ -451,6 +475,20 @@ namespace Meadow
                     o.weather.reflections = false;
                 else if (flag == "--no-cull")
                     o.weather.cullRegions = false;
+                else if (flag == "--aa")
+                {
+                    const std::string_view mode = next();
+                    if (mode == "native")
+                        o.weather.spatial = SpatialFilter::Native;
+                    else if (mode == "edge")
+                        o.weather.spatial = SpatialFilter::Edge;
+                    else if (mode == "morph")
+                        o.weather.spatial = SpatialFilter::Morphological;
+                    else
+                        throw std::runtime_error("Choose native, edge or morph for --aa");
+                }
+                else if (flag == "--contact-trace")
+                    o.weather.traceContact = true;
                 else if (flag == "--sun-map")
                 {
                     const std::string_view mode = next();
@@ -588,7 +626,17 @@ namespace Meadow
                     "Use --film FPS with --shot flight and --capture, without verification or progress");
             if (o.switchEmission && !o.stream.chapel && !o.EmissionGallery())
                 throw std::runtime_error("Use --switch-emission with chapel or Sponza's emission or shadows shot");
-            if (((o.slide || o.turn || o.sunSweep || o.switchEmission) && !o.sequence) ||
+            if (o.weather.traceContact && o.lighting.view != LightingView::Surface &&
+                o.lighting.view != LightingView::Direct)
+                throw std::runtime_error("Use --contact-trace with --gi surface or direct");
+            if (o.switchDoor && !o.stream.chapel)
+                throw std::runtime_error("Use --switch-door with --demo chapel");
+            if ((o.stream.historyView || !o.stream.reactive) &&
+                (!o.world || !o.stream.temporal || o.stream.authored || !o.weather.quality || o.overlay ||
+                 (!o.capture.empty() && !o.sequence && !o.filmRate) || o.verify))
+                throw std::runtime_error("History inspection requires a live landscape, film or sequence with temporal enabled");
+            if (((o.slide || o.turn || o.sunSweep || o.switchEmission || o.switchDoor || o.advance ||
+                  o.sequencePath != "linear") && !o.sequence) ||
                 (o.sequence && (o.capture.empty() || o.filmRate || o.verify || o.replay || o.stream.cold ||
                                 !(o.world || o.sponza) || o.lighting.view == LightingView::Reference)))
                 throw std::runtime_error("Use --sequence N with a world or demo and --capture");
@@ -753,7 +801,13 @@ namespace Meadow
                     {
                         const auto pose = o.Camera(o.progress);
                         const auto yaw = pose.yaw;
-                        const float t = float(i) / (frames - 1);
+                        const float progress = float(i) / (frames - 1);
+                        const float t = o.sequencePath == "reverse" ? 1 - std::abs(2 * progress - 1)
+                                        : o.sequencePath == "cut" ? float(i >= frames / 2)
+                                                                   : progress;
+                        frame.seconds += progress * o.advance * scene.wind;
+                        if (o.switchDoor && i == frames / 2)
+                            renderer.ReplaceArchitecture(BuildChapel(directory, o.door > .5f ? 0.f : 1.f));
                         const auto shift = o.slide * t;
                         frame.eye[0] += shift * std::cos(yaw);
                         frame.eye[2] += shift * std::sin(yaw);
@@ -777,7 +831,8 @@ namespace Meadow
                 }
                 film.close();
                 if (o.sequence)
-                    std::cout << frames << " live PPM frames at fixed scene time\n";
+                    std::cout << frames << (o.advance ? " live PPM frames with animation\n"
+                                                       : " live PPM frames at fixed scene time\n");
                 else
                     std::cout << frames << " PPM frames at " << o.filmRate << " fps\n";
                 return;

@@ -89,6 +89,44 @@ def main():
                 sum(155 < v < 245 for v in levels) > 500, "Missing detail or overlap")
         print("Visibility, filtering and cascade overlap passed", flush=True)
 
+        def live(flags, n=1):
+            return capture(flags, n, 640, 360)
+
+        cut = TRAIL + " --sequence-path cut --turn 60"
+        weights = live(cut + " --history-view weight", 12)
+        require(not any(weights[0]) and not any(weights[6]), "Reused history across a cut")
+        require(sum(weights[5]) > 50 * len(weights[5]) and sum(weights[7]) > 50 * len(weights[7]),
+                "No recovery after cut")
+        reasons = live(cut + " --history-view rejection", 12)
+        require(reasons[0] == reasons[6] and reasons[7] != reasons[6], "Incorrect rejection reasons")
+        for aa in ("native", "edge", "morph"):
+            image = live(FLOOR + " --aa " + aa)
+            if aa == "native":
+                native = image
+            else:
+                require(0 < distance(image, native) < 3, "Spatial filter missing or excessive")
+        contact = TRAIL + " --gi direct"
+        a, b = live(contact), live(contact + " --contact-trace")
+        require(0 < distance(a, b) < 2 and sum(b) < sum(a), "Invalid contact response")
+
+        door = "--demo chapel --shot door --azimuth 10 --elevation 24 --cloud 0.1 --wind 0 --gi direct"
+        frames = live(door + " --door 0 --switch-door", 16)
+        opened = live(door + " --door 1", 8)
+        # Match the reset jitter phase on the newly revealed surface.
+        def threshold(frame):
+            return b"".join(frame[(y*640+310)*3:(y*640+340)*3] for y in range(310, 340))
+        error = [distance(threshold(frames[7+i]), threshold(opened[i-1])) for i in (1, 2, 4, 8)]
+        print(f"Threshold residual after 1, 2, 4 and 8 frames {error}", flush=True)
+        require(distance(threshold(frames[7]), threshold(opened[0])) > 10 and max(error) < 2,
+                "Door failed to change the shadow or left a trail")
+        for flags in ("--sun-map bad", "--world reach --sun-map split", "--shadow-view bad",
+                      "--demo chapel --aa bad", "--demo sponza --history-view weight",
+                      "--world reach --history-view weight --no-temporal", "--demo chapel --switch-door",
+                      "--world sector --sequence-path invalid", "--world reach --contact-trace"):
+            run = subprocess.run([GAME, *flags.split(), "--frames", "1"], capture_output=True, timeout=30)
+            require(run.returncode != 0, f"Accepted invalid options {flags}")
+        print(f"Sun and stability checks passed on {args.api}")
+
 
 if __name__ == "__main__":
     main()

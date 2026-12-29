@@ -44,44 +44,45 @@ float EyeDepth(int2 pixel, int2 size)
     return 0.045 / max(depth.Load(int3(clamp(pixel,0,size-1),0)),0.00001);
 }
 
-// Opposed pairs of depth samples estimate contact darkening. Planar slopes
-// cancel. Limit each contribution in metres to avoid distant silhouette halos.
-float Contact(float2 uv, float2 size, float tanHalf)
+// A single-pass morphological alternative. Follow the strongest local
+// step in both directions, estimate where the staircase ends, and blend
+// across it only on the short end. Straight runs keep a sharp centre.
+float3 Morphological(float2 uv, float2 stepSize)
 {
-    int2 at = int2(uv * size);
-    float z = EyeDepth(at, int2(size));
-    if (z > 165) return 1;
-    float scale = 2 * tanHalf * z / size.y;
-    float radius = clamp(0.105 / max(0.0001,scale), 1.5, 14);
-    float blocked = 0;
-    [unroll] for (int i = 0; i < 4; ++i)
+    float3 c=Read(uv);
+    float l=Luma(c);
+    float4 adjacent=float4(Luma(Read(uv-float2(stepSize.x,0))),Luma(Read(uv+float2(stepSize.x,0))),
+                           Luma(Read(uv-float2(0,stepSize.y))),Luma(Read(uv+float2(0,stepSize.y))));
+    float4 contrast=abs(adjacent-l);
+    float2 strongest=max(contrast.xz,contrast.yw);
+    float threshold=max(strongest.x,strongest.y);
+    if(threshold<max(.022,.14*l)) return c;
+    float2 across=strongest.x>strongest.y ? float2(contrast.x>contrast.y?-1:1,0) :
+                                            float2(0,contrast.z>contrast.w?-1:1);
+    float2 along=across.yx*stepSize;
+    across*=stepSize;
+    float3 other=Read(uv+across);
+    float signStep=sign(Luma(other)-l);
+    float2 lengths=7;
+    bool2 bends=false;
+    [unroll] for(int side=0;side<2;++side)
     {
-        float angle = 2.39996 * i;
-        float len = radius * (0.35 + i * 0.21);
-        int2 d = int2(round(float2(cos(angle),sin(angle)) * len));
-        float a = z - EyeDepth(at + d, int2(size));
-        float b = z - EyeDepth(at - d, int2(size));
-        float pair = clamp(a,-0.24,0.24) + clamp(b,-0.24,0.24);
-        blocked += saturate(pair / (len * scale + 0.003) - 0.1) *
-                   saturate(1 - max(abs(a),abs(b)) / 0.38);
+        float2 delta=along*(side==0?-1:1);
+        [loop] for(int i=1;i<=6;++i)
+        {
+            float a=Luma(Read(uv+delta*i));
+            float b=Luma(Read(uv+delta*i+across));
+            if((b-a)*signStep<threshold*.45)
+            {
+                lengths[side]=i-.5;
+                bends[side]=(a-l)*signStep>threshold*.45;
+                break;
+            }
+        }
     }
-    float result=1-.11*blocked;
-    if(skyView.weather.w<.5) return result;
-    // At cliff scale keep the opposing slopes, but increase the reach
-    // with range. Reject isolated silhouettes and unrelated background.
-    float horizon=0;
-    float span=clamp(z*.047,.36,3.8);
-    [unroll] for(int j=0;j<6;++j)
-    {
-        float angle=2.39996*j+.43;
-        float distance=clamp(span*(.3+.14*j)/scale,1.8,46);
-        int2 delta=int2(round(float2(cos(angle),sin(angle))*distance));
-        float2 h=z-float2(EyeDepth(at+delta,int2(size)),EyeDepth(at-delta,int2(size)));
-        float2 slope=h*rsqrt(h*h+distance*distance*scale*scale);
-        slope*=1-smoothstep(span,span*2.35,abs(h));
-        horizon+=max(0,slope.x+slope.y-.12);
-    }
-    return result*(1-min(.5,horizon*.081)*(1-smoothstep(105,165,z)));
+    bool bend=lengths.x<lengths.y?bends.x:bends.y;
+    float area=bend ? .5*abs(lengths.x-lengths.y)/(lengths.x+lengths.y) : 0;
+    return lerp(c,other,area);
 }
 
 // Integrate a short sunlight path below the crowns. The same depth atlas
@@ -113,13 +114,18 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
             nointerpolation float4 eyeScale : TEXCOORD2, float3 ray : TEXCOORD3, nointerpolation Climate climate) : SV_Target0
 {
     skyView = FromClimate(climate);
+    if (skyView.effects.y==7) return float4(Read(uv),1);
     if (sizeDebug.w>=5 && depth.Load(int3(uv*sizeDebug.xy*eyeScale.w,0))==0) return float4(0,0,0,1);
     if (sizeDebug.w > 0) return float4(saturate(Read(uv)),1);
     // With --supersample the bilinear sample integrates four HDR samples
     // before applying exposure. Depth fetches still use the raster extent.
     float2 size = sizeDebug.xy * eyeScale.w;
-    float3 c = lerp(FilterEdges(uv, 1 / sizeDebug.xy),Read(uv),eyeScale.w > 1 ? 0.68 : 0);
-    c *= Contact(uv, size, sizeDebug.z);
+    float3 c = Read(uv);
+    [branch] if(skyView.effects.z>0)
+    {
+        float3 filtered=skyView.effects.z==1 ? FilterEdges(uv,1/sizeDebug.xy) : Morphological(uv,1/sizeDebug.xy);
+        c=lerp(filtered,c,eyeScale.w>1?.68:0);
+    }
     float grain = frac(52.982 * frac(dot(position.xy,float2(0.06711,0.00584))));
     c += Sunlight(eyeScale.xyz,ray,EyeDepth(int2(uv * size),int2(size)),grain);
     // Fixed exposure and a soft shoulder. Preserve hue in deep shadows.
