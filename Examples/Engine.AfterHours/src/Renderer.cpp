@@ -293,6 +293,8 @@ namespace AfterHours
         {
             if (reflectionSize != 128 && reflectionSize != 256)
                 throw std::invalid_argument("Invalid reflection resolution");
+            if (settings.indirect == IndirectMode::Hybrid)
+                throw std::invalid_argument("Hybrid GI requires a live Meadow surface cache");
             if (settings.switchable && settings.indirect == IndirectMode::Off)
                 throw std::invalid_argument("Live GI selection requires an initial diffuse provider");
             if (settings.patchSize && (settings.indirect != IndirectMode::SurfaceCache ||

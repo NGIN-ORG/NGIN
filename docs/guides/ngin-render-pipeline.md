@@ -37,9 +37,16 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 | `--aa` | `off`, `spatial`, `quality`, `ssaa` | Native, edge filter, 150% and 200% per axis. The larger sizes shade about 2.25× and 4× the pixels. No temporal image history for AA. |
 | `--no-reflections` | Flag | Disables optional reflection work. Direct material highlights remain. |
 
+For the [Sponza hybrid experiment](../journal/m810-hybrid.md), start the
+Meadow player with `--demo sponza --indirect hybrid --probe-density 2`.
+Press **P** once for surface, twice for probes and **H** for hybrid at
+the same position. This additional mode is local to the Sponza and chapel
+players. Editor documents and After Hours retain the existing choices.
+
 The historical `--gi` flags have distinct meanings. On Meadow use
 `--gi indirect` to see only diffuse bounce and `--gi direct` to compare with
-direct light. Patch, repair and reference diagnostics require surface mode.
+direct light. Patch diagnostics require a live surface cache, including in hybrid
+mode. Select surface alone for repair and reference.
 On After Hours use `--gi cached` or `--gi reference` to select 64 or 512
 directions. The latter is a high-sample real-time comparison. Use the
 offline Cycles renders for error measurements. `--gi off` overrides the

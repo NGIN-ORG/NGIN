@@ -7,7 +7,7 @@ namespace NGIN::Renderer
 {
     // One policy per view. A diagnostic view (indirect only, normals, etc.)
     // is orthogonal to the choice of transport.
-    enum class IndirectMode { Off, SurfaceCache, IrradianceProbes };
+    enum class IndirectMode { Off, SurfaceCache, IrradianceProbes, Hybrid };
     enum class LocalMode { Off, Traced, Clustered };
     enum class Traversal { Automatic, Compute, Hardware };
     enum class Antialias { Off, Spatial, Quality, Supersample };
@@ -26,7 +26,8 @@ namespace NGIN::Renderer
         if (value == "off") return IndirectMode::Off;
         if (value == "surface") return IndirectMode::SurfaceCache;
         if (value == "probes") return IndirectMode::IrradianceProbes;
-        throw std::invalid_argument("Choose --indirect off, surface or probes");
+        if (value == "hybrid") return IndirectMode::Hybrid;
+        throw std::invalid_argument("Choose --indirect off, surface, probes or hybrid");
     }
 
     [[nodiscard]] constexpr auto ParseLocal(std::string_view value) -> LocalMode

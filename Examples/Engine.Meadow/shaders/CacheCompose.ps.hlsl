@@ -1,6 +1,6 @@
 #include "TreeLight.hlsli"
 #include "SurfaceNormals.hlsli"
-#ifdef PROBE_FIELD
+#if defined(PROBE_FIELD) || defined(HYBRID_GI)
 #include "ProbeMap.hlsli"
 #include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
 #endif
@@ -17,6 +17,10 @@ Texture2D<float4> local : register(t6);
 
 #ifdef ROOM_HISTORY
 #include "RoomHistory.hlsli"
+#endif
+#ifdef HYBRID_GI
+Texture2D<float4> roomProbes : register(t9);
+#include "Hybrid.hlsli"
 #endif
 
 // March at most 14 cm towards the sun. Only nearby blockers that
@@ -66,6 +70,11 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             nointerpolation float4 oldF : TEXCOORD10,
             nointerpolation float4 oldR : TEXCOORD11,
             nointerpolation float3 oldU : TEXCOORD12,
+#ifdef HYBRID_GI
+            nointerpolation float4 roomOrigin : TEXCOORD13,
+            nointerpolation float4 roomStep : TEXCOORD14,
+            nointerpolation float4 probeCounts : TEXCOORD15,
+#endif
             out float4 saved : SV_Target1
 #endif
             ) : SV_Target0
@@ -255,6 +264,13 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     {
         light=ReprojectLight(light,n,z,ray,position.xy,info.xy,displacement,oldF,oldR,oldU,confidence);
         saved=float4(light,missing?-z:z);
+#ifdef HYBRID_GI
+        // Keep only surface light in history. Mixing the result back into the
+        // next frame would progressively wash out the surface estimate.
+        float3 probe=ProbeIrradiance(roomProbes,origin+ray*z,MaterialNormal(normal),
+                                    roomOrigin.xyz,roomStep.xyz,int3(probeCounts.xyz)-1,0,true,0);
+        light=HybridLight(probe,light,confidence,roomOrigin.w);
+#endif
     }
 #endif
 #endif

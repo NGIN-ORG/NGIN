@@ -12,10 +12,9 @@ namespace
         Row strengths, jitter, canopy;
         std::array<LocalLight, 4> lights;
         std::array<unsigned, 4> reuse, tuning;
-        // Surface reprojection and fixed probe volumes never run together.
-        std::array<Row, 4> historyOrField;
+        std::array<Row, 4> reprojection, field;
     };
-    static_assert(sizeof(CacheConstants) == 480);
+    static_assert(sizeof(CacheConstants) == 544);
 
     struct RayRegion
     {
@@ -103,15 +102,15 @@ namespace
         unsigned columns{1}, layers{1};
         bool ready{};
 
-        ProbeAtlas(G::Device& gpu, const RayScene& architecture, bool landscape, bool enabled) : arena(gpu)
+        ProbeAtlas(G::Device& gpu, const RayScene& architecture, bool landscape, bool enabled, unsigned density) : arena(gpu)
         {
             if (enabled)
             {
                 const bool room = !architecture.triangles.empty();
                 if (!room && !landscape)
                     throw std::runtime_error("Probe lighting needs geometry or a landscape");
-                constexpr unsigned height = 16;
-                const unsigned x = room ? 32 : 0, z = room ? 24 : 0, outer = landscape ? 17 : 0;
+                const unsigned height = 16 * density;
+                const unsigned x = room ? 32 * density : 0, z = room ? 24 * density : 0, outer = landscape ? 17 : 0;
                 columns = x * z + outer * outer;
                 layers = height;
                 field[3] = {float(x), float(height), float(z), float(outer)};
@@ -190,13 +189,13 @@ namespace
         G::Device& gpu;
         Storage arena;
         G::Pipeline stone{}, clear{}, keys{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
-        G::Pipeline updateHits{}, directLocal{}, composeLocal{}, repair{};
+        G::Pipeline integrateProbes{}, updateHits{}, directLocal{}, composeLocal{}, repair{};
         Access scratchAccess{Access::Undefined};
-        bool reference{}, regionChanged{}, haveHits{}, indoor{}, patches{}, probes{};
+        bool reference{}, regionChanged{}, haveHits{}, indoor{}, patches{}, probes{}, hybrid{};
         std::unique_ptr<ProbeAtlas> atlas;
         G::Buffer owners{}, hits{}, winners{}, proposals{};
         std::array<G::Buffer, 2> history{};
-        unsigned capacity{}, frame{}, generation{}, step{};
+        unsigned capacity{}, frame{}, generation{}, step{}, density{};
         bool hardware{};
         Camera previous{};
         std::unique_ptr<CacheScreen> screen;
@@ -207,12 +206,17 @@ namespace
         Lighting prior{};
 
         SurfaceCache(G::Device& device, const Lighting& settings, bool hasRooms)
-            : gpu(device), arena(device), capacity(settings.capacity), step(settings.quarterResolution ? 4u : 2u)
+            : gpu(device), arena(device), capacity(settings.capacity), step(settings.quarterResolution ? 4u : 2u),
+              density(settings.probeDensity)
         {
             hardware = NGIN::Renderer::UseRayQueries(settings.trace, gpu.Info().rayQueries);
             reference = settings.view == LightingView::Reference;
-            probes = !reference && settings.indirect == NGIN::Renderer::IndirectMode::IrradianceProbes;
-            patches = !reference && settings.indirect == NGIN::Renderer::IndirectMode::SurfaceCache;
+            using Mode = NGIN::Renderer::IndirectMode;
+            hybrid = settings.indirect == Mode::Hybrid;
+            if (hybrid && !hasRooms)
+                throw std::invalid_argument("Hybrid GI requires architectural receivers");
+            probes = !reference && (hybrid || settings.indirect == Mode::IrradianceProbes);
+            patches = !reference && (hybrid || settings.indirect == Mode::SurfaceCache);
             indoor = hasRooms && patches;
             if (probes && (settings.probeRays < 16 || settings.probeRays > 512))
                 throw std::runtime_error("Probe ray count must be between 16 and 512");
@@ -255,7 +259,8 @@ namespace
                                      BindingLayout{4, BindingType::SampledTexture},
                                      BindingLayout{5, BindingType::SampledTexture},
                                      BindingLayout{7, BindingType::SampledTexture},
-                                     BindingLayout{8, BindingType::SampledTexture}};
+                                     BindingLayout{8, BindingType::SampledTexture},
+                                     BindingLayout{9, BindingType::SampledTexture}};
             stone = pipeline({.vertex = code("Meadow.vs"),
                               .fragment = code("StoneGI.ps"),
                               .bindings = LitBindings,
@@ -263,7 +268,8 @@ namespace
                               .label = "GI surfaces",
                               .depth = G::DepthMode::GreaterEqual,
                               .additionalColors = ReceiverTargets});
-            const auto resolveVertex = patches || reference ? "CacheCompose.vs" : "ProbeCompose.vs";
+            const auto resolveVertex = hybrid ? "HybridCompose.vs"
+                                       : patches || reference ? "CacheCompose.vs" : "ProbeCompose.vs";
             if (reference)
             {
                 const std::array referenceInputs{
@@ -277,11 +283,11 @@ namespace
                 const std::array probeInputs{params, tracing[6], tracing[7],
                                              BindingLayout{8, BindingType::StorageTexture, 0, 1, Format::RGBA32Float},
                                              canopy};
-                estimate = pipeline({.compute = code(hardware ? "ProbeField.ray.cs" : "ProbeField.cs"),
+                integrateProbes = pipeline({.compute = code(hardware ? "ProbeField.ray.cs" : "ProbeField.cs"),
                                      .bindings = probeInputs,
                                      .label = "Trace irradiance probes"});
             }
-            else if (patches)
+            if (patches)
             {
                 clear = pipeline({.compute = code("CacheClear.cs"), .bindings = writable, .label = "Clear patch table"});
                 keys = pipeline({.compute = code("CacheKeys.cs"), .bindings = placement, .label = "Index surface patches"});
@@ -335,17 +341,17 @@ namespace
                                            combine[5],
                                            BindingLayout{6, BindingType::SampledTexture},
                                            combine[6],
-                                           combine[7]};
+                                           combine[7], combine[8]};
                 composeLocal = pipeline({.vertex = code(resolveVertex),
-                                         .fragment = code(indoor ? "RoomLocal.ps" : patches ? "CacheComposeLocal.ps" : "ProbeComposeLocal.ps"),
-                                         .bindings = std::span(litInputs).first(indoor ? 9 : 7),
+                                         .fragment = code(hybrid ? "HybridLocal.ps" : indoor ? "RoomLocal.ps" : patches ? "CacheComposeLocal.ps" : "ProbeComposeLocal.ps"),
+                                         .bindings = std::span(litInputs).first(hybrid ? 10 : indoor ? 9 : 7),
                                          .colorFormat = Format::RGBA16Float,
                                          .label = "Resolve surface and local light",
                                          .additionalColors = extra});
             }
             compose = pipeline({.vertex = code(resolveVertex),
-                                .fragment = code(indoor ? "Room.ps" : patches || reference ? "CacheCompose.ps" : "ProbeCompose.ps"),
-                                .bindings = std::span(combine).first(indoor ? 8 : 6),
+                                .fragment = code(hybrid ? "HybridCompose.ps" : indoor ? "Room.ps" : patches || reference ? "CacheCompose.ps" : "ProbeCompose.ps"),
+                                .bindings = std::span(combine).first(hybrid ? 9 : indoor ? 8 : 6),
                                 .colorFormat = Format::RGBA16Float,
                                 .label = "Resolve surface light",
                                 .additionalColors = extra});
@@ -366,8 +372,8 @@ namespace
                 screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step, indoor, patches);
                 scratchAccess = Access::Undefined;
             }
-            if (!reference && !patches && !atlas)
-                atlas = std::make_unique<ProbeAtlas>(gpu, architecture, world != nullptr, probes);
+            if (!reference && (!patches || hybrid) && !atlas)
+                atlas = std::make_unique<ProbeAtlas>(gpu, architecture, world != nullptr, probes, density);
             const std::array<int, 2> cell =
                 world ? std::array{int(std::floor(f.eye[0] / 32)), int(std::floor(f.eye[2] / 32))} : std::array{0, 0};
             const bool stress = world && world->size == LandscapeSize::Stress;
@@ -481,7 +487,10 @@ namespace
             const auto oldCamera = previous;
             previous = camera;
             prior = config;
-            const auto paths = probes ? config.probeRays : still ? config.StillPaths(hardware) : config.rays;
+            const auto paths = still ? config.StillPaths(hardware) : config.rays;
+            auto field = atlas ? atlas->field : std::array<Row, 4>{};
+            field[0][3] = config.hybridDetail;
+            field[1][3] = float(config.probeRays);
             const bool reuse = patches && !still && config.ReuseBounces();
             const bool local = !reference && config.tracedLocal &&
                 (config.view == LightingView::Surface || config.view == LightingView::Direct) &&
@@ -507,7 +516,7 @@ namespace
                  unsigned(config.guiding && !reference) | (unsigned(config.adaptiveDetail && !reference) << 1) |
                      (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3) |
                      (unsigned(step == 4) << 4) | (unsigned(local) << 5) | (unsigned(!config.tracedLocal) << 6)},
-                atlas ? atlas->field : std::array{displacement, oldCamera.forward, oldCamera.right, oldCamera.up}};
+                {displacement, oldCamera.forward, oldCamera.right, oldCamera.up}, field};
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -529,7 +538,7 @@ namespace
                 {
                     Check(cmd.Barrier(atlas->texture, atlas->ready ? Access::FragmentRead : Access::Undefined,
                                       Access::ComputeWrite));
-                    Check(cmd.Bind(estimate, std::array{args, Binding{rays->hits}, Binding{rays->trace},
+                    Check(cmd.Bind(integrateProbes, std::array{args, Binding{rays->hits}, Binding{rays->trace},
                                                         Binding{atlas->texture}, Binding{rays->canopy}}));
                     Check(cmd.Dispatch(atlas->columns, atlas->layers));
                     Check(cmd.Barrier(atlas->texture, Access::ComputeWrite, Access::FragmentRead));
@@ -538,7 +547,7 @@ namespace
                     Check(cmd.Barrier(atlas->texture, Access::Undefined, Access::FragmentRead));
                 atlas->ready = true;
             }
-            else
+            if (patches || reference)
                 Check(cmd.Barrier(s.irradiance, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
             if (reference)
             {
@@ -596,7 +605,7 @@ namespace
                     scratchAccess = Access::ComputeRead;
                 }
             }
-            if (!atlas)
+            if (patches || reference)
                 Check(cmd.Barrier(s.irradiance, Access::ComputeWrite, Access::FragmentRead));
             if (local)
             {
@@ -648,15 +657,17 @@ namespace
             else
                 Check(cmd.BeginRendering(s.lit));
             std::array inputs{args, depth, normal, Binding{s.diffuse}, Binding{target.hdr},
-                              Binding{atlas ? atlas->texture : s.irradiance}, Binding{s.scratch},
-                              Binding{s.oldLight}, Binding{s.oldNormal}};
+                              Binding{atlas && !hybrid ? atlas->texture : s.irradiance}, Binding{s.scratch},
+                              Binding{s.oldLight}, Binding{s.oldNormal}, Binding{}};
             const bool useScratch = local || retrace;
             if (!useScratch && indoor)
             {
                 inputs[6] = Binding{s.oldLight};
                 inputs[7] = Binding{s.oldNormal};
             }
-            const auto count = (useScratch ? 7 : 6) + (indoor ? 2 : 0);
+            auto count = (useScratch ? 7 : 6) + (indoor ? 2 : 0);
+            if (hybrid)
+                inputs[count++] = Binding{atlas->texture};
             Check(cmd.Bind(useScratch ? composeLocal : compose, std::span(inputs).first(count)));
             Check(cmd.SetIndexBuffer(fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));

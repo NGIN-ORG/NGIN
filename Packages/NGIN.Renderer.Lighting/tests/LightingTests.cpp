@@ -35,7 +35,7 @@ namespace
         p.traceReflections = true;
         Check(p.NeedsRays(), "gloss without indirect");
         p.traceReflections = false;
-        for (auto mode : {"surface", "probes"})
+        for (auto mode : {"surface", "probes", "hybrid"})
         {
             p.indirect = ParseIndirect(mode);
             Check(p.NeedsRays(), "indirect without local lights");

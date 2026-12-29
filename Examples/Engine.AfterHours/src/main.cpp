@@ -137,7 +137,11 @@ namespace AfterHours
                 else if (flag == "--traversal")
                     o.pipeline.traversal = NGIN::Renderer::ParseTraversal(next());
                 else if (flag == "--indirect")
+                {
                     o.pipeline.indirect = NGIN::Renderer::ParseIndirect(next());
+                    if (o.pipeline.indirect == NGIN::Renderer::IndirectMode::Hybrid)
+                        throw std::invalid_argument("After Hours supports --indirect off, surface or probes");
+                }
                 else if (flag == "--local")
                 {
                     o.pipeline.local = NGIN::Renderer::ParseLocal(next());

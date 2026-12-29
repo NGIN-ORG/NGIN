@@ -28,5 +28,5 @@ void main(uint3 group : SV_GroupID,uint lane : SV_GroupIndex)
     uint column=group.x-m.column;
     float3 p=m.origin+m.spacing*float3(column%uint(m.count.x),group.y,column/uint(m.count.x));
     activeSpacing=m.spacing;
-    IntegrateProbe(group.xy,lane,p,c.counts.z);
+    IntegrateProbe(group.xy,lane,p,uint(c.roomStep.w));
 }

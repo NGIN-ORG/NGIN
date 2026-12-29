@@ -16,7 +16,13 @@ float4 main(uint id : SV_VertexID,out nointerpolation float4 info : TEXCOORD0,
             out nointerpolation float4 displacement : TEXCOORD9,
             out nointerpolation float4 oldF : TEXCOORD10,
             out nointerpolation float4 oldR : TEXCOORD11,
-            out nointerpolation float3 oldU : TEXCOORD12) : SV_Position
+            out nointerpolation float3 oldU : TEXCOORD12
+#ifdef HYBRID_GI
+            ,out nointerpolation float4 roomOrigin : TEXCOORD13,
+            out nointerpolation float4 roomStep : TEXCOORD14,
+            out nointerpolation float4 probeCounts : TEXCOORD15
+#endif
+            ) : SV_Position
 #endif
 {
     skyView=settings[0].camera;
@@ -37,6 +43,11 @@ float4 main(uint id : SV_VertexID,out nointerpolation float4 info : TEXCOORD0,
     roomOrigin.w=settings[0].jitter.x;
     roomStep.w=settings[0].jitter.y;
 #else
+#ifdef HYBRID_GI
+    roomOrigin=settings[0].roomOrigin;
+    roomStep=settings[0].roomStep;
+    probeCounts=settings[0].probeCounts;
+#endif
     displacement=settings[0].displacement;
     oldF=settings[0].oldForward;
     oldR=settings[0].oldRight;

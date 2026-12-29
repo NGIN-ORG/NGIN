@@ -32,11 +32,15 @@ point. The building meshes are part of the cooked kit.
 ## Choose a lighting path
 
 **P** switches between the surface cache and irradiance probes in a live
-GI demo without repair. **I** cycles debug views. **L** switches emitters
+GI demo without repair. In Sponza or the chapel, **H** selects the
+[hybrid experiment](../../docs/journal/m810-hybrid.md). **P** then returns to
+the surface cache. Let the new history settle before comparing shadows.
+**I** cycles debug views. **L** switches emitters
 in the chapel and the Sponza emission gallery.
 
 ```powershell
 $game = '.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe'
+& $game --demo sponza --shot atrium --indirect hybrid --probe-density 2
 & $game --demo sponza --shot emission --indirect probes --local clustered --tone agx --aa quality
 & $game --demo chapel --indirect surface --local clustered --aa spatial
 & $game --world reach --shot trail --indirect probes --probe-rays 64
@@ -44,7 +48,9 @@ $game = '.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe'
 
 | View option | Effect |
 | --- | --- |
-| `--indirect surface`, `probes`, `off` | Select diffuse transport. Surface remains the default in the indoor demos. The old `--gi` selects which signal to inspect. Patch diagnostics, repair and reference require surface mode. |
+| `--indirect surface`, `probes`, `off`, `hybrid` | Surface remains the default in the indoor demos. Hybrid mixes probes and patches on Sponza and chapel architecture only. Use `--gi` to select the signal. Repair and reference require surface mode. Patch diagnostics in hybrid mode show the patch input. |
+| `--probe-density 1` or `2` | Default 1. In indoor probe or hybrid mode, 2 doubles each building grid dimension. Sponza uses 18 MiB instead of 2.25 MiB for the field. Try it with a fixed sun. |
+| `--hybrid-detail 0..1` | Maximum surface weight on a well-supported receiver, default 0.35. At 0, buildings show the probe estimate while both passes still run. At 1, missing support can still draw on probes. |
 | `--local traced`, `clustered`, `off` | Traced is the original four-source path. Clustered uses shared point and spot materials, up to 512 direct lights and eight shadow slots. Only four point lights enter the current indirect estimator. |
 | `--probe-rays 16..512` | Directions per probe, default 64. `--bounces` controls path length. Light or geometry changes can refresh the entire volume. |
 | `--shadow-size 512`, `1024`, `2048` | Local map request. Use `--shadow-budget 0..8` and `--fixed-shadows` to control the shared atlas. The sun uses its own settings below. |

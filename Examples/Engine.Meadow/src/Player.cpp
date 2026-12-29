@@ -167,6 +167,7 @@ namespace Meadow
             o.weather.localLights = {doc.lights.data(), doc.lights.Size()};
             bool overrideResolution{}, explicitView{};
             std::optional<R::IndirectMode> indirect;
+            bool explicitDetail{};
             R::Pipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
                                                ? R::LocalMode::Clustered : R::LocalMode::Traced};
             StreamSettings preset;
@@ -204,6 +205,13 @@ namespace Meadow
                     indirect = R::ParseIndirect(next());
                 else if (flag == "--local")
                     pipeline.local = R::ParseLocal(next());
+                else if (flag == "--hybrid-detail")
+                {
+                    o.lighting.hybridDetail = Number(next(), 0.f, 1.f);
+                    explicitDetail = true;
+                }
+                else if (flag == "--probe-density")
+                    o.lighting.probeDensity = Number(next(), 1u, 2u);
                 else if (flag == "--probe-rays")
                     o.lighting.probeRays = Number(next(), 16u, 512u);
                 else if (flag == "--shadow-size")
@@ -605,6 +613,14 @@ namespace Meadow
                     (o.lighting.view == LightingView::Patches || o.lighting.view >= LightingView::Reference || o.lighting.repair))
                     throw std::runtime_error("Patch diagnostics, reference and repair require --indirect surface");
             }
+            if (o.lighting.probeDensity != 1 && (!o.Demo() || (indirect != R::IndirectMode::Hybrid &&
+                                                            indirect != R::IndirectMode::IrradianceProbes)))
+                throw std::runtime_error("--probe-density 2 requires indoor probes or hybrid GI");
+            if (explicitDetail && indirect != R::IndirectMode::Hybrid)
+                throw std::runtime_error("--hybrid-detail requires --indirect hybrid");
+            if (indirect == R::IndirectMode::Hybrid &&
+                (!o.Demo() || o.lighting.view == LightingView::Reference || o.lighting.repair))
+                throw std::runtime_error("Use hybrid GI in Sponza or the chapel without reference or repair");
             o.weather.localMode = pipeline.local;
             o.weather.localShadowSize = pipeline.shadowResolution;
             o.weather.localShadowBudget = pipeline.ShadowSlots();
@@ -1269,16 +1285,22 @@ namespace Meadow
                     {
                         if (o.world || o.sponza)
                         {
-                            if (input.Pressed(Key::P) && !o.lighting.repair)
+                            if ((input.Pressed(Key::P) || (input.Pressed(Key::H) && o.Demo())) && !o.lighting.repair)
                             {
-                                o.lighting.indirect = o.lighting.indirect == R::IndirectMode::IrradianceProbes
-                                    ? R::IndirectMode::SurfaceCache : R::IndirectMode::IrradianceProbes;
+                                using Mode = R::IndirectMode;
+                                if (input.Pressed(Key::H) && o.Demo())
+                                    o.lighting.indirect = Mode::Hybrid;
+                                else
+                                    o.lighting.indirect = o.lighting.indirect == Mode::SurfaceCache
+                                        ? Mode::IrradianceProbes : Mode::SurfaceCache;
                                 o.lighting.view = LightingView::Surface;
                                 o.overlay = 0;
                                 renderer.SetLighting(o.lighting);
-                                window.SetTitle(o.lighting.indirect == R::IndirectMode::IrradianceProbes
-                                                    ? "Irradiance probes  |  P switch GI   I lighting"
-                                                    : "Surface cache  |  P switch GI   I lighting");
+                                const auto method = o.lighting.indirect == Mode::Hybrid ? "Hybrid GI"
+                                                  : o.lighting.indirect == Mode::IrradianceProbes ? "Irradiance probes"
+                                                                                                 : "Surface cache";
+                                title = std::string(method) + "  |  P switch GI   I lighting" + (o.Demo() ? "   H hybrid" : "");
+                                window.SetTitle(title.c_str());
                             }
                             if (input.Pressed(Key::I))
                             {
@@ -1298,7 +1320,10 @@ namespace Meadow
                                                                       : "Alder Basin") +
                                         "  |  " + (o.lighting.view == LightingView::Surface &&
                                                        o.lighting.indirect == R::IndirectMode::IrradianceProbes
-                                                   ? "Irradiance probes" : names[unsigned(o.lighting.view)]) +
+                                                   ? "Irradiance probes"
+                                                   : o.lighting.view == LightingView::Surface &&
+                                                             o.lighting.indirect == R::IndirectMode::Hybrid
+                                                         ? "Hybrid GI" : names[unsigned(o.lighting.view)]) +
                                         "  |  I lighting   J/K sun   R reset";
                                 window.SetTitle(title.c_str());
                             }
@@ -1485,13 +1510,16 @@ namespace Meadow
             bool hardware = R::UseRayQueries(config.trace, gpu->Info().rayQueries);
             if (config.indirect == R::IndirectMode::IrradianceProbes)
                 std::cout << "Irradiance probes | " << (hardware ? "hardware" : "compute") << " | rays "
-                          << config.probeRays << '\n';
+                          << config.probeRays << ", density " << config.probeDensity << '\n';
             else if (config.view == LightingView::Reference)
                 std::cout << "Reference | hardware | rays 128, bounces " << config.bounces << '\n';
             else
             {
                 const bool live =
                     options.device.presentation || options.filmRate || options.sequence || options.stream.cold;
+                if (config.indirect == R::IndirectMode::Hybrid)
+                    std::cout << "Hybrid GI | " << config.probeRays << " probe rays, density " << config.probeDensity
+                              << ", detail " << config.hybridDetail << '\n';
                 std::cout << "Surface cache | " << (hardware ? "hardware" : "compute") << " | patches "
                           << config.capacity << ", rays " << (live ? config.rays : config.StillPaths(hardware));
                 if (live && config.WarmupPaths(hardware))

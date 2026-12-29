@@ -1082,7 +1082,8 @@ namespace Meadow
             auto radiance = target.hdr;
             if (cache)
             {
-                begin(transport.indirect == IndirectMode::IrradianceProbes ? "GI irradiance probes" : "GI surface cache",
+                begin(transport.indirect == IndirectMode::Hybrid ? "GI hybrid"
+                      : transport.indirect == IndirectMode::IrradianceProbes ? "GI irradiance probes" : "GI surface cache",
                       true);
                 radiance = cache->Resolve(cmd, slot, target, camera, history ? history->jitter : Row{}, transport,
                                           frame.settle, history != nullptr, scene->fullscreen);
@@ -1216,8 +1217,14 @@ namespace Meadow
     void Renderer::SetLighting(const Lighting& settings)
     {
         auto& r = *m_impl;
+        if (settings.probeDensity != 1 && (settings.probeDensity != 2 || (r.tiles && !r.tiles->settings.chapel)))
+            throw std::invalid_argument("Expected probe density 1, or 2 for an indoor field");
         if (settings.probeRays < 16 || settings.probeRays > 512)
             throw std::invalid_argument("Expected 16 to 512 rays per irradiance probe");
+        if (settings.indirect == IndirectMode::Hybrid &&
+            ((r.tiles && !r.tiles->settings.chapel) || settings.view == LightingView::Reference || settings.repair ||
+             !(settings.hybridDetail >= 0 && settings.hybridDetail <= 1)))
+            throw std::invalid_argument("Hybrid GI needs an interior, detail 0 to 1 and no reference or repair");
         if (settings.indirect == IndirectMode::IrradianceProbes &&
             (settings.view == LightingView::Patches || settings.view >= LightingView::Reference || settings.repair))
             throw std::invalid_argument("Patch diagnostics, reference and repair require a surface cache");
@@ -1227,11 +1234,13 @@ namespace Meadow
             throw std::runtime_error("Invalid surface cache budgets");
         if (settings.view == LightingView::Ambient || settings.trace != r.lighting.trace ||
             settings.indirect != r.lighting.indirect || settings.repair != r.lighting.repair ||
+            settings.probeDensity != r.lighting.probeDensity ||
             (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
             settings.capacity != r.lighting.capacity || settings.quarterResolution != r.lighting.quarterResolution)
             r.cache.reset();
         if (r.tiles &&
             (settings.view != r.lighting.view || settings.indirect != r.lighting.indirect ||
+             settings.probeDensity != r.lighting.probeDensity || settings.hybridDetail != r.lighting.hybridDetail ||
              settings.probeRays != r.lighting.probeRays || settings.quarterResolution != r.lighting.quarterResolution ||
              settings.lamps != r.lighting.lamps || settings.emission != r.lighting.emission ||
              settings.sphereEmitters != r.lighting.sphereEmitters || settings.lights != r.lighting.lights ||

@@ -13,11 +13,8 @@ struct Settings
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
     uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter, 32 local, 64 skip traced direct)
-#ifdef PROBE_FIELD
-    float4 roomOrigin, roomStep, outerOrigin, probeCounts;
-#else
     float4 displacement, oldForward, oldRight, oldUp;
-#endif
+    float4 roomOrigin, roomStep, outerOrigin, probeCounts; // W of origin/step holds hybrid detail/probe rays
 };
 struct Patch
 {

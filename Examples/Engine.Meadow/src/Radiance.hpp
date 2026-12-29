@@ -40,7 +40,8 @@ namespace Meadow
         LightingView view{LightingView::Ambient};
         TraceMode trace{TraceMode::Automatic};
         NGIN::Renderer::IndirectMode indirect{NGIN::Renderer::IndirectMode::SurfaceCache};
-        unsigned probeRays{64};
+        unsigned probeRays{64}, probeDensity{1};
+        float hybridDetail{.35f};
         bool tracedLocal{true};
         unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{}, history{96};
         float lamps{1}, emission{1};

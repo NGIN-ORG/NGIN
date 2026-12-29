@@ -46,9 +46,11 @@ def main():
             check(result.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-", log, re.I),
                   f"{options}\n{log}")
             check(("Irradiance probes |" in log) == ("--indirect probes" in options), f"{options}\n{log}")
+            check(("Hybrid GI |" in log) == ("--indirect hybrid" in options), f"{options}\n{log}")
             if "--traversal" in options:
                 mode = options.split("--traversal ")[1].split()[0]
-                check(f"Irradiance probes | {mode}" in log, log)
+                source = "Surface cache" if "--indirect hybrid" in options else "Irradiance probes"
+                check(f"{source} | {mode}" in log, log)
             data = path.read_bytes()
             check(len(data) == frames * STRIDE and all(data.startswith(HEADER, i * STRIDE) for i in range(frames)),
                   f"Incomplete frame sequence for {options}")
@@ -58,6 +60,11 @@ def main():
                              ("--indirect off --gi indirect", "Indirect inspection"),
                              ("--indirect probes --gi patches", "require --indirect surface"),
                              ("--indirect probes --gi-repair on", "require --indirect surface"),
+                             ("--indirect hybrid --gi reference", "Use hybrid GI"),
+                             ("--indirect hybrid --gi-repair on", "Use hybrid GI"),
+                             ("--indirect surface --hybrid-detail 0", "--hybrid-detail requires"),
+                             ("--indirect hybrid --hybrid-detail 1.1", "Invalid numeric option"),
+                             ("--indirect surface --probe-density 2", "--probe-density 2 requires"),
                              ("--indirect probes --probe-rays 513", "Invalid numeric option")):
             run("--demo sponza " + flags, reject=error)
 
@@ -76,6 +83,19 @@ def main():
         print(f"Hardware/compute indirect MAE {error:.4f} display codes", flush=True)
         check(mean(hw) > 1 and error < 1, "Probe ray traversal mismatch")
 
+        # Detail zero must reproduce the probe estimate even on later frames.
+        # Fix both traversal paths to eight patch rays. The default still
+        # budgets differ on hardware and compute (32 and 8 respectively).
+        mix = f"{arcade} --indirect hybrid --probe-rays 32 --rays 8 --gi indirect"
+        a, b = run(f"{mix} --hybrid-detail 0", frames=2)
+        check(difference(a, hw) < .02 and a == b, "Hybrid double counted GI or fed patches back into probes")
+        mixed, = run(f"{mix} --traversal hardware")
+        software, = run(f"{mix} --traversal compute")
+        surface, = run(f"{arcade} --indirect surface --rays 8 --gi indirect")
+        print(f"Hybrid hardware/compute MAE {difference(mixed, software):.4f}", flush=True)
+        check(difference(mixed, hw) > .1 and difference(mixed, surface) > .1, "Missing hybrid contribution")
+        check(difference(mixed, software) < 1, "Hybrid traversal mismatch")
+
         # Isolate indirect light, so the glowing meshes or direct illumination
         # alone cannot satisfy the refresh check. Static halves must be stable.
         emitters = "--demo sponza --shot emission"
@@ -83,6 +103,12 @@ def main():
         print(f"Globe indirect change {mean(on) - mean(off):.3f} display codes", flush=True)
         check(steady == on and settled == off, "Stationary probes changed between identical frames")
         check(mean(on) > mean(off) + .25, "Emissive light change failed to refresh the probes")
+        # Include the local-light resolve, as well as a forced field refresh.
+        hybrid = "--indirect hybrid --probe-density 2 --probe-rays 32"
+        lit, _, dark, _ = run(f"{emitters} {hybrid} --local traced --switch-emission", frames=4)
+        check(mean(lit) > mean(dark) + .25, "Hybrid local-light switch had no effect")
+        _, before, _, after = run(f"{emitters} {hybrid} --hybrid-detail 0 --gi indirect --switch-emission", frames=4)
+        check(mean(before) > mean(after) + .25, "Hybrid probes failed to refresh after emission change")
         local, = run(f"{emitters} --indirect off --local traced")
         control, = run(f"{emitters} --indirect surface --gi direct --local traced")
         check(difference(local, control) < .1, "Bypassing GI changed traced local lighting")
@@ -92,6 +118,9 @@ def main():
         chapel, = run(f"--demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud .1 "
                       f"{PROBES} --gi indirect --verify")
         check(mean(chapel) > 1, "Empty chapel probe field")
+        interior, = run(f"--demo chapel --shot door --door 0 --azimuth 10 --elevation 24 --cloud .1 "
+                        f"{hybrid} --gi indirect --verify")
+        check(mean(interior) > 1, "Empty chapel hybrid result")
         land, = run(f"--world reach --shot trail --wind 0 {PROBES} --gi indirect")
         check(mean(land) > 1, "Empty terrain probe field")
         print(f"Chapel and terrain indirect means {mean(chapel):.2f}, {mean(land):.2f}", flush=True)
