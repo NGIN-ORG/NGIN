@@ -329,14 +329,14 @@ namespace Meadow
             const auto right = across * std::cos(roll) + Unit(NGIN::Math::Cross(across, shoot)) * std::sin(roll);
             const auto back = Unit(NGIN::Math::Cross(right, shoot));
             const float length = std::sqrt(NGIN::Math::Dot(shoot, shoot));
-            width = std::min(.89f * width, 1.08f * length);
+            width = std::min(.93f * width, 1.16f * length);
             const unsigned slot = unsigned(d.Roll() * 4);
             const auto twist = (slot % 2 ? -.65f : .65f) + .21f * roll;
             const unsigned steps = curve ? 3 : 1;
             for (unsigned row = 0; row <= steps; ++row)
             {
                 const float t = float(row) / steps;
-                const auto arch = (back + Up * .44f) * (width * .39f * t * (1 - t));
+                const auto arch = (back + Up * .62f) * (width * .53f * t * (1 - t));
                 const float c = std::cos(t * twist), s = std::sin(t * twist);
                 const auto tangent = right * c + back * s, normal = back * c - right * s;
                 for (unsigned j = 0; j < 3; ++j)
@@ -466,10 +466,18 @@ namespace Meadow
                 for (int l = 0; l < 3; ++l)
                 {
                     const float lateral = (l % 2 ? 1.f : -1.f) * random.Roll(.32f, .92f);
-                    const float lift = l == 0 ? random.Roll(.09f, .18f) : random.Roll(-.09f, .11f) + slope;
+                    // Cup the outer sprays around a raised spine. Alternate
+                    // the high flank to break up parallel layers in profile.
+                    const float flank = (j % 2 ? 1.f : -1.f) * lateral;
+                    const float lift = l == 0 ? random.Roll(.115f, .19f)
+                                             : random.Roll(-.075f, .10f) + .065f * flank + slope;
                     const V tip = position + side * (width * (l == 0 ? 0.f : lateral)) +
                                   axis * (width * random.Roll(.32f, .97f)) + Up * (h * lift);
                     Bough(meshes.fronds, random, knee, tip - knee, width * (leader ? 1.92f : 1.63f), color, close);
+                    // Carry an actual tapering twig up through the central
+                    // spray. Its position and leaf fan agree at both LODs.
+                    if (l == 0)
+                        Shoot(wood, knee, knee + (tip - knee) * .74f, bark, radius * .15f);
                 }
                 if (!close)
                 {

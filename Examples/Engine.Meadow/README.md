@@ -341,6 +341,13 @@ primary leaf samples, on average, gather light through the back of the
 leaf within the existing path budget. A fraction of the broad daylight
 fill persists through the 24–40 m GI blend.
 
+For a stationary comparison use `--world reach --at -33 96 7 0 -21
+--gi surface --wind 0 --cloud 0 --fog 0`. Add `--leaf-aa` to sample
+the alpha mask at four additional positions near ambiguous leaf edges.
+The option applies to camera cutouts including distant crown cards.
+It keeps the normal shadow pass and render resolution. It is off by
+default. Compare moving and held views separately.
+
 ### Edit the basin
 
 ```powershell

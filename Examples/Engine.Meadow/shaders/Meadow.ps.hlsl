@@ -14,6 +14,16 @@ SamplerState clampLinear : register(s10);
 Texture2D<float4> skyMap : register(t11);
 #ifdef WORLD_TILE
 #include "TileMask.hlsli"
+
+// Four fixed positions inside the projected pixel. Keep these out of the
+// wind and jitter sequences so the footprint itself never rotates.
+float LeafCoverage(Texture2D<float4> atlas,float2 uv,float2 dx,float2 dy)
+{
+    float2 a=.375*dx+.125*dy,b=.125*dx-.375*dy;
+    float2 x=.55*dx,y=.55*dy;
+    return .25*(atlas.SampleGrad(tiled,uv+a,x,y).a+atlas.SampleGrad(tiled,uv-a,x,y).a+
+                atlas.SampleGrad(tiled,uv+b,x,y).a+atlas.SampleGrad(tiled,uv-b,x,y).a);
+}
 #endif
 
 #include "SunVisibility.hlsli"
@@ -57,6 +67,12 @@ float4 main(Pixel p) : SV_Target0
         bump=TangentNormal(xy,map==24?.64:.97);
     }
     if (material == 102) textureColor=leafAtlas.SampleGrad(tiled,p.uv,tx,ty);
+    [branch] if((uint(p.surface.z)&2u) && textureColor.a>.04 && textureColor.a<.94)
+    {
+        if(material==102) textureColor.a=LeafCoverage(leafAtlas,p.uv,tx,ty);
+        if(material==114) textureColor.a=LeafCoverage(albedo,p.uv,tx,ty);
+        if(material==118) textureColor.a=LeafCoverage(scans[24],p.uv,tx,ty);
+    }
     if (p.camera.w>0 && p.camera.w<5)
     {
         clip(textureColor.a-p.surface.w);
@@ -318,9 +334,9 @@ float4 main(Pixel p) : SV_Target0
     if(leaf || model==114)
     {
         receiverNormal.w=.625;
-        if(p.surface.z==0) weight*=.68;
+        if(!(uint(p.surface.z)&1u)) weight*=.68;
     }
-    if(wood && p.surface.z==0) weight*=.77;
+    if(wood && !(uint(p.surface.z)&1u)) weight*=.77;
     receiverColor.a=weight;
 #endif
     hemi *= 1-weight;

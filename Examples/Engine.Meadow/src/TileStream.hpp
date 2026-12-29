@@ -30,6 +30,7 @@ namespace Meadow
         float grass{1.f};
         bool chapel{};
         bool reactive{true};
+        bool leafAA{};
         unsigned historyView{};
     };
 

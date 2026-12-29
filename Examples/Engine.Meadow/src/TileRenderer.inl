@@ -362,7 +362,9 @@ namespace
             stats.surfaceBytes = surfaces.bytes;
             field.Prepare(cmd, slot, camera, stream.Draws());
             masks[0] = camera.eye;
-            masks[0][3] = float(lighting == LightingView::Direct);
+            // Tile surface flags. Bit 0 isolates direct light. Bit 1
+            // supersamples ambiguous leaf cutouts in the camera pass.
+            masks[0][3] = float(unsigned(lighting == LightingView::Direct) | (unsigned(settings.leafAA) << 1));
             draws.clear();
             for (const auto& selected : stream.Draws())
             {

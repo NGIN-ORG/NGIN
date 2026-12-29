@@ -111,6 +111,8 @@ def main():
         stable, legacy = flicker(canopy), flicker(canopy + " --legacy-history")
         print(f"Stationary crown flashes, current {stable}, legacy {legacy}", flush=True)
         require(stable < .5 * legacy, "Lost thin-leaf coverage stability")
+        edge, extra = live(canopy), live(canopy + " --leaf-aa")
+        require(0 < distance(edge, extra) < 4, "Selective foliage samples missing or affecting unrelated shading")
         cut = TRAIL + " --sequence-path cut --turn 60"
         weights = live(cut + " --history-view weight", 12)
         require(not any(weights[0]) and not any(weights[6]), "Reused history across a cut")
@@ -138,7 +140,7 @@ def main():
         print(f"Threshold residual after 1, 2, 4 and 8 frames {error}", flush=True)
         require(distance(threshold(frames[7]), threshold(opened[0])) > 10 and max(error) < 2,
                 "Door failed to change the shadow or left a trail")
-        for flags in ("--sun-map bad", "--world reach --sun-map split", "--shadow-view bad",
+        for flags in ("--sun-map bad", "--demo sponza --leaf-aa", "--world reach --sun-map split", "--shadow-view bad",
                       "--demo chapel --aa bad", "--demo sponza --history-view weight",
                       "--world reach --history-view weight --no-temporal", "--demo chapel --switch-door",
                       "--world sector --sequence-path invalid", "--world reach --contact-trace"):

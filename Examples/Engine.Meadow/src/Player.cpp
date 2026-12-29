@@ -412,11 +412,13 @@ namespace Meadow
                     }
                 }
                 else if (flag == "--crowns" || flag == "--mesh" || flag == "--budget" || flag == "--detail" ||
-                         flag == "--cold" || flag == "--tiles" || flag == "--no-temporal")
+                         flag == "--cold" || flag == "--tiles" || flag == "--no-temporal" || flag == "--leaf-aa")
                 {
                     o.configured = true;
                     if (flag == "--mesh")
                         o.stream.mesh = true;
+                    else if (flag == "--leaf-aa")
+                        o.stream.leafAA = true;
                     else if (flag == "--no-temporal")
                         o.stream.temporal = false;
                     else if (flag == "--cold")
@@ -1306,13 +1308,13 @@ namespace Meadow
                            options.world && !options.stream.authored ? directory / "basin.scene.json" : options.scene;
         log.Configure(argv[0], asset, std::format(
             "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} aa={} contact={} overlay={} "
-            "temporal={} reactive={} historyView={} textureMiB={} budgetMiB={} grass={} authored={}",
+            "temporal={} reactive={} leafAA={} historyView={} textureMiB={} budgetMiB={} grass={} authored={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
             options.weather.quality, options.shadow, unsigned(options.weather.sunMap), unsigned(options.weather.spatial),
             options.weather.traceContact, options.overlay, options.stream.temporal, options.stream.reactive,
-            options.stream.historyView,
+            options.stream.leafAA, options.stream.historyView,
             options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
