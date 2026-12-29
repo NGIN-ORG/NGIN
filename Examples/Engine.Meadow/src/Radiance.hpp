@@ -46,7 +46,7 @@ namespace Meadow
         unsigned splitRays{8};
         bool splitMerge{true}, splitContact{};
         unsigned probeBudget{1024}, probeLevels{3};
-        bool probeScroll{true}, probeRelocate{true}, probeClassify{true}, probeDirectional{true};
+        bool probeScroll{true}, probeRelocate{true}, probeClassify{true}, probeDirectional{true}, probeRefine{};
         bool tracedLocal{true};
         unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{}, history{96};
         float lamps{1}, emission{1};

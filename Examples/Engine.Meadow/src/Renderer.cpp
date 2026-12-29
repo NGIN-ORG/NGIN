@@ -1263,7 +1263,7 @@ namespace Meadow
              settings.probeDensity != r.lighting.probeDensity || settings.hybridDetail != r.lighting.hybridDetail ||
              settings.probeLevels != r.lighting.probeLevels || settings.probeScroll != r.lighting.probeScroll ||
              settings.probeRelocate != r.lighting.probeRelocate || settings.probeClassify != r.lighting.probeClassify ||
-             settings.probeDirectional != r.lighting.probeDirectional ||
+             settings.probeDirectional != r.lighting.probeDirectional || settings.probeRefine != r.lighting.probeRefine ||
              settings.probeRays != r.lighting.probeRays || settings.quarterResolution != r.lighting.quarterResolution ||
              settings.lamps != r.lighting.lamps || settings.emission != r.lighting.emission ||
              settings.sphereEmitters != r.lighting.sphereEmitters || settings.lights != r.lighting.lights ||

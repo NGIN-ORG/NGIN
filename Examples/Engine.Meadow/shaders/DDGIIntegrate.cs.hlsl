@@ -11,6 +11,7 @@ groupshared float4 incidentLight[512];
 groupshared float3 directions[512];
 groupshared float4 geometry[14];
 groupshared float4 placement;
+groupshared uint noisy;
 groupshared float packedMoments[64];
 
 float3 GeometryDirection(uint lane)
@@ -85,7 +86,11 @@ void main(uint group : SV_GroupID,uint lane : SV_GroupIndex)
     int3 k=LogicalCell(g,logical);
     uint base=CellAddress(g,k);
     float3 home=g.origin+k*g.spacing;
-    if(lane==0) placement=atlas[base];
+    if(lane==0)
+    {
+        placement=atlas[base];
+        noisy=0;
+    }
     GroupMemoryBarrierWithGroupSync();
     if(placement.w<0)
     {
@@ -144,7 +149,11 @@ void main(uint group : SV_GroupID,uint lane : SV_GroupIndex)
     if(lane==0) atlas[base+1]=float4(home,settings[0].cascade[0].x);
     if(placement.w==0) return;
 
-    uint count=uint(settings[0].cascade[3].x);
+    // Four pilot sweeps decide whether a dim lobe is carried by very few
+    // paths. Only subsequent sweeps may use the higher count. Keep equal
+    // weight per sweep so the pilot cannot bias its own contribution.
+    bool pilot=(flags&16u) && sequence<4;
+    uint count=uint(sequence>=4 && placement.w==2 ? settings[0].cascade[3].w : settings[0].cascade[3].x);
     float3 p=home+placement.xyz;
     uint seed=MixBits(asuint(home.x)^MixBits(asuint(home.y))^MixBits(asuint(home.z)));
     float phase=frac(Random01(seed)+sequence*.75487766)*6.283185;
@@ -169,18 +178,39 @@ void main(uint group : SV_GroupID,uint lane : SV_GroupIndex)
     {
         float4 flux=0;
         float2 dist=0;
+        float squares=0;
         [loop] for(uint j=0;j<count;j++)
         {
             float w=saturate(directions[j][lane/2]*((lane&1)?-1:1));
             float4 rayHit=incidentLight[j];
             flux+=float4(rayHit.xyz,1)*w;
+            if(pilot)
+            {
+                float energy=dot(rayHit.xyz,float3(.2126,.7152,.0722))*w;
+                squares+=energy*energy;
+            }
             dist+=float2(1,rayHit.w)*rayHit.w*w;
         }
         float norm=rcp(max(flux.w,.00001));
         float3 value=flux.xyz*norm;
+        if(pilot)
+        {
+            float sum=dot(flux.xyz,float3(.2126,.7152,.0722));
+            // Effective contributing paths = sum(E)^2 / sum(E^2).
+            if(sum*norm>.0001 && sum*norm<.06 && sum*sum<max(2,.06*count)*squares)
+                InterlockedOr(noisy,1u);
+        }
         uint row=base+2+lane;
         if(sequence) value=lerp(atlas[row].rgb,value,blend);
         atlas[row]=float4(value,PackDistance(BlendDistance(dist*norm,row,3,blend)));
+    }
+
+    if(pilot)
+    {
+        GroupMemoryBarrierWithGroupSync();
+        // A relight restarts at sequence zero in the same physical cell.
+        if(lane==0)
+            atlas[base]=float4(placement.xyz,(noisy || (sequence && placement.w==2)) ? 2 : 1);
     }
 
     if(flags&4u)

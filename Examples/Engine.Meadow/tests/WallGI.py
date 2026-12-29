@@ -75,6 +75,64 @@ def crossing(args):
     return steps
 
 
+def surface(args):
+    flags = "--indirect surface --surface-filter stable --gi indirect"
+    # The crops stay within the fine region. Measure absolute differences
+    # across 8 cm cell boundaries and between pairs shifted 4 cm inward.
+    results = {}
+    for distance in (.85, 2.25):
+        path = ((-4.55, distance - 6.4431, 0), (-4.24, 1.60, .64, 129), 65, .60, 1440, True)
+        values = sequence(args, f"wall-{distance}", flags, *path, save=(32,))
+        check(values[16:].mean() > 5, "Dark or missing near wall")
+        boundary = np.arange(16, 125, 16)
+
+        def contrast(at):
+            v = values[16:]
+            return float(.5 * (np.abs(v[:, :, at-2] - v[:, :, at+2]).mean() +
+                               np.abs(v[:, at-2, :] - v[:, at+2, :]).mean()))
+
+        edge = contrast(boundary)
+        interior = .5 * (contrast(boundary - 8) + contrast(boundary + 8))
+        results[str(distance)] = dict(edge=edge, interior=interior, ratio=edge / interior,
+                                      retrace=float(np.abs(values[16:32] - values[::-1][16:32]).mean()))
+        if args.captures and distance == .85:
+            sequence(args, "wall-ev4", flags + " --ev 4", *path, save=(32,))
+    return results
+
+
+def handoff(args):
+    # World cells and zero-based frames where the old split rule changed
+    # key. Two adjacent cells cross together. Also check the entire path
+    # so merely delaying a pop by a few frames cannot pass this test.
+    events = [(39, 1, 1), (39, 2, 2), (57, 2, 5), (61, 1, 5), (64, 1, 3), (140, 1, 1)]
+    flags = "--indirect surface --surface-filter stable --gi indirect"
+    path = ((-3.70, -2.7231, -34), (-4.32, 1.60, .95, 96), 145, 2.24, 720)
+    values = sequence(args, "split", flags, *path, save=(56, 57))
+    # Central 8 x 8 cm square of each of the 36 parent patches.
+    patches = values.reshape(145, 6, 16, 6, 16)[:, :, 4:-4, :, 4:-4].mean((2, 4))
+    change = np.abs(np.diff(patches, axis=0))
+    check(patches[16:].mean() > 5, "Dark or missing transition wall")
+    if args.captures:
+        sequence(args, "split-ev4", flags + " --ev 4", *path, save=(56, 57))
+    return dict(events=float(np.mean([change[i-1, r, c] for i, r, c in events])),
+                peak=float(change[16:].max()), p99=float(np.percentile(change[16:], 99)))
+
+
+def refinement(args):
+    # A full budget settles probes in 16 frames. A slide parallel to the
+    # wall now isolates spatial noise from changing blend weights.
+    flags = "--indirect ddgi --probe-budget 30720 --contact-detail ssilvb --gi indirect --probe-refine "
+    path = ((-4.55, .85 - 6.4431, 0), (-4.24, 1.60, .64, 129), 65, .60, 720, True)
+    results = {}
+    for mode in ("off", "on"):
+        values = sequence(args, "refine-" + mode, flags + mode, *path)
+        results[mode] = dict(mean=float(values[16:].mean()), spread=float(values[16:].std((1, 2)).mean()),
+                             retrace=float(np.abs(values[16:32] - values[::-1][16:32]).mean()))
+        if args.captures:
+            sequence(args, "refine-ev4-" + mode, flags + mode + " --ev 4", *path, save=(32,))
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api", choices=("d3d12", "vulkan"), default="d3d12")
@@ -82,9 +140,12 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--captures", action="store_true", help="Save PNG pairs with Pillow, including +4 EV diagnostics")
     parser.add_argument("--measure", action="store_true", help="Collect a baseline without applying regression limits")
+    parser.add_argument("--refinement", action="store_true", help="Also compare the optional DDGI ray budget")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    results = {"ddgi": crossing(args)}
+    results = {"ddgi": crossing(args), "surface": surface(args), "handoff": handoff(args)}
+    if args.refinement:
+        results["refinement"] = refinement(args)
     report = json.dumps(results, indent=2, allow_nan=False)
     print(report)
     (args.out / "walls.json").write_text(report + "\n", encoding="utf-8")
@@ -92,6 +153,14 @@ def main():
         return
     for mode, step in results["ddgi"].items():
         check(step["crossing"] < 2 * step["median"], f"DDGI {mode} popped on a grid crossing")
+    check(results["surface"]["0.85"]["ratio"] < 1.5, "Visible 8 cm wall seams")
+    check(results["handoff"]["events"] < .25, "Abrupt parent-to-child transition")
+    check(results["handoff"]["peak"] < 2, "Unstable patch on wall approach")
+    if args.refinement:
+        before, after = (results["refinement"][mode] for mode in ("off", "on"))
+        check(after["spread"] < before["spread"] and after["mean"] > .8 * before["mean"],
+              "Refinement failed to reduce spatial variation without crushing the shadows")
+        check(after["retrace"] < .1, "Converged DDGI changed between matched poses")
 
 
 if __name__ == "__main__":

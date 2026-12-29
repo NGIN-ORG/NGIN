@@ -1,6 +1,6 @@
 // Logical grid coordinates fit the room or describe a lattice window. Only
 // the two scrolling levels wrap. Each cell has the same 25-float4 layout:
-// 0 = relocation.xyz and validity (>0 usable, 0 dormant, -1 recycled)
+// 0 = relocation.xyz and validity (1 usable, 2 refine, 0 dormant, -1 recycled)
 // 1 = nominal world position and last update frame
 // 2..7 = irradiance/pi, with six-lobe distance moments packed into W
 // 8..23 = 8x8 directional distance moments (two halves per direction).

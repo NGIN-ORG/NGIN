@@ -26,6 +26,7 @@ profiles = {
     "filtered": "--indirect ddgi --probe-budget 4096 --contact-detail filtered",
     "visibility": "--indirect ddgi --probe-budget 4096 --contact-detail visibility",
     "ssilvb": "--indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+    "refine": "--indirect ddgi --probe-budget 4096 --contact-detail ssilvb --probe-refine on",
     "fixed": "--indirect ddgi --probe-levels 1",
     "broad": "--indirect ddgi --probe-levels 1 --probe-directional off",
     "32": "--indirect ddgi --probe-rays 32",

@@ -73,6 +73,13 @@ def main():
         print(f"Live relight receiver peak {max(before)} -> {max(after)}")
         check(min(before) > 20 and max(after) < 3, "Stale energy after live relight")
 
+        # A constant emitter gives broad support. Opting into extra rays
+        # for sparse lobes must leave this sequence and relight unchanged.
+        options = "--probe-levels 1 --probe-budget 12288 --switch-emission"
+        _, fixed = capture(options, 20, room="uniform")
+        _, refined = capture(options + " --probe-refine on", 20, room="uniform")
+        check(fixed == refined, "Refinement changed a uniform room or retained old light")
+
 
 if __name__ == "__main__":
     main()

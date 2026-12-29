@@ -88,7 +88,8 @@ struct DDGI
             config.probeRays < 16 || config.probeRays > 512)
             throw std::runtime_error("DDGI needs 1-3 levels, a positive update budget and 16-512 rays per probe");
         const unsigned flags = unsigned(config.probeRelocate) | (unsigned(config.probeClassify) << 1) |
-                               (unsigned(config.probeDirectional) << 2) | (unsigned(config.probeScroll) << 3);
+                               (unsigned(config.probeDirectional) << 2) | (unsigned(config.probeScroll) << 3) |
+                               (unsigned(config.probeRefine) << 4);
         std::array bounds{data.field[0], data.field[1]};
         bounds[0][3] = bounds[1][3] = 0;
         reset = !initialized || still || data.cascade[7][0] != 0 || bounds != room || levels != config.probeLevels ||
@@ -112,7 +113,8 @@ struct DDGI
         data.cascade[0] = {float(tick), float(levels), float(flags), float(config.giDiagnostic)};
         data.cascade[1] = anchors[0];
         data.cascade[2] = anchors[1];
-        data.cascade[3] = {float(pathCount), float(reset), float(Room + (levels - 1) * Fine), 0};
+        const auto refinedPaths = config.probeRefine ? std::min(512u, pathCount * 2) : pathCount;
+        data.cascade[3] = {float(pathCount), float(reset), float(Room + (levels - 1) * Fine), float(refinedPaths)};
         if (!reset && !scroll && !lightingChanged && selected.empty())
             return; // A converged view only needs the screen gather.
 
@@ -179,12 +181,14 @@ struct DDGI
             queue.resize(budget);
         }
         selected.clear();
+        unsigned pathCeiling = 0;
         for (const auto& next : queue)
         {
             auto& cell = cells[next.address];
             if (!cell.sweeps)
                 --pending;
             selected.push_back(next.logical | (cell.sweeps << 16));
+            pathCeiling += cell.sweeps < 4 ? pathCount : refinedPaths;
             cell.last = tick;
             cell.dirtySince = 0;
             ++cell.sweeps;
@@ -193,7 +197,7 @@ struct DDGI
             std::cout << "DDGI | frame " << tick << ", levels " << levels << ", atlas bytes "
                       << MaxProbes * BytesPerProbe << ", scheduled " << selected.size()
                       << ", pending " << pending << ", oldest dirty before update " << maxAge
-                      << ", path ceiling " << selected.size() * pathCount << ", scroll " << unsigned(scroll) << '\n';
+                      << ", path ceiling " << pathCeiling << ", scroll " << unsigned(scroll) << '\n';
     }
 
     void Record(G::CommandRecorder& cmd, G::Buffer uniforms, const Targets& target, CacheScreen& s, const RayRegion& rays,

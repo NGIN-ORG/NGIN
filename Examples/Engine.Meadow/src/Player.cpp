@@ -225,7 +225,8 @@ namespace Meadow
                 else if (flag == "--probe-room")
                     o.probeRoom = next();
                 else if (flag == "--probe-budget" || flag == "--probe-levels" || flag == "--probe-scroll" ||
-                         flag == "--probe-relocate" || flag == "--probe-classify" || flag == "--probe-directional")
+                         flag == "--probe-relocate" || flag == "--probe-classify" || flag == "--probe-directional" ||
+                         flag == "--probe-refine")
                 {
                     ddgiOptions = true;
                     if (flag == "--probe-budget")
@@ -238,6 +239,8 @@ namespace Meadow
                         o.lighting.probeRelocate = choice("on", "off");
                     else if (flag == "--probe-classify")
                         o.lighting.probeClassify = choice("on", "off");
+                    else if (flag == "--probe-refine")
+                        o.lighting.probeRefine = choice("on", "off");
                     else
                         o.lighting.probeDirectional = choice("on", "off");
                 }
@@ -1697,7 +1700,7 @@ namespace Meadow
             else if (config.indirect == R::IndirectMode::DDGI)
                 std::cout << "DDGI | " << (hardware ? "hardware" : "compute") << " | levels " << config.probeLevels
                           << ", budget " << config.probeBudget << ", contact " << ContactNames[unsigned(options.weather.contact)]
-                          << ", rays " << config.probeRays << '\n';
+                          << ", rays " << config.probeRays << ", refinement " << (config.probeRefine ? "on" : "off") << '\n';
             else if (config.indirect == R::IndirectMode::IrradianceProbes)
                 std::cout << "Irradiance probes | " << (hardware ? "hardware" : "compute") << " | rays "
                           << config.probeRays << ", density " << config.probeDensity << '\n';
