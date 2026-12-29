@@ -15,6 +15,35 @@ gate and jump over the fallen alder. Watch the window title for the next
 action. The [M6 journal](../../docs/journal/m6.md) shows the route, the
 authoring tools and the first pass at the same lighting.
 
+## Choose a lighting path
+
+**P** switches between the surface cache and irradiance probes in a live
+GI demo without repair. **I** cycles debug views. **L** switches emitters
+in the chapel and the Sponza emission gallery.
+
+```powershell
+$game = '.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe'
+& $game --demo sponza --shot emission --indirect probes --local clustered --tone agx --aa quality
+& $game --demo chapel --indirect surface --local clustered --aa spatial
+& $game --world reach --shot trail --indirect probes --probe-rays 64
+```
+
+| View option | Effect |
+| --- | --- |
+| `--indirect surface`, `probes`, `off` | Select diffuse transport. Surface remains the default in the indoor demos. The old `--gi` selects which signal to inspect. Patch diagnostics, repair and reference require surface mode. |
+| `--local traced`, `clustered`, `off` | Traced is the original four-source path. Clustered uses shared point and spot materials, up to 512 direct lights and eight shadow slots. Only four point lights enter the current indirect estimator. |
+| `--probe-rays 16..512` | Directions per probe, default 64. `--bounces` controls path length. Light or geometry changes can refresh the entire volume. |
+| `--shadow-size 512`, `1024`, `2048` | Local map request. Use `--shadow-budget 0..8` and `--fixed-shadows` to control the shared atlas. The sun uses its own settings below. |
+| `--traversal auto`, `hardware`, `compute` | Ray traversal, also accepted as `--tracer`. |
+| `--aa off`, `spatial`, `quality`, `ssaa` | Native, shared edge filter, 150% and 200% internal resolution. Existing Meadow modes remain available. |
+
+With indirect and traced local light both disabled the forward path uses
+its sky fill without a ray scene. For a strict direct control use
+`--indirect surface --gi direct`. Local landscape shadows use opaque
+buildings, terrain and trunk proxies near the lights. Leaves, water and
+emissive shells do not cast into the atlas. Outdoor probe spacing is 8 m.
+Thin wall leakage and loss of fine bounce detail are possible.
+
 ## Sun shadows
 
 Use the same camera and resolution for comparisons. In Sponza, try

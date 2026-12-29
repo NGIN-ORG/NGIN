@@ -12,21 +12,22 @@ struct Field
     float density{};
     std::vector<Row> detailPatches;
 
+    static constexpr std::array layout{View,
+                                BindingLayout{1, BindingType::ReadBuffer, sizeof(Row)},
+                                BindingLayout{2, BindingType::ReadBuffer, sizeof(Row)},
+                                Color,
+                                CastBindings[4],
+                                LitBindings[6],
+                                LitBindings[7],
+                                LitBindings[8],
+                                LitBindings[10],
+                                LitBindings[12]};
+
     void Init(Storage& arena, G::CommandRecorder& cmd, auto code, auto pipeline, float amount)
     {
         density = amount;
         if (!density)
             return;
-        constexpr std::array layout{View,
-                                    BindingLayout{1, BindingType::ReadBuffer, sizeof(Row)},
-                                    BindingLayout{2, BindingType::ReadBuffer, sizeof(Row)},
-                                    Color,
-                                    CastBindings[4],
-                                    LitBindings[6],
-                                    LitBindings[7],
-                                    LitBindings[8],
-                                    LitBindings[10],
-                                    LitBindings[12]};
         direct = pipeline({.vertex = code("Field.vs"),
                            .fragment = code("Field.ps"),
                            .bindings = layout,
@@ -176,7 +177,7 @@ struct Field
     }
 
     auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, const Chain& grass, Pass pass,
-              bool motion, bool gi, StreamStats& stats) const -> std::uint64_t
+              bool motion, bool gi, StreamStats& stats, ClusteredPass* local) const -> std::uint64_t
     {
         if (!density)
             return 0;
@@ -201,11 +202,14 @@ struct Field
                 continue;
             if (!count)
             {
-                Check(cmd.Bind(shade    ? shadow
-                               : gi     ? receiver
-                               : motion ? temporal
-                                        : direct,
-                               std::span(resources).first(shade ? 5 : resources.size())));
+                if (local && !shade)
+                    local->Bind(cmd, ClusteredPass::Surface::Grass, motion, gi, layout, resources);
+                else
+                    Check(cmd.Bind(shade    ? shadow
+                                   : gi     ? receiver
+                                   : motion ? temporal
+                                            : direct,
+                                   std::span(resources).first(shade ? 5 : resources.size())));
                 Check(cmd.SetIndexBuffer(indices));
             }
             Check(cmd.DrawIndexed(args));

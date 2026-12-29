@@ -42,5 +42,8 @@ float4 main(GrassPixel p) : SV_Target0
     float3 radiance=base*ao*(1-.35*wet)*(ambient+direct*SunlightColor()*(.34+.56*saturate(facing)+transmission));
     float glint=pow(saturate(dot(n,normalize(v+Sun))),24);
     radiance+=direct*(.008+.019*wet)*glint*h;
+#ifdef NGIN_LOCAL_LIGHTING
+    radiance+=LocalLighting(p.world,n,n,p.climate.eyeTime.xyz,base*ao*(1-.35*wet),.8,0);
+#endif
     return float4(ApplyAir(radiance,p.climate.eyeTime.xyz,p.world),direct*(.34+.56*saturate(facing)));
 }

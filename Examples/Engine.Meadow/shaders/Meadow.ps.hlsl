@@ -346,6 +346,9 @@ float4 main(Pixel p) : SV_Target0
 #endif
     float3 radiance = base * (1 - metal) * (hemi + direct * (diffuse + transmission));
     radiance += direct * specular + emissionMetal.rgb;
+#ifdef NGIN_LOCAL_LIGHTING
+    radiance += LocalLighting(p.world,normal,receiver,p.camera.xyz,base,rough,metal);
+#endif
     radiance += wet*AmbientSky()*(.024+.33*pow(1-saturate(dot(normal,eye)),4))*ao;
     radiance = ApplyAir(radiance,p.camera.xyz,p.world);
 

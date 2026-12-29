@@ -7,6 +7,8 @@ Texture2D<float> shadowMap : register(t4);
 
 #include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Color.hlsli"
 
+#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Antialias.hlsli"
+
 float Luma(float3 c)
 {
     return dot(c, float3(0.2126,0.7152,0.0722));
@@ -132,9 +134,15 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
     if (sizeDebug.w > 0) return float4(saturate(Read(uv)),1);
     // With --supersample the bilinear sample integrates four HDR samples
     // before applying exposure. Depth fetches still use the raster extent.
-    float2 size = sizeDebug.xy * eyeScale.w;
+    // 150% rounds down on odd viewport dimensions.
+    float2 size = floor(sizeDebug.xy * eyeScale.w);
     float3 c = Read(uv);
-    [branch] if(skyView.effects.z>0)
+    [branch] if(skyView.effects.z==3)
+    {
+        if(post.config.w==0)
+            c=SpatialAA(uv,c,.94*skyView.params.z*post.config.y*PostExposure(lightMeter,post.config.z!=0));
+    }
+    else if(skyView.effects.z>0)
     {
         float3 filtered=skyView.effects.z==1 ? FilterEdges(uv,1/sizeDebug.xy) : Morphological(uv,1/sizeDebug.xy);
         c=lerp(filtered,c,eyeScale.w>1?.68:0);

@@ -33,5 +33,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
         sum+=back?light*float3(.82,1,.49):light;
     }
     float share=IndirectShare(normalMap.Load(int3(pixel,0)).w);
-    result[pixel]=float4(sum*(share/128)+LocalLight(pos,s.shading),s.z);
+    float3 direct=(settings[0].tuning.w&64u)?0:LocalLight(pos,s.shading);
+    result[pixel]=float4(sum*(share/128)+direct,s.z);
 }

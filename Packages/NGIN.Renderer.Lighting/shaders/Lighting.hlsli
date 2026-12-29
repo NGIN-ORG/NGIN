@@ -3,8 +3,14 @@
 
 // CPU packing and the conservative sphere / frustum tests live in LightGrid.cpp.
 // The same grid serves opaque, transparent and volume samples, including empty tiles.
-Texture2D<float4> ngLightTable : register(t9);
-Texture2D<float> ngShadowAtlas : register(t10);
+#ifndef NGIN_LIGHT_TABLE_REGISTER
+#define NGIN_LIGHT_TABLE_REGISTER t9
+#endif
+#ifndef NGIN_SHADOW_ATLAS_REGISTER
+#define NGIN_SHADOW_ATLAS_REGISTER t10
+#endif
+Texture2D<float4> ngLightTable : register(NGIN_LIGHT_TABLE_REGISTER);
+Texture2D<float> ngShadowAtlas : register(NGIN_SHADOW_ATLAS_REGISTER);
 
 float4 NgLightRow(uint i)
 {

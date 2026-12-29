@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NGIN/Renderer/Pipeline.hpp>
+
 #include <array>
 #include <span>
 #include <vector>
@@ -9,12 +11,7 @@ namespace Meadow
     struct Geometry;
     using Point = std::array<float, 3>;
 
-    enum class TraceMode
-    {
-        Automatic,
-        Compute,
-        Hardware
-    };
+    using TraceMode = NGIN::Renderer::Traversal;
     enum class LightingView
     {
         Ambient,
@@ -42,6 +39,9 @@ namespace Meadow
     {
         LightingView view{LightingView::Ambient};
         TraceMode trace{TraceMode::Automatic};
+        NGIN::Renderer::IndirectMode indirect{NGIN::Renderer::IndirectMode::SurfaceCache};
+        unsigned probeRays{64};
+        bool tracedLocal{true};
         unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{}, history{96};
         float lamps{1}, emission{1};
         bool sphereEmitters{};

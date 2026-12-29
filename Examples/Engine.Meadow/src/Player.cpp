@@ -33,6 +33,7 @@ namespace Meadow
     namespace
     {
         namespace G = NGIN::Graphics;
+        namespace R = NGIN::Renderer;
         namespace P = NGIN::Platform;
         using Clock = std::chrono::steady_clock;
         using Key = P::Key;
@@ -60,6 +61,7 @@ namespace Meadow
             float advance{};
             float time{};
             Weather weather;
+            std::optional<R::Antialias> sampling;
             Lighting lighting;
             std::string_view giProfile{"balanced"};
             bool sponza{}, timings{}, disableTimings{};
@@ -156,7 +158,9 @@ namespace Meadow
                 overrideSun{};
             unsigned explicitBounces{}, explicitPatches{};
             o.weather.display.post = post;
-            bool overrideResolution{};
+            bool overrideResolution{}, explicitView{};
+            std::optional<R::IndirectMode> indirect;
+            R::Pipeline pipeline{.local = R::LocalMode::Traced};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
             o.scene = directory / "alder.scene.json";
@@ -188,8 +192,21 @@ namespace Meadow
 #endif
                 else if (flag == "--demo")
                     (void)next();
+                else if (flag == "--indirect")
+                    indirect = R::ParseIndirect(next());
+                else if (flag == "--local")
+                    pipeline.local = R::ParseLocal(next());
+                else if (flag == "--probe-rays")
+                    o.lighting.probeRays = Number(next(), 16u, 512u);
+                else if (flag == "--shadow-size")
+                    pipeline.shadowResolution = Number(next(), 512u, 2048u);
+                else if (flag == "--shadow-budget")
+                    pipeline.shadowBudget = Number(next(), 0u, 8u);
+                else if (flag == "--fixed-shadows")
+                    pipeline.softShadows = false;
                 else if (flag == "--gi")
                 {
+                    explicitView = true;
                     std::string_view mode = next();
                     if (mode == "ambient")
                         o.lighting.view = LightingView::Ambient;
@@ -215,18 +232,8 @@ namespace Meadow
                         throw std::runtime_error("Choose ambient, surface, indirect, patches, direct, reference, "
                                                  "missing, rejection, confidence or bias for --gi");
                 }
-                else if (flag == "--tracer")
-                {
-                    std::string_view mode = next();
-                    if (mode == "auto")
-                        o.lighting.trace = TraceMode::Automatic;
-                    else if (mode == "hardware")
-                        o.lighting.trace = TraceMode::Hardware;
-                    else if (mode == "compute")
-                        o.lighting.trace = TraceMode::Compute;
-                    else
-                        throw std::runtime_error("Choose auto, hardware or compute");
-                }
+                else if (flag == "--tracer" || flag == "--traversal")
+                    o.lighting.trace = R::ParseTraversal(next());
                 else if (flag == "--gi-profile")
                 {
                     o.giProfile = next();
@@ -500,6 +507,7 @@ namespace Meadow
                 else if (flag == "--aa")
                 {
                     const std::string_view mode = next();
+                    o.sampling.reset();
                     if (mode == "native")
                         o.weather.spatial = SpatialFilter::Native;
                     else if (mode == "edge")
@@ -507,7 +515,7 @@ namespace Meadow
                     else if (mode == "morph")
                         o.weather.spatial = SpatialFilter::Morphological;
                     else
-                        throw std::runtime_error("Choose native, edge or morph for --aa");
+                        o.sampling = R::ParseAntialias(mode);
                 }
                 else if (flag == "--contact-trace")
                     o.weather.traceContact = true;
@@ -572,6 +580,27 @@ namespace Meadow
                     throw std::runtime_error("Unknown Alder Reach option " + std::string(flag));
             }
             // Explicit limits take precedence regardless of the order of the profile and overrides.
+            if (o.sampling && o.supersample)
+                throw std::runtime_error("Choose a single --aa mode or --supersample");
+            if (indirect)
+            {
+                o.lighting.indirect = *indirect;
+                if (*indirect == R::IndirectMode::Off)
+                {
+                    if (explicitView && o.lighting.view != LightingView::Ambient && o.lighting.view != LightingView::Direct)
+                        throw std::runtime_error("Indirect inspection requires an enabled GI provider");
+                    o.lighting.view = pipeline.local == R::LocalMode::Traced ? LightingView::Direct : LightingView::Ambient;
+                }
+                else if (!explicitView)
+                    o.lighting.view = LightingView::Surface;
+                if (*indirect == R::IndirectMode::IrradianceProbes &&
+                    (o.lighting.view == LightingView::Patches || o.lighting.view >= LightingView::Reference || o.lighting.repair))
+                    throw std::runtime_error("Patch diagnostics, reference and repair require --indirect surface");
+            }
+            o.weather.localMode = pipeline.local;
+            o.weather.localShadowSize = pipeline.shadowResolution;
+            o.weather.localShadowBudget = pipeline.ShadowSlots();
+            o.weather.softLocalShadows = pipeline.softShadows;
             if (!o.weather.display.post.Valid())
                 throw std::runtime_error("Invalid post processing settings");
             if (!o.hdr.empty() && (o.capture.empty() || o.filmRate || o.sequence || o.verify ||
@@ -684,7 +713,8 @@ namespace Meadow
                 throw std::runtime_error("The statistics overlay requires an interactive window or benchmark");
             if (o.lighting.view == LightingView::Reference &&
                 (o.device.presentation || o.lighting.trace == TraceMode::Compute || o.filmRate || o.overlay ||
-                 o.supersample || o.width * o.height > 960u * 540u))
+                 o.supersample || (o.sampling && *o.sampling >= R::Antialias::Quality) ||
+                 o.width * o.height > 960u * 540u))
                 throw std::runtime_error(
                     "Use the hardware reference for stills up to 960 x 540 without overlays or supersampling");
             return o;
@@ -1229,9 +1259,25 @@ namespace Meadow
                     {
                         if (o.world || o.sponza)
                         {
+                            if (input.Pressed(Key::P) && !o.lighting.repair)
+                            {
+                                o.lighting.indirect = o.lighting.indirect == R::IndirectMode::IrradianceProbes
+                                    ? R::IndirectMode::SurfaceCache : R::IndirectMode::IrradianceProbes;
+                                o.lighting.view = LightingView::Surface;
+                                o.overlay = 0;
+                                renderer.SetLighting(o.lighting);
+                                window.SetTitle(o.lighting.indirect == R::IndirectMode::IrradianceProbes
+                                                    ? "Irradiance probes  |  P switch GI   I lighting"
+                                                    : "Surface cache  |  P switch GI   I lighting");
+                            }
                             if (input.Pressed(Key::I))
                             {
                                 o.lighting.view = LightingView((unsigned(o.lighting.view) + 1) % 5);
+                                if (o.lighting.indirect == R::IndirectMode::Off)
+                                    o.lighting.indirect = R::IndirectMode::SurfaceCache;
+                                if (o.lighting.indirect == R::IndirectMode::IrradianceProbes &&
+                                    o.lighting.view == LightingView::Patches)
+                                    o.lighting.view = LightingView::Direct;
                                 G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
                                     std::format("GI mode {}", unsigned(o.lighting.view)));
                                 o.overlay = 0;
@@ -1240,7 +1286,9 @@ namespace Meadow
                                 title = std::string(o.sponza          ? "Sponza"
                                                     : o.stream.chapel ? "Chapel"
                                                                       : "Alder Basin") +
-                                        "  |  " + names[unsigned(o.lighting.view)] +
+                                        "  |  " + (o.lighting.view == LightingView::Surface &&
+                                                       o.lighting.indirect == R::IndirectMode::IrradianceProbes
+                                                   ? "Irradiance probes" : names[unsigned(o.lighting.view)]) +
                                         "  |  I lighting   J/K sun   R reset";
                                 window.SetTitle(title.c_str());
                             }
@@ -1392,6 +1440,7 @@ namespace Meadow
         auto gpu = Device(options);
         log.Device(gpu->Info());
         Renderer renderer(*gpu, options.shadow, options.supersample);
+        if (options.sampling) renderer.SetAntialias(*options.sampling);
         renderer.SetDisplayDirectory(directory);
         if (options.Demo())
         {
@@ -1430,8 +1479,11 @@ namespace Meadow
         if (options.lighting.view != LightingView::Ambient)
         {
             const auto& config = options.lighting;
-            bool hardware = config.trace != TraceMode::Compute && gpu->Info().rayQueries;
-            if (config.view == LightingView::Reference)
+            bool hardware = R::UseRayQueries(config.trace, gpu->Info().rayQueries);
+            if (config.indirect == R::IndirectMode::IrradianceProbes)
+                std::cout << "Irradiance probes | " << (hardware ? "hardware" : "compute") << " | rays "
+                          << config.probeRays << '\n';
+            else if (config.view == LightingView::Reference)
                 std::cout << "Reference | hardware | rays 128, bounces " << config.bounces << '\n';
             else
             {
@@ -1473,6 +1525,12 @@ namespace Meadow
                       << ", stale " << stats.stale << ", denied " << stats.denied << ", pending " << stats.pending
                       << ", peak pending " << stats.peakPending << ", parent fallback " << stats.fallback
                       << ", peak fallback " << stats.peakFallback << ", blending " << stats.transitions << "\n";
+        }
+        if (options.weather.localMode == R::LocalMode::Clustered)
+        {
+            const auto stats = renderer.LocalLighting();
+            std::cout << "Clustered local | " << stats.lights << " lights, " << stats.shadowed << " shadowed, "
+                      << stats.faces << " faces, " << stats.atlasBytes << " atlas bytes, " << stats.redrawn << " redrawn\n";
         }
         std::cout << "Sun shadow updates | near " << nearCount << ", distant " << farCount << '\n';
         if (nearCount)

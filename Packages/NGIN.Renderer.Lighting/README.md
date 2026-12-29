@@ -70,6 +70,11 @@ softens its singularity and broadens highlights. The squared range window
 and inner/outer spot half angles in degrees taper direct and volume light to
 zero. This is an analytic local light model with a fixed-width shadow filter.
 
+A material with existing bindings at t9 or t10 can define
+`NGIN_LIGHT_TABLE_REGISTER` and `NGIN_SHADOW_ATLAS_REGISTER` before
+including the lighting shader. Change the corresponding host layout too.
+Meadow binds these at t43 and t44 beyond its terrain textures.
+
 ## Limits and diagnostics
 
 - The camera frustum has 16 × 9 tiles and 16 logarithmic depth slices, with

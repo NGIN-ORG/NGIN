@@ -17,6 +17,7 @@
 #include <future>
 #include <limits>
 #include <numbers>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -707,6 +708,7 @@ namespace Meadow
 
 #include "Surfaces.inl"
 #include "SurfaceCache.inl"
+#include "Clustered.inl"
 #include "TileRenderer.inl"
 
     struct Renderer::Impl
@@ -714,7 +716,9 @@ namespace Meadow
         G::Device& device;
         NGIN::Renderer::Display display{device};
         std::array<float, 3> previousEye{}, previousForward{};
-        unsigned side, scale, next{};
+        unsigned side, next{};
+        Antialias aa{};
+        bool explicitAA{};
         Storage arena;
         G::Pipeline lit, sky, shade, cloudShadow, background, stoneMotion{};
         unsigned frames{}, farUpdates{};
@@ -730,6 +734,9 @@ namespace Meadow
         Lighting lighting;
         RayScene architecture;
         std::unique_ptr<SurfaceCache> cache;
+        std::unique_ptr<ClusteredPass> clustered;
+        LocalMode lastLocal{LocalMode::Traced};
+        std::vector<SceneLight> lastLights;
 
         auto Create(G::PipelineDesc desc) -> G::Pipeline
         {
@@ -746,7 +753,8 @@ namespace Meadow
         }
 
         Impl(G::Device& gpu, unsigned shadowSize, bool supersample)
-            : device(gpu), side(shadowSize), scale(supersample ? 2 : 1), arena(gpu)
+            : device(gpu), side(shadowSize), aa(supersample ? Antialias::Supersample : Antialias::Spatial),
+              arena(gpu)
         {
             if (!side)
                 throw std::runtime_error("Meadow shadow extent must be positive");
@@ -799,7 +807,7 @@ namespace Meadow
         {
             if (tiles)
             {
-                triangles += tiles->Draw(cmd, slot, *targets, pass);
+                triangles += tiles->Draw(cmd, slot, *targets, pass, clustered.get());
                 if (!tiles->settings.authored && !tiles->settings.chapel)
                     return;
             }
@@ -841,7 +849,11 @@ namespace Meadow
                                        : cache                   ? cache->stone
                                        : tiles && tiles->history ? stoneMotion
                                                                  : lit;
-                Check(cmd.Bind(casting ? shade : colorPass, std::span(resources).first(count)));
+                if (clustered && !casting)
+                    clustered->Bind(cmd, ClusteredPass::Surface::Object, pass == Pass::Direct && tiles && tiles->history,
+                                    pass == Pass::Direct && cache, LitBindings, resources);
+                else
+                    Check(cmd.Bind(casting ? shade : colorPass, std::span(resources).first(count)));
                 Check(cmd.SetIndexBuffer(approximate ? mesh.proxyIndices : mesh.indices));
                 const auto draw = [&](G::DrawIndexedArguments args) {
                     Check(cmd.DrawIndexed(args));
@@ -866,8 +878,14 @@ namespace Meadow
                 region.x > desc.width - region.width || region.y > desc.height - region.height)
                 throw std::runtime_error("Invalid Meadow viewport");
 
-            if (region.width > 8192 / scale || region.height > 8192 / scale)
+            const auto width = NGIN::Renderer::RenderSize(region.width, aa);
+            const auto height = NGIN::Renderer::RenderSize(region.height, aa);
+            if (width > 8192 || height > 8192)
                 throw std::runtime_error("Internal Meadow render extent exceeds 8192 pixels");
+            const auto& weather = frame.weather;
+            if (!NGIN::Scene::ValidLights(weather.localLights))
+                throw std::invalid_argument("Invalid Meadow scene lights");
+            const auto transport = TransportLights(lighting, weather);
             auto camera = MakeCamera(frame, region, desc);
             if (tiles)
                 camera.shadow[3] = 42;
@@ -884,16 +902,18 @@ namespace Meadow
             const auto features = unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
                                   (unsigned((!tiles || tiles->settings.chapel) &&
                                             lighting.view != LightingView::Patches) << 3);
-            camera.effects = {float(sunMap), float(frame.debug), float(frame.weather.spatial), float(features)};
+            const auto spatial = !explicitAA ? weather.spatial
+                                 : aa == Antialias::Spatial ? SpatialFilter::Shared
+                                                            : SpatialFilter::Native;
+            camera.effects = {float(sunMap), float(frame.debug), float(spatial), float(features)};
             if ((tiles && tiles->settings.historyView && !frame.settle) || lighting.view >= LightingView::Missing)
                 camera.effects[1] = 7;
-            camera.resolution[2] = float(scale);
+            camera.resolution[2] = float(NGIN::Renderer::RenderSize(2, aa)) / 2;
             camera.resolution[3] = float(side);
             const bool mirror = frame.weather.ravine && frame.weather.reflections && frame.weather.quality != 0;
             if (!mirror)
                 camera.params[1] = -1;
             const auto finish = Finish(desc.format);
-            const auto width = region.width * scale, height = region.height * scale;
             if (!targets || width != targets->width || height != targets->height || targets->mirror != mirror ||
                 targets->quality != frame.weather.quality || targets->wide != frame.weather.ravine ||
                 targets->detail != detail || targets->lastExtent != camera.cascades[2])
@@ -906,11 +926,19 @@ namespace Meadow
             Check(device.Collect());
 
             if (tiles)
+            {
+                if (lastLocal != weather.localMode || !std::ranges::equal(lastLights, weather.localLights))
+                {
+                    tiles->history.reset();
+                    lastLocal = weather.localMode;
+                    lastLights.assign(weather.localLights.begin(), weather.localLights.end());
+                }
                 tiles->Prepare(camera, frame);
-            if (lighting.view != LightingView::Ambient && !frame.debug)
+            }
+            if (transport.view != LightingView::Ambient && !frame.debug)
             {
                 if (!cache)
-                    cache = std::make_unique<SurfaceCache>(device, lighting, !tiles || tiles->settings.chapel);
+                    cache = std::make_unique<SurfaceCache>(device, transport, !tiles || tiles->settings.chapel);
                 cache->Prepare(architecture, tiles ? &tiles->settings : nullptr, frame, width, height,
                                tiles ? tiles->stream.Landscape() : nullptr);
             }
@@ -929,6 +957,25 @@ namespace Meadow
                                       .depth = G::DepthMode::GreaterEqual,
                                       .additionalColors = extra});
             }
+            const auto fixtures = Fixtures(lighting);
+            const auto lights = weather.localLights.empty() ? std::span<const SceneLight>(fixtures)
+                                                           : weather.localLights;
+            if (weather.localMode == LocalMode::Clustered && !frame.debug &&
+                transport.view != LightingView::Indirect && transport.view != LightingView::Patches &&
+                transport.view < LightingView::Missing &&
+                std::ranges::any_of(lights, [](const auto& l) { return l.enabled && l.intensity > 0; }))
+            {
+                if (!clustered)
+                    clustered = std::make_unique<ClusteredPass>(device);
+                const NGIN::Renderer::Pipeline policy{.local = weather.localMode,
+                                                      .shadowResolution = weather.localShadowSize,
+                                                      .shadowBudget = weather.localShadowBudget};
+                clustered->Casters(architecture, tiles ? &tiles->settings : nullptr,
+                                   tiles ? tiles->stream.Landscape() : nullptr, lights, policy.ShadowSlots());
+            }
+            else
+                clustered.reset();
+
             passes.clear();
             geometryDraws = 0;
             const char* label = profile ? "Uploads" : "Meadow sun, foliage and atmosphere";
@@ -946,7 +993,7 @@ namespace Meadow
                 cmd = Check(device.Record(G::Queue::Graphics, label));
             };
             if (tiles)
-                tiles->Update(cmd, slot, lighting.view);
+                tiles->Update(cmd, slot, transport.view);
             const auto mode = frame.weather.shadows;
             const float windTime = frame.seconds * frame.weather.wind;
             // Only the immutable valley population has a cache. Changes to
@@ -956,6 +1003,14 @@ namespace Meadow
                                 target.lastMode != mode || target.lastSun != camera.sun ||
                                 windTime < target.lastWindTime || windTime - target.lastWindTime >= .125f);
             slot.Prepare(cmd, frame, camera, *scene, redraw, mirror, lighting.emission);
+            if (clustered)
+            {
+                begin("Local shadows");
+                clustered->Prepare(cmd, camera, lights, weather, next);
+                const auto& stats = clustered->bindings.stats;
+                triangles += stats.triangles;
+                geometryDraws += stats.draws;
+            }
             const auto cast = [&](G::Texture map, Pass pass) {
                 Check(cmd.Barrier(map, target.initial, Access::DepthWrite));
                 Check(cmd.BeginRendering({}, {}, map));
@@ -1028,8 +1083,9 @@ namespace Meadow
             auto radiance = target.hdr;
             if (cache)
             {
-                begin("GI surface cache", true);
-                radiance = cache->Resolve(cmd, slot, target, camera, history ? history->jitter : Row{}, lighting,
+                begin(transport.indirect == IndirectMode::IrradianceProbes ? "GI irradiance probes" : "GI surface cache",
+                      true);
+                radiance = cache->Resolve(cmd, slot, target, camera, history ? history->jitter : Row{}, transport,
                                           frame.settle, history != nullptr, scene->fullscreen);
             }
             else
@@ -1121,6 +1177,8 @@ namespace Meadow
         Drain();
         r.scene = std::move(replacement);
         r.cache.reset();
+        if (r.clustered)
+            r.clustered->geometry = false;
         r.architecture = {};
         if (std::ranges::any_of(data.models, [](const Model& model) { return model.id >= 200; }))
             r.architecture.Append(data);
@@ -1145,19 +1203,37 @@ namespace Meadow
         r.cache = std::move(cache);
     }
 
+    void Renderer::SetAntialias(Antialias aa)
+    {
+        m_impl->aa = aa;
+        m_impl->explicitAA = true;
+    }
+
+    auto Renderer::LocalLighting() const -> NGIN::Renderer::LightStats
+    {
+        return m_impl->clustered ? m_impl->clustered->bindings.stats : NGIN::Renderer::LightStats{};
+    }
+
     void Renderer::SetLighting(const Lighting& settings)
     {
         auto& r = *m_impl;
+        if (settings.probeRays < 16 || settings.probeRays > 512)
+            throw std::invalid_argument("Expected 16 to 512 rays per irradiance probe");
+        if (settings.indirect == IndirectMode::IrradianceProbes &&
+            (settings.view == LightingView::Patches || settings.view >= LightingView::Reference || settings.repair))
+            throw std::invalid_argument("Patch diagnostics, reference and repair require a surface cache");
         if (!settings.history || settings.history > 96 || !settings.rays || settings.rays > 64 ||
             settings.stillRays > 64 || !settings.bounces || settings.bounces > 4 ||
             !std::has_single_bit(settings.capacity) || settings.capacity < 16384 || settings.capacity > 524288)
             throw std::runtime_error("Invalid surface cache budgets");
         if (settings.view == LightingView::Ambient || settings.trace != r.lighting.trace ||
+            settings.indirect != r.lighting.indirect || settings.repair != r.lighting.repair ||
             (settings.view == LightingView::Reference) != (r.lighting.view == LightingView::Reference) ||
             settings.capacity != r.lighting.capacity || settings.quarterResolution != r.lighting.quarterResolution)
             r.cache.reset();
         if (r.tiles &&
-            (settings.view != r.lighting.view || settings.quarterResolution != r.lighting.quarterResolution ||
+            (settings.view != r.lighting.view || settings.indirect != r.lighting.indirect ||
+             settings.probeRays != r.lighting.probeRays || settings.quarterResolution != r.lighting.quarterResolution ||
              settings.lamps != r.lighting.lamps || settings.emission != r.lighting.emission ||
              settings.sphereEmitters != r.lighting.sphereEmitters || settings.lights != r.lighting.lights ||
              settings.bounces != r.lighting.bounces))
@@ -1282,16 +1358,17 @@ namespace Meadow
         auto pixels =
             temporary.Keep(gpu.CreateBuffer({std::uint64_t(pitch) * height, Memory::Readback, "Meadow readback"}));
         G::Buffer linear{};
-        const unsigned scale = m_impl->scale;
-        const unsigned linearPitch = (width * scale * 8 + 255) & ~255u;
+        const auto rasterWidth = NGIN::Renderer::RenderSize(width, m_impl->aa);
+        const auto rasterHeight = NGIN::Renderer::RenderSize(height, m_impl->aa);
+        const unsigned linearPitch = (rasterWidth * 8 + 255) & ~255u;
         if (!hdr.empty())
-            linear = temporary.Keep(gpu.CreateBuffer({std::uint64_t(linearPitch) * height * scale, Memory::Readback,
+            linear = temporary.Keep(gpu.CreateBuffer({std::uint64_t(linearPitch) * rasterHeight, Memory::Readback,
                                                       "Linear capture"}));
         m_impl->Render(frame, {image, desc, Access::Undefined}, {0, 0, width, height}, Access::CopySource, pixels,
                        pitch, linear, linearPitch);
         Drain();
         if (linear.device)
-            WriteLinear(gpu, linear, width * scale, height * scale, linearPitch, hdr);
+            WriteLinear(gpu, linear, rasterWidth, rasterHeight, linearPitch, hdr);
         Image result{width, height, {}};
         result.rgba.resize(std::size_t(width) * height * 4);
         auto bytes = std::as_writable_bytes(std::span(result.rgba));

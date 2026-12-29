@@ -28,8 +28,10 @@ float Random01(inout uint seed)
 
 // No screen-space fallback for occluded hits. Secondary rays see the same
 // triangle materials behind the viewer as they do in the camera frustum.
-float3 Incident(float3 p,float3 d,inout uint seed)
+float3 Incident(float3 p,float3 d,inout uint seed,out float firstDistance,out float backface)
 {
+    firstDistance=55;
+    backface=0;
     float3 total=0,throughput=1;
 #ifndef PIXEL_REFERENCE
     float3 hitPos=0,hitNormal=0,firstDiffuse=1,firstLight=0;
@@ -49,6 +51,11 @@ float3 Incident(float3 p,float3 d,inout uint seed)
             break;
         }
         Triangle t=triangles[hit];
+        if(bounce==0)
+        {
+            firstDistance=lengthLeft;
+            backface=(dot(t.n,d)>0 && lengthLeft<1.5)?1:0;
+        }
         float3 albedo=float3(t.red,t.green,t.blue);
         if(t.emissive>0)
         {
@@ -114,6 +121,12 @@ float3 Incident(float3 p,float3 d,inout uint seed)
     }
 #endif
     return min(total,12);
+}
+
+float3 Incident(float3 p,float3 d,inout uint seed)
+{
+    float firstDistance,backface;
+    return Incident(p,d,seed,firstDistance,backface);
 }
 
 #ifndef PIXEL_REFERENCE

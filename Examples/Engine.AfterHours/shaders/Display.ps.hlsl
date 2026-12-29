@@ -1,7 +1,7 @@
 Texture2D<float4> hdr:register(t1);
 SamplerState linearClamp:register(s2);
 #include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Color.hlsli"
-#include "AA.hlsli"
+#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Antialias.hlsli"
 float4 main(float4 screen:SV_Position,float2 uv:TEXCOORD0,nointerpolation float aa:TEXCOORD1,
             nointerpolation DisplayVaryings post):SV_Target0
 {

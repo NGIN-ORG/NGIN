@@ -12,8 +12,12 @@ struct Settings
     float4 canopy;      // World XZ origin and column count per side, zero indoors
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
-    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter, 32 local)
+    uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter, 32 local, 64 skip traced direct)
+#ifdef PROBE_FIELD
+    float4 roomOrigin, roomStep, outerOrigin, probeCounts;
+#else
     float4 displacement, oldForward, oldRight, oldUp;
+#endif
 };
 struct Patch
 {
@@ -29,14 +33,7 @@ StructuredBuffer<Settings> settings : register(t0);
 Texture2D<float> depthMap : register(t1);
 Texture2D<float4> normalMap : register(t2);
 
-uint MixBits(uint h)
-{
-    h ^= h>>16;
-    h *= 0x7feb352du;
-    h ^= h>>15;
-    h *= 0x846ca68bu;
-    return h^(h>>16);
-}
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfacePatch.hlsli"
 
 struct SamplePoint
 {
@@ -54,17 +51,6 @@ float OriginBias(SamplePoint s)
 float HitBias(float3 from,float3 dir,float distance)
 {
     return PositionError(from+dir*distance,distance);
-}
-
-uint PatchKey(int3 cell,float3 n,float size,bool crown)
-{
-    // Center a bin on zero. Small normal map changes around a principal
-    // axis should not alternate between four unrelated surface histories.
-    uint3 axis=(uint3)clamp(round(n*1.8)+2,0,4);
-    uint bin=axis.x+5*axis.y+25*axis.z+(crown?128:0);
-    uint hash=MixBits(asuint(cell.x)*73856093u ^ asuint(cell.y)*19349663u ^
-                      asuint(cell.z)*83492791u ^ (bin<<24) ^ asuint(size));
-    return hash|0x80000000u;
 }
 
 uint2 Extent()

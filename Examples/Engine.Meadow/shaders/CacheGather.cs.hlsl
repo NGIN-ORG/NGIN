@@ -83,7 +83,7 @@ void main(uint2 id : SV_DispatchThreadID)
             {
                 // Check both tangent planes. For wide taps, reject a
                 // foreground occluder crossing the screen-space segment.
-                error=max(error,.65*abs(dot(d,v.normal)));
+                error=SurfacePlaneError(d,s.n,v.normal);
                 if(i!=4 && stepSize>=5)
                 {
                     float nearDepth=.045/max(depthMap.Load(int3((pixel+q)/2,0)),1e-8);
@@ -116,7 +116,7 @@ void main(uint2 id : SV_DispatchThreadID)
                     likeness=lerp(1,range/(range+delta*delta),confidence);
                 }
             }
-            float w=likeness*saturate(1-error*3.1)*saturate((dot(s.n,v.normal)-.61)*2.57)*rcp(1+dot(d,d)*lerp(.58,.14,cold));
+            float w=likeness*SurfacePatchWeight(error,dot(s.n,v.normal))*rcp(1+dot(d,d)*lerp(.58,.14,cold));
             if(settings[0].reuse.y)
             {
                 // A just-revealed patch has only a handful of paths. Let

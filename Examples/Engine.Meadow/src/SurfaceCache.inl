@@ -12,7 +12,8 @@ namespace
         Row strengths, jitter, canopy;
         std::array<LocalLight, 4> lights;
         std::array<unsigned, 4> reuse, tuning;
-        Row displacement, oldForward, oldRight, oldUp;
+        // Surface reprojection and fixed probe volumes never run together.
+        std::array<Row, 4> historyOrField;
     };
     static_assert(sizeof(CacheConstants) == 480);
 
@@ -91,15 +92,74 @@ namespace
         return scene;
     }
 
+    // The building volume is fitted once and remains stationary as the
+    // camera moves. Terrain uses a second, coarser volume aligned with its
+    // active ray region. Both use the same twelve rows per vertical slice.
+    struct ProbeAtlas
+    {
+        Storage arena;
+        G::Texture texture;
+        std::array<Row, 4> field{};
+        unsigned columns{1}, layers{1};
+        bool ready{};
+
+        ProbeAtlas(G::Device& gpu, const RayScene& architecture, bool landscape, bool enabled) : arena(gpu)
+        {
+            if (enabled)
+            {
+                const bool room = !architecture.triangles.empty();
+                if (!room && !landscape)
+                    throw std::runtime_error("Probe lighting needs geometry or a landscape");
+                constexpr unsigned height = 16;
+                const unsigned x = room ? 32 : 0, z = room ? 24 : 0, outer = landscape ? 17 : 0;
+                columns = x * z + outer * outer;
+                layers = height;
+                field[3] = {float(x), float(height), float(z), float(outer)};
+                if (room)
+                {
+                    auto lower = architecture.triangles.front().a;
+                    auto upper = lower;
+                    for (const auto& t : architecture.triangles)
+                        for (unsigned i = 0; i < 3; ++i)
+                        {
+                            lower[i] = std::min(lower[i], t.a[i] + std::min({0.f, t.edge1[i], t.edge2[i]}));
+                            upper[i] = std::max(upper[i], t.a[i] + std::max({0.f, t.edge1[i], t.edge2[i]}));
+                        }
+                    for (unsigned i = 0; i < 3; ++i)
+                    {
+                        const float interval = std::max(.05f, (upper[i] - lower[i]) / field[3][i]);
+                        field[0][i] = .5f * (lower[i] + upper[i] - (field[3][i] - 1) * interval);
+                        field[1][i] = interval;
+                    }
+                }
+            }
+            // Direct-only still needs a sampled handle in the resolve
+            // layout. It never dispatches, samples or builds a probe grid.
+            texture = arena.Keep(gpu.CreateTexture({columns, enabled ? 12 * layers : 1u, Format::RGBA32Float,
+                                                     "Irradiance and moments", enabled}));
+        }
+
+        auto Track(std::array<int, 2> cell, float y) -> bool
+        {
+            if (!field[3][3])
+                return false;
+            const Row origin{32.f * cell[0] - 48, 16 * std::floor(y / 16) - 52, 32.f * cell[1] - 48, 8};
+            if (origin == field[2])
+                return false;
+            field[2] = origin;
+            return true;
+        }
+    };
+
     struct CacheScreen
     {
         Storage arena;
         unsigned width, height;
-        G::Texture normal, diffuse, motion, irradiance, scratch, lit;
+        G::Texture normal, diffuse, motion, irradiance{}, scratch{}, lit;
         G::Texture oldNormal{}, oldLight{}, newLight{};
         bool first{true}, motionUsed{};
 
-        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference, unsigned step, bool indoor)
+        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference, unsigned step, bool indoor, bool patches)
             : arena(gpu), width(w), height(h)
         {
             normal = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI normals"}));
@@ -111,14 +171,16 @@ namespace
                 oldLight = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Previous room irradiance"}));
                 newLight = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Current room irradiance"}));
             }
-            // Three stacked float4 planes hold directional RGB until the
-            // full-resolution resolve. Reference pixels already contain RGB.
-            const auto samples = (w + step - 1) / step;
-            const auto planes = 3 * ((h + step - 1) / step);
-            irradiance = arena.Keep(gpu.CreateTexture(
-                {reference ? w : samples, reference ? h : planes, Format::RGBA32Float, "GI irradiance", true}));
-            if (!reference)
+            if (reference)
+                irradiance = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA32Float, "Reference irradiance", true}));
+            else if (patches)
+            {
+                // Three stacked float4 planes hold directional RGB until the full-resolution resolve.
+                const auto samples = (w + step - 1) / step;
+                const auto planes = 3 * ((h + step - 1) / step);
+                irradiance = arena.Keep(gpu.CreateTexture({samples, planes, Format::RGBA32Float, "GI irradiance", true}));
                 scratch = arena.Keep(gpu.CreateTexture({samples, planes, Format::RGBA32Float, "GI filter", true}));
+            }
             lit = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "GI combined light"}));
         }
     };
@@ -130,7 +192,8 @@ namespace
         G::Pipeline stone{}, clear{}, keys{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
         G::Pipeline updateHits{}, directLocal{}, composeLocal{}, repair{};
         Access scratchAccess{Access::Undefined};
-        bool reference{}, regionChanged{}, haveHits{}, indoor{};
+        bool reference{}, regionChanged{}, haveHits{}, indoor{}, patches{}, probes{};
+        std::unique_ptr<ProbeAtlas> atlas;
         G::Buffer owners{}, hits{}, winners{}, proposals{};
         std::array<G::Buffer, 2> history{};
         unsigned capacity{}, frame{}, generation{}, step{};
@@ -146,10 +209,14 @@ namespace
         SurfaceCache(G::Device& device, const Lighting& settings, bool hasRooms)
             : gpu(device), arena(device), capacity(settings.capacity), step(settings.quarterResolution ? 4u : 2u)
         {
-            hardware = settings.trace != TraceMode::Compute && gpu.Info().rayQueries;
+            hardware = NGIN::Renderer::UseRayQueries(settings.trace, gpu.Info().rayQueries);
             reference = settings.view == LightingView::Reference;
-            indoor = hasRooms && !reference;
-            if ((settings.trace == TraceMode::Hardware || reference || settings.repair) && !hardware)
+            probes = !reference && settings.indirect == NGIN::Renderer::IndirectMode::IrradianceProbes;
+            patches = !reference && settings.indirect == NGIN::Renderer::IndirectMode::SurfaceCache;
+            indoor = hasRooms && patches;
+            if (probes && (settings.probeRays < 16 || settings.probeRays > 512))
+                throw std::runtime_error("Probe ray count must be between 16 and 512");
+            if ((reference || settings.repair) && !hardware)
                 throw std::runtime_error("Inline ray queries unavailable on the selected device");
             auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
             auto pipeline = [&](G::PipelineDesc desc)
@@ -196,10 +263,7 @@ namespace
                               .label = "GI surfaces",
                               .depth = G::DepthMode::GreaterEqual,
                               .additionalColors = ReceiverTargets});
-            clear = pipeline({.compute = code("CacheClear.cs"), .bindings = writable, .label = "Clear patch table"});
-            keys = pipeline({.compute = code("CacheKeys.cs"), .bindings = placement, .label = "Index surface patches"});
-            place = pipeline(
-                {.compute = code("CachePlace.cs"), .bindings = placement, .label = "Allocate surface patches"});
+            const auto resolveVertex = patches || reference ? "CacheCompose.vs" : "ProbeCompose.vs";
             if (reference)
             {
                 const std::array referenceInputs{
@@ -208,8 +272,21 @@ namespace
                 estimate = pipeline(
                     {.compute = code("Reference.ray.cs"), .bindings = referenceInputs, .label = "Reference bounce"});
             }
-            else
+            else if (probes)
             {
+                const std::array probeInputs{params, tracing[6], tracing[7],
+                                             BindingLayout{8, BindingType::StorageTexture, 0, 1, Format::RGBA32Float},
+                                             canopy};
+                estimate = pipeline({.compute = code(hardware ? "ProbeField.ray.cs" : "ProbeField.cs"),
+                                     .bindings = probeInputs,
+                                     .label = "Trace irradiance probes"});
+            }
+            else if (patches)
+            {
+                clear = pipeline({.compute = code("CacheClear.cs"), .bindings = writable, .label = "Clear patch table"});
+                keys = pipeline({.compute = code("CacheKeys.cs"), .bindings = placement, .label = "Index surface patches"});
+                place = pipeline(
+                    {.compute = code("CachePlace.cs"), .bindings = placement, .label = "Allocate surface patches"});
                 estimate = pipeline({.compute = code(hardware ? "Bounce.ray.cs" : "Bounce.cs"),
                                      .bindings = tracing,
                                      .label = "Surface bounce"});
@@ -218,6 +295,19 @@ namespace
                                           BindingLayout{5, BindingType::WriteBuffer, hitStride}};
                 updateHits =
                     pipeline({.compute = code("CacheHits.cs"), .bindings = indirect, .label = "Secondary irradiance"});
+                hits = arena.Keep(gpu.CreateBuffer({capacity / 2 * hitStride, Memory::Device, "Secondary irradiance"}));
+                proposals = arena.Keep(gpu.CreateBuffer({capacity * hitStride, Memory::Device, "Bounce candidates"}));
+                winners = arena.Keep(gpu.CreateBuffer({capacity / 2 * 4, Memory::Device, "Bounce owners"}));
+                owners = arena.Keep(gpu.CreateBuffer({capacity * 8, Memory::Device, "Patch keys and winners"}));
+                for (auto& h : history)
+                    h = arena.Keep(gpu.CreateBuffer({capacity * stride, Memory::Device, "SH history"}));
+                gather = pipeline({.compute = code("CacheGather.cs"), .bindings = lookup, .label = "Gather irradiance"});
+                const std::array blur{params, depth, surface, Color, lookup.back()};
+                filter = pipeline({.compute = code("CacheFilter.cs"), .bindings = blur, .label = "Patch filter"});
+                wide = pipeline({.compute = code("CacheWide.cs"), .bindings = blur, .label = "Wide patch filter"});
+            }
+            if (!reference)
+            {
                 // Software traversal also needs the triangle buffer. Hardware
                 // visibility tests use only the acceleration structure.
                 const std::array directInputs{params,
@@ -246,25 +336,15 @@ namespace
                                            BindingLayout{6, BindingType::SampledTexture},
                                            combine[6],
                                            combine[7]};
-                composeLocal = pipeline({.vertex = code("CacheCompose.vs"),
-                                         .fragment = code(indoor ? "RoomLocal.ps" : "CacheComposeLocal.ps"),
+                composeLocal = pipeline({.vertex = code(resolveVertex),
+                                         .fragment = code(indoor ? "RoomLocal.ps" : patches ? "CacheComposeLocal.ps" : "ProbeComposeLocal.ps"),
                                          .bindings = std::span(litInputs).first(indoor ? 9 : 7),
                                          .colorFormat = Format::RGBA16Float,
                                          .label = "Resolve surface and local light",
                                          .additionalColors = extra});
-                hits = arena.Keep(gpu.CreateBuffer({capacity / 2 * hitStride, Memory::Device, "Secondary irradiance"}));
-                proposals = arena.Keep(gpu.CreateBuffer({capacity * hitStride, Memory::Device, "Bounce candidates"}));
-                winners = arena.Keep(gpu.CreateBuffer({capacity / 2 * 4, Memory::Device, "Bounce owners"}));
-                owners = arena.Keep(gpu.CreateBuffer({capacity * 8, Memory::Device, "Patch keys and winners"}));
-                for (auto& h : history)
-                    h = arena.Keep(gpu.CreateBuffer({capacity * stride, Memory::Device, "SH history"}));
             }
-            gather = pipeline({.compute = code("CacheGather.cs"), .bindings = lookup, .label = "Gather irradiance"});
-            const std::array blur{params, depth, surface, Color, lookup.back()};
-            filter = pipeline({.compute = code("CacheFilter.cs"), .bindings = blur, .label = "Patch filter"});
-            wide = pipeline({.compute = code("CacheWide.cs"), .bindings = blur, .label = "Wide patch filter"});
-            compose = pipeline({.vertex = code("CacheCompose.vs"),
-                                .fragment = code(indoor ? "Room.ps" : "CacheCompose.ps"),
+            compose = pipeline({.vertex = code(resolveVertex),
+                                .fragment = code(indoor ? "Room.ps" : patches || reference ? "CacheCompose.ps" : "ProbeCompose.ps"),
                                 .bindings = std::span(combine).first(indoor ? 8 : 6),
                                 .colorFormat = Format::RGBA16Float,
                                 .label = "Resolve surface light",
@@ -283,9 +363,11 @@ namespace
             }
             if (!screen || screen->width != w || screen->height != h)
             {
-                screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step, indoor);
+                screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step, indoor, patches);
                 scratchAccess = Access::Undefined;
             }
+            if (!reference && !patches && !atlas)
+                atlas = std::make_unique<ProbeAtlas>(gpu, architecture, world != nullptr, probes);
             const std::array<int, 2> cell =
                 world ? std::array{int(std::floor(f.eye[0] / 32)), int(std::floor(f.eye[2] / 32))} : std::array{0, 0};
             const bool stress = world && world->size == LandscapeSize::Stress;
@@ -329,6 +411,7 @@ namespace
                 const auto cell = rays->cell;
                 auto data = PrepareRays(architecture, cell, true, false, true, hardware);
                 rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, true, rays.get());
+                regionChanged = true;
             }
             generation = 0;
         }
@@ -386,12 +469,21 @@ namespace
                                   config.view == LightingView::Missing);
             const Row displacement{camera.eye[0] - previous.eye[0], camera.eye[1] - previous.eye[1],
                                    camera.eye[2] - previous.eye[2], float(unsigned(reproject) | (unsigned(retrace) << 1))};
+            // The field only follows lighting and geometry. An indoor pan,
+            // resize, projection change or camera cut leaves its samples alone.
+            const bool shifted = probes && atlas->Track(rays->cell, camera.eye[1]);
+            const bool refresh = probes &&
+                (!atlas->ready || shifted || regionChanged || camera.sun != previous.sun ||
+                 camera.weather[0] != previous.weather[0] || config.lights != prior.lights ||
+                 config.sphereEmitters != prior.sphereEmitters || config.lamps != prior.lamps ||
+                 config.emission != prior.emission || config.bounces != prior.bounces ||
+                 config.probeRays != prior.probeRays);
             const auto oldCamera = previous;
             previous = camera;
             prior = config;
-            const auto paths = still ? config.StillPaths(hardware) : config.rays;
-            const bool reuse = !still && config.ReuseBounces();
-            const bool local =
+            const auto paths = probes ? config.probeRays : still ? config.StillPaths(hardware) : config.rays;
+            const bool reuse = patches && !still && config.ReuseBounces();
+            const bool local = !reference && config.tracedLocal &&
                 (config.view == LightingView::Surface || config.view == LightingView::Direct) &&
                 (config.sphereEmitters ? config.emission : config.lamps) > 0 &&
                 std::ranges::any_of(config.lights,
@@ -414,8 +506,8 @@ namespace
                 {unsigned(!still && config.AdaptivePaths(hardware)), config.history, unsigned(config.adaptiveFilter),
                  unsigned(config.guiding && !reference) | (unsigned(config.adaptiveDetail && !reference) << 1) |
                      (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3) |
-                     (unsigned(step == 4) << 4) | (unsigned(local) << 5)},
-                displacement, oldCamera.forward, oldCamera.right, oldCamera.up};
+                     (unsigned(step == 4) << 4) | (unsigned(local) << 5) | (unsigned(!config.tracedLocal) << 6)},
+                atlas ? atlas->field : std::array{displacement, oldCamera.forward, oldCamera.right, oldCamera.up}};
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -428,15 +520,33 @@ namespace
             Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::ComputeRead));
             Check(cmd.Barrier(s.normal, Access::ColorAttachment, Access::ComputeRead));
             Check(cmd.Barrier(s.diffuse, Access::ColorAttachment, Access::FragmentRead));
-            Check(cmd.Barrier(s.irradiance, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
             const Binding args{uniforms}, depth{target.depth}, normal{s.normal};
+            const auto span = 8 * step;
+            const auto x = (s.width + span - 1) / span, y = (s.height + span - 1) / span;
+            if (atlas)
+            {
+                if (refresh)
+                {
+                    Check(cmd.Barrier(atlas->texture, atlas->ready ? Access::FragmentRead : Access::Undefined,
+                                      Access::ComputeWrite));
+                    Check(cmd.Bind(estimate, std::array{args, Binding{rays->hits}, Binding{rays->trace},
+                                                        Binding{atlas->texture}, Binding{rays->canopy}}));
+                    Check(cmd.Dispatch(atlas->columns, atlas->layers));
+                    Check(cmd.Barrier(atlas->texture, Access::ComputeWrite, Access::FragmentRead));
+                }
+                else if (!atlas->ready)
+                    Check(cmd.Barrier(atlas->texture, Access::Undefined, Access::FragmentRead));
+                atlas->ready = true;
+            }
+            else
+                Check(cmd.Barrier(s.irradiance, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
             if (reference)
             {
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{rays->hits}, Binding{rays->trace},
                                                     Binding{s.irradiance}, Binding{rays->canopy}}));
                 Check(cmd.Dispatch((s.width + 7) / 8, (s.height + 7) / 8));
             }
-            else
+            else if (patches)
             {
                 const auto old = history[frame % 2], next = history[1 - frame % 2];
                 if (!frame)
@@ -451,8 +561,6 @@ namespace
                 Check(cmd.Dispatch(capacity / 64));
                 Check(cmd.Barrier(winners, Access::ComputeWrite, Access::ComputeWrite));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeWrite));
-                const auto span = 8 * step;
-                const auto x = (s.width + span - 1) / span, y = (s.height + span - 1) / span;
                 Check(cmd.Bind(keys, std::array{args, depth, normal, Binding{owners}}));
                 Check(cmd.Dispatch(x, y));
                 Check(cmd.Barrier(owners, Access::ComputeWrite, Access::ComputeWrite));
@@ -487,37 +595,42 @@ namespace
                     Check(cmd.Dispatch(x, y));
                     scratchAccess = Access::ComputeRead;
                 }
-                if (local)
-                {
-                    // The last indirect pass consumed the scratch texture.
-                    // Reuse its first plane for local light until composition.
-                    Check(cmd.Barrier(s.scratch, scratchAccess, Access::ComputeWrite));
-                    const std::array directInputs{
-                        args, depth, normal, Binding{rays->trace}, Binding{s.scratch}, Binding{rays->canopy}, Binding{rays->hits}};
-                    Check(cmd.Bind(directLocal, std::span(directInputs).first(hardware ? 6 : 7)));
-                    Check(cmd.Dispatch(interleave ? (x + 1) / 2 : x, y));
-                    scratchAccess = Access::ComputeWrite;
-                }
-                if (retrace)
-                {
-                    // A previous miss only schedules work. All rays use the
-                    // current full-resolution receiver. The second scratch
-                    // plane is free after the spatial filter.
-                    Check(cmd.Barrier(s.oldLight, Access::FragmentRead, Access::ComputeRead));
-                    Check(cmd.Barrier(s.scratch, scratchAccess, Access::ComputeWrite));
-                    Check(cmd.Bind(repair, std::array{args, depth, normal, Binding{s.oldLight}, Binding{rays->hits},
-                                                      Binding{rays->trace}, Binding{s.scratch}, Binding{rays->canopy}}));
-                    Check(cmd.Dispatch(x, y));
-                    Check(cmd.Barrier(s.oldLight, Access::ComputeRead, Access::FragmentRead));
-                    scratchAccess = Access::ComputeWrite;
-                }
-                if (local || retrace)
-                {
-                    Check(cmd.Barrier(s.scratch, Access::ComputeWrite, Access::FragmentRead));
-                    scratchAccess = Access::FragmentRead;
-                }
             }
-            Check(cmd.Barrier(s.irradiance, Access::ComputeWrite, Access::FragmentRead));
+            if (!atlas)
+                Check(cmd.Barrier(s.irradiance, Access::ComputeWrite, Access::FragmentRead));
+            if (local)
+            {
+                // Reuse the patch filter scratch space. Other modes only
+                // allocate a single plane, on demand for traced lights.
+                if (!s.scratch.device)
+                    s.scratch = s.arena.Keep(gpu.CreateTexture({(s.width + step - 1) / step,
+                                                               (s.height + step - 1) / step, Format::RGBA32Float,
+                                                               "Traced local light", true}));
+                Check(cmd.Barrier(s.scratch, scratchAccess, Access::ComputeWrite));
+                const std::array directInputs{
+                    args, depth, normal, Binding{rays->trace}, Binding{s.scratch}, Binding{rays->canopy}, Binding{rays->hits}};
+                Check(cmd.Bind(directLocal, std::span(directInputs).first(hardware ? 6 : 7)));
+                Check(cmd.Dispatch(interleave ? (x + 1) / 2 : x, y));
+                scratchAccess = Access::ComputeWrite;
+            }
+            if (retrace)
+            {
+                // A previous miss only schedules work. All rays use the
+                // current full-resolution receiver. The second scratch
+                // plane is free after the spatial filter.
+                Check(cmd.Barrier(s.oldLight, Access::FragmentRead, Access::ComputeRead));
+                Check(cmd.Barrier(s.scratch, scratchAccess, Access::ComputeWrite));
+                Check(cmd.Bind(repair, std::array{args, depth, normal, Binding{s.oldLight}, Binding{rays->hits},
+                                                  Binding{rays->trace}, Binding{s.scratch}, Binding{rays->canopy}}));
+                Check(cmd.Dispatch(x, y));
+                Check(cmd.Barrier(s.oldLight, Access::ComputeRead, Access::FragmentRead));
+                scratchAccess = Access::ComputeWrite;
+            }
+            if (local || retrace)
+            {
+                Check(cmd.Barrier(s.scratch, Access::ComputeWrite, Access::FragmentRead));
+                scratchAccess = Access::FragmentRead;
+            }
             Check(cmd.Barrier(s.normal, Access::ComputeRead, Access::FragmentRead));
             Check(cmd.Barrier(target.depth, Access::ComputeRead, Access::FragmentRead));
             Check(cmd.Barrier(uniforms, Access::ComputeRead, Access::VertexRead));
@@ -534,8 +647,9 @@ namespace
             }
             else
                 Check(cmd.BeginRendering(s.lit));
-            std::array inputs{args, depth, normal, Binding{s.diffuse}, Binding{target.hdr}, Binding{s.irradiance},
-                              Binding{s.scratch}, Binding{s.oldLight}, Binding{s.oldNormal}};
+            std::array inputs{args, depth, normal, Binding{s.diffuse}, Binding{target.hdr},
+                              Binding{atlas ? atlas->texture : s.irradiance}, Binding{s.scratch},
+                              Binding{s.oldLight}, Binding{s.oldNormal}};
             const bool useScratch = local || retrace;
             if (!useScratch && indoor)
             {

@@ -1,5 +1,9 @@
 #include "TreeLight.hlsli"
 #include "SurfaceNormals.hlsli"
+#ifdef PROBE_FIELD
+#include "ProbeMap.hlsli"
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
+#endif
 
 Texture2D<float> depthMap : register(t1);
 #include "InteriorOcclusion.hlsli"
@@ -51,6 +55,12 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             nointerpolation float4 sun : TEXCOORD6,
             nointerpolation float4 power : TEXCOORD7,
             nointerpolation float3 origin : TEXCOORD8
+#ifdef PROBE_FIELD
+            ,nointerpolation float4 roomOrigin : TEXCOORD9,
+            nointerpolation float4 roomStep : TEXCOORD10,
+            nointerpolation float4 outerOrigin : TEXCOORD11,
+            nointerpolation float4 probeCounts : TEXCOORD12
+#endif
 #ifdef ROOM_HISTORY
             ,nointerpolation float4 displacement : TEXCOORD9,
             nointerpolation float4 oldF : TEXCOORD10,
@@ -88,14 +98,17 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         // lamp lighting and all indirect transport alone.
         base=max(0,base-visibilityLoss*response.rgb*response.a*power.rgb*forward.a);
     }
+#ifndef PROBE_FIELD
     float4 basis=float4(1,MaterialNormal(normal));
     float3 rejected=0;
     float4 nearby=0;
     float3 sum=0;
     float weight=0;
+#endif
 #ifdef RESOLVE_LOCAL
     float4 lamps=0;
 #endif
+#if !defined(PROBE_FIELD) || defined(RESOLVE_LOCAL)
     int2 last=int2(info.xy)-1;
     int2 plane=int2(0,(last.y>>shift)+1);
     int radius=int(1u<<(shift-1));
@@ -107,7 +120,9 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     {
         int2 h=clamp(center+int2(x,y),int2(0,0),last>>shift);
         int2 q=min((h<<shift)+radius,last);
+#ifndef PROBE_FIELD
         float4 red=irradiance.Load(int3(h,0));
+#endif
         float otherZ=.045/max(depthMap.Load(int3(q,0)),1e-8);
         float4 encoded=normalMap.Load(int3(q,0));
         float3 other=GeometryNormal(encoded);
@@ -128,18 +143,21 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             w*=IsStone(encoded.w)?compatible:0;
         }
         w*=sameDepth;
+#ifndef PROBE_FIELD
         if(info.z==7)
         {
             if(!sameDepth) rejected.x+=1;
             else if(w<.001) rejected.y+=1;
             else if(red.x<0) rejected.z+=1;
         }
+#endif
 #ifdef RESOLVE_LOCAL
         // A narrow reconstruction preserves slivers of light under curtains.
         // A missing indirect patch must not hide a valid local-light sample.
         float2 kernel=saturate(1-(.45/radius)*abs(delta));
         lamps+=local.Load(int3(h,0))*(kernel.x*kernel.y*w);
 #endif
+#ifndef PROBE_FIELD
         w*=red.x>=0;
         w/=1+(.55/(radius*radius))*dot(delta,delta);
         float4 green=irradiance.Load(int3(h+plane,0));
@@ -154,7 +172,25 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             nearby+=float4(clamp(light,0,.12),1)*support;
         }
         weight+=w;
+#endif
     }
+#endif
+#ifdef PROBE_FIELD
+    float3 light=0;
+    [branch] if(info.z!=4)
+    {
+        ProbeMap m=SelectProbes(roomOrigin,roomStep,outerOrigin,probeCounts,!stone && probeCounts.w>0);
+        float3 p=origin+ray*z;
+        if(!stone) p-=z*.5*(dx*info.x*roomOrigin.w-dy*info.y*roomStep.w);
+        float3 shading=MaterialNormal(normal);
+        light=ProbeIrradiance(irradiance,p,shading,m.origin,m.spacing,m.count-1,m.column,true,0);
+        if(IsCrown(normal.w))
+        {
+            float3 back=ProbeIrradiance(irradiance,p,-shading,m.origin,m.spacing,m.count-1,m.column,true,0);
+            light=lerp(light,back*float3(.82,1,.49),.25);
+        }
+    }
+#else
     if(info.z==7) return float4(rejected/9,1);
     float support=weight;
     // Search beyond the original nine taps only on a poorly supported
@@ -220,6 +256,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         light=ReprojectLight(light,n,z,ray,position.xy,info.xy,displacement,oldF,oldR,oldU,confidence);
         saved=float4(light,missing?-z:z);
     }
+#endif
 #endif
     if(info.z==2) return float4(light,1);
     light*=IndirectShare(normal.w);

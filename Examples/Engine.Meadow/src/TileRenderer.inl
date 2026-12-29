@@ -189,6 +189,26 @@ namespace
         float previous{}, delta{};
         bool cull{true};
 
+        static constexpr BindingLayout vertices{1, BindingType::ReadBuffer, sizeof(TileVertex)};
+        static constexpr BindingLayout fades{2, BindingType::ReadBuffer, sizeof(Row)};
+        static constexpr BindingLayout leaves{12, BindingType::SampledTexture};
+        static constexpr std::array shadow{View, vertices, fades, Color, CastBindings[4], LitBindings[5], leaves};
+        static constexpr std::array color{View,
+                                   vertices,
+                                   fades,
+                                   Color,
+                                   CastBindings[4],
+                                   LitBindings[6],
+                                   LitBindings[7],
+                                   LitBindings[8],
+                                   LitBindings[9],
+                                   LitBindings[10],
+                                   LitBindings[11],
+                                   leaves,
+                                   LitBindings[12],
+                                   BindingLayout{15, BindingType::SampledTexture, 0, Surfaces::Count},
+                                   BindingLayout{42, BindingType::ReadBuffer, 4}};
+
         TileRenderer(G::Device& gpu, const std::filesystem::path& kit, StreamSettings config)
             : device(gpu), arena(gpu), settings(config), stream([&] {
                   settings.mesh &= SupportsTileMesh(gpu.Info());
@@ -196,25 +216,6 @@ namespace
               }()),
               masks(stream.Capacity() + 6)
         {
-            constexpr BindingLayout vertices{1, BindingType::ReadBuffer, sizeof(TileVertex)};
-            constexpr BindingLayout fades{2, BindingType::ReadBuffer, sizeof(Row)};
-            constexpr BindingLayout leaves{12, BindingType::SampledTexture};
-            constexpr std::array shadow{View, vertices, fades, Color, CastBindings[4], LitBindings[5], leaves};
-            constexpr std::array color{View,
-                                       vertices,
-                                       fades,
-                                       Color,
-                                       CastBindings[4],
-                                       LitBindings[6],
-                                       LitBindings[7],
-                                       LitBindings[8],
-                                       LitBindings[9],
-                                       LitBindings[10],
-                                       LitBindings[11],
-                                       leaves,
-                                       LitBindings[12],
-                                       BindingLayout{15, BindingType::SampledTexture, 0, Surfaces::Count},
-                                       BindingLayout{42, BindingType::ReadBuffer, 4}};
             auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
             auto pipeline = [&](G::PipelineDesc spec) {
                 Check(SC::ValidatePipeline(spec, gpu.Info().api));
@@ -385,7 +386,8 @@ namespace
             slot.tileMasks.Update(slot.arena, cmd, std::as_bytes(std::span(masks)), sizeof(Row));
         }
 
-        auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, Pass pass) -> std::uint64_t
+        auto Draw(G::CommandRecorder& cmd, const Slot& slot, const Targets& target, Pass pass,
+                  ClusteredPass* local) -> std::uint64_t
         {
             const bool main = pass == Pass::Direct;
             const bool shade = !main && pass != Pass::Mirror;
@@ -433,7 +435,13 @@ namespace
                     const auto pipeline = receivers && main ? (clustered ? meshGI : groundGI)
                                           : history && main ? (clustered ? meshMotion : motion)
                                                             : (clustered ? mesh : direct);
-                    Check(cmd.Bind(pipeline, std::span(resources).first(resources.size() - (clustered ? 0u : 1u))));
+                    if (local)
+                    {
+                        const auto kind = clustered ? ClusteredPass::Surface::MeshTile : ClusteredPass::Surface::Tile;
+                        local->Bind(cmd, kind, history && main, receivers && main, color, resources);
+                    }
+                    else
+                        Check(cmd.Bind(pipeline, std::span(resources).first(resources.size() - (clustered ? 0u : 1u))));
                 }
                 if (main)
                 {
@@ -454,7 +462,7 @@ namespace
                 triangles += page.count / 3;
             }
             if (main || pass == Pass::Near || pass == Pass::Detail)
-                triangles += field.Draw(cmd, slot, target, grass, pass, bool(history), receivers, stats);
+                triangles += field.Draw(cmd, slot, target, grass, pass, bool(history), receivers, stats, local);
             return triangles;
         }
     };

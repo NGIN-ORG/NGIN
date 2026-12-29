@@ -10,6 +10,8 @@
 #include <memory>
 #include <span>
 #include <NGIN/Renderer/Display.hpp>
+#include <NGIN/Renderer/Lighting.hpp>
+#include <NGIN/Renderer/Pipeline.hpp>
 #include <string_view>
 #include <vector>
 
@@ -40,7 +42,8 @@ namespace Meadow
     {
         Native,
         Edge,
-        Morphological
+        Morphological,
+        Shared = 3
     };
 
     struct Weather
@@ -56,6 +59,11 @@ namespace Meadow
         bool traceContact{};
         bool interiorOcclusion{};
         NGIN::Renderer::DisplaySettings display{};
+        NGIN::Renderer::LocalMode localMode{NGIN::Renderer::LocalMode::Traced};
+        unsigned localShadowSize{1024}, localShadowBudget{8};
+        bool softLocalShadows{true};
+        // An empty span uses the built-in fixtures. Nonempty spans replace them.
+        std::span<const NGIN::Scene::Light> localLights{};
     };
 
     struct Frame
@@ -93,6 +101,8 @@ namespace Meadow
         void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings,
                        const Geometry* extra = nullptr);
         void SetLighting(const Lighting&);
+        void SetAntialias(NGIN::Renderer::Antialias);
+        [[nodiscard]] auto LocalLighting() const -> NGIN::Renderer::LightStats;
         void SetLandscape(const NGIN::Scene::Landscape&);
         [[nodiscard]] auto PickTree(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
                                     std::array<double, 3>& position) const -> std::uint64_t;
