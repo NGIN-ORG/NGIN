@@ -1,0 +1,249 @@
+{
+  "milestone": "M8.8.3",
+  "date": "2026-12-29",
+  "revision": "33e742ca0d99abb03252b12f408d4695cd734355",
+  "control": "3ccea29",
+  "os": "Windows x64",
+  "configuration": "Release",
+  "gpu": "NVIDIA GeForce RTX 4080",
+  "driver": "617.42",
+  "api": "D3D12",
+  "limitations": [
+    "Shared PC. Pass times include presentation processing and capture copy. No dedicated performance sign-off.",
+    "Meter EV is estimated from the displayed marker, approximately 0.075 EV per pixel.",
+    "No HDR monitor output. No change to GI."
+  ],
+  "rawFolder": "build/m883",
+  "stills": {
+    "common": "--d3d12 --validation --width 1280 --height 720 --capture build/m883/NAME.ppm",
+    "shots": {
+      "basin": "--world reach --shot lookout --tone agx --ev .55 --contrast 1.08 --saturation 1.05",
+      "chapel": "--demo chapel --shot sanctuary --tone agx --auto-exposure on --bloom .04",
+      "neon": "--demo sponza --shot emission --tone aces2 --auto-exposure on --bloom .05",
+      "false": "--demo sponza --shot arcade --tone agx --auto-exposure on --post-view false-color",
+      "aisle": "--demo sponza --at -10 3.9 1.53 80 -2 --tone agx --auto-exposure on --emission 0 --lamps 0"
+    },
+    "quay": "Engine.Quay --d3d12 --shot bench --tone aces2 --auto-exposure on --ev .6 --bloom .05 --width 1280 --height 720",
+    "comparison": "--demo sponza --shot arcade --tone TONE --ev EV",
+    "chart": "--post-view calibration --tone agx",
+    "spot": "--demo sponza --shot arcade --tone agx --auto-exposure on --post-view histogram --bloom .05",
+    "matchedEV": {
+      "classic": 0,
+      "agx": 0.587,
+      "aces2": 1.36,
+      "neutral": 0.746,
+      "interior": 0
+    }
+  },
+  "sha256": {
+    "docs/journal/m883/classic.png": "6cfb9973e971df08ad0deb534d88e5274e53010c8a18def2ea5c78fb37cc7632",
+    "docs/journal/m883/agx.png": "4ac0789863afe8f504f28006d40bbf227af8c912b3ef3854e6bc17e64f9a4244",
+    "docs/journal/m883/aces2.png": "4cff32b03554dc2b0c9070202138b34439a53c792cae8745cc85f65ded73941e",
+    "docs/journal/m883/neutral.png": "84763c463a16e270a047d12d40ed75cc90891a19a926744d91a36ddfe401d3c2",
+    "docs/journal/m883/chart.png": "2eba0e301dfb7332190ca042eccfd9fde269e0e45d67b175d491c41ba8319931",
+    "docs/journal/m883/spot.png": "a69026bf4c06604c3d812a767b7fa883724040faf4de4c74aed564019982a681",
+    "docs/journal/m883/meter.png": "53f984ca1241bed8b5a82a030f664dcb33c7e8168ea89bf4472530f8630f09f1",
+    "docs/journal/m883/editor.png": "5b31e1fde258ed0ece1b26d63004ead407f387ac3fc7f1e7f400b8b3ba2c70d9",
+    "docs/journal/m883/chapel.png": "d1229c47c6db1639366e24fe1ddf44154baf8d4241363955891493280581d054",
+    "docs/journal/m883/basin.png": "01ec0d790ca88eb8bd44078b19aa0fe6ee21ca9c471dcf1e14d5b276a22737e8",
+    "docs/journal/m883/quay.png": "3a409e86995dfcd7e6153b6c1f3192dfd2c8c1f61ef33f7589bd47d8541a5811",
+    "build/m883/old-classic.ppm": "efa7592c16a0024d7b97c46e97d3b42c74d1f4e3f23241b3be72c522041bdba7",
+    "build/m883/old-interior.ppm": "d1473f533ca42e790516b1c8252aa699f4a0c1d99abfb72eb4a898e7adb059cf",
+    "build/m883/classic.ppm": "efa7592c16a0024d7b97c46e97d3b42c74d1f4e3f23241b3be72c522041bdba7",
+    "build/m883/interior.ppm": "d1473f533ca42e790516b1c8252aa699f4a0c1d99abfb72eb4a898e7adb059cf",
+    "build/m883/after.pfm": "f15a68c6a91da69cae0794105e4473f4573ec0ad3cf3fc1f2e86dc5619522a7e",
+    "build/m883/before.pfm": "f15a68c6a91da69cae0794105e4473f4573ec0ad3cf3fc1f2e86dc5619522a7e",
+    "build/m883/spot.pfm": "f15a68c6a91da69cae0794105e4473f4573ec0ad3cf3fc1f2e86dc5619522a7e",
+    "build/m883/adapt-on.ppm": "be46f19d5ac2969e2b0f9ecd7104e96b86a7a680f1deaa9ba960523901b25cc0",
+    "build/m883/adapt-off.ppm": "6a2a1cf0dd6e48c84a3ec992d9c496e30b5dff20e073e8a3c4fb3903c8e375e5",
+    "build/m883/logs/timing.txt": "f84ddf2b28e3fe9d5ed001164eec37f30a5e66a2a1d988de3cfdb95e9398d5ee",
+    "build/m883/logs/finalapps.txt": "8bb7a04b7aa88c97855c01ee675ff9b2615c10252b56cf1f4f4155358a7a430b",
+    "build/m883/Review/sponza.bin": "45cc530d96f987962d95e6bf1ae4ba09020376e3af80b8ae7b45934d23b67d9b",
+    "build/m883/Review/chapel.bin": "c2c8e28772f47bd5e98ad31e0b9f590a1584414a261e636b8a2b49981df15d85",
+    "build/m883/Review/trees.bin": "cfdaabf8f7a7375722d20c25cd93c29c40dd876c9faab96c5b6267319d885f6d",
+    "build/m883/Review/agx.rgba16f": "b584be3e5e4cbbdd9d31d4b4d9564f8177984b04d81d5d47bc3e7f9a4c4b0852",
+    "build/m883/Review/aces2.rgba16f": "70fee3e2f07cf6842b6f600428f386e2e3fb83b861462b360b22a69f9823faa9",
+    "build/m883/Review/bin/Engine.Meadow.exe": "0209e62174e586f0a4acb81929ea0fbd927dc3405357fda191081dd07b6443f5",
+    "build/m883/Review/bin/Engine.Quay.exe": "ce7a24180dea0970a1c998546d8c07a89b3211d89e6b5a8400db2e955f006050",
+    "build/m883/Review/bin/NGIN.Editor.exe": "42a646de7ab18a5d2526c0b8298a03a92cd5bfcb5d2b5e7125ad46b2c0ac4838",
+    "build/m883/Review/plugins/Meadow.Preview.dll": "2fa7a03d63c6b0cfc501ed40b249ee031c2dae3f655a20b9ee060ff8334f3609"
+  },
+  "calibration": {
+    "d3d12": {
+      "agx": {
+        "middleGreyRGB": "(117, 118, 118)",
+        "maxError": 3,
+        "meanError": 0.22
+      },
+      "aces2": {
+        "middleGreyRGB": "(89, 89, 89)",
+        "maxError": 1,
+        "meanError": 0.173
+      },
+      "neutral": {
+        "middleGreyRGB": "(105, 105, 105)",
+        "maxError": 1,
+        "meanError": 0.196
+      },
+      "classic": {
+        "middleGreyRGB": "(140, 140, 140)",
+        "maxError": 1,
+        "meanError": 0.165
+      },
+      "interior": {
+        "middleGreyRGB": "(140, 140, 140)",
+        "maxError": 1,
+        "meanError": 0.176
+      }
+    },
+    "vulkan": {
+      "agx": {
+        "middleGreyRGB": "(117, 118, 118)",
+        "maxError": 3,
+        "meanError": 0.22
+      },
+      "aces2": {
+        "middleGreyRGB": "(89, 89, 89)",
+        "maxError": 1,
+        "meanError": 0.173
+      },
+      "neutral": {
+        "middleGreyRGB": "(105, 105, 105)",
+        "maxError": 1,
+        "meanError": 0.196
+      },
+      "classic": {
+        "middleGreyRGB": "(140, 140, 140)",
+        "maxError": 1,
+        "meanError": 0.165
+      },
+      "interior": {
+        "middleGreyRGB": "(140, 140, 140)",
+        "maxError": 1,
+        "meanError": 0.176
+      }
+    }
+  },
+  "luma": {
+    "definition": "8-bit integer (77 R + 150 G + 29 B + 128) >> 8, median of displayed image",
+    "uncompensated": {
+      "classic": 40.0,
+      "agx": 36.0,
+      "aces2": 15.0,
+      "neutral": 29.0,
+      "interior": 48.0
+    },
+    "matched": {
+      "classic": 40.0,
+      "agx": 47.0,
+      "aces2": 42.0,
+      "neutral": 41.0,
+      "interior": 48.0
+    }
+  },
+  "motion": {
+    "flags": "--d3d12 --validation --width 640 --height 360 --demo sponza --shot arcade --gi surface --tone agx --auto-exposure on --exposure 4 --max-ev 5 --sequence 120 --turn 110 --post-view histogram --freeze-exposure on|off",
+    "frameIndices": [
+      0,
+      30,
+      60,
+      90,
+      119
+    ],
+    "apng": {
+      "crop": [
+        68,
+        170,
+        235,
+        174
+      ],
+      "frameStride": 4,
+      "fps": 15
+    },
+    "freeze-on": {
+      "current": [
+        1.44,
+        1.44,
+        1.44,
+        1.44,
+        1.44
+      ],
+      "target": [
+        1.44,
+        1.55,
+        2.27,
+        2.72,
+        2.79
+      ]
+    },
+    "freeze-off": {
+      "current": [
+        1.44,
+        1.44,
+        1.7,
+        2.19,
+        2.49
+      ],
+      "target": [
+        1.44,
+        1.55,
+        2.27,
+        2.72,
+        2.79
+      ]
+    }
+  },
+  "performance": {
+    "flags": "--d3d12 --demo sponza --shot arcade --width 2560 --height 1440 --sequence 48 --gpu-timings --capture build/m883/measurement-stream.ppm",
+    "settings": {
+      "classic": "--tone classic",
+      "agx": "--tone agx",
+      "auto": "--tone agx --auto-exposure on",
+      "bloom": "--tone agx --auto-exposure on --bloom .05"
+    },
+    "pass": "Meadow presentation",
+    "samplesPerRun": 48,
+    "runs": [
+      {
+        "name": "classic",
+        "p50Ms": 0.716,
+        "p95Ms": 0.992576
+      },
+      {
+        "name": "agx",
+        "p50Ms": 0.727392,
+        "p95Ms": 0.92208
+      },
+      {
+        "name": "auto",
+        "p50Ms": 0.772576,
+        "p95Ms": 1.10038
+      },
+      {
+        "name": "bloom",
+        "p50Ms": 0.823872,
+        "p95Ms": 1.06186
+      },
+      {
+        "name": "bloom",
+        "p50Ms": 0.815136,
+        "p95Ms": 1.34957
+      },
+      {
+        "name": "auto",
+        "p50Ms": 0.844096,
+        "p95Ms": 1.39152
+      },
+      {
+        "name": "agx",
+        "p50Ms": 0.744448,
+        "p95Ms": 1.18813
+      },
+      {
+        "name": "classic",
+        "p50Ms": 0.72928,
+        "p95Ms": 1.3247
+      }
+    ]
+  }
+}

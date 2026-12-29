@@ -30,6 +30,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.8 · Where the sunlight starts](m88.md) | Can a close shadow stay attached as the camera and blocker move? |
 | [M8.8.1 · Light through the canopy](m881.md) | Why did nearby trees turn black and why did stationary leaves flicker? |
 | [M8.8.2 · Light at a stone edge](m882.md) | Why did the aisle sparkle without lamps, and how much did the chapel settle? |
+| [M8.8.3 · Exposure and colour](m883.md) | How do we compare views fairly and keep the meter stable while walking into shade? |
 
 ## How to keep the record
 
