@@ -44,10 +44,10 @@ hierarchy operations and other actions cannot be included in this batch.
 | Find objects | `scene.list` accepts `mesh` and `parent` filters. `scene.inspect` returns the local, world and parent matrices, inspector values, links and tint. |
 | Inspect dependencies | `assets.list` shows the cooked pack. `assets.uses` finds objects by mesh or texture `id`, including normal and ORM texture references. |
 | Select | `scene.select` takes `id`. Set `extend` to toggle a member, or use ID `"0"` to clear. |
-| Change hierarchy | `scene.create` takes a name and optional parent and mesh IDs. `scene.rename`, `scene.reparent`, `scene.mesh`, `scene.duplicate` and `scene.delete` take explicit target IDs. |
+| Change hierarchy | `scene.create` takes a name and optional parent and mesh IDs. For an unparented mesh supply both `x` and `z` to place it at ground level in the same undo step. An explicit `y` overrides the height. `scene.rename`, `scene.reparent`, `scene.mesh`, `scene.duplicate` and `scene.delete` take explicit target IDs. |
 | Manage prefabs | `scene.prefab.instantiate` takes a source ID and optional workspace project name. Use an instance member ID with `scene.prefab.refresh`, `scene.prefab.revert` or `scene.prefab.unlink`. |
 | Paint a 2D grid | `scene.tiles.paint` takes a mesh and integer `cells` like `[[1,2],[-1,0]]`. `scene.tiles.erase` takes just the cells. |
-| Edit 3D terrain | `scene.landscape.list` returns wind, trees and strokes. `scene.landscape.paint` appends an array of XZ disks. Use `scene.landscape.wind`, `scene.tree.set` and `scene.tree.remove` for wind and planted trees. |
+| Edit 3D terrain | `scene.landscape.list` returns wind, trees, strokes and `capabilities`. Check `paintAndTrees`, `streamHalfExtent` (XZ metres, zero for a local scene), `treeMin`, `treeMaxExclusive` and `treesPer16m`. `scene.landscape.paint` appends an array of XZ disks. Use `scene.landscape.wind`, `scene.tree.set` and `scene.tree.remove` for wind and planted trees. |
 | Edit a track | `scene.camera.list`, `scene.camera.set` and `scene.camera.remove` use the 60 Hz track. Key positions are in metres and angles in radians. Use `timeline.seek` to view a tick. |
 
 Page lists and asset uses with `offset` (starting at 0) and `limit`

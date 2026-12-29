@@ -70,7 +70,9 @@ operations still require an `arguments` object.
 | `assets.status`, `assets.undo`, `assets.redo`, `assets.save`, `assets.bake` | Inspect independent recipe history, save recipes or bake new pack and collision files beside the scene |
 | `scene.edit.preview`, `scene.edit.diff`, `scene.edit.commit`, `scene.edit.cancel` | Inspect the [grouped transform and tint workflow](ngin-editor-commands.md#drive-a-scene-through-the-editor) |
 | `window.list`, `window.dock`, `window.resize`, `view.setCamera` | Discover panel and split identities, then arrange a view |
-| `view.capture`, `view.diagnostics` | Request frame graph inspection and read graph and pass metrics after rendering |
+| `view.capture`, `view.diagnostics` | Capture the cooked graph, or read the current viewport provider and its counters after rendering. |
+| `view.events` | Read grouped messages. Filter with `minimum` of `info`, `warn` or `error` and an optional `subsystem` such as `asset`, `shader`, `job`, `preview` or `graphics`. |
+| `view.report` | With the save grant and a write envelope, export a [local issue report](../../Examples/Engine.Meadow/README.md#frame-times-and-issue-reports). The caller cannot select its path. |
 | `view.weather`, `view.setWeather` | Read or patch [lighting and weather](../../Examples/Engine.Meadow/README.md#river-tarn) in a supporting live preview. Changes require the edit grant. |
 | `view.weather.day`, `view.weather.sunset`, `view.weather.rain` | Apply the same full presets as **Weather** in the F1 palette. Day restores the defaults. |
 | `view.reloadShaders` | Request a rebuild of the lighting shader configured at launch with `--shader-path`. Requires a live watcher and the jobs grant. The native shortcut is Ctrl+Shift+F5. |
@@ -120,7 +122,7 @@ Choosing a lighting mode clears the tile overlay so the next draw shows
 the result. You can inspect LOD or normals and return to overlay 0 without
 losing the selected lighting mode. The choice is transient. Opening a scene
 resets it and leaves the document and undo history unchanged. Rebuild the
-editor and preview modules together for private preview ABI version 6.
+editor and preview modules together for private preview ABI version 7.
 
 Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
 eye position. The general `view.setCamera` command uses the orbit focus.
@@ -130,6 +132,17 @@ culling. A parent can cover an area while finer tiles load (`fallback`)
 or participate in a blend (`transitions`). `residentBytes` describes the
 current tile data. `peakBytes` and cumulative `uploadedBytes` describe
 the lifetime of this streaming context.
+
+For a lit Meadow preview, `view.diagnostics` reports the latest submitted
+geometry draw count, triangles, upload bytes, CPU time in milliseconds,
+resident memory and queued pages. `gpuAge` counts frames since the last
+complete set of GPU timestamps. Each pass has a queue index and a duration
+in microseconds. A null value means unavailable. `gpuUs` sums measured
+lists. The time to rebuild tiles before those lists is included in
+`cpuMs`. `revision` counts changes to the streamed recipe within this
+preview. `editPresentMs` measures acceptance to a successful Present of the
+changed recipe. Use `scene.landscape.list` to discover limits before
+painting. The command remains readable when the provider disables writes.
 
 To try the Windows integration test after staging, run
 `python -I Tools/NGIN.Editor/tests/Basin.py d3d12` from the repository root.

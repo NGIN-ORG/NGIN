@@ -79,13 +79,25 @@ comparison before changing the scene.
 Edit the survey post or either tree in the hierarchy. Use **Add camera key**
 to store the current view at the playhead, replacing a key at that tick.
 **Ctrl+S** saves the authored objects and camera track. Pinning, swapping
-and inspecting a layer leave the document untouched. The generated terrain
-and canopy are procedural. The preview does not apply landscape brush
-strokes to these tiles. **F8** shows the cooked editing meshes alone.
+and inspecting a layer leave the document untouched. **F8** shows the cooked
+editing meshes alone.
 
-The provider selects the streamed world by the document name `Alder Basin`.
-Keep that name when making a working copy. Use `-Scene Meadow` for the
-separate Alder Reach game and its play controls. For exact coordinates,
+Open the terrain layout with **Ctrl+8**. Choose **Raise**, press **B** and
+drag across the hillside. Release to rebuild the affected tiles. Choose
+**Plant**, change the tree to Maple and click the new hill. Undo twice to
+recover the previous view, redo twice and save. Brush centers fit within
+±1536 m on X and ±2560 m on Z. The near ground mesh samples at 1 m.
+A tiny disk between vertices can miss the mesh. Use a radius of at least
+1 m for a visible height change. Manual trees have narrower limits on both
+axes, from −512 m inclusive to 512 m exclusive, eight per 16 m cell.
+The picker tests resting tree geometry. Wind and holes in leaf cards can
+make the displayed edge differ from a pick.
+
+Keep the root annotation `"meadowBasin": true` in a working copy. Add it to
+an older Basin copy before opening with this preview. The file and scene
+names can change freely. Use `-Scene Meadow` for the separate Alder Reach
+game and its play controls. Its fixed terrain disables brush and tree
+writes while preserving existing data. For exact coordinates,
 see the [live commands](ngin-editor-automation.md#inspect-a-streamed-world).
 
 ## Run project tools

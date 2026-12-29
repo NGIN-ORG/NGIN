@@ -5,6 +5,7 @@ import os
 import shutil
 from pathlib import Path
 import runpy
+import re
 import secrets
 import subprocess
 import sys
@@ -183,13 +184,27 @@ with tempfile.TemporaryDirectory(prefix="NGIN Basin ") as folder:
         check(len(data[3]) == w*h*3, "Unexpected PPM")
         return b"".join(data[3][(y*w+w//3)*3:(y*w+2*w//3)*3] for y in range(h//4, h*3//4))
 
+    def render_player():
+        out = scratch / "player.ppm"
+        player = stage / "Engine.Meadow/stage/bin/Engine.Meadow.exe"
+        result = subprocess.run([player, "--"+api, "--scene", source, "--pack", pack, "--world", "reach",
+                                 "--shot", "lookout", "--width", "800", "--height", "450", "--capture", out],
+                                capture_output=True, text=True, timeout=60, cwd=scratch)
+        check(result.returncode == 0, result.stderr)
+        count = re.search(r"logical stems (\d+)", result.stdout)
+        check(count, result.stdout)
+        return int(count.group(1)), out.read_bytes()
+
     after = reopen()
+    planted_count, planted_pixels = render_player()
     if target:
         shutil.copyfile(scratch/"reopened.ppm", Path(target)/"edited.ppm")
     saved["landscape"]["trees"] = []
     saved["landscape"]["strokes"] = []
     source.write_text(json.dumps(saved))
     clean = reopen()
+    clean_count, clean_pixels = render_player()
+    check(planted_count == clean_count + 1 and planted_pixels != clean_pixels, "Saved maple missing in player")
     check(sum(abs(a-b)>8 for a,b in zip(after, clean)) > len(clean)//50, "Reopened provider ignored edits")
     if target:
         shutil.copyfile(scratch/"reopened.ppm", Path(target)/"base.ppm")

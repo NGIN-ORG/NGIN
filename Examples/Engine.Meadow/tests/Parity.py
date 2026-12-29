@@ -48,6 +48,8 @@ with tempfile.TemporaryDirectory(prefix="NGIN Alder ") as folder:
                 time.sleep(0.05)
             caps = client.call("scene.landscape.list")["result"]["capabilities"]
             check(not caps["paintAndTrees"], "Alder Reach advertised unsupported terrain tools")
+            client.write("terrain.toggle", fail=True)
+            client.write("terrain.brush", {"index":5}, fail=True)
             client.write("scene.tree.set", {"id":"42","x":0,"z":0}, fail=True)
             client.write("scene.landscape.paint", {"strokes":[{"x":0,"z":0,"radius":2,"raise":1}]}, fail=True)
             before = client.call("scene.inspect", {"id": "1"})["result"]

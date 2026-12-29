@@ -1,4 +1,5 @@
 #include "ScenePreview.hpp"
+#include <NGIN/Graphics/DiagnosticLog.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -108,6 +109,7 @@ namespace NGIN::Editor
     {
         // The text is borrowed from the module until the next call.
         const auto message = std::string("Lit preview unavailable. ") + reason;
+        Graphics::DiagnosticLog::Current().Record("preview", Log::LogLevel::Error, message);
         Release();
         if (m_strict) throw std::runtime_error(message);
         m_app.Invoke(Action::Preview);

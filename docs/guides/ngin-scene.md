@@ -97,8 +97,11 @@ selection and references.
 member, or returns an empty view if absent. Use `SetAnnotation(key, json)`
 to replace one such member with a single JSON value. An empty view removes
 it. Object fields, `name` and `requires` are reserved. These edits preserve
-the other members and their spelling. Scene loading and rendering never
-depend on annotations.
+the other members and their spelling. For a root member use
+`document.authoring.Annotation(key)`. The generic loader preserves these
+members without interpreting them. A project can use them to select
+behavior, as the [Meadow preview](ngin-editor-workspace.md#explore-alder-basin)
+does with `meadowBasin`.
 
 Run `Scene::Validate(document, &pack)` to check every mesh against a
 validated `Assets::PackView` before creating render resources. A headless

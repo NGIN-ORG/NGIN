@@ -889,6 +889,10 @@ namespace NGIN::Editor
             auto last = Clock::now();
             auto lastPresent = last, jobStarted = last;
             auto lastJob = JobState::Idle;
+            auto lastSource = app.active;
+            auto lastLighting = PreviewLighting{};
+            auto lastQuality = app.previewWeather.quality;
+            auto lastPreview = false;
             UInt64 jobSerial{};
             bool stalled{};
             auto& windows = app.desktop.windows;
@@ -970,14 +974,29 @@ namespace NGIN::Editor
                 else app.Update(input, drawable ? dt : 0.);
                 if (app.quit) break;
                 auto& log = G::DiagnosticLog::Current();
+                if (app.active != lastSource)
+                {
+                    lastSource = app.active;
+                    log.Scene(app.sources[lastSource].files.scene);
+                }
+                if (lastPreview != app.previewLit || lastLighting != app.previewLighting ||
+                    lastQuality != app.previewWeather.quality)
+                {
+                    lastPreview = app.previewLit;
+                    lastLighting = app.previewLighting;
+                    lastQuality = app.previewWeather.quality;
+                    log.Record("preview", Log::LogLevel::Info,
+                        std::format("Lit={} GI={} quality={}", lastPreview, unsigned(lastLighting), lastQuality));
+                }
                 if (app.jobs.serial != jobSerial || app.jobs.state != lastJob)
                 {
                     jobSerial = app.jobs.serial;
                     lastJob = app.jobs.state;
                     jobStarted = now;
                     stalled = false;
+                    constexpr std::string_view states[]{"idle","running","stopping","cancelled","failed","complete"};
                     log.Record("job", lastJob == JobState::Failed ? Log::LogLevel::Error : Log::LogLevel::Info,
-                        std::format("Project job {} state {}", jobSerial, int(lastJob)));
+                        std::format("Job {} {} {}", jobSerial, JobTitle(app.jobs.action), states[int(lastJob)]));
                 }
                 if (!stalled && app.jobs.Running() && now - jobStarted > std::chrono::seconds(30))
                 {
@@ -1003,14 +1022,15 @@ namespace NGIN::Editor
                 }
                 if (options.verifyEdit && frames[0]->presented != before) edits.Sample(app, *frames[0]);
                 if (options.verifyPlay && frames[0]->presented != before) play.Sample(device, *frames[0]);
-                if (frames[0]->presented != before && now - lastPresent < std::chrono::seconds(1))
+                const auto completed = Clock::now();
+                if (frames[0]->presented != before && completed - lastPresent < std::chrono::seconds(1))
                 {
                     const auto eye = app.camera.Origin();
                     const auto dir = app.camera.Direction({0,0,2,2}, Math::Vector2D{1,1});
                     log.Frame({eye.X(), eye.Y(), eye.Z()}, {dir.X(), dir.Y(), dir.Z()}, frames[0]->width, frames[0]->height,
-                              std::chrono::duration<double, std::milli>(now - lastPresent).count());
+                              std::chrono::duration<double, std::milli>(completed - lastPresent).count());
                 }
-                lastPresent = now;
+                lastPresent = completed;
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));
             }
             const auto total = frames[0]->presented;

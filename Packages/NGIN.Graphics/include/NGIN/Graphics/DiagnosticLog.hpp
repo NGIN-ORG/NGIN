@@ -67,6 +67,14 @@ namespace NGIN::Graphics
             m_flags = Safe(flags);
         }
 
+        void Scene(const std::filesystem::path& path)
+        {
+            auto id = FileId(path);
+            std::scoped_lock lock(m_mutex);
+            m_scene = std::move(id);
+            m_frames.clear();
+        }
+
         void Record(std::string_view subsystem, Level level, std::string_view message)
         {
             auto tag = Safe(subsystem), body = Safe(message);

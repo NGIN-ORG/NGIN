@@ -71,7 +71,10 @@ namespace NGIN::Editor
             case A::CaptureGraph: if (app.previewLit || !app.Snapshot().objects.Size()) return "Requires a cooked mesh"; break;
             case A::PassStep: return app.capture.passes.Size() ? "" : "Capture a frame first";
             case A::Freeze: return app.InspectMesh() ? "" : "Select a diagnostic overlay";
-            case A::TerrainMode: case A::MapOrigin: case A::MapCamera: case A::Brush: case A::Radius: case A::Strength:
+            case A::TerrainMode: case A::Brush: case A::Radius: case A::Strength:
+                if (!app.landscapeSupported) return "This preview cannot apply terrain edits";
+                [[fallthrough]];
+            case A::MapOrigin: case A::MapCamera:
             case A::Angle: case A::Wind: case A::AddKey: case A::RemoveKey: case A::Route: case A::Timeline:
                 return app.camera.orthographic ? "Requires a 3D viewport" : "";
             case A::Overlay: case A::Float: case A::DockBack: case A::Tab: case A::Maximize:

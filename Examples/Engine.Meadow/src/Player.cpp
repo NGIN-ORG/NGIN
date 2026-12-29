@@ -1082,6 +1082,8 @@ namespace Meadow
                             if (input.Pressed(Key::I))
                             {
                                 o.lighting.view = LightingView((unsigned(o.lighting.view) + 1) % 5);
+                                G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
+                                    std::format("GI mode {}", unsigned(o.lighting.view)));
                                 o.overlay = 0;
                                 renderer.SetLighting(o.lighting);
                                 constexpr const char* names[]{"Ambient", "Surface GI", "Indirect", "Patches", "Direct"};
@@ -1096,6 +1098,8 @@ namespace Meadow
                             if ((o.stream.chapel || o.lighting.sphereEmitters) && input.Pressed(Key::L))
                             {
                                 o.lighting.emission = o.lighting.emission > 0 ? 0 : 1;
+                                G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
+                                    std::format("Emission {}", o.lighting.emission));
                                 if (o.stream.chapel)
                                     o.lighting.lamps = o.lighting.emission;
                                 renderer.SetLighting(o.lighting);
@@ -1213,14 +1217,15 @@ namespace Meadow
         const auto& objects = options.weather.ravine && !(options.world && options.stream.authored) ? valley : snapshot;
         auto& log = G::DiagnosticLog::Current();
         const auto asset = options.sponza ? directory / "sponza.bin" :
-                           options.stream.chapel ? directory / "chapel.bin" : options.scene;
+                           options.stream.chapel ? directory / "chapel.bin" :
+                           options.world && !options.stream.authored ? directory / "basin.scene.json" : options.scene;
         log.Configure(argv[0], asset, std::format(
-            "{} shot={} gi={} gi-profile={} quality={} shadow={} temporal={} textureMiB={} budgetMiB={} grass={}",
+            "{} shot={} gi={} gi-profile={} quality={} shadow={} temporal={} textureMiB={} budgetMiB={} grass={} authored={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
             options.weather.quality, options.shadow, options.stream.temporal,
-            options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass));
+            options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
         log.Device(gpu->Info());

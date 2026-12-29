@@ -149,6 +149,46 @@ separately from `--film`, `--verify`, `--cold` and the still-only reference.
 See the [original stability tests](../../docs/journal/m86-stability.md)
 and [first-frame and motion comparisons](../../docs/journal/m86-refinements.md).
 
+## Frame times and issue reports
+
+**F3** cycles between a rolling FPS and millisecond label, a graph with
+pass timings and a hidden overlay. Use `--stats compact`, `--stats graph`
+or `--stats off` to start in a particular mode. Only successful Present
+intervals count. The label updates four times a second and resets on
+resize. Benchmarks start with the overlay off. Reference captures and
+replay checks exclude it. CPU submission can include waits. GPU work sums
+the measured lists and can trail the current image. `--no-gpu-timings`
+keeps the CPU and Present information visible without timestamps.
+
+Press **F4** in the interactive player or native editor to save
+`ngin-issue-*.json` in the working directory. To choose another existing
+directory, set `NGIN_REPORT_DIR` before launch. Set `NGIN_REPORT_ON_EXIT=1`
+for automatic export at process exit. Reports include up to 120 recent
+frame intervals, hitch flags over 33.33 ms, camera, size, adapter, driver,
+build and scene file fingerprints, initial settings and grouped diagnostic
+events. The editor records the scene file at open. Save a separate copy of
+your edits to reproduce an unsaved change. The file fingerprints are
+64-bit FNV-1a identifiers. The procedural Basin run identifies the staged
+Basin document. A custom `--scene` uses that file instead.
+
+The recorder keeps 256 event groups and counts consecutive repeats.
+Set `NGIN_LOG_DIR` to an existing directory to enable the optional
+NGIN.Log rotating file sink with a 1 MiB rotation threshold and
+`maxFiles=3`. Use `--validation` for graphics validation messages. Paths
+and likely credential-bearing messages are redacted. Inspect the file
+before sharing it. Nothing is uploaded automatically.
+
+To record frame and queue samples, run the following from the repository
+root with the staged player. The second CSV adds `.gpu.csv` to the trace
+filename. Each row identifies the frame, warm-up flag, queue, submission
+and pass. A missing timestamp is written as `missing`.
+
+```powershell
+& $game --world reach --shot flight --gi surface --d3d12 --width 2560 --height 1440 --gpu-timings --benchmark 10000 --trace build/flight.csv
+python -I Examples/Engine.Meadow/tests/Timings.py --audit build/flight.csv
+python -I Examples/Engine.Meadow/tests/Timings.py d3d12
+```
+
 ## Alder Basin
 
 After [staging on Windows](#run-on-windows), start here. See the
@@ -243,8 +283,11 @@ Rebuild the editor and preview modules together after the private ABI
 change. The [editor guide](../../docs/guides/ngin-editor-workspace.md#explore-alder-basin)
 covers jumping to saved cameras, pinning and swapping a second view.
 The [command guide](../../docs/guides/ngin-editor-automation.md) covers
-automation. The player command loads authored props alongside procedural
-tiles and uses the player's own camera route. Both this view and the
+automation. The player command loads terrain strokes, planted trees and
+authored props alongside procedural tiles and uses the player's own camera
+route. Keep `"meadowBasin": true` at the root of a renamed Basin copy for
+the editor. The player uses `--world reach --scene <file>`. The synthetic
+stress population rejects landscape overrides. Both this view and the
 editor preview omit temporal filtering. The older tree kit still supplies
 the distant crown mask. Terrain, vegetation meshes and grass placement
 are generated locally.

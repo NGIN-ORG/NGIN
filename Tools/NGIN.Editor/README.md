@@ -240,6 +240,7 @@ to start with the terrain layout and ignore saved preferences.
 | Right-click or Shift+F10 over a row or viewport | Show actions for that object, mesh or scene location. Use the arrow keys and Enter to choose one. Esc dismisses the menu. Right-clicking a member preserves the group selection. |
 | Double-click a hierarchy row, mesh or tab | Frame the object, open the Mesh inspector or maximize/restore the panel group. |
 | Hover a control | After 450 ms, show the command, any shortcut and why a disabled control is unavailable. Works in detached panels too. |
+| F4 | Save a [diagnostic report](../../Examples/Engine.Meadow/README.md#frame-times-and-issue-reports) locally. |
 | F8 | Switch between the cooked mesh and lit rendering when a scene preview provider is available. |
 | F, G | Frame the selected mesh or scene, toggle the work grid. |
 | F5, Space, F6 | Start or stop play, pause or resume, pause and advance one tick. |
