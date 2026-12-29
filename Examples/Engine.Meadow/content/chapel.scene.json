@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Woodland chapel",
+  "meadowChapel": true,
+  "landscape": {
+    "camera": [
+      {"tick": 0, "x": 262.55, "y": 70.54, "z": 262.8, "yaw": 0.042, "pitch": 0.135, "fov": 1.08},
+      {"tick": 360, "x": 263.8, "y": 70.42, "z": 258, "yaw": -3.015, "pitch": 0.066, "fov": 1.06}
+    ]
+  },
+  "objects": [],
+  "lights": [
+    {"id": 1, "circuit": 1, "position": [261.55, 70.24, 250.2], "color": [1, 0.371, 0.089], "intensity": 8.8, "radius": 0.32, "range": 6, "shadow": true},
+    {"id": 2, "circuit": 1, "position": [264.45, 70.24, 250.2], "color": [1, 0.371, 0.089], "intensity": 8.8, "radius": 0.32, "range": 6, "shadow": true},
+    {"id": 3, "circuit": 2, "position": [259.5, 71, 258.1], "color": [1, 0.332, 0.068], "intensity": 6, "radius": 0.31, "range": 5, "shadow": true},
+    {"id": 4, "circuit": 2, "position": [266.5, 71, 258.1], "color": [1, 0.332, 0.068], "intensity": 6, "radius": 0.31, "range": 5, "shadow": true}
+  ],
+  "postProcessing": {"tone": "agx", "ev": 0.45}
+}

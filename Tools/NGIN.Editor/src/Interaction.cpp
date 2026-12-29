@@ -341,7 +341,7 @@ namespace NGIN::Editor
             light.position = {float(camera.focus.X()), float(camera.focus.Y()), float(camera.focus.Z())};
             commands.RunNative(*this, command, Scene::SerializeLight(light));
         }
-        else if (item == Door || item == Surface || item == Direct) commands.RunNative(*this, command);
+        else if (item >= Door && item <= SSAA) commands.RunNative(*this, command);
         else if (item >= Switch)
         {
             const auto circuit = unsigned(item) - unsigned(Switch);

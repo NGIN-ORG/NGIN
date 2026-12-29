@@ -360,7 +360,12 @@ namespace NGIN::Editor
                 }
                 y += 32;
             };
-            if (supportsSurfaceGI && previewLit) row({Surface, Direct});
+            if (supportsRendering && previewLit)
+            {
+                if (supportsSurfaceGI || supportsStreamLighting) row({Cache, Probes, Direct});
+                row({NoAA, Spatial, Quality, SSAA});
+            }
+            else if (supportsSurfaceGI && previewLit) row({Surface, Direct});
             if (door) row({Door});
             for (UIntSize i = 0; i < circuits.size(); i += 2)
             {

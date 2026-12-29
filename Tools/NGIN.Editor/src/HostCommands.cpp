@@ -412,6 +412,8 @@ namespace NGIN::Editor
                      app.previewView = PreviewView::Lit;
                      return lightingState(app);
                  }, .disabled=[=](const Controller& app) -> std::string {
+                     if (mode == PreviewLighting::Patches && app.previewRendering.probes)
+                         return "Select the surface cache to inspect patches";
                      if (app.supportsSurfaceGI && mode != PreviewLighting::Surface && mode != PreviewLighting::Direct)
                          return "This preview supports cached GI and direct-only lighting";
                      return lightingDisabled(app);
@@ -422,6 +424,37 @@ namespace NGIN::Editor
         lighting(PreviewLighting::Indirect, "Indirect light only");
         lighting(PreviewLighting::Patches, "Inspect surface patches");
         lighting(PreviewLighting::Direct, "Direct light only");
+        const auto renderDisabled = [](const Controller& app) -> std::string {
+            if (!app.previewLit || !app.supportsRendering) return "Select a compatible lit preview";
+            return app.Playing() ? "Stop play first" : "";
+        };
+        static constexpr std::string_view samples[]{"off", "spatial", "quality", "ssaa"};
+        const auto renderingState = [](const Controller& app) {
+            return std::format(R"({{"indirect":{},"aa":{}}})",
+                               Quote(app.previewRendering.probes ? "probes" : "surface"),
+                               Quote(samples[unsigned(app.previewRendering.aa)]));
+        };
+        add({.id="view.rendering", .label="Inspect rendering choices",
+             .run=[=](Controller& app,const Arguments&) {return renderingState(app);}, .disabled=renderDisabled});
+        for (const bool probes : {false,true})
+            add({.id=probes ? "view.indirect.probes" : "view.indirect.surface",
+                 .label=probes ? "GI / Irradiance probes" : "GI / Surface cache", .access=Access::Edit,
+                 .run=[=](Controller& app,const Arguments&) {
+                     app.previewRendering.probes = probes;
+                     app.previewLighting = PreviewLighting::Surface;
+                     app.previewView = PreviewView::Lit;
+                     return renderingState(app);
+                 }, .disabled=[=](const Controller& app) -> std::string {
+                     if (const auto reason = renderDisabled(app); !reason.empty()) return reason;
+                     return lightingDisabled(app);
+                 }});
+        for (unsigned i = 0; i < std::size(samples); ++i)
+            add({.id="view.aa." + std::string(samples[i]), .label="Antialiasing / " + std::string(samples[i]),
+                 .access=Access::Edit,
+                 .run=[=](Controller& app,const Arguments&) {
+                     app.previewRendering.aa = PreviewSampling(i);
+                     return renderingState(app);
+                 }, .disabled=renderDisabled});
         const auto pinnedDisabled = [=](const Controller& app) -> std::string {
             if (const auto reason = streamDisabled(app); !reason.empty()) return reason;
             return app.pinnedView ? "" : "Pin a view first";

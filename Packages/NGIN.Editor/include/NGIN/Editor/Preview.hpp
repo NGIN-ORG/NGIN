@@ -1,7 +1,7 @@
 #pragma once
 
 #include <NGIN/Graphics/Graphics.hpp>
-#include <NGIN/Scene/PostProcessing.hpp>
+#include <NGIN/Scene/Document.hpp>
 #include <NGIN/World/World.hpp>
 #include <NGIN/Editor/PreviewQuery.hpp>
 #include <cstdint>
@@ -35,11 +35,12 @@ namespace NGIN::Editor
         unsigned postDebug{}; // 0 off, 1 histogram, 2 false color, 3 calibration
         std::span<const Scene::Light> lights{};
         std::span<const Scene::Object> objects{}; // Includes authored transform-only nodes.
+        PreviewRendering rendering{};
     };
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 10;
+        static constexpr std::uint32_t Version = 11;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -63,6 +64,12 @@ namespace NGIN::Editor
         bool supportsPostProcessing{};
         bool supportsSurfaceGI{}; // Switch between indirect bounce and direct-only.
         bool supportsLights{};
+        bool supportsRendering{}; // Independent surface/probe and sampling controls.
+        PreviewRendering defaults{};
+        PreviewWeather weather{};
+        // Only a trusted, already loaded module may select an alternate
+        // immutable provider for its own document. No external library lookup.
+        const PreviewProvider* (*select)(const Scene::Document&){};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Sponza",
+  "meadowSponza": true,
+  "landscape": {
+    "camera": [
+      {"tick": 0, "x": -11.2, "y": 1.6, "z": -1.05, "yaw": 1.623, "pitch": 0.157, "fov": 1.15},
+      {"tick": 360, "x": -9.6, "y": 1.52, "z": 3.96, "yaw": 1.57, "pitch": -0.043, "fov": 1.08},
+      {"tick": 720, "x": -8.7, "y": 5.7, "z": 3.8, "yaw": 1.0472, "pitch": -0.192, "fov": 1.17}
+    ]
+  },
+  "objects": [],
+  "lights": [
+    {"id": 1, "circuit": 1, "position": [-5.8, 1.65, 3.14], "color": [1, 0.21, 0.045], "intensity": 6, "radius": 0.19, "range": 8, "shadow": true},
+    {"id": 2, "circuit": 2, "position": [-4.1, 1.65, 4.91], "color": [0.065, 0.35, 1], "intensity": 6, "radius": 0.19, "range": 8, "shadow": true}
+  ],
+  "postProcessing": {"tone": "agx", "ev": 0.6}
+}

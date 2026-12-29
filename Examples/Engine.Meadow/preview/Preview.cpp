@@ -1,4 +1,6 @@
-#include "../src/Geometry.hpp"
+#include "../src/Architecture.hpp"
+#include "../src/Chapel.hpp"
+#include "../src/Sponza.hpp"
 #include "../src/Renderer.hpp"
 #include "../src/Game.hpp"
 #include "../src/Basin.hpp"
@@ -15,6 +17,8 @@
 namespace
 {
     namespace G = NGIN::Graphics;
+    namespace R = NGIN::Renderer;
+    using Meadow::Interior;
     using namespace NGIN::Editor;
 
     struct Preview
@@ -27,6 +31,9 @@ namespace
         std::array<std::uint64_t, 14> faces{};
         std::uint64_t bytes{};
         PreviewLighting lighting{};
+        Interior interior{};
+        NGIN::World::Snapshot building;
+        bool probes{};
         bool loaded{}, lift{}, jump{};
         std::chrono::steady_clock::time_point lastFrame{};
 
@@ -97,7 +104,24 @@ namespace
                     throw std::runtime_error("Missing trusted preview location");
                 const auto kit = source.module->parent_path().parent_path() / "trees.bin";
                 renderer.SetDisplayDirectory(kit.parent_path());
-                if (source.streamed)
+                if (interior != Interior::None)
+                {
+                    const bool chapel = interior == Interior::Chapel;
+                    auto models = chapel ? Meadow::BuildChapel(kit.parent_path(), .76f)
+                                         : Meadow::LoadSponza(kit.parent_path() / "sponza.bin");
+                    Meadow::PlaceArchitecture(building, models);
+                    if (chapel)
+                    {
+                        Meadow::StreamSettings settings;
+                        settings.chapel = true;
+                        renderer.OpenWorld(kit, settings, &models);
+                    }
+                    else renderer.Load(models);
+                    for (const auto& m : models.models)
+                        bytes += m.vertices.size() * sizeof(Meadow::Vertex) + m.indices.size() * 4 +
+                                 m.albedo.size() + m.normal.size();
+                }
+                else if (source.streamed)
                 {
                     Meadow::StreamSettings settings;
                     settings.size = Meadow::LandscapeSize::Reach;
@@ -117,7 +141,9 @@ namespace
                 }
                 loaded = true;
             }
-            if (source.streamed && source.lighting != lighting)
+            const bool room = interior != Interior::None;
+            renderer.SetAntialias(R::Antialias(source.rendering.aa));
+            if ((room || source.streamed) && (source.lighting != lighting || probes != source.rendering.probes))
             {
                 using View = Meadow::LightingView;
                 Meadow::Lighting settings;
@@ -129,6 +155,8 @@ namespace
                 case PreviewLighting::Patches: settings.view = View::Patches; break;
                 case PreviewLighting::Direct: settings.view = View::Direct; break;
                 }
+                probes = source.rendering.probes;
+                settings.indirect = probes ? R::IndirectMode::IrradianceProbes : R::IndirectMode::SurfaceCache;
                 renderer.SetLighting(settings);
                 lighting = source.lighting;
             }
@@ -138,12 +166,16 @@ namespace
                                 float(source.tanHalfFov),
                                 float(source.seconds),
                                 unsigned(source.view),
-                                source.snapshot,
+                                room ? building : source.snapshot,
                                 source.pack};
             const auto& w = source.weather;
             frame.weather = {w.azimuth, w.elevation, w.intensity, w.cloud, w.fog, w.wetness,
                              w.exposure, w.wind * source.landscape.wind, w.quality};
-            frame.weather.ravine = source.streamed;
+            frame.weather.ravine = room || source.streamed;
+            frame.weather.reflections = !room;
+            frame.weather.localLights = source.lights;
+            frame.weather.localMode = R::LocalMode::Clustered;
+            if (interior == Interior::Sponza) frame.weather.sunMap = Meadow::SunMap::Split;
             auto& display = frame.weather.display;
             display.post = source.postProcessing;
             display.freeze = source.freezeExposure;
@@ -167,12 +199,21 @@ namespace
             {
                 PreviewDiagnostics stats{};
                 stats.frame = serial;
-                stats.provider = source.streamed ? "Alder Basin" : "Alder Reach";
+                stats.provider = room ? (interior == Interior::Sponza ? "Sponza" : "Woodland chapel") :
+                                        (source.streamed ? "Alder Basin" : "Alder Reach");
                 stats.hasGpuTimers = timed;
                 stats.hasDraws = true;
                 stats.draws = renderer.GeometryDraws();
                 if (timed) Collect(stats);
                 stats.cpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+                if (room)
+                {
+                    const auto local = renderer.LocalLighting();
+                    stats.triangles = renderer.TriangleCount() / std::max<std::uint64_t>(1, renderer.ShadowUpdates()[0]);
+                    stats.arenaBytes = bytes + local.atlasBytes + local.maskBytes + renderer.Streaming().resident;
+                    *source.diagnostics = stats;
+                    return;
+                }
                 if (source.streamed)
                 {
                     const auto stream = renderer.Streaming();
@@ -298,6 +339,15 @@ namespace
             Guard([&] { p->renderer.Drain(); });
         delete p;
     }
+    template<Interior Kind>
+    auto CreateInterior(G::Device& device, G::Format format, void*& out) noexcept -> const char*
+    {
+        if (auto error = Create(device, format, out)) return error;
+        static_cast<Preview*>(out)->interior = Kind;
+        return nullptr;
+    }
+
+    auto Select(const NGIN::Scene::Document& document) -> const PreviewProvider*;
 } // namespace
 
 #if defined(_WIN32)
@@ -323,6 +373,37 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         true,
         false,
         true,
-        true};
+        true,
+        false,
+        true,
+        true, {}, {}, Select};
     return &provider;
+}
+
+namespace
+{
+    auto Select(const NGIN::Scene::Document& document) -> const PreviewProvider*
+    {
+        static constexpr auto room = [](bool chapel) {
+            PreviewProvider p{};
+            p.version = PreviewProvider::Version;
+            p.create = chapel ? CreateInterior<Interior::Chapel> : CreateInterior<Interior::Sponza>;
+            p.draw = Draw;
+            p.destroy = Destroy;
+            p.groundHeight = [](float, float, const NGIN::Scene::Landscape&) noexcept { return 0.f; };
+            p.supportsLocalLandscape = false;
+            p.supportsWeather = p.supportsSunViews = p.supportsPostProcessing = true;
+            p.supportsSurfaceGI = p.supportsLights = p.supportsRendering = true;
+            p.weather = {chapel ? 116.f : 78.f, chapel ? 32.f : 69.f, 1, .18f,
+                         chapel ? .58f : 0.f, 0, chapel ? 1.55f : 1.95f};
+            return p;
+        };
+        static constexpr auto chapel = room(true), sponza = room(false);
+        switch (Meadow::InteriorOf(document))
+        {
+        case Interior::Sponza: return &sponza;
+        case Interior::Chapel: return &chapel;
+        default: return NGIN_GetPreviewProvider();
+        }
+    }
 }

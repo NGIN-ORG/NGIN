@@ -7,6 +7,5 @@
 namespace Meadow
 {
     int Player(int argc, char** argv, const std::filesystem::path& directory, const NGIN::World::Snapshot& snapshot,
-               const NGIN::Assets::PackView& pack, const NGIN::Scene::Landscape& landscape,
-               const NGIN::Scene::PostProcessing& post);
+               const NGIN::Assets::PackView& pack, const NGIN::Scene::Document& document);
 }

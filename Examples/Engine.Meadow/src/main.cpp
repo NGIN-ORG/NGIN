@@ -67,7 +67,7 @@ try
         return 0;
     }
 #ifndef MEADOW_REPLAY
-    const auto result = Meadow::Player(argc, argv, directory, snapshot, *pack, doc->landscape, doc->postProcessing);
+    const auto result = Meadow::Player(argc, argv, directory, snapshot, *pack, *doc);
     if (NGIN::Graphics::DiagnosticLog::ExportOnExit())
         if (!NGIN::Graphics::DiagnosticLog::Current().Export()) std::cerr << "Issue report export failed\n";
     return result;

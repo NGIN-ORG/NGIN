@@ -15,6 +15,20 @@ gate and jump over the fallen alder. Watch the window title for the next
 action. The [M6 journal](../../docs/journal/m6.md) shows the route, the
 authoring tools and the first pass at the same lighting.
 
+## Edit the indoor scenes
+
+From a staged Windows build, run
+`./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Sponza -Api d3d12 -LightsPanel -NoBuild`.
+Use `-Scene Chapel` for the other building. Omit `-NoBuild` on first launch.
+The source documents [Sponza](content/sponza.scene.json) and
+[chapel](content/chapel.scene.json) own local lights, keyframes and grading.
+To play an edit, run the staged player with
+`--scene Examples/Engine.Meadow/content/sponza.scene.json` or
+`--scene Examples/Engine.Meadow/content/chapel.scene.json`.
+These start with clustered lights. The `--demo` commands below keep the
+original comparison lighting, emitters and camera presets. Choose one entry
+point. The building meshes are part of the cooked kit.
+
 ## Choose a lighting path
 
 **P** switches between the surface cache and irradiance probes in a live

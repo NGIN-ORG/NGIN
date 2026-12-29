@@ -1,0 +1,86 @@
+"""Exercise the Meadow preview variants through a live Windows command session."""
+import json
+import os
+from pathlib import Path
+import runpy
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+
+
+root = Path(__file__).resolve().parents[3]
+tools = runpy.run_path(root / "Tools/NGIN.Editor/tests/McpTests.py")
+Client, check = tools["Client"], tools["check"]
+editor = root / "build/editor/app/stage/bin/NGIN.Editor.exe"
+provider = root / "build/players/Meadow.Preview/stage/plugins/Meadow.Preview.dll"
+stage = root / "build/players/Engine.Meadow/stage"
+api = sys.argv[1] if len(sys.argv) > 1 else "d3d12"
+check(api in ("d3d12", "vulkan"), "Expected d3d12 or vulkan")
+
+
+def exercise(client, name):
+    def frame(after=0):
+        deadline = time.monotonic() + 30
+        while True:
+            data = client.call("view.diagnostics")["result"]
+            if data["available"] and data["frame"] > after:
+                check(data["provider"] == name and data["triangles"] > 0, data)
+                return data["frame"]
+            check(time.monotonic() < deadline, data)
+            time.sleep(.05)
+
+    frame()
+    client.write("view.gi.direct")
+    check(client.call("view.gi")["result"]["mode"] == "direct", "Missing direct view")
+    for mode, aa in (("probes", "quality"), ("surface", "off"), ("probes", "spatial")):
+        previous = frame()
+        start_change = time.monotonic()
+        client.write("view.indirect." + mode)
+        client.write("view.aa." + aa)
+        state = client.call("view.rendering")["result"]
+        check(state == {"indirect": mode, "aa": aa}, state)
+        check(client.call("view.gi")["result"]["mode"] == "surface", "Stuck in direct view")
+        frame(previous + 1)
+        print(api, name, mode, aa, "command to preview", round(time.monotonic() - start_change, 3), "s")
+    check(not client.state()["result"]["dirty"], "Preview changed the scene")
+    if name != "Alder Basin":
+        def lights():
+            return client.call("scene.lights", {"limit": 100})["result"]["lights"]
+        initial = lights()
+        check(initial and initial[0]["intensity"] > 0, initial)
+        client.write("scene.setLight", {"id": initial[0]["id"], "intensity": 0})
+        check(lights()[0]["intensity"] == 0, "Failed to edit lamp")
+        client.write("scene.undo")
+        check(lights() == initial, "Failed to restore lamp")
+        client.write("scene.setLight", {"id": initial[0]["id"], "intensity": 0})
+        client.write("scene.save")
+    print(api, name, "preview passed")
+
+
+for scene, label in (("sponza", "Sponza"), ("chapel", "Woodland chapel"), ("basin", "Alder Basin")):
+    with tempfile.TemporaryDirectory(prefix="NGIN Rendering ") as folder:
+        scratch = Path(folder)
+        source = scratch / "test.scene.json"
+        source.write_bytes((stage / (scene + ".scene.json")).read_bytes())
+        token = secrets.token_hex(16)
+        host = subprocess.Popen([editor, "--scene", source, "--pack", stage / "content.ngap",
+                                 "--" + api, "--preview-library", provider, "--lights-panel",
+                                 "--commands-live", token, "--allow-edit", "--allow-save"],
+                                cwd=scratch, stdin=subprocess.DEVNULL,
+                                env=dict(os.environ, NGIN_LOG_DIR=folder, NGIN_REPORT_DIR=folder))
+        try:
+            with Client(scratch, "--connect", token, "--allow-edit", "--allow-save") as client:
+                exercise(client, label)
+        finally:
+            if host.poll() is None:
+                host.terminate()
+            host.wait(timeout=10)
+        if scene != "basin":
+            saved = json.loads(source.read_text())
+            check(saved["meadow" + scene.capitalize()] and saved["lights"][0]["intensity"] == 0,
+                  "Save lost the interior selector or lamp edit")
+            subprocess.run([stage / "bin/Engine.Meadow.exe", "--" + api, "--scene", source,
+                            "--width", "640", "--height", "360", "--capture", scratch / "saved.ppm"],
+                           cwd=scratch, check=True, stdout=subprocess.DEVNULL, timeout=90)

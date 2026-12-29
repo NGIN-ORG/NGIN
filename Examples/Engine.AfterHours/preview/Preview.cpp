@@ -22,11 +22,17 @@ namespace
         void Draw(const PreviewFrame& source)
         {
             const auto start = std::chrono::steady_clock::now();
+            const auto mode = source.rendering.probes ? NGIN::Renderer::IndirectMode::IrradianceProbes
+                                                       : NGIN::Renderer::IndirectMode::SurfaceCache;
             if (!renderer)
             {
+                AfterHours::Settings settings;
+                settings.switchable = true;
+                settings.indirect = mode;
                 if (!source.module) throw std::runtime_error("Missing trusted preview location");
-                renderer = std::make_unique<AfterHours::Renderer>(gpu, format, source.module->parent_path().parent_path());
+                renderer = std::make_unique<AfterHours::Renderer>(gpu, format, source.module->parent_path().parent_path(), settings);
             }
+            renderer->SelectIndirect(mode);
             AfterHours::Frame frame;
             for (unsigned i = 0; i < 3; ++i)
             {
@@ -35,6 +41,7 @@ namespace
             }
             frame.tanHalfFov = float(source.tanHalfFov);
             frame.time = float(source.seconds);
+            frame.aa = AfterHours::Antialias(source.rendering.aa);
             frame.lights = source.lights;
             if (source.lighting == PreviewLighting::Direct) frame.rays = 0;
             for (const auto& object : source.objects)
@@ -112,7 +119,7 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         .supportsLocalLandscape = false,
         .supportsPostProcessing = true,
         .supportsSurfaceGI = true,
-        .supportsLights = true
+        .supportsLights = true, .supportsRendering = true, .defaults = {.probes = true}
     };
     return &provider;
 }

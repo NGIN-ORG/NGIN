@@ -48,7 +48,7 @@ namespace NGIN::Editor
         m_app.previewPick = nullptr;
         m_app.supportsWeather = false;
         m_app.supportsPostProcessing = m_app.freezeExposure = false;
-        m_app.supportsLights = m_app.supportsSurfaceGI = false;
+        m_app.supportsRendering = m_app.supportsLights = m_app.supportsSurfaceGI = false;
         m_app.postDebug = 0;
         m_app.supportsStreamLighting = m_app.supportsSunViews = false;
         m_app.previewPlay = nullptr;
@@ -82,6 +82,16 @@ namespace NGIN::Editor
         if (!m_app.previewAvailable)
         {
             Release();
+            if (m_provider->select)
+            {
+                const auto* variant = m_provider->select(m_app.Document().Document());
+                if (!variant || variant->version != PreviewProvider::Version || !variant->create ||
+                    !variant->draw || !variant->destroy || !variant->groundHeight)
+                    throw std::runtime_error("Invalid document preview variant");
+                m_provider = variant;
+            }
+            m_app.previewRendering = m_provider->defaults;
+            m_app.previewWeather = m_provider->weather;
             m_app.groundHeight = m_provider->groundHeight;
             m_app.landscapeSupported = m_provider->supportsLocalLandscape;
             if (m_provider->streamAnnotation &&
@@ -95,10 +105,12 @@ namespace NGIN::Editor
             }
             m_app.supportsSunViews = m_provider->supportsSunViews;
             m_app.supportsPostProcessing = m_provider->supportsPostProcessing;
+            m_app.supportsRendering = m_provider->supportsRendering;
             m_app.supportsLights = m_provider->supportsLights;
             m_app.supportsSurfaceGI = m_provider->supportsSurfaceGI;
             if (m_app.supportsSurfaceGI) m_app.previewLighting = PreviewLighting::Surface;
             m_app.previewAvailable = m_app.previewLit = true;
+            m_app.supportsStreamLighting = m_app.Streaming() && m_provider->supportsStreamLighting;
             const auto& keys = m_app.Document().Document().landscape.camera;
             if (keys.Size()) m_app.Seek(F64(keys[0].tick));
             m_app.Reflow();
@@ -160,13 +172,14 @@ namespace NGIN::Editor
             &m_app.Scene().pack, &m_module, m_app.previewWeather, m_app.Streaming(), pinned,
             {second.X(), second.Y(), second.Z()}, m_app.previewLighting,
             m_app.PostPreview(), m_app.freezeExposure, m_app.postDebug, m_app.LightPreview(),
-            {document.objects.data(), document.objects.Size()}};
+            {document.objects.data(), document.objects.Size()}, m_app.previewRendering};
         if (auto error = m_provider->draw(m_context, frame)) return Failed(error);
         m_app.previewContext = m_context;
         m_app.previewPick = m_provider->pick;
         m_app.previewPlay = m_app.Streaming() ? nullptr : m_provider->play;
         m_app.supportsWeather = m_provider->supportsWeather;
         m_app.supportsPostProcessing = m_provider->supportsPostProcessing;
+        m_app.supportsRendering = m_provider->supportsRendering;
         m_app.supportsLights = m_provider->supportsLights;
         m_app.supportsSurfaceGI = m_provider->supportsSurfaceGI;
         m_app.supportsSunViews = m_provider->supportsSunViews;

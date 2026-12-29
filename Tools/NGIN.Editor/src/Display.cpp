@@ -888,6 +888,8 @@ namespace NGIN::Editor
                 }
             }
 
+            if (options.lightsPanel && !app.commands.Run(app, "inspector.lights"))
+                throw std::runtime_error(app.message);
             if (!options.frames) app.EnableRecovery();
             CommandHost commands(app, options.commands);
             auto last = Clock::now();

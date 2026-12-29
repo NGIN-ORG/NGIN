@@ -13,6 +13,14 @@ namespace NGIN::Editor
     enum class PreviewView : unsigned { Lit, Normals, Materials, Distance, Levels, SunVisibility, SunCascades };
     enum class PreviewLighting : unsigned { Ambient, Surface, Indirect, Patches, Direct };
 
+    enum class PreviewSampling : unsigned { Off, Spatial, Quality, Supersample };
+    struct PreviewRendering
+    {
+        bool probes{};
+        PreviewSampling aa{PreviewSampling::Spatial};
+        bool operator==(const PreviewRendering&) const = default;
+    };
+
     // Transient view settings, in degrees and linear multipliers. Providers
     // opt in explicitly. The scene and its undo history remain unchanged.
     struct PreviewWeather

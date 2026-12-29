@@ -39,6 +39,15 @@ def exercise(client):
         client.write("view.gi." + mode)
         check(client.call("view.gi")["result"]["mode"] == mode, "GI comparison failed")
     client.write("view.gi.patches", fail=True)
+    for gi, aa in (("surface", "quality"), ("probes", "off"), ("surface", "spatial"), ("probes", "spatial")):
+        previous = frame()["frame"]
+        start_change = time.monotonic()
+        client.write("view.indirect." + gi)
+        client.write("view.aa." + aa)
+        state = client.call("view.rendering")["result"]
+        check(state == {"indirect": gi, "aa": aa}, state)
+        frame(previous + 1)
+        print(api, "Workshop", gi, aa, "command to preview", round(time.monotonic() - start_change, 3), "s")
     check(not client.state()["result"]["dirty"], "Preview commands changed the scene")
 
     def lamps():

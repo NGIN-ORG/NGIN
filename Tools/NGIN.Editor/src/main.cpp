@@ -125,9 +125,10 @@ namespace
         }
         else if (commands.grants != Access::Read)
             throw std::runtime_error("Access grants require an explicit command host");
-        if ((options.postPanel || options.lightsPanel) && (options.capture.empty() || flat || options.verify ||
+        if ((options.postPanel || options.lightsPanel) && ((options.postPanel && options.capture.empty()) ||
+            commands.stdio || inspect || flat || options.verify || options.verifyEdit || options.verifyPlay || options.verifyDocking ||
             !options.paletteQuery.empty() || !options.assetPage.empty() || (options.postPanel && options.lightsPanel)))
-            throw std::runtime_error("Choose one inspector for a 3D capture without palette, asset page or verification");
+            throw std::runtime_error("Use --lights-panel in a 3D window or capture, or --post-panel in a 3D capture, without other views");
         if (!options.paletteQuery.empty() && (options.capture.empty() || options.verify))
             throw std::runtime_error("--palette requires --capture without verification");
         if (!options.assetPage.empty() && (options.capture.empty() || options.verify || !options.paletteQuery.empty()))

@@ -1,10 +1,11 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'AfterHours')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'AfterHours', 'Sponza', 'Chapel')] [string] $Scene = '3D',
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
     [switch] $Lightweight,
+    [switch] $LightsPanel,
     [switch] $Verify,
     [switch] $Validation,
     [switch] $AllowSoftware,
@@ -57,7 +58,7 @@ try {
             if ($LASTEXITCODE) { throw 'Cannot build the lit Briar preview. Use -Lightweight for the cooked editing mesh.' }
         }
     }
-    if ($Scene -in 'Meadow', 'Basin', 'AfterHours') {
+    if ($Scene -in 'Meadow', 'Basin', 'AfterHours', 'Sponza', 'Chapel') {
         $demo = if ($Scene -eq 'AfterHours') { 'AfterHours' } else { 'Meadow' }
         $products = Join-Path (Get-Location).Path 'build/players'
         $player = Join-Path $products "Engine.$demo"
@@ -67,6 +68,8 @@ try {
         $document = switch ($Scene) {
             'AfterHours' { 'after-hours' }
             'Basin'      { 'kit/basin' }
+            'Sponza'     { 'sponza' }
+            'Chapel'     { 'chapel' }
             default      { 'kit/alder' }
         }
         $course = Join-Path (Get-Location).Path "Examples/Engine.$demo/content/$document.scene.json"
@@ -88,7 +91,7 @@ try {
         }
         # Verification also exercises the ordinary mesh editor after unloading
         # the provider. Keep Grove as that fallback for a transform-only scene.
-        if (!$Verify -or $Scene -ne 'AfterHours') { $flags += '--open-extra' }
+        if (!$Verify -or $Scene -notin 'AfterHours', 'Sponza', 'Chapel') { $flags += '--open-extra' }
         if (!$Lightweight) {
             $module = if ($IsWindows) { "$demo.Preview.dll" } else { "$demo.Preview.so" }
             $flags += @('--preview-library', (Join-Path $preview "stage/plugins/$module"))
@@ -132,6 +135,7 @@ try {
     }
     if ($Scene -eq '2D') { $flags += '--2d' }
     if ($Validation) { $flags += '--validation' }
+    if ($LightsPanel) { $flags += '--lights-panel' }
     if ($ShaderPath) { $flags += @('--shader-path', (Resolve-Path -LiteralPath $ShaderPath).Path) }
     if ($AllowSoftware) { $flags += '--allow-software' }
     if ($Verify) { $flags += '--verify' }

@@ -30,6 +30,8 @@
     <Source Include="src/Geometry.cpp" />
     <Source Include="src/Renderer.cpp" />
     <Source Include="src/Radiance.cpp" />
+    <Source Include="src/Sponza.cpp" />
+    <Source Include="src/Chapel.cpp" />
     <Source Include="src/Basin.cpp" />
     <Source Include="src/Canopy.cpp" />
     <Source Include="src/TileStream.cpp" />
@@ -38,6 +40,10 @@
     <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />
     <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />
     <File From="../../Packages/NGIN.Renderer.PostProcessing/data/aces2.rgba16f" To="aces2.rgba16f" />
+    <File From="content/chapel.bin" To="chapel.bin" />
+    <File From="content/chapel-NOTICE.txt" To="chapel-NOTICE.txt" />
+    <File From="content/sponza.bin" To="sponza.bin" />
+    <File From="content/sponza-NOTICE.txt" To="sponza-NOTICE.txt" />
     <File From="content/trees.bin" To="trees.bin" />
     <File From="content/sward.bin" To="sward.bin" />
     <File From="content/outcrop.bin" To="outcrop.bin" />

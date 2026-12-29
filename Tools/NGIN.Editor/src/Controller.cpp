@@ -380,6 +380,8 @@ namespace NGIN::Editor
         supportsStreamLighting = supportsSunViews = false;
         landscapeSupported = true;
         previewLighting = {};
+        previewRendering = {};
+        supportsRendering = false;
         streamExtent = {};
         lastLandscapePresentMs = -1;
         lastEditAccepted = {};

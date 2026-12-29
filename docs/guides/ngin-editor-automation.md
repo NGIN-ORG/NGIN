@@ -115,13 +115,25 @@ to save tone mapping, exposure and grading.
 ## Inspect local lights
 
 The [light commands](ngin-editor-commands.md#lights-and-circuits) work
-headlessly and in the native editor. In a lit After Hours preview,
-`view.gi` starts in `surface` mode. Compare `view.gi.direct` with
-`view.gi.surface` using empty arguments. The **Cached GI** control uses
-the provider's diffuse cache. After Hours samples a volume of irradiance
-probes, while Meadow samples a surface cache. This changes the preview only.
-The [live test](../../Tools/NGIN.Editor/tests/AfterHours.py) exercises
-the commands on a temporary copy of the scene.
+headlessly and in the native editor. The following preview commands need
+a lit provider. Use empty arguments, stop play first and grant edit access
+for writes. The [interior and Basin test](../../Tools/NGIN.Editor/tests/Rendering.py)
+and [After Hours test](../../Tools/NGIN.Editor/tests/AfterHours.py) show
+the complete live sequence.
+
+| Command | Effect |
+| --- | --- |
+| `view.rendering` | Read the selected cache and sampling, e.g. `{"indirect":"probes","aa":"spatial"}`. |
+| `view.indirect.surface`, `view.indirect.probes` | Select a cache, return to lit view and show its contribution. |
+| `view.aa.off`, `view.aa.spatial`, `view.aa.quality`, `view.aa.ssaa` | Choose native, native with edge filtering, 150% or 200% rendering. |
+| `view.gi.direct`, `view.gi.surface` | Compare direct light with the selected cache enabled. Read the comparison mode using `view.gi`. |
+
+Sponza, the chapel and After Hours start in `view.gi` mode `surface`.
+That mode uses the selected GI provider, including probes. Use both queries
+to distinguish a direct comparison from the provider that will be restored.
+Basin starts with ambient sky. Only sampling is switchable on the small
+playable Meadow course. All choices reset when opening a document.
+See the [shared rendering guide](ngin-render-pipeline.md) for player controls.
 
 ## Inspect a streamed world
 
@@ -141,15 +153,15 @@ arguments as in the [live test](../../Tools/NGIN.Editor/tests/Basin.py).
 | `view.nextKey` | `{}` | Seek the next authored camera key, wrapping to the first after the last. |
 | `view.overlay` | `{"index":2}` | Select lit (0), LOD (1), blend (2), projected error (3) or normals (4) in Basin. Providers with `supportsSunViews` also offer raw sun visibility (5) and cascades (6). |
 | `view.gi` | `{}` | Read the selected lighting mode, initially `{"mode":"ambient"}`. |
-| `view.gi.surface`, `view.gi.ambient` | `{}` | Compare surface cache lighting with the original ambient sky approximation. |
-| `view.gi.direct`, `view.gi.indirect`, `view.gi.patches` | `{}` | Inspect direct illumination, indirect illumination or cache patches. |
+| `view.gi.surface`, `view.gi.ambient` | `{}` | Compare the selected GI provider with ambient sky. |
+| `view.gi.direct`, `view.gi.indirect`, `view.gi.patches` | `{}` | Inspect direct illumination, indirect illumination or cache patches. Patches require the surface provider. |
 
 In the native editor press **F1** and type **GI** for the same commands.
 Choosing a lighting mode clears the tile overlay so the next draw shows
 the result. You can inspect LOD or normals and return to overlay 0 without
 losing the selected lighting mode. The choice is transient. Opening a scene
 resets it and leaves the document and undo history unchanged. Rebuild the
-editor and preview modules together for private preview ABI version 10.
+editor and preview modules together for private preview ABI version 11.
 
 Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
 eye position. The general `view.setCamera` command uses the orbit focus.

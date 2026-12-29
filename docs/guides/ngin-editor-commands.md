@@ -85,9 +85,11 @@ and that height in metres. With multiple doors pass an explicit object
 ID as a string, such as `{"id":"9001"}`. Save scene edits with Ctrl+S or
 `scene.save`.
 
-With the After Hours live preview, compare **Cached GI** and **Direct
-only** without changing scene history. For a reproducible 3D editor
-capture add `--lights-panel` alongside `--capture`.
+In a compatible lit preview choose **Surface**, **Probes** or **Direct**.
+The second row compares native AA with 150% and 200% rendering. These
+[preview commands](ngin-editor-automation.md#inspect-local-lights) leave
+the scene and undo history unchanged. Pass `--lights-panel` to a 3D window
+or capture, or `-LightsPanel` to `Open-Editor.ps1`.
 
 ## Scene post processing
 

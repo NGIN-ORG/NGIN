@@ -844,7 +844,12 @@ namespace NGIN::Editor
                     else
                     {
                         label = LightLabels[c.id];
-                        active = (item == Surface && app.previewLighting == PreviewLighting::Surface) ||
+                        const bool lit = app.previewLighting == PreviewLighting::Surface;
+                        active = (item == Surface && lit) ||
+                                 (item == Cache && lit && !app.previewRendering.probes) ||
+                                 (item == Probes && lit && app.previewRendering.probes) ||
+                                 (item >= NoAA && item <= SSAA &&
+                                  unsigned(item) - unsigned(NoAA) == unsigned(app.previewRendering.aa)) ||
                                  (item == Direct && app.previewLighting == PreviewLighting::Direct) ||
                                  (light && ((item == Enabled && light->enabled) || (item == Spot && light->spot) ||
                                             (item == Shadow && light->shadow)));

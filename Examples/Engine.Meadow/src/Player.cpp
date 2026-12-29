@@ -1,4 +1,5 @@
 #include "Player.hpp"
+#include "Architecture.hpp"
 #include "FrameProfile.hpp"
 #include "Game.hpp"
 #include "Geometry.hpp"
@@ -77,6 +78,7 @@ namespace Meadow
             unsigned overlay{};
             StreamSettings stream{};
             const Landscape* edits{};
+            std::optional<NGIN::Scene::CameraKey> initial;
             auto Large() const -> bool { return stream.size != LandscapeSize::Sector; }
             auto Duration() const -> unsigned { return world ? 90u : FlightSeconds; }
             auto LimitX() const -> float { return !world ? 127.f : Large() ? 1535.f : 511.f; }
@@ -95,6 +97,7 @@ namespace Meadow
             {
                 if (custom)
                     return {0, x, Floor(x, z) + altitude, z, yaw, pitch, 1.08f};
+                if (initial) return *initial;
                 if (stream.chapel)
                     return ChapelCamera(shot);
                 if (sponza)
@@ -127,14 +130,17 @@ namespace Meadow
         }
 
         auto Parse(int argc, char** argv, const std::filesystem::path& directory,
-                   const NGIN::Scene::PostProcessing& post) -> Options
+                   const NGIN::Scene::Document& doc) -> Options
         {
             Options o;
+            const auto interior = InteriorOf(doc);
+            const bool authoredRoom = interior != Interior::None;
             // Apply demo defaults first so explicit switches always win.
-            for (int i = 1; i + 1 < argc; ++i)
-                if (std::string_view(argv[i]) == "--demo")
+            for (int i = 0; i + 1 < argc; ++i)
+                if ((!i && authoredRoom) || (i && std::string_view(argv[i]) == "--demo"))
                 {
-                    const std::string_view name = argv[i + 1];
+                    const std::string_view name = i ? argv[i + 1] :
+                        (interior == Interior::Sponza ? "sponza" : "chapel");
                     if (o.Demo() || (name != "sponza" && name != "chapel"))
                         throw std::runtime_error("Choose one demo, sponza or chapel");
                     o.sponza = name == "sponza";
@@ -146,7 +152,7 @@ namespace Meadow
                     o.weather.exposure = o.sponza ? 1.95f : 1.55f;
                     o.weather.fog = o.sponza ? 0.f : .58f;
                     o.weather.reflections = false;
-                    if (!o.sponza)
+                    if (!o.sponza && !authoredRoom)
                     {
                         o.lighting.lights = {LocalLight{{261.55f, 70.24f, 250.2f}, 6, {2.8f, 1.04f, .25f}, .32f},
                                              LocalLight{{264.45f, 70.24f, 250.2f}, 6, {2.8f, 1.04f, .25f}, .32f},
@@ -157,10 +163,12 @@ namespace Meadow
             bool overrideBudget{}, overrideDetail{}, overrideTextures{}, overrideGrass{}, overrideShadow{},
                 overrideSun{};
             unsigned explicitBounces{}, explicitPatches{};
-            o.weather.display.post = post;
+            o.weather.display.post = doc.postProcessing;
+            o.weather.localLights = {doc.lights.data(), doc.lights.Size()};
             bool overrideResolution{}, explicitView{};
             std::optional<R::IndirectMode> indirect;
-            R::Pipeline pipeline{.local = R::LocalMode::Traced};
+            R::Pipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
+                                               ? R::LocalMode::Clustered : R::LocalMode::Traced};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
             o.scene = directory / "alder.scene.json";
@@ -318,7 +326,7 @@ namespace Meadow
                 else if (flag == "--scene")
                 {
                     o.scene = next();
-                    o.stream.authored = true;
+                    o.stream.authored = !authoredRoom;
                 }
                 else if (flag == "--pack")
                     (void)next();
@@ -617,6 +625,8 @@ namespace Meadow
             {
                 if (o.stream.authored || (o.custom && !o.shot.empty()))
                     throw std::runtime_error("Choose a demo pose without a scene override");
+                if (authoredRoom && o.shot.empty() && !o.custom && doc.landscape.camera.Size())
+                    o.initial = doc.landscape.camera[0];
                 if (o.shot.empty() && !o.custom)
                     o.shot = o.sponza ? "atrium" : "sanctuary";
                 if (o.EmissionGallery() && !overrideSun)
@@ -1411,9 +1421,10 @@ namespace Meadow
     } // namespace
 
     int Player(int argc, char** argv, const std::filesystem::path& directory, const Snapshot& snapshot,
-               const Pack& pack, const Landscape& landscape, const NGIN::Scene::PostProcessing& post)
+               const Pack& pack, const NGIN::Scene::Document& document)
     {
-        auto options = Parse(argc, argv, directory, post);
+        auto options = Parse(argc, argv, directory, document);
+        const auto& landscape = document.landscape;
         if (options.world && options.stream.authored)
             options.edits = &landscape;
         auto valley = options.weather.ravine && !options.world && !options.sponza ? RavineObjects() : Snapshot{};
@@ -1447,15 +1458,7 @@ namespace Meadow
             auto models = options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
             if (options.EmissionGallery())
                 AddSponzaEmitters(models, options.lighting);
-            for (const auto& model : models.models)
-            {
-                NGIN::World::Instance obj;
-                obj.id = valley.objects.Size() + 1;
-                obj.current = obj.previous = NGIN::Math::AffineMatrix3D{};
-                obj.mesh.value = model.id;
-                obj.tint.channels = {1, 1, 1, 1};
-                valley.objects.PushBack(obj);
-            }
+            PlaceArchitecture(valley, models);
             if (options.sponza)
                 renderer.Load(models);
             else
