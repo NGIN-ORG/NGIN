@@ -878,7 +878,9 @@ namespace Meadow
             if (split)
                 camera.shadow[3] = 8;
             const auto features = unsigned(frame.weather.traceContact) | (unsigned(frame.weather.interiorOcclusion) << 1) |
-                                  (unsigned(frame.weather.interiorTone) << 2);
+                                  (unsigned(frame.weather.interiorTone) << 2) |
+                                  (unsigned((!tiles || tiles->settings.chapel) &&
+                                            lighting.view == LightingView::Surface) << 3);
             camera.effects = {float(sunMap), float(frame.debug), float(frame.weather.spatial), float(features)};
             if ((tiles && tiles->settings.historyView && !frame.settle) || lighting.view >= LightingView::Missing)
                 camera.effects[1] = 7;
@@ -905,7 +907,7 @@ namespace Meadow
             if (lighting.view != LightingView::Ambient && !frame.debug)
             {
                 if (!cache)
-                    cache = std::make_unique<SurfaceCache>(device, lighting);
+                    cache = std::make_unique<SurfaceCache>(device, lighting, !tiles || tiles->settings.chapel);
                 cache->Prepare(architecture, tiles ? &tiles->settings : nullptr, frame, width, height,
                                tiles ? tiles->stream.Landscape() : nullptr);
             }

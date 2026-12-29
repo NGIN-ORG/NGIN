@@ -13,6 +13,7 @@ struct Settings
     Lamp lights[4];
     uint4 reuse;        // secondary slots, stochastic search, reset secondary history, warmup paths
     uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter)
+    float4 displacement, oldForward, oldRight, oldUp;
 };
 struct Patch
 {

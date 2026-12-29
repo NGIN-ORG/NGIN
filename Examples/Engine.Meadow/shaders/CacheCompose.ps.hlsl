@@ -11,6 +11,10 @@ Texture2D<float4> irradiance : register(t5);
 Texture2D<float4> local : register(t6);
 #endif
 
+#ifdef ROOM_HISTORY
+#include "RoomHistory.hlsli"
+#endif
+
 // March at most 14 cm towards the sun. Only nearby blockers that
 // protrude above the receiver count. At a screen edge, or behind the
 // nearest visible surface, retain the world-space visibility.
@@ -46,8 +50,19 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             nointerpolation uint shift : TEXCOORD5,
             nointerpolation float4 sun : TEXCOORD6,
             nointerpolation float4 power : TEXCOORD7,
-            nointerpolation float3 origin : TEXCOORD8) : SV_Target0
+            nointerpolation float3 origin : TEXCOORD8
+#ifdef ROOM_HISTORY
+            ,nointerpolation float4 displacement : TEXCOORD9,
+            nointerpolation float4 oldF : TEXCOORD10,
+            nointerpolation float4 oldR : TEXCOORD11,
+            nointerpolation float3 oldU : TEXCOORD12,
+            out float4 saved : SV_Target1
+#endif
+            ) : SV_Target0
 {
+#ifdef ROOM_HISTORY
+    saved=0;
+#endif
     int2 pixel=int2(position.xy);
     float4 response=albedo.Load(int3(pixel,0));
     float4 forward=direct.Load(int3(pixel,0));
@@ -178,6 +193,13 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     if(stone) fallback=.48*nearby.rgb/max(1,nearby.w);
     float3 light=weight>.001?max(0,sum/max(.001,weight)):fallback;
     if(info.z==4) light=0;
+#ifdef ROOM_HISTORY
+    if(stone && (info.z==1 || info.z==2))
+    {
+        light=ReprojectLight(light,n,z,ray,position.xy,info.xy,displacement,oldF,oldR,oldU,confidence);
+        saved=float4(light,z);
+    }
+#endif
     if(info.z==2) return float4(light,1);
     light*=IndirectShare(normal.w);
     [branch] if(power.w>0 && info.z==1 && stone && z<14)

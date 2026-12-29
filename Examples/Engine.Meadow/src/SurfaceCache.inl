@@ -12,8 +12,9 @@ namespace
         Row strengths, jitter, canopy;
         std::array<LocalLight, 4> lights;
         std::array<unsigned, 4> reuse, tuning;
+        Row displacement, oldForward, oldRight, oldUp;
     };
-    static_assert(sizeof(CacheConstants) == 416);
+    static_assert(sizeof(CacheConstants) == 480);
 
     struct RayRegion
     {
@@ -95,14 +96,21 @@ namespace
         Storage arena;
         unsigned width, height;
         G::Texture normal, diffuse, motion, irradiance, scratch, lit;
+        G::Texture oldNormal{}, oldLight{}, newLight{};
         bool first{true}, motionUsed{};
 
-        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference, unsigned step)
+        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference, unsigned step, bool indoor)
             : arena(gpu), width(w), height(h)
         {
             normal = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI normals"}));
             diffuse = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI reflectance"}));
             motion = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "GI motion"}));
+            if (indoor)
+            {
+                oldNormal = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "Previous GI normals"}));
+                oldLight = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Previous room irradiance"}));
+                newLight = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Current room irradiance"}));
+            }
             // Three stacked float4 planes hold directional RGB until the
             // full-resolution resolve. Reference pixels already contain RGB.
             const auto samples = (w + step - 1) / step;
@@ -122,7 +130,7 @@ namespace
         G::Pipeline stone{}, clear{}, keys{}, place{}, estimate{}, gather{}, filter{}, wide{}, compose{};
         G::Pipeline updateHits{}, directLocal{}, composeLocal{};
         Access scratchAccess{Access::Undefined};
-        bool reference{}, regionChanged{}, haveHits{};
+        bool reference{}, regionChanged{}, haveHits{}, indoor{};
         G::Buffer owners{}, hits{}, winners{}, proposals{};
         std::array<G::Buffer, 2> history{};
         unsigned capacity{}, frame{}, generation{}, step{};
@@ -135,11 +143,12 @@ namespace
         std::shared_ptr<const NGIN::Scene::Landscape> recipe, pendingRecipe;
         Lighting prior{};
 
-        SurfaceCache(G::Device& device, const Lighting& settings)
+        SurfaceCache(G::Device& device, const Lighting& settings, bool hasRooms)
             : gpu(device), arena(device), capacity(settings.capacity), step(settings.quarterResolution ? 4u : 2u)
         {
             hardware = settings.trace != TraceMode::Compute && gpu.Info().rayQueries;
             reference = settings.view == LightingView::Reference;
+            indoor = hasRooms && !reference;
             if ((settings.trace == TraceMode::Hardware || reference) && !hardware)
                 throw std::runtime_error("Inline ray queries unavailable on the selected device");
             auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
@@ -170,12 +179,16 @@ namespace
                                      BindingLayout{10, BindingType::WriteBuffer, hitStride}, canopy};
             const std::array lookup{params, depth, surface, BindingLayout{3, BindingType::ReadBuffer, stride},
                                     BindingLayout{4, BindingType::StorageTexture, 0, 1, Format::RGBA32Float}};
+            const std::array roomTargets{G::ColorTarget{Format::RGBA16Float}};
+            const auto extra = std::span(roomTargets).first(indoor ? 1 : 0);
             const std::array combine{params,
                                      depth,
                                      surface,
                                      Color,
                                      BindingLayout{4, BindingType::SampledTexture},
-                                     BindingLayout{5, BindingType::SampledTexture}};
+                                     BindingLayout{5, BindingType::SampledTexture},
+                                     BindingLayout{7, BindingType::SampledTexture},
+                                     BindingLayout{8, BindingType::SampledTexture}};
             stone = pipeline({.vertex = code("Meadow.vs"),
                               .fragment = code("StoneGI.ps"),
                               .bindings = LitBindings,
@@ -222,12 +235,15 @@ namespace
                                            Color,
                                            combine[4],
                                            combine[5],
-                                           BindingLayout{6, BindingType::SampledTexture}};
+                                           BindingLayout{6, BindingType::SampledTexture},
+                                           combine[6],
+                                           combine[7]};
                 composeLocal = pipeline({.vertex = code("CacheCompose.vs"),
-                                         .fragment = code("CacheComposeLocal.ps"),
-                                         .bindings = litInputs,
+                                         .fragment = code(indoor ? "RoomLocal.ps" : "CacheComposeLocal.ps"),
+                                         .bindings = std::span(litInputs).first(indoor ? 9 : 7),
                                          .colorFormat = Format::RGBA16Float,
-                                         .label = "Resolve surface and local light"});
+                                         .label = "Resolve surface and local light",
+                                         .additionalColors = extra});
                 hits = arena.Keep(gpu.CreateBuffer({capacity / 2 * hitStride, Memory::Device, "Secondary irradiance"}));
                 proposals = arena.Keep(gpu.CreateBuffer({capacity * hitStride, Memory::Device, "Bounce candidates"}));
                 winners = arena.Keep(gpu.CreateBuffer({capacity / 2 * 4, Memory::Device, "Bounce owners"}));
@@ -240,10 +256,11 @@ namespace
             filter = pipeline({.compute = code("CacheFilter.cs"), .bindings = blur, .label = "Patch filter"});
             wide = pipeline({.compute = code("CacheWide.cs"), .bindings = blur, .label = "Wide patch filter"});
             compose = pipeline({.vertex = code("CacheCompose.vs"),
-                                .fragment = code("CacheCompose.ps"),
-                                .bindings = combine,
+                                .fragment = code(indoor ? "Room.ps" : "CacheCompose.ps"),
+                                .bindings = std::span(combine).first(indoor ? 8 : 6),
                                 .colorFormat = Format::RGBA16Float,
-                                .label = "Resolve surface light"});
+                                .label = "Resolve surface light",
+                                .additionalColors = extra});
         }
 
         void Prepare(const RayScene& architecture, const StreamSettings* world, const Frame& f, unsigned w, unsigned h,
@@ -258,7 +275,7 @@ namespace
             }
             if (!screen || screen->width != w || screen->height != h)
             {
-                screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step);
+                screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step, indoor);
                 scratchAccess = Access::Undefined;
             }
             const std::array<int, 2> cell =
@@ -351,6 +368,14 @@ namespace
             jitter[2] = turn > 0 ? std::clamp(.035f / turn, 3.f, 24.f) : 96.f;
             jitter[2] = std::min(jitter[2], float(config.history));
             jitter[3] = float(config.sphereEmitters);
+            // The camera is the only moving transform for architecture.
+            // Door edits, relighting, still captures and cuts clear reuse.
+            const bool reproject = indoor && generation && !still && !turn && !regionChanged &&
+                                   config.adaptiveFilter && config.history >= 8 &&
+                                   (config.view == LightingView::Surface || config.view == LightingView::Indirect);
+            const Row displacement{camera.eye[0] - previous.eye[0], camera.eye[1] - previous.eye[1],
+                                   camera.eye[2] - previous.eye[2], reproject ? 1.f : 0.f};
+            const auto oldCamera = previous;
             previous = camera;
             prior = config;
             const auto paths = still ? config.StillPaths(hardware) : config.rays;
@@ -378,7 +403,8 @@ namespace
                 {unsigned(!still && config.AdaptivePaths(hardware)), config.history, unsigned(config.adaptiveFilter),
                  unsigned(config.guiding && !reference) | (unsigned(config.adaptiveDetail && !reference) << 1) |
                      (unsigned(turn > 0 || regionChanged) << 2) | (unsigned(interleave) << 3) |
-                     (unsigned(step == 4) << 4)}};
+                     (unsigned(step == 4) << 4)},
+                displacement, oldCamera.forward, oldCamera.right, oldCamera.up};
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -468,19 +494,37 @@ namespace
             Check(cmd.Barrier(target.depth, Access::ComputeRead, Access::FragmentRead));
             Check(cmd.Barrier(uniforms, Access::ComputeRead, Access::VertexRead));
             Check(cmd.Barrier(s.lit, s.first ? Access::Undefined : Access::FragmentRead, Access::ColorAttachment));
-            Check(cmd.BeginRendering(s.lit));
-            const std::array inputs{args,
-                                    depth,
-                                    normal,
-                                    Binding{s.diffuse},
-                                    Binding{target.hdr},
-                                    Binding{s.irradiance},
-                                    Binding{s.scratch}};
-            Check(cmd.Bind(local ? composeLocal : compose, std::span(inputs).first(local ? 7 : 6)));
+            if (indoor)
+            {
+                if (s.first)
+                {
+                    Check(cmd.Barrier(s.oldNormal, Access::Undefined, Access::FragmentRead));
+                    Check(cmd.Barrier(s.oldLight, Access::Undefined, Access::FragmentRead));
+                }
+                Check(cmd.Barrier(s.newLight, s.first ? Access::Undefined : Access::FragmentRead, Access::ColorAttachment));
+                Check(cmd.BeginAttachments(std::array{G::ColorAttachment{s.lit}, G::ColorAttachment{s.newLight}}));
+            }
+            else
+                Check(cmd.BeginRendering(s.lit));
+            std::array inputs{args, depth, normal, Binding{s.diffuse}, Binding{target.hdr}, Binding{s.irradiance},
+                              Binding{s.scratch}, Binding{s.oldLight}, Binding{s.oldNormal}};
+            if (!local && indoor)
+            {
+                inputs[6] = Binding{s.oldLight};
+                inputs[7] = Binding{s.oldNormal};
+            }
+            const auto count = (local ? 7 : 6) + (indoor ? 2 : 0);
+            Check(cmd.Bind(local ? composeLocal : compose, std::span(inputs).first(count)));
             Check(cmd.SetIndexBuffer(fullscreen));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
             Check(cmd.EndRendering());
             Check(cmd.Barrier(s.lit, Access::ColorAttachment, Access::FragmentRead));
+            if (indoor)
+            {
+                Check(cmd.Barrier(s.newLight, Access::ColorAttachment, Access::FragmentRead));
+                std::swap(s.oldLight, s.newLight);
+                std::swap(s.oldNormal, s.normal);
+            }
             s.first = false;
             ++frame;
             return s.lit;

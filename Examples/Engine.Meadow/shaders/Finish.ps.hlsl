@@ -25,6 +25,16 @@ float3 FilterEdges(float2 uv, float2 stepSize)
     float nw = Luma(a0), ne = Luma(a1), sw = Luma(a2), se = Luma(a3);
     float lo = min(Luma(c),min(min(nw,ne),min(sw,se)));
     float hi = max(Luma(c),max(max(nw,ne),max(sw,se)));
+    // With high indoor exposure, a step too small for the daylight
+    // threshold can still span several dozen display levels. Integrate
+    // the footprint of thin dark trim only where that contrast is high.
+    if((uint(skyView.effects.w)&8u) && hi<.06)
+    {
+        float contrast=(hi-lo)/(.002+hi);
+        float coverage=smoothstep(.26,.64,contrast);
+        float3 neighbors=.25*(a0+a1+a2+a3);
+        return lerp(c,neighbors,.50*coverage*(1-smoothstep(.03,.06,hi)));
+    }
     if (hi - lo < max(0.028, hi * 0.18)) return c;
     float2 edge = float2(sw + se - nw - ne, nw + sw - ne - se);
     float support = 0.02 + (nw + ne + sw + se) * 0.034;

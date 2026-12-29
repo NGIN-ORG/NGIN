@@ -34,9 +34,21 @@ void main(uint2 id : SV_DispatchThreadID)
         int stepSize=int(clamp(s.size*Extent().y/(s.z*skyView.forwardTan.w*1.35),2,18));
         uint own=FindPatch(s.key);
         float cold=0;
-        if(settings[0].reuse.y && own!=0xffffffffu)
-            cold=1-saturate((cache[own].moments.w-4)/16);
         bool adaptive=settings[0].tuning.z!=0;
+        bool bilateral=adaptive && s.stone && own!=0xffffffffu;
+        float3 luma=float3(.2126,.7152,.0722);
+        float center=0,variance=0,confidence=0;
+        if(own!=0xffffffffu)
+        {
+            Patch origin=cache[own];
+            if(settings[0].reuse.y) cold=1-saturate((origin.moments.w-4)/16);
+            if(bilateral)
+            {
+                center=dot(origin.response.rgb,luma);
+                variance=origin.moments.y/origin.originAge.w;
+                confidence=saturate((origin.originAge.w-2)/6);
+            }
+        }
         // The variance changes continuously. Let it steer temporal weighting,
         // never the discrete neighbor coordinates of a converged patch.
         // Keep the receiver tap. Rotate and stratify the eight surrounding
@@ -60,12 +72,13 @@ void main(uint2 id : SV_DispatchThreadID)
             {
                 uint key=ReadSurface(q).key;
                 if(!key) continue;
-                index=FindPatch(key);
+                if(key!=s.key) index=FindPatch(key);
             }
             if(index==0xffffffffu) continue;
             Patch v=cache[index];
             float3 d=(v.originAge.xyz-s.pos)/s.size;
             float error=abs(dot(d,s.n));
+            float likeness=1;
             if(adaptive)
             {
                 // Check both tangent planes. For wide taps, reject a
@@ -79,12 +92,31 @@ void main(uint2 id : SV_DispatchThreadID)
                 }
                 float4 anchor=float4(1,v.normal);
                 float3 raw=float3(dot(v.r,anchor),dot(v.g,anchor),dot(v.b,anchor));
+                if(s.stone)
+                {
+                    // When a bright path is suppressed, attenuate the
+                    // directional terms too. A DC-only subtraction leaves a
+                    // bright lobe behind when the material normal tilts.
+                    float3 power=min(1,(v.response.rgb+.0005)/max(.0005,raw+.0005));
+                    v.r*=power.r; v.g*=power.g; v.b*=power.b;
+                    raw*=power;
+                }
                 float3 correction=v.response.rgb-raw;
                 v.r.x=max(0,v.r.x+correction.r);
                 v.g.x=max(0,v.g.x+correction.g);
                 v.b.x=max(0,v.b.x+correction.b);
+                if(bilateral && index!=own)
+                {
+                    // Test the difference against uncertainty in both
+                    // means. Relax the range test while filling cold bins.
+                    float y=dot(v.response.rgb,luma);
+                    float epsilon=.003+.18*min(center,y);
+                    float range=epsilon*epsilon+4*(variance+v.moments.y/v.originAge.w);
+                    float delta=y-center;
+                    likeness=lerp(1,range/(range+delta*delta),confidence);
+                }
             }
-            float w=saturate(1-error*3.1)*saturate((dot(s.n,v.normal)-.61)*2.57)*rcp(1+dot(d,d)*lerp(.58,.14,cold));
+            float w=likeness*saturate(1-error*3.1)*saturate((dot(s.n,v.normal)-.61)*2.57)*rcp(1+dot(d,d)*lerp(.58,.14,cold));
             if(settings[0].reuse.y)
             {
                 // A just-revealed patch has only a handful of paths. Let

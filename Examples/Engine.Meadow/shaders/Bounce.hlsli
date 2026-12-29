@@ -130,6 +130,67 @@ Patch History(SamplePoint s)
     return (Patch)0;
 }
 
+// Each chapel lantern encloses a small emissive mesh. Use the existing
+// local light as a directional proposal only. The ray still has to hit
+// real geometry and can be blocked by the frame or the far side of a wall.
+float4 EmitterCone(float3 p,float3 n,uint key,uint frame)
+{
+    uint index=(MixBits(key^0xa511e9b3u)+frame)&3u;
+    Lamp lamp=settings[0].lights[index];
+    float3 delta=lamp.positionRange.xyz-p;
+    float r=lamp.colorRadius.w;
+    float d2=dot(delta,delta);
+    if(lamp.positionRange.w<=0 || r<=0 || d2<=r*r || dot(delta,n)<=-r) return 0;
+    float sin2=r*r/d2;
+    // Solid angle in units of 2 pi. Rationalize 1-cos for distant lights.
+    return float4(delta*rsqrt(d2),sin2/(1+sqrt(saturate(1-sin2))));
+}
+
+// Project a four-neighbour stencil onto the receiver's tangent plane.
+// Only the displayed estimate borrows from other patches. Their raw SH
+// histories remain independent, preventing recursive spatial diffusion.
+float3 PlaneEstimate(SamplePoint s,Patch v,float3 estimate)
+{
+    float3 a=abs(s.n);
+    float3 major=a.x>=max(a.y,a.z)?float3(1,0,0):
+                 a.y>=a.z?float3(0,1,0):float3(0,0,1);
+    float3 slope=major/dot(major,s.n);
+    float3 position=s.pos/s.size;
+    float4 basis=float4(1,v.normal);
+    float age=v.originAge.w;
+    float cold=1-saturate(age*.125);
+    float uncertainty=v.moments.y/age;
+    float3 luma=float3(.2126,.7152,.0722);
+    float center=dot(estimate,luma);
+    float3 sum=estimate;
+    float weight=1;
+    [loop] for(uint j=0;j<4;++j)
+    {
+        float3 axis=(j<2?major.yzx:major.zxy)*((j&1)?1:-1);
+        int3 cell=int3(floor(position+axis-slope*dot(axis,s.n)));
+        uint key=PatchKey(cell,s.n,s.size,false);
+        uint base=Bucket(key);
+        [unroll] for(uint k=0;k<Ways;++k)
+        {
+            if(prior[base+k].key!=key) continue;
+            Patch q=prior[base+k];
+            float3 d=(q.originAge.xyz-v.originAge.xyz)/s.size;
+            float plane=max(abs(dot(d,v.normal)),abs(dot(d,q.normal)));
+            if(q.moments.z>0 || dot(q.normal,v.normal)<.97 || plane>.16 || dot(d,d)>3) break;
+            float3 sampleRGB=max(0,float3(dot(q.r,basis),dot(q.g,basis),dot(q.b,basis)));
+            float y=dot(sampleRGB,luma);
+            float delta=y-center;
+            float scale=.003+.18*min(y,center)+cold*.55*max(y,center);
+            float range=scale*scale+4*(uncertainty+q.moments.y/q.originAge.w);
+            float w=saturate(q.originAge.w*.25)*(1-6*plane)*range/(range+delta*delta);
+            sum+=sampleRGB*w;
+            weight+=w;
+            break;
+        }
+    }
+    return sum/weight;
+}
+
 [numthreads(64,1,1)]
 void main(uint id : SV_DispatchThreadID)
 {
@@ -194,23 +255,45 @@ void main(uint id : SV_DispatchThreadID)
         split+=.2*saturate(amplitude/(old.moments.x+.002));
     }
     float3 across=cross(s.n,axis);
+    float4 cone=0;
+    if(guide && count>=3 && s.stone && !settings[0].jitter.w && settings[0].strengths.y>0)
+        cone=EmitterCone(p,s.n,s.key,frame);
+    uint hemisphere=count-uint(cone.w>0);
+    float second=0;
     [loop] for(uint i=0;i<count;++i)
     {
-        float z=(i+offset)/count;
+        float z=(i+offset)/hemisphere;
         float phi=phase+i*2.399963;
         float pdf=1;
-        if(guide)
+        float3 d;
+        if(i==hemisphere)
         {
-            // Invert the CDF of 25% uniform plus 75% cosine, and remap
-            // the azimuth within each half. PDF relative to a uniform hemisphere.
-            z=(sqrt(.0625+3*z)-.25)/1.5;
-            float u=frac(phi/6.283185);
-            bool bright=u<split;
-            float prob=bright?split:1-split;
-            phi=3.14159265*((bright?u:u-split)/prob+(bright?-.5:.5));
-            pdf=(.25+1.5*z)*(2*prob);
+            d=Direction(cone.xyz,1-cone.w*offset,phi);
+            z=dot(s.n,d);
+            if(z<=0) continue;
+            pdf=(.25+1.5*z)*2*(dot(axis,d)>=0?split:1-split);
         }
-        float3 d=s.n*z+sqrt(saturate(1-z*z))*(axis*cos(phi)+across*sin(phi));
+        else
+        {
+            if(guide)
+            {
+                // Invert the CDF of 25% uniform plus 75% cosine, and remap
+                // the azimuth within each half. PDF relative to a uniform hemisphere.
+                z=(sqrt(.0625+3*z)-.25)/1.5;
+                float u=frac(phi/6.283185);
+                bool bright=u<split;
+                float prob=bright?split:1-split;
+                phi=3.14159265*((bright?u:u-split)/prob+(bright?-.5:.5));
+                pdf=(.25+1.5*z)*(2*prob);
+            }
+            d=s.n*z+sqrt(saturate(1-z*z))*(axis*cos(phi)+across*sin(phi));
+        }
+        // Balance the two strategies conditional on the selected lamp.
+        // Both sample the entire incident term. Their densities must add
+        // inside the cone even when the light itself isn't visible.
+        float density=hemisphere*pdf;
+        if(cone.w>0 && (i==hemisphere || dot(d,cone.xyz)>=1-cone.w))
+            density+=rcp(cone.w);
         // Fold a quarter of the primary samples through the leaf. Keep
         // the fit in receiver coordinates and preserve the path budget.
         bool back=s.crown && ((i+frame+scramble)&3u)==0;
@@ -218,10 +301,15 @@ void main(uint id : SV_DispatchThreadID)
         if(back) light*=float3(.82,1,.49);
         // Anchor the linear directional fit to 2*cos(theta) at the sampled
         // normal. Reusing the fit for adjacent normals remains approximate.
-        float4 basis=float4(guide?z:.5,d)/(count*pdf);
+        float4 basis=float4(guide?z:.5,d)/density;
         value.r+=basis*light.r;
         value.g+=basis*light.g;
         value.b+=basis*light.b;
+        if(s.stone && settings[0].tuning.z)
+        {
+            float y=dot(light,float3(.2126,.7152,.0722))*(basis.x+z/density);
+            second+=y*y;
+        }
     }
     if(proposal.key)
     {
@@ -237,14 +325,19 @@ void main(uint id : SV_DispatchThreadID)
     float4 basisN=float4(1,s.n);
     float3 current=float3(dot(value.r,basisN),dot(value.g,basisN),dot(value.b,basisN));
     float luminance=dot(current,float3(.2126,.7152,.0722));
+    // Seed uncertainty from actual paths. Later frames measure variation
+    // of the frame estimator itself, including changing path allocations.
+    float variance=0;
+    if(count>1) variance=max(0,(count*second-luminance*luminance)/(count-1));
     value.response=float4(current,1);
-    value.moments=float4(luminance,0,0,count ? min(20u,count) : 20u);
+    value.moments=float4(luminance,variance,0,count ? min(20u,count) : 20u);
+    float blend=1;
     if(old.key)
     {
         value.moments.w=min(20,old.moments.w+count);
         float diff=luminance-old.moments.x;
         float rate=rcp(min(24,old.originAge.w+1));
-        float variance=(1-rate)*(old.moments.y+rate*diff*diff);
+        variance=(1-rate)*(old.moments.y+rate*diff*diff);
         value.moments.xy=float2(old.moments.x+rate*diff,variance);
         // Noisy patches benefit from longer integration. Bound isolated
         // bright paths after enough samples establish a local variance.
@@ -274,14 +367,17 @@ void main(uint id : SV_DispatchThreadID)
         // Drop that history on relighting and when a hidden patch returns.
         float4 anchor=float4(1,value.normal);
         float3 estimate=max(0,float3(dot(value.r,anchor),dot(value.g,anchor),dot(value.b,anchor)));
-        float blend=1;
         if(settings[0].tuning.z && !old.moments.z && !(settings[0].tuning.w&4u) && settings[0].jitter.z>=8)
         {
             float confidence=saturate((value.originAge.w-2)/6);
             blend=lerp(1,lerp(.16,.075,saturate(noise*1.6)),confidence);
         }
-        value.response=float4(lerp(old.response.rgb,estimate,blend),noise);
+        value.response=float4(estimate,noise);
     }
+    if(frame && count && s.stone && settings[0].tuning.z && settings[0].jitter.z>=8 &&
+       !(settings[0].tuning.w&4u) && !old.moments.z)
+        value.response.rgb=PlaneEstimate(s,value,value.response.rgb);
+    if(blend<1) value.response.rgb=lerp(old.response.rgb,value.response.rgb,blend);
     cache[id]=value;
 }
 #endif
