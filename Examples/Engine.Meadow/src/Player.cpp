@@ -169,7 +169,7 @@ namespace Meadow
             o.weather.localLights = {doc.lights.data(), doc.lights.Size()};
             bool overrideResolution{}, explicitView{};
             std::optional<R::IndirectMode> indirect;
-            bool explicitDetail{}, explicitDoor{};
+            bool explicitDetail{}, explicitDoor{}, ddgiOptions{};
             R::Pipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
                                                ? R::LocalMode::Clustered : R::LocalMode::Traced};
             StreamSettings preset;
@@ -209,16 +209,36 @@ namespace Meadow
                     pipeline.local = R::ParseLocal(next());
                 else if (flag == "--probe-room")
                     o.probeRoom = next();
+                else if (flag == "--probe-budget" || flag == "--probe-levels" || flag == "--probe-scroll" ||
+                         flag == "--probe-relocate" || flag == "--probe-classify" || flag == "--probe-directional")
+                {
+                    ddgiOptions = true;
+                    if (flag == "--probe-budget")
+                        o.lighting.probeBudget = Number(next(), 1u, 30720u);
+                    else if (flag == "--probe-levels")
+                        o.lighting.probeLevels = Number(next(), 1u, 3u);
+                    else if (flag == "--probe-scroll")
+                        o.lighting.probeScroll = choice("on", "off");
+                    else if (flag == "--probe-relocate")
+                        o.lighting.probeRelocate = choice("on", "off");
+                    else if (flag == "--probe-classify")
+                        o.lighting.probeClassify = choice("on", "off");
+                    else
+                        o.lighting.probeDirectional = choice("on", "off");
+                }
                 else if (flag == "--gi-debug")
                 {
                     const std::string_view value = next();
                     constexpr std::string_view names[]{"off", "probe", "patch", "weight", "strongest", "rejection",
                                                        "backfaces", "validity", "age", "clamp", "segments", "mix", "result",
                                                        "shading-bias", "ignore-validity", "fixed-weight"};
-                    const auto found = std::ranges::find(names, value);
-                    if (found == std::end(names))
+                    constexpr std::string_view fields[]{"levels", "age", "relocation", "visibility", "confidence"};
+                    if (auto it = std::ranges::find(names, value); it != std::end(names))
+                        o.lighting.giDiagnostic = unsigned(it - std::begin(names));
+                    else if (auto field = std::ranges::find(fields, value); field != std::end(fields))
+                        o.lighting.giDiagnostic = 20 + unsigned(field - std::begin(fields));
+                    else
                         throw std::runtime_error("Unknown --gi-debug view");
-                    o.lighting.giDiagnostic = unsigned(found - std::begin(names));
                 }
                 else if (flag == "--hybrid-detail")
                 {
@@ -623,7 +643,7 @@ namespace Meadow
                 }
                 else if (!explicitView)
                     o.lighting.view = LightingView::Surface;
-                if (*indirect == R::IndirectMode::IrradianceProbes &&
+                if ((*indirect == R::IndirectMode::IrradianceProbes || *indirect == R::IndirectMode::DDGI) &&
                     (o.lighting.view == LightingView::Patches || o.lighting.view >= LightingView::Reference || o.lighting.repair))
                     throw std::runtime_error("Patch diagnostics, reference and repair require --indirect surface");
             }
@@ -636,9 +656,20 @@ namespace Meadow
             }
             if (explicitDoor && !o.stream.chapel && o.probeRoom != "divider")
                 throw std::runtime_error("Use --door with --demo chapel or --probe-room divider");
-            if (o.lighting.giDiagnostic && (indirect != R::IndirectMode::Hybrid ||
-                (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect)))
-                throw std::runtime_error("Use --gi-debug with --indirect hybrid in surface or indirect view");
+            if (ddgiOptions && indirect != R::IndirectMode::DDGI)
+                throw std::runtime_error("Cascade probe options require --indirect ddgi");
+            if (indirect == R::IndirectMode::DDGI && !o.sponza)
+                throw std::runtime_error("Use DDGI with Sponza or its diagnostic rooms");
+            if (auto& debug = o.lighting.giDiagnostic; debug)
+            {
+                if (indirect == R::IndirectMode::DDGI && debug == 8)
+                    debug = 21;
+                const auto required = debug >= 20 ? R::IndirectMode::DDGI : R::IndirectMode::Hybrid;
+                if (indirect != required ||
+                    (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect))
+                    throw std::runtime_error("Choose a --gi-debug view supported by this indirect method");
+                o.lighting.view = LightingView::Indirect;
+            }
             if (o.lighting.probeDensity != 1 && (!o.Demo() || (indirect != R::IndirectMode::Hybrid &&
                                                             indirect != R::IndirectMode::IrradianceProbes)))
                 throw std::runtime_error("--probe-density 2 requires indoor probes or hybrid GI");
@@ -685,8 +716,11 @@ namespace Meadow
             if ((o.drops || o.reverse || o.laps > 1) &&
                 (!o.world || !o.benchmark || o.shot != "flight" || o.laps > o.benchmark))
                 throw std::runtime_error("Use route changes with --world, --shot flight and --benchmark");
-            if (!o.trace.empty() && !o.benchmark)
-                throw std::runtime_error("Use --trace with --benchmark");
+            if (!o.trace.empty() && !o.benchmark && !(o.sequence && o.timings))
+                throw std::runtime_error("Use --trace with --benchmark or --sequence and --gpu-timings");
+            if (!o.trace.empty() && o.sequence &&
+                std::filesystem::weakly_canonical(o.capture) == std::filesystem::weakly_canonical(o.trace.string() + ".gpu.csv"))
+                throw std::runtime_error("Use separate GPU trace and capture paths");
             if (o.timings && o.disableTimings)
                 throw std::runtime_error("Choose --gpu-timings or --no-gpu-timings");
             if (o.world)
@@ -733,7 +767,7 @@ namespace Meadow
             if (o.filmRate && (o.capture.empty() || o.shot != "flight" || o.verify || o.progress != 0))
                 throw std::runtime_error(
                     "Use --film FPS with --shot flight and --capture, without verification or progress");
-            if (o.switchEmission && !o.stream.chapel && !o.EmissionGallery())
+            if (o.switchEmission && !o.stream.chapel && !o.EmissionGallery() && o.probeRoom.empty())
                 throw std::runtime_error("Use --switch-emission with chapel or Sponza's emission or shadows shot");
             if (o.weather.traceContact && o.lighting.view != LightingView::Surface &&
                 o.lighting.view != LightingView::Direct)
@@ -1084,8 +1118,9 @@ namespace Meadow
         {
             P::Window::UseMonitorScale();
             std::string title =
-                o.lighting.sphereEmitters ? "Sponza  |  WASD move   RMB look   I lighting   L emission   R reset"
-                : o.sponza                ? "Sponza  |  WASD move   RMB look   I lighting   G ground   R reset"
+                !o.probeRoom.empty() ? "GI room  |  L light   O divider   P surface/probes   H hybrid   C DDGI"
+                : o.lighting.sphereEmitters ? "Sponza  |  WASD move   RMB look   I lighting   L emission   R reset"
+                : o.sponza                ? "Sponza  |  WASD move   RMB look   I lighting   P surface/probes   H hybrid   C DDGI   R reset"
                 : o.stream.chapel         ? "Chapel  |  WASD move   RMB look   I lighting   L lamps   O door   R reset"
                 : o.world ? "Alder Basin  |  WASD move   RMB look   I lighting   G ground   Q/E altitude   Shift fast  "
                             " R reset"
@@ -1317,10 +1352,13 @@ namespace Meadow
                     {
                         if (o.world || o.sponza)
                         {
-                            if ((input.Pressed(Key::P) || (input.Pressed(Key::H) && o.Demo())) && !o.lighting.repair)
+                            if ((input.Pressed(Key::P) || (input.Pressed(Key::H) && o.Demo()) ||
+                                 (input.Pressed(Key::C) && o.sponza)) && !o.lighting.repair)
                             {
                                 using Mode = R::IndirectMode;
-                                if (input.Pressed(Key::H) && o.Demo())
+                                if (input.Pressed(Key::C) && o.sponza)
+                                    o.lighting.indirect = Mode::DDGI;
+                                else if (input.Pressed(Key::H) && o.Demo())
                                     o.lighting.indirect = Mode::Hybrid;
                                 else
                                     o.lighting.indirect = o.lighting.indirect == Mode::SurfaceCache
@@ -1329,10 +1367,12 @@ namespace Meadow
                                 o.lighting.giDiagnostic = 0;
                                 o.overlay = 0;
                                 renderer.SetLighting(o.lighting);
-                                const auto method = o.lighting.indirect == Mode::Hybrid ? "Hybrid GI"
+                                const auto method = o.lighting.indirect == Mode::DDGI ? "DDGI"
+                                                  : o.lighting.indirect == Mode::Hybrid ? "Hybrid GI"
                                                   : o.lighting.indirect == Mode::IrradianceProbes ? "Irradiance probes"
                                                                                                  : "Surface cache";
-                                title = std::string(method) + "  |  P switch GI   I lighting" + (o.Demo() ? "   H hybrid" : "");
+                                title = std::string(method) + "  |  P switch GI   I lighting" + (o.Demo() ? "   H hybrid" : "") +
+                                        (o.sponza ? "   C DDGI" : "");
                                 window.SetTitle(title.c_str());
                             }
                             if (input.Pressed(Key::I))
@@ -1341,7 +1381,8 @@ namespace Meadow
                                 o.lighting.view = LightingView((unsigned(o.lighting.view) + 1) % 5);
                                 if (o.lighting.indirect == R::IndirectMode::Off)
                                     o.lighting.indirect = R::IndirectMode::SurfaceCache;
-                                if (o.lighting.indirect == R::IndirectMode::IrradianceProbes &&
+                                if ((o.lighting.indirect == R::IndirectMode::IrradianceProbes ||
+                                     o.lighting.indirect == R::IndirectMode::DDGI) &&
                                     o.lighting.view == LightingView::Patches)
                                     o.lighting.view = LightingView::Direct;
                                 G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
@@ -1356,13 +1397,16 @@ namespace Meadow
                                                        o.lighting.indirect == R::IndirectMode::IrradianceProbes
                                                    ? "Irradiance probes"
                                                    : o.lighting.view == LightingView::Surface &&
+                                                             o.lighting.indirect == R::IndirectMode::DDGI
+                                                         ? "DDGI"
+                                                   : o.lighting.view == LightingView::Surface &&
                                                              o.lighting.indirect == R::IndirectMode::Hybrid
                                                          ? "Hybrid GI" : names[unsigned(o.lighting.view)]) +
                                         "  |  I lighting   J/K sun   R reset";
                                 window.SetTitle(title.c_str());
                             }
                             o.weather.azimuth += float(dt) * 27 * (int(input.Down(Key::K)) - int(input.Down(Key::J)));
-                            if ((o.stream.chapel || o.lighting.sphereEmitters) && input.Pressed(Key::L))
+                            if ((o.stream.chapel || o.lighting.sphereEmitters || !o.probeRoom.empty()) && input.Pressed(Key::L))
                             {
                                 o.lighting.emission = o.lighting.emission > 0 ? 0 : 1;
                                 G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
@@ -1549,7 +1593,10 @@ namespace Meadow
         {
             const auto& config = options.lighting;
             bool hardware = R::UseRayQueries(config.trace, gpu->Info().rayQueries);
-            if (config.indirect == R::IndirectMode::IrradianceProbes)
+            if (config.indirect == R::IndirectMode::DDGI)
+                std::cout << "DDGI | " << (hardware ? "hardware" : "compute") << " | levels " << config.probeLevels
+                          << ", budget " << config.probeBudget << ", rays " << config.probeRays << '\n';
+            else if (config.indirect == R::IndirectMode::IrradianceProbes)
                 std::cout << "Irradiance probes | " << (hardware ? "hardware" : "compute") << " | rays "
                           << config.probeRays << ", density " << config.probeDensity << '\n';
             else if (config.view == LightingView::Reference)

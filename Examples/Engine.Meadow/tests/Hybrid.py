@@ -25,6 +25,16 @@ modes = {
     "denseProbes": "--indirect probes --probe-density 2",
     "detail": "--indirect hybrid --probe-density 2 --hybrid-detail 0.6",
     "moreRays": "--indirect hybrid --probe-density 2 --probe-rays 256",
+    "ddgi": "--indirect ddgi",
+    "ddgi4096": "--indirect ddgi --probe-budget 4096",
+    "ddgi32": "--indirect ddgi --probe-rays 32",
+    "ddgi128": "--indirect ddgi --probe-rays 128",
+    "allCells": "--indirect ddgi --probe-budget 30720",
+    "locked": "--indirect ddgi --probe-scroll off",
+    "unmoved": "--indirect ddgi --probe-relocate off",
+    "unclassified": "--indirect ddgi --probe-classify off",
+    "fixed": "--indirect ddgi --probe-levels 1",
+    "broad": "--indirect ddgi --probe-levels 1 --probe-directional off",
     "reference": "--gi reference",
     "direct": "--gi direct",
 }
@@ -44,7 +54,8 @@ def capture(args, scratch, name, mode, slide):
     path.unlink(missing_ok=True)
     command = [str(args.game), "--" + args.api, "--width", str(W), "--height", str(H), *flags.split()]
     run = subprocess.run([*command, "--capture", path], capture_output=True, timeout=180, text=True)
-    marker = ("Hybrid GI |" if "--indirect hybrid" in flags else
+    marker = ("DDGI |" if "--indirect ddgi" in flags else
+              "Hybrid GI |" if "--indirect hybrid" in flags else
               "Irradiance probes |" if "--indirect probes" in flags else
               "Reference |" if mode == "reference" else "Surface cache |")
     if run.returncode or marker not in run.stdout:

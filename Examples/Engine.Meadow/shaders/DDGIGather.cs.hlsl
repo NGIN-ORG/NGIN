@@ -1,0 +1,119 @@
+#include "SurfaceCache.hlsli"
+#include "DDGI.hlsli"
+
+StructuredBuffer<float4> atlas : register(t4);
+RWTexture2D<float4> result : register(u8);
+
+uint3 Lobes(float3 d)
+{
+    return uint3(0,2,4)+uint3(d<0);
+}
+
+float3 Irradiance(uint base,float3 n)
+{
+    uint3 f=Lobes(n)+base+2;
+    float3 w=n*n;
+    return atlas[f.x].rgb*w.x+atlas[f.y].rgb*w.y+atlas[f.z].rgb*w.z;
+}
+
+float2 DistanceTap(uint base,int2 xy)
+{
+    // The opposite half of an octahedron's edge is its own continuation.
+    // Mirror both axes at corners. No padded tile or border pass is needed.
+    if(xy.x<0 || xy.x>7) xy=int2(clamp(xy.x,0,7),7-xy.y);
+    if(xy.y<0 || xy.y>7) xy=int2(7-xy.x,clamp(xy.y,0,7));
+    return UnpackDistance(atlas[base+8+2*xy.y+xy.x/4][xy.x%4]);
+}
+
+float2 DistanceMoments(uint base,float3 d,bool directional)
+{
+    if(!directional)
+    {
+        uint3 f=Lobes(d)+base+2;
+        float3 w=d*d;
+        return UnpackDistance(atlas[f.x].w)*w.x+UnpackDistance(atlas[f.y].w)*w.y+
+               UnpackDistance(atlas[f.z].w)*w.z;
+    }
+    float2 uv=EncodeOct(d)*8-.5;
+    int2 cell=int2(floor(uv));
+    float2 f=frac(uv);
+    float2 a=lerp(DistanceTap(base,cell),DistanceTap(base,cell+int2(1,0)),f.x);
+    float2 b=lerp(DistanceTap(base,cell+int2(0,1)),DistanceTap(base,cell+1),f.x);
+    return lerp(a,b,f.y);
+}
+
+// Evaluate the receiver with each level's own bias, normal support and
+// distance visibility. Never darken a valid parent by mixing in empty cells.
+float4 GatherLevel(SamplePoint s,uint level,uint diagnostic)
+{
+    Grid g=ProbeGrid(level);
+    float unit=min(g.spacing.x,min(g.spacing.y,g.spacing.z));
+    float3 receiver=s.pos+s.n*(.10*unit);
+    float3 pos=(receiver-g.origin)/g.spacing;
+    float3 edge=min(pos,g.size-1-pos);
+    float fade=level ? smoothstep(0,1.5,min(edge.x,min(edge.y,edge.z))) : 1;
+    if(fade<=0) return 0;
+    pos=clamp(pos,0,float3(g.size-1));
+    int3 k=min(int3(pos),g.size-2);
+    float3 f=pos-k;
+    float3 light=0;
+    float support=0,visible=0,age=0,relocation=0;
+    bool directional=(uint(settings[0].cascade[0].z)&4u)!=0;
+    [loop] for(uint j=0;j<8;j++)
+    {
+        int3 offset=int3(j&1,(j>>1)&1,j>>2);
+        uint base=CellAddress(g,k+offset);
+        float4 placement=atlas[base];
+        if(placement.w<=0) continue;
+
+        float3 probe=g.origin+(k+offset)*g.spacing+placement.xyz;
+        float side=dot(probe-s.pos,s.n)/unit;
+        if(side<=0) continue;
+        float3 v=receiver-probe;
+        float distance=max(length(v),1e-5);
+        float2 m=DistanceMoments(base,v/distance,directional);
+        float variance=max(.0006*unit*unit,m.y-m.x*m.x);
+        float delta=max(0,distance-m.x-.035*unit);
+        float visibility=variance/(variance+delta*delta);
+        visibility*=visibility;
+        float3 tri=lerp(1-f,f,offset);
+        float w=tri.x*tri.y*tri.z*smoothstep(0,.20,side);
+        visible+=w;
+        w*=visibility;
+        light+=Irradiance(base,s.shading)*w;
+        support+=w;
+        if(diagnostic==21) age+=w*(settings[0].cascade[0].x-atlas[base+1].w);
+        if(diagnostic==22) relocation+=w*length(placement.xyz)/unit;
+    }
+    if(support<1e-5) return 0;
+    light/=support;
+    if(diagnostic==20) light=level==2?float3(1,.4,.06):(level?float3(.12,.85,.23):float3(.06,.3,1));
+    if(diagnostic==21) light=saturate(age/(support*60));
+    if(diagnostic==22) light=saturate(relocation/(support*.44));
+    if(diagnostic==23) light=saturate(support/visible);
+    if(diagnostic==24) light=saturate(support);
+    return float4(light,level?fade*smoothstep(.01,.20,support):1);
+}
+
+[numthreads(8,8,1)]
+void main(uint2 pixel : SV_DispatchThreadID)
+{
+    skyView=settings[0].camera;
+    if(any(pixel>=Extent())) return;
+    SamplePoint s=ReadSurface(pixel);
+    float3 value=0;
+    float weight=0;
+    if(s.key)
+    {
+        int levels=int(settings[0].cascade[0].y);
+        uint diagnostic=uint(settings[0].cascade[0].w);
+        [loop] for(int level=levels-1;level>=0 && weight<.999;level--)
+        {
+            float4 sampleLevel=GatherLevel(s,level,diagnostic);
+            float w=(1-weight)*sampleLevel.w;
+            value+=w*sampleLevel.rgb;
+            weight+=w;
+        }
+    }
+    result[pixel]=float4(value/max(weight,.00001),weight);
+}

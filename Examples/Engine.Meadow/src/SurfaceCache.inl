@@ -103,35 +103,42 @@ namespace
         unsigned columns{1}, layers{1};
         bool ready{};
 
+        static auto Fit(const RayScene& architecture, bool landscape, unsigned density) -> std::array<Row, 4>
+        {
+            std::array<Row, 4> field{};
+            const bool room = !architecture.triangles.empty();
+            if (!room && !landscape)
+                throw std::runtime_error("Probe lighting needs geometry or a landscape");
+            const unsigned height = 16 * density;
+            const unsigned x = room ? 32 * density : 0, z = room ? 24 * density : 0, outer = landscape ? 17 : 0;
+            field[3] = {float(x), float(height), float(z), float(outer)};
+            if (room)
+            {
+                auto lower = architecture.triangles.front().a;
+                auto upper = lower;
+                for (const auto& t : architecture.triangles)
+                    for (unsigned i = 0; i < 3; ++i)
+                    {
+                        lower[i] = std::min(lower[i], t.a[i] + std::min({0.f, t.edge1[i], t.edge2[i]}));
+                        upper[i] = std::max(upper[i], t.a[i] + std::max({0.f, t.edge1[i], t.edge2[i]}));
+                    }
+                for (unsigned i = 0; i < 3; ++i)
+                {
+                    const float interval = std::max(.05f, (upper[i] - lower[i]) / field[3][i]);
+                    field[0][i] = .5f * (lower[i] + upper[i] - (field[3][i] - 1) * interval);
+                    field[1][i] = interval;
+                }
+            }
+            return field;
+        }
+
         ProbeAtlas(G::Device& gpu, const RayScene& architecture, bool landscape, bool enabled, unsigned density) : arena(gpu)
         {
             if (enabled)
             {
-                const bool room = !architecture.triangles.empty();
-                if (!room && !landscape)
-                    throw std::runtime_error("Probe lighting needs geometry or a landscape");
-                const unsigned height = 16 * density;
-                const unsigned x = room ? 32 * density : 0, z = room ? 24 * density : 0, outer = landscape ? 17 : 0;
-                columns = x * z + outer * outer;
-                layers = height;
-                field[3] = {float(x), float(height), float(z), float(outer)};
-                if (room)
-                {
-                    auto lower = architecture.triangles.front().a;
-                    auto upper = lower;
-                    for (const auto& t : architecture.triangles)
-                        for (unsigned i = 0; i < 3; ++i)
-                        {
-                            lower[i] = std::min(lower[i], t.a[i] + std::min({0.f, t.edge1[i], t.edge2[i]}));
-                            upper[i] = std::max(upper[i], t.a[i] + std::max({0.f, t.edge1[i], t.edge2[i]}));
-                        }
-                    for (unsigned i = 0; i < 3; ++i)
-                    {
-                        const float interval = std::max(.05f, (upper[i] - lower[i]) / field[3][i]);
-                        field[0][i] = .5f * (lower[i] + upper[i] - (field[3][i] - 1) * interval);
-                        field[1][i] = interval;
-                    }
-                }
+                field = Fit(architecture, landscape, density);
+                columns = unsigned(field[3][0] * field[3][2] + field[3][3] * field[3][3]);
+                layers = unsigned(field[3][1]);
             }
             // Direct-only still needs a sampled handle in the resolve
             // layout. It never dispatches, samples or builds a probe grid.
@@ -159,7 +166,7 @@ namespace
         G::Texture oldNormal{}, oldLight{}, newLight{}, audit{};
         bool first{true}, motionUsed{};
 
-        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool reference, unsigned step, bool indoor, bool patches)
+        CacheScreen(G::Device& gpu, unsigned w, unsigned h, bool fullResolution, unsigned step, bool indoor, bool patches)
             : arena(gpu), width(w), height(h)
         {
             normal = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA8, "GI normals"}));
@@ -171,8 +178,8 @@ namespace
                 oldLight = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Previous room irradiance"}));
                 newLight = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Current room irradiance"}));
             }
-            if (reference)
-                irradiance = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA32Float, "Reference irradiance", true}));
+            if (fullResolution)
+                irradiance = arena.Keep(gpu.CreateTexture({w, h, Format::RGBA32Float, "Resolved irradiance", true}));
             else if (patches)
             {
                 // Three stacked float4 planes hold directional RGB until the full-resolution resolve.
@@ -185,6 +192,8 @@ namespace
         }
     };
 
+#include "DDGI.inl"
+
     struct SurfaceCache
     {
         G::Device& gpu;
@@ -194,6 +203,9 @@ namespace
         Access scratchAccess{Access::Undefined};
         bool reference{}, regionChanged{}, haveHits{}, indoor{}, patches{}, probes{}, hybrid{};
         std::unique_ptr<ProbeAtlas> atlas;
+        std::unique_ptr<DDGI> ddgi;
+        std::array<Row, 4> ddgiBounds{};
+        bool cascades{};
         G::Buffer owners{}, hits{}, winners{}, proposals{};
         std::array<G::Buffer, 2> history{};
         unsigned capacity{}, frame{}, generation{}, step{}, density{}, fieldAge{};
@@ -213,6 +225,13 @@ namespace
             hardware = NGIN::Renderer::UseRayQueries(settings.trace, gpu.Info().rayQueries);
             reference = settings.view == LightingView::Reference;
             using Mode = NGIN::Renderer::IndirectMode;
+            if (settings.indirect == Mode::DDGI)
+            {
+                if (!hasRooms)
+                    throw std::invalid_argument("DDGI requires architectural receivers");
+                ddgi = std::make_unique<DDGI>(gpu, hardware);
+            }
+            cascades = bool(ddgi);
             hybrid = settings.indirect == Mode::Hybrid;
             if (hybrid && !hasRooms)
                 throw std::invalid_argument("Hybrid GI requires architectural receivers");
@@ -270,7 +289,7 @@ namespace
                               .depth = G::DepthMode::GreaterEqual,
                               .additionalColors = ReceiverTargets});
             const auto resolveVertex = hybrid ? "HybridCompose.vs"
-                                       : patches || reference ? "CacheCompose.vs" : "ProbeCompose.vs";
+                                       : patches || reference || cascades ? "CacheCompose.vs" : "ProbeCompose.vs";
             if (reference)
             {
                 const std::array referenceInputs{
@@ -353,14 +372,14 @@ namespace
                                            combine[6],
                                            combine[7], combine[8]};
                 composeLocal = pipeline({.vertex = code(resolveVertex),
-                                         .fragment = code(hybrid ? "HybridLocal.ps" : indoor ? "RoomLocal.ps" : patches ? "CacheComposeLocal.ps" : "ProbeComposeLocal.ps"),
+                                         .fragment = code(cascades ? "CascadeLocal.ps" : hybrid ? "HybridLocal.ps" : indoor ? "RoomLocal.ps" : patches ? "CacheComposeLocal.ps" : "ProbeComposeLocal.ps"),
                                          .bindings = std::span(litInputs).first(hybrid ? 10 : indoor ? 9 : 7),
                                          .colorFormat = Format::RGBA16Float,
                                          .label = "Resolve surface and local light",
                                          .additionalColors = extra});
             }
             compose = pipeline({.vertex = code(resolveVertex),
-                                .fragment = code(hybrid ? "HybridCompose.ps" : indoor ? "Room.ps" : patches || reference ? "CacheCompose.ps" : "ProbeCompose.ps"),
+                                .fragment = code(cascades ? "CascadeCompose.ps" : hybrid ? "HybridCompose.ps" : indoor ? "Room.ps" : patches || reference ? "CacheCompose.ps" : "ProbeCompose.ps"),
                                 .bindings = std::span(combine).first(hybrid ? 9 : indoor ? 8 : 6),
                                 .colorFormat = Format::RGBA16Float,
                                 .label = "Resolve surface light",
@@ -379,12 +398,14 @@ namespace
             }
             if (!screen || screen->width != w || screen->height != h)
             {
-                screen = std::make_unique<CacheScreen>(gpu, w, h, reference, step, indoor, patches);
+                screen = std::make_unique<CacheScreen>(gpu, w, h, reference || cascades, step, indoor, patches);
                 if (audit.device)
                     screen->audit = screen->arena.Keep(gpu.CreateTexture({w, h, Format::RGBA32Float, "Visibility audit", true}));
                 scratchAccess = Access::Undefined;
             }
-            if (!reference && (!patches || hybrid) && !atlas)
+            if (ddgi && !ddgiBounds[3][0])
+                ddgiBounds = ProbeAtlas::Fit(architecture, false, 1);
+            if (!reference && !cascades && (!patches || hybrid) && !atlas)
                 atlas = std::make_unique<ProbeAtlas>(gpu, architecture, world != nullptr, probes, density);
             const std::array<int, 2> cell =
                 world ? std::array{int(std::floor(f.eye[0] / 32)), int(std::floor(f.eye[2] / 32))} : std::array{0, 0};
@@ -448,7 +469,7 @@ namespace
         }
 
         auto Resolve(G::CommandRecorder& cmd, Slot& slot, const Targets& target, const Camera& camera, Row jitter,
-                     const Lighting& config, bool still, bool velocity, G::Buffer fullscreen) -> G::Texture
+                     const Lighting& config, bool still, bool velocity, G::Buffer fullscreen, auto&& finishPass) -> G::Texture
         {
             auto& s = *screen;
             if (!velocity)
@@ -490,17 +511,18 @@ namespace
             // The field only follows lighting and geometry. An indoor pan,
             // resize, projection change or camera cut leaves its samples alone.
             const bool shifted = probes && atlas->Track(rays->cell, camera.eye[1]);
-            const bool refresh = probes &&
-                (!atlas->ready || shifted || regionChanged || camera.sun != previous.sun ||
+            const bool lightingChanged =
+                !generation || regionChanged || camera.sun != previous.sun ||
                  camera.weather[0] != previous.weather[0] || config.lights != prior.lights ||
                  config.sphereEmitters != prior.sphereEmitters || config.lamps != prior.lamps ||
                  config.emission != prior.emission || config.bounces != prior.bounces ||
-                 config.probeRays != prior.probeRays);
+                 config.probeRays != prior.probeRays;
+            const bool refresh = probes && (!atlas->ready || shifted || lightingChanged);
             const auto oldCamera = previous;
             previous = camera;
             prior = config;
             const auto paths = still ? config.StillPaths(hardware) : config.rays;
-            auto field = atlas ? atlas->field : std::array<Row, 4>{};
+            auto field = atlas ? atlas->field : ddgiBounds;
             field[0][3] = config.hybridDetail;
             field[1][3] = float(config.probeRays);
             const bool reuse = patches && !still && config.ReuseBounces();
@@ -532,6 +554,8 @@ namespace
             if (probes)
                 fieldAge = refresh ? 0u : std::min(fieldAge + 1, 96u);
             data.cascade[7] = {float(regionChanged), float(config.giDiagnostic), float(fieldAge), 0};
+            if (ddgi)
+                ddgi->Prepare(camera, config, data, lightingChanged, still);
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -573,9 +597,11 @@ namespace
                 }
                 atlas->ready = true;
             }
-            if (patches || reference)
+            if (patches || reference || cascades)
                 Check(cmd.Barrier(s.irradiance, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
-            if (reference)
+            if (ddgi)
+                ddgi->Record(cmd, uniforms, target.depth, s, *rays, camera, config, data, lightingChanged, still, slot, finishPass);
+            else if (reference)
             {
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{rays->hits}, Binding{rays->trace},
                                                     Binding{s.irradiance}, Binding{rays->canopy}}));
@@ -631,7 +657,7 @@ namespace
                     scratchAccess = Access::ComputeRead;
                 }
             }
-            if (patches || reference)
+            if (patches || reference || cascades)
                 Check(cmd.Barrier(s.irradiance, Access::ComputeWrite, Access::FragmentRead));
             if (local)
             {

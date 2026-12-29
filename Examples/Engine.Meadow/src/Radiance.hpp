@@ -43,6 +43,8 @@ namespace Meadow
         unsigned probeRays{64}, probeDensity{1};
         float hybridDetail{.80f};
         unsigned giDiagnostic{};
+        unsigned probeBudget{1024}, probeLevels{3};
+        bool probeScroll{true}, probeRelocate{true}, probeClassify{true}, probeDirectional{true};
         bool tracedLocal{true};
         unsigned rays{4}, bounces{2}, capacity{131072}, stillRays{}, history{96};
         float lamps{1}, emission{1};

@@ -110,7 +110,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         // lamp lighting and all indirect transport alone.
         base=max(0,base-visibilityLoss*response.rgb*response.a*power.rgb*forward.a);
     }
-#ifndef PROBE_FIELD
+#if !defined(PROBE_FIELD) && !defined(CASCADE_GI)
     float4 basis=float4(1,MaterialNormal(normal));
     float3 rejected=0;
     float4 nearby=0;
@@ -120,7 +120,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
 #ifdef RESOLVE_LOCAL
     float4 lamps=0;
 #endif
-#if !defined(PROBE_FIELD) || defined(RESOLVE_LOCAL)
+#if (!defined(PROBE_FIELD) && !defined(CASCADE_GI)) || defined(RESOLVE_LOCAL)
     int2 last=int2(info.xy)-1;
     int2 plane=int2(0,(last.y>>shift)+1);
     int radius=int(1u<<(shift-1));
@@ -132,7 +132,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     {
         int2 h=clamp(center+int2(x,y),int2(0,0),last>>shift);
         int2 q=min((h<<shift)+radius,last);
-#ifndef PROBE_FIELD
+#if !defined(PROBE_FIELD) && !defined(CASCADE_GI)
         float4 red=irradiance.Load(int3(h,0));
 #endif
         float otherZ=.045/max(depthMap.Load(int3(q,0)),1e-8);
@@ -155,7 +155,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             w*=IsStone(encoded.w)?compatible:0;
         }
         w*=sameDepth;
-#ifndef PROBE_FIELD
+#if !defined(PROBE_FIELD) && !defined(CASCADE_GI)
         if(info.z==7)
         {
             if(!sameDepth) rejected.x+=1;
@@ -169,7 +169,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         float2 kernel=saturate(1-(.45/radius)*abs(delta));
         lamps+=local.Load(int3(h,0))*(kernel.x*kernel.y*w);
 #endif
-#ifndef PROBE_FIELD
+#if !defined(PROBE_FIELD) && !defined(CASCADE_GI)
         w*=red.x>=0;
         w/=1+(.55/(radius*radius))*dot(delta,delta);
         float4 green=irradiance.Load(int3(h+plane,0));
@@ -187,7 +187,9 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
 #endif
     }
 #endif
-#ifdef PROBE_FIELD
+#ifdef CASCADE_GI
+    float3 light=info.z==4?0:irradiance.Load(int3(pixel,0)).rgb;
+#elif defined(PROBE_FIELD)
     float3 light=0;
     [branch] if(info.z!=4)
     {

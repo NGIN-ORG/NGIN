@@ -591,7 +591,7 @@ namespace Meadow
         {
             Storage arena;
             std::vector<Batches> batches;
-            Dynamic camera, detailCamera, farCamera, mirrorCamera, tileMasks, field, illumination;
+            Dynamic camera, detailCamera, farCamera, mirrorCamera, tileMasks, field, illumination, ddgiSchedule;
             G::QueuePoint last{};
 
             Slot(G::Device& device, std::size_t count) : arena(device), batches(count) {}
@@ -1083,11 +1083,12 @@ namespace Meadow
             auto radiance = target.hdr;
             if (cache)
             {
-                begin(transport.indirect == IndirectMode::Hybrid ? "GI hybrid"
+                begin(transport.indirect == IndirectMode::DDGI ? "DDGI trace"
+                      : transport.indirect == IndirectMode::Hybrid ? "GI hybrid"
                       : transport.indirect == IndirectMode::IrradianceProbes ? "GI irradiance probes" : "GI surface cache",
                       true);
                 radiance = cache->Resolve(cmd, slot, target, camera, history ? history->jitter : Row{}, transport,
-                                          frame.settle, history != nullptr, scene->fullscreen);
+                                          frame.settle, history != nullptr, scene->fullscreen, begin);
             }
             else
                 Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
@@ -1226,7 +1227,7 @@ namespace Meadow
             ((r.tiles && !r.tiles->settings.chapel) || settings.view == LightingView::Reference || settings.repair ||
              !(settings.hybridDetail >= 0 && settings.hybridDetail <= 1)))
             throw std::invalid_argument("Hybrid GI needs an interior, detail 0 to 1 and no reference or repair");
-        if (settings.indirect == IndirectMode::IrradianceProbes &&
+        if ((settings.indirect == IndirectMode::IrradianceProbes || settings.indirect == IndirectMode::DDGI) &&
             (settings.view == LightingView::Patches || settings.view >= LightingView::Reference || settings.repair))
             throw std::invalid_argument("Patch diagnostics, reference and repair require a surface cache");
         if (!settings.history || settings.history > 96 || !settings.rays || settings.rays > 64 ||
@@ -1243,6 +1244,9 @@ namespace Meadow
         if (r.tiles &&
             (settings.view != r.lighting.view || settings.indirect != r.lighting.indirect ||
              settings.probeDensity != r.lighting.probeDensity || settings.hybridDetail != r.lighting.hybridDetail ||
+             settings.probeLevels != r.lighting.probeLevels || settings.probeScroll != r.lighting.probeScroll ||
+             settings.probeRelocate != r.lighting.probeRelocate || settings.probeClassify != r.lighting.probeClassify ||
+             settings.probeDirectional != r.lighting.probeDirectional ||
              settings.probeRays != r.lighting.probeRays || settings.quarterResolution != r.lighting.quarterResolution ||
              settings.lamps != r.lighting.lamps || settings.emission != r.lighting.emission ||
              settings.sphereEmitters != r.lighting.sphereEmitters || settings.lights != r.lighting.lights ||
