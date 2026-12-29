@@ -473,6 +473,7 @@ updated grove. GPU time for individual effects remains unmeasured.
 | Z and Y | Undo and redo voxel edits. The last 512 edits stay in memory across world switches until exit. |
 | N, C and G | Change the light, toggle shadows and toggle wind |
 | Tab and H | Show controls and hide or restore the HUD |
+| F3 | Cycle through FPS and milliseconds, the frame-time graph and no counter |
 | P, R and Escape | Pause simulation, restart the trail and exit |
 
 Walk near each crystal in sequence. A gold arrow at the edge points back

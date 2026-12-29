@@ -8,6 +8,7 @@ Move with A and D or the arrow keys. Tap Space to hop or hold it for a longer
 jump. R restarts, P pauses, F changes zoom and Escape quits. Press Tab to edit,
 Q or E to change brush, left or right click to paint or erase, Z or Y to undo
 or redo, and F5 to save your map. Keep a copy of the original for replays.
+F3 cycles through FPS and milliseconds, the frame-time graph and no counter.
 
 From the extracted directory run `bin/Engine.Woodland.exe --replay trail.run`
 to watch the included route. Add `--headless` to verify it without a window.

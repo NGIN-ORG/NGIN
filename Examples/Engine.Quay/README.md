@@ -25,6 +25,7 @@ Watch the light move over the desk, then turn around and look through the
 wet windows. Walk back outside, close the door with **E** and look across
 the water. **WASD** moves, the arrow keys or a right mouse drag turn the
 camera, **R** restarts the walk and **Esc** exits. Use `--vulkan` to change API.
+**F3** cycles through FPS and milliseconds, the frame-time graph and no counter.
 
 The walk uses a small set of collision bounds around the quay, threshold,
 panel, crates and bench. The door opens in 48 ticks and reverses if you

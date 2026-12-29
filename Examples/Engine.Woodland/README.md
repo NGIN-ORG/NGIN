@@ -39,6 +39,7 @@ Explicit map, replay, save and capture paths follow the working directory.
 | Undo / redo | Z / Y | Left / right trigger |
 | Save / reopen saved map | F5 / F9 | X saves |
 
+F3 cycles through FPS and milliseconds, the frame-time graph and no counter.
 H toggles the HUD, M toggles effects and Escape quits. Windows uses XInput
 and WinMM for short synthesized effects. Linux supports Xbox-style joydev
 controllers at `/dev/input/js0` and runs silently. The game has no music.

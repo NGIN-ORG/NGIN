@@ -6,6 +6,7 @@ amber crystals in order. Follow the gold marker when a crystal is out of sight.
 Move with WASD, hold Shift to run and press Space to jump. Drag with the left
 mouse button to look around. Press 3 through 7 for other views, F for flight
 and Q or E to descend or rise. R restarts, Tab shows controls and Escape quits.
+F3 cycles through FPS and milliseconds, the frame-time graph and no counter.
 
 From the extracted folder, run the 90-second camera tour at 60 simulation
 ticks per second with `bin/Engine.Forest.exe --taa --scene review.scene.json

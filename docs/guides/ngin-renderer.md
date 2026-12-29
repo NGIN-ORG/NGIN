@@ -228,6 +228,40 @@ and GPU-driven draws, and culled versus unculled frames at two LODs.
 They also check isolated histories, frozen culling, mixed levels, empty
 visibility, overdraw and invalid inputs.
 
+## Add a frame counter to a player
+
+[NGIN.Renderer.Overlay](../../Packages/NGIN.Renderer.Overlay/) is an optional
+package with its own shader bundle. Meadow, Forest, Woodland and Quay use
+**F3** to cycle between the compact counter, a graph and a clean view.
+The graph shows up to 176 recent frame intervals, newest at the right.
+Amber bars exceeded the 16.67 ms line for 60 Hz.
+
+The counter measures elapsed time between successful calls to Present. It
+includes CPU work and waits, and does not measure when the monitor scans out
+an image. `Graphics::FrameIntervals` retains the shortest recent window covering
+one second, capped at 1,024 intervals. FPS equals 1,000 divided by the mean
+interval in milliseconds. The display refreshes every quarter second.
+
+Add a reference to `NGIN.Renderer.Overlay`, include
+`<NGIN/Renderer/FrameHud.hpp>` and construct one
+`NGIN::Renderer::FrameHud hud(device)` per window. Use
+`NGIN::Renderer::StatsView::Off` as the second argument for unattended runs.
+
+1. Call `hud.Cycle()` on the F3 press and `hud.Reset()` after a pause or
+   invalidated swapchain. A change in image size also resets the history.
+2. Finish the scene and post-processing with the acquired image in
+   `Graphics::Access::Present`. Call `hud.Draw(image)` before presenting it.
+   The return value identifies the separate graphics submission named
+   `Stats UI` or is empty when the overlay is hidden. The overlay stays
+   outside the scene's exposure and temporal history.
+3. Call `hud.Presented()` only if presentation succeeded.
+
+Pass optional rows of text to `hud.Draw(image, details)` for the graph.
+Use `hud.Expanded() && hud.Refreshing()` to avoid formatting rows every frame.
+[Meadow's timing checks](../../Examples/Engine.Meadow/tests/Timings.py)
+exercise the controls, resize, timestamp accounting and CPU-only fallback
+against the staged Windows player.
+
 ## Verify the reference views
 
 From the repository root, use a C++23 toolchain, Vulkan 1.3, DXC and the
