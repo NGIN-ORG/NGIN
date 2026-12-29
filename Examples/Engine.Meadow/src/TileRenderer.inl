@@ -177,6 +177,12 @@ namespace
         StreamStats stats;
         Camera camera{};
         std::vector<Row> masks;
+        struct PageDraw
+        {
+            const LandscapePage* page;
+            float distance2;
+        };
+        std::vector<PageDraw> draws;
         std::array<StreamEye, 2> views{};
         unsigned viewCount{1};
         bool first{true}, settling{}, refresh{};
@@ -356,8 +362,23 @@ namespace
             stats.surfaceBytes = surfaces.bytes;
             field.Prepare(cmd, slot, camera, stream.Draws());
             masks[0] = camera.eye;
+            draws.clear();
             for (const auto& selected : stream.Draws())
+            {
                 masks[6 + selected.index] = {selected.lower, selected.upper, float(selected.level), selected.error};
+                const auto* page = static_cast<const LandscapePage*>(selected.storage);
+                float distance2 = 0;
+                for (int i = 0; i < 3; ++i)
+                {
+                    const auto d = std::max(0.f, std::abs(page->center[i] - camera.eye[i]) - page->half[i]);
+                    distance2 += d * d;
+                }
+                draws.push_back({page, distance2});
+            }
+            // Draw near terrain first to reject hidden fragments before
+            // evaluating materials and shadows. LOD masks retain their
+            // original indices and disjoint intervals, independent of order.
+            std::ranges::sort(draws, {}, &PageDraw::distance2);
             slot.tileMasks.Update(slot.arena, cmd, std::as_bytes(std::span(masks)), sizeof(Row));
         }
 
@@ -372,9 +393,9 @@ namespace
             const Binding repeat{.filter = G::Filter::Linear,
                                  .sampling = {std::min(4u, std::max(1u, device.Info().maxAnisotropy)), true}};
             std::uint64_t triangles = 0;
-            for (const auto& selected : stream.Draws())
+            for (const auto& draw : draws)
             {
-                const auto& page = static_cast<const LandscapePage&>(*selected.storage);
+                const auto& page = *draw.page;
                 if (cull && !page.Visible(camera, pass))
                     continue;
                 if (shade)

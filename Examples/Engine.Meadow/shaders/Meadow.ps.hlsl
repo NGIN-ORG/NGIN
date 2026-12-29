@@ -226,7 +226,10 @@ float4 main(Pixel p) : SV_Target0
 
     float cloud = CloudLight(p.world);
     float3 plane = cross(dx,dy);
-    float3 receiver = foliage || dot(plane,plane)<1e-18 || skyView.effects.x==1 ? surfaceNormal : normalize(plane);
+    // The projected plane is sign-invariant. The wide normal offset must
+    // still move OUT of the surface, even on reversed or two-sided meshes.
+    float3 receiver = foliage || dot(plane,plane)<1e-18 || skyView.effects.x==1 ?
+                      surfaceNormal : normalize(plane)*(dot(plane,surfaceNormal)<0 ? -1 : 1);
     float visibility = Visibility(p.world, receiver, !foliage);
     if (p.camera.w>=5) return float4(visibility.xxx,1);
     float vis = visibility * cloud;

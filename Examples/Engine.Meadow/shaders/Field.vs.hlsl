@@ -26,6 +26,26 @@ float CoverageAt(uint band,float dist,float reach)
     return span;
 }
 
+float3 BladePosition(float3 root,uint band,float height,float t,float signEdge,
+                     float3 right,float3 tip,float2 jitter,float density,float2 slope,
+                     float dist,float amount,float time)
+{
+    float width=band==0? (.004+.005*jitter.y+.00041*dist) : band==2?.48:.225;
+    width*=clamp(rsqrt(density),.78,1.42);
+    float inset=band==0?.021:band==2?.13:.058;
+    float3 axis=band?right:normalize(right+tip*(t-.5)*1.12);
+    float bend=band?.24:.28+.84*jitter.x;
+    float3 stem=root+float3(0,(height+inset)*t-inset,0)*sqrt(amount);
+    stem+=tip*height*t*t*bend*amount;
+    stem+=axis*signEdge*width*(band?1:1-t)*amount;
+    if(band)
+    {
+        stem.y+=dot(stem.xz-root.xz,clamp(slope,-1.4,1.4));
+    }
+    float wind=t*t*height*.22*amount;
+    return stem+Breeze(root,time,wind);
+}
+
 GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
 {
     GrassPixel o=(GrassPixel)0;
@@ -80,21 +100,8 @@ GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
     float3 tip=float3(facing.x,0,facing.y);
     float t=band?float(corner/2):corner==4?1:float(corner/2)*.57;
     float signEdge=(corner&1)?1:-1;
-    float width=band==0? (.004+.005*jitter.y+.00041*dist) : band==2?.48:.225;
-    width*=clamp(rsqrt(info.w),.78,1.42);
-    float inset=band==0?.021:band==2?.13:.058;
-    float3 axis=band?right:normalize(right+tip*(t-.5)*1.12);
-    float bend=band?.24:.28+.84*jitter.x;
-    float3 stem=root+float3(0,(height+inset)*t-inset,0)*sqrt(amount);
-    stem+=tip*height*t*t*bend*amount;
-    stem+=axis*signEdge*width*(band?1:1-t)*amount;
-    if(band)
-    {
-        float2 slope=(f.x>f.y?float2(b.x-a.x,e.x-b.x):float2(e.x-d.x,d.x-a.x))/tile.z;
-        stem.y+=dot(stem.xz-root.xz,clamp(slope,-1.4,1.4));
-    }
-    float wind=t*t*height*.22*amount;
-    float3 pos=stem+Breeze(root,c.eyeTime.w*c.params.w,wind);
+    float2 slope=(f.x>f.y?float2(b.x-a.x,e.x-b.x):float2(e.x-d.x,d.x-a.x))/tile.z;
+    float3 pos=BladePosition(root,band,height,t,signEdge,right,tip,jitter,info.w,slope,dist,amount,c.eyeTime.w*c.params.w);
     o.mask=float4(draws[6+uint(tile.w)].xy,band,c.upDebug.w);
     o.uv=float2((step(.5,seed)+.015+.97*(corner&1))*.5,t);
 #ifdef FIELD_SHADE
@@ -128,15 +135,8 @@ GrassPixel main(uint index : SV_VertexID,uint instance : SV_InstanceID)
         float oldDist=length(root-draws[1].xyz);
         float oldAmount=CoverageAt(band,oldDist,info.z)*survival;
         if(oldAmount<.001) return o;
-        float oldWidth=band ? width : (.004+.005*jitter.y+.00041*oldDist)*clamp(rsqrt(info.w),.78,1.42);
-        float3 old=root+float3(0,(height+inset)*t-inset,0)*sqrt(oldAmount);
-        old+=tip*height*t*t*bend*oldAmount+axis*signEdge*oldWidth*(band?1:1-t)*oldAmount;
-        if(band)
-        {
-            float2 slope=(f.x>f.y?float2(b.x-a.x,e.x-b.x):float2(e.x-d.x,d.x-a.x))/tile.z;
-            old.y+=dot(old.xz-root.xz,clamp(slope,-1.4,1.4));
-        }
-        old+=Breeze(root,draws[1].w*c.params.w,t*t*height*.22*oldAmount)-draws[1].xyz;
+        float3 old=BladePosition(root,band,height,t,signEdge,right,tip,jitter,info.w,slope,
+                                 oldDist,oldAmount,draws[1].w*c.params.w)-draws[1].xyz;
         float z=dot(old,prior.xyz);
         float2 projected=float2(dot(old,draws[3].xyz)/draws[3].w,dot(old,draws[4].xyz));
         o.previous=float3(projected/prior.w+pattern.xy*z,z);

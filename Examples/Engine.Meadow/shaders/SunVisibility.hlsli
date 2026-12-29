@@ -25,6 +25,25 @@ float RidgeLight(float3 world, float3 normal, float side)
     return lerp(lerp(lerp(a,b,f.x),lerp(c,d,f.x),f.y),1,smoothstep(.86,1,edge));
 }
 
+float Tent(Texture2D<float> map, int2 base, float2 f, float z, float2 gradient, float side)
+{
+    // Four 2x2 gathers cover the continuous tent. Gather order starts
+    // at bottom left and runs counter-clockwise in texture coordinates.
+    float visibility=0;
+    [unroll] for(int y=-1;y<=1;y+=2)
+    [unroll] for(int x=-1;x<=1;x+=2)
+    {
+        float2 delta=float2(x,y)-f;
+        float4 dx=delta.x+float4(0,1,1,0);
+        float4 dy=delta.y+float4(1,1,0,0);
+        float4 weight=(2-abs(dx))*(2-abs(dy));
+        float4 receiver=z+gradient.x*dx+gradient.y*dy;
+        float4 depths=map.GatherRed(clampLinear,(base+int2(x,y)+1)/side);
+        visibility+=dot(weight,step(receiver,depths));
+    }
+    return visibility/16;
+}
+
 float ClassicVisibility(float3 world, float3 normal)
 {
     uint width, height;
@@ -40,19 +59,7 @@ float ClassicVisibility(float3 world, float3 normal)
     float2 f = frac(uv);
     int2 base = int2(floor(uv));
     float z = light.z - (0.65 + slope) * texel / (5*skyView.shadow.w);
-    float visibility = 0;
-    // 3x3 tent filter, centered between texels. Linear weights across the
-    // kernel prevent the sharp nine-step bands of a nearest-depth box filter.
-    [unroll] for (int y = -1; y <= 2; ++y)
-    {
-        [unroll] for (int x = -1; x <= 2; ++x)
-        {
-            float2 weight = 2 - abs(float2(x,y) - f);
-            int2 at = clamp(base + int2(x,y), 0, int(width)-1);
-            visibility += weight.x * weight.y * step(z, shadowMap.Load(int3(at,0)));
-        }
-    }
-    return lerp(visibility / 16, farLight, smoothstep(0.82, 1, edge));
+    return lerp(Tent(shadowMap,base,f,z,0,width),farLight,smoothstep(.82,1,edge));
 }
 
 // Each tap compares against the plane through the receiver. The light Y
@@ -79,8 +86,8 @@ float ReceiverVisibility(Texture2D<float> map, float3 light, float3 normal, floa
     [branch] if (soft)
     {
         float sum=0, count=0;
-        [unroll] for (int j=-2;j<=2;++j)
-        [unroll] for (int i=-2;i<=2;++i)
+        [loop] for (int j=-2;j<=2;++j)
+        [loop] for (int i=-2;i<=2;++i)
         {
             int2 at=clamp(int2(round(uv))+2*int2(i,j),0,int(side)-1);
             float gap=(z-map.Load(int3(at,0)))*depth + dot(slope,at-uv)*texel;
@@ -104,21 +111,7 @@ float ReceiverVisibility(Texture2D<float> map, float3 light, float3 normal, floa
             return lit/total;
         }
     }
-    // Four 2x2 gathers cover the continuous tent. Gather order starts
-    // at bottom left and runs counter-clockwise in texture coordinates.
-    float visibility=0;
-    [unroll] for(int y=-1;y<=1;y+=2)
-    [unroll] for(int x=-1;x<=1;x+=2)
-    {
-        float2 delta=float2(x,y)-f;
-        float4 dx=delta.x+float4(0,1,1,0);
-        float4 dy=delta.y+float4(1,1,0,0);
-        float4 weight=(2-abs(dx))*(2-abs(dy));
-        float4 receiver=z+(slope.x*dx+slope.y*dy)*texel/depth;
-        float4 depths=map.GatherRed(clampLinear,(base+int2(x,y)+1)/side);
-        visibility+=dot(weight,step(receiver,depths));
-    }
-    return visibility/16;
+    return Tent(map,base,f,z,slope*texel/depth,side);
 }
 
 float Coverage(float3 light)
@@ -132,7 +125,7 @@ float Visibility(float3 world, float3 normal, bool opaque = false)
     uint width,height;
     shadowMap.GetDimensions(width,height);
     bool levels=skyView.effects.y==6;
-    if (skyView.effects.x==1 && !levels) return ClassicVisibility(world,normal);
+    [branch] if (skyView.effects.x==1 && !levels) return ClassicVisibility(world,normal);
     float4 layout=skyView.cascades;
     float detail=0, close=0;
     bool soft=skyView.effects.x==4 && opaque;
@@ -150,7 +143,7 @@ float Visibility(float3 world, float3 normal, bool opaque = false)
     float weight=Coverage(light);
     float primary=0, wide=0;
     [branch] if(weight>0)
-        primary=levels?.56:ReceiverVisibility(shadowMap,light,normal,skyView.shadow.w,width,soft && layout.w==0);
+        primary=levels?.56:ReceiverVisibility(shadowMap,light,normal,skyView.shadow.w,width,false);
     [branch] if(weight<1)
         wide=levels?.16:RidgeLight(world,normal,width);
     return lerp(lerp(wide,primary,weight),close,detail);

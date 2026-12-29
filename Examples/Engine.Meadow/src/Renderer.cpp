@@ -801,7 +801,7 @@ namespace Meadow
             }
             const bool casting = pass == Pass::Detail || pass == Pass::Near || pass == Pass::Wide;
             const auto view = pass == Pass::Detail ? slot.detailCamera.gpu
-                              : pass == Pass::Wide     ? slot.farCamera.gpu
+                              : pass == Pass::Wide   ? slot.farCamera.gpu
                               : pass == Pass::Mirror ? slot.mirrorCamera.gpu
                                                      : slot.camera.gpu;
             const Binding repeat{.filter = G::Filter::Linear,
@@ -811,7 +811,7 @@ namespace Meadow
                 const auto& mesh = scene->meshes[i];
                 const auto& batch = slot.batches[i];
                 const auto& set = pass == Pass::Detail ? batch.detail
-                                  : pass == Pass::Near     ? batch.casters
+                                  : pass == Pass::Near   ? batch.casters
                                   : pass == Pass::Wide   ? batch.horizon
                                   : pass == Pass::Mirror ? batch.reflected
                                                          : batch.visible;

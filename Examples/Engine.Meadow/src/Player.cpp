@@ -1305,11 +1305,14 @@ namespace Meadow
                            options.stream.chapel ? directory / "chapel.bin" :
                            options.world && !options.stream.authored ? directory / "basin.scene.json" : options.scene;
         log.Configure(argv[0], asset, std::format(
-            "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} temporal={} textureMiB={} budgetMiB={} grass={} authored={}",
+            "{} shot={} gi={} gi-profile={} quality={} shadow={} sunMap={} aa={} contact={} overlay={} "
+            "temporal={} reactive={} historyView={} textureMiB={} budgetMiB={} grass={} authored={}",
             options.sponza ? "sponza" : options.stream.chapel ? "chapel" :
             options.world ? (options.stream.size == LandscapeSize::Stress ? "stress" : options.Large() ? "reach" : "sector") :
             options.weather.ravine ? "ravine" : "meadow", options.shot, unsigned(options.lighting.view), options.giProfile,
-            options.weather.quality, options.shadow, unsigned(options.weather.sunMap), options.stream.temporal,
+            options.weather.quality, options.shadow, unsigned(options.weather.sunMap), unsigned(options.weather.spatial),
+            options.weather.traceContact, options.overlay, options.stream.temporal, options.stream.reactive,
+            options.stream.historyView,
             options.stream.textureMiB, options.stream.budgetMiB, options.stream.grass, options.stream.authored));
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
