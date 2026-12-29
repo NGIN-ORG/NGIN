@@ -1,0 +1,150 @@
+After Hours asset credits
+
+The models and surface scans below are dedicated to the public domain
+under CC0 1.0. These credits acknowledge their creators.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+NGIN converts the meshes and packs source texture channels for this demo.
+Some materials use a smaller texture level. Droplet relief is amplified for
+use on glass. The lettering also uses a reduced copy of Metal Plate.
+
+Poly Haven
+https://polyhaven.com/license
+
+Vintage Radio Transceiver by Mateusz Sadek
+https://polyhaven.com/a/vintage_radio_transceiver
+
+Boombox by Thomas Paul Mouilleron
+https://polyhaven.com/a/boombox
+
+Industrial Microscope by Lukas Walzer
+https://polyhaven.com/a/industrial_microscope
+
+Circuit Board by Benny Weimer
+https://polyhaven.com/a/circuit_board
+
+Metal Office Desk by Ulan Cabanilla
+https://polyhaven.com/a/metal_office_desk
+
+Metal Tool Chest by Yann Kervran, John Hutcheson
+https://polyhaven.com/a/metal_tool_chest
+
+Metal Toolbox by Mateusz Sadek
+https://polyhaven.com/a/metal_toolbox
+
+Steel Frame Shelves 01 by James Ray Cock
+https://polyhaven.com/a/steel_frame_shelves_01
+
+Worn Metal Rack by Luca B
+https://polyhaven.com/a/worn_metal_rack
+
+Metal Stool 01 by Ulan Cabanilla
+https://polyhaven.com/a/metal_stool_01
+
+Bench Vice 01 by Yann Kervran, Antanas Kep
+https://polyhaven.com/a/bench_vice_01
+
+Lubricant Spray by James Ray Cock
+https://polyhaven.com/a/lubricant_spray
+
+Power Box 01 by Rico Cilliers, Yann Kervran
+https://polyhaven.com/a/power_box_01
+
+Portable Generator by James Ray Cock
+https://polyhaven.com/a/portable_generator
+
+Desk Lamp Arm 01 by Yann Kervran, Kuutti Siitonen
+https://polyhaven.com/a/desk_lamp_arm_01
+
+Mounted Fluorescent Lights by Ulan Cabanilla
+https://polyhaven.com/a/mounted_fluorescent_lights
+
+Industrial Caged Sconce by Ulan Cabanilla
+https://polyhaven.com/a/industrial_caged_sconce
+
+Modular Electric Cables by Kuutti Siitonen
+https://polyhaven.com/a/modular_electric_cables
+
+Modular Industrial Pipes 01 by Jorge Camacho
+https://polyhaven.com/a/modular_industrial_pipes_01
+
+Modular Factory Facade by James Ray Cock
+https://polyhaven.com/a/modular_factory_facade
+
+Rollershutter Door by MP
+https://polyhaven.com/a/rollershutter_door
+
+Cardboard Box 01 by Rahul Chaudhary
+https://polyhaven.com/a/cardboard_box_01
+
+Tool Cart by Savva Zakharov
+https://polyhaven.com/a/tool_cart
+
+Industrial Plastic Container by Galo Benivegna
+https://polyhaven.com/a/industrial_pastic_container
+
+Korean Fire Extinguisher 01 by UM JOORIN
+https://polyhaven.com/a/korean_fire_extinguisher_01
+
+Metal Jerrycan by Sean Buckley
+https://polyhaven.com/a/metal_jerrycan
+
+Vintage Telephone Wall Clock by Adrian C
+https://polyhaven.com/a/vintage_telephone_wall_clock
+
+Flathead Screwdriver by Dylan Detwiller
+https://polyhaven.com/a/flathead_screwdriver
+
+Pliers by PierreB3D
+https://polyhaven.com/a/pliers
+
+Retro Multimeter by elli moeller
+https://polyhaven.com/a/retro_multimeter
+
+Fire Alarm by Slinc
+https://polyhaven.com/a/fire_alarm
+
+Metal Trash Can by GurJas Studios
+https://polyhaven.com/a/metal_trash_can
+
+Utility Box 01 by James Ray Cock
+https://polyhaven.com/a/utility_box_01
+
+Industrial Wall Lamp by Kuutti Siitonen
+https://polyhaven.com/a/industrial_wall_lamp
+
+Hanging Industrial Lamp by Kuutti Siitonen
+https://polyhaven.com/a/hanging_industrial_lamp
+
+Factory Brick by Rob Tuytel
+https://polyhaven.com/a/factory_brick
+
+Concrete Floor Worn 001 by Dimitrios Savva, Rico Cilliers
+https://polyhaven.com/a/concrete_floor_worn_001
+
+Dirty Concrete by Rob Tuytel
+https://polyhaven.com/a/dirty_concrete
+
+Metal Plate by Rob Tuytel
+https://polyhaven.com/a/metal_plate
+
+Rusty Painted Metal by Amal Kumar
+https://polyhaven.com/a/rusty_painted_metal
+
+Rubber Tiles by Amal Kumar
+https://polyhaven.com/a/rubber_tiles
+
+ambientCG
+https://docs.ambientcg.com/license/
+
+Leaking 019 A by Lennart Demes
+https://ambientcg.com/view?id=Leaking019A
+
+Signage
+
+The lettering was converted to 3D geometry from Tilt Neon by Andy Clymer.
+Copyright 2019 The Tilt Project Authors. SIL Open Font License 1.1.
+https://github.com/google/fonts/tree/main/ofl/tiltneon
+https://github.com/googlefonts/Tilt-Fonts
+
+The source font is not distributed with this demo.
