@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Engine.AfterHours" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Renderer.Lighting" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.ExampleShaders" Version="0.1">
+      <Library Name="AfterHours" />
+    </Package>
+    <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Foundation" />
+    </Package>
+    <Package Name="NGIN.Platform" Version="0.1" />
+    <Package Name="NGIN.Renderer.Overlay" Version="0.1" />
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+  </When>
+  <Build Conventions="false">
+    <Source Include="src/Shop.cpp" />
+    <Source Include="src/Renderer.cpp" />
+    <Source Include="src/main.cpp" />
+  </Build>
+  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
+    <File Include="content/kit/*.asset.json" />
+  </Generate>
+  <Stage>
+    <File From="../../build/players/Engine.AfterHours/actions/generated/content.ngap" To="content.ngap" />
+    <Directory From="../../build/m89/assets" To="assets" />
+    <Directory From="content/signs" To="signs" />
+    <File From="content/source/NOTICE.txt" To="NOTICE.txt" />
+    <File From="content/after-hours.scene.json" To="after-hours.scene.json" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/aces2.rgba16f" To="aces2.rgba16f" />
+    <File From="../../LICENSE" To="LICENSE" />
+  </Stage>
+</Executable>

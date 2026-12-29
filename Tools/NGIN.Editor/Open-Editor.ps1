@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'AfterHours')] [string] $Scene = '3D',
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
     [switch] $Lightweight,
@@ -57,29 +57,40 @@ try {
             if ($LASTEXITCODE) { throw 'Cannot build the lit Briar preview. Use -Lightweight for the cooked editing mesh.' }
         }
     }
-    if ($Scene -in 'Meadow', 'Basin') {
+    if ($Scene -in 'Meadow', 'Basin', 'AfterHours') {
+        $demo = if ($Scene -eq 'AfterHours') { 'AfterHours' } else { 'Meadow' }
         $products = Join-Path (Get-Location).Path 'build/players'
-        $player = Join-Path $products 'Engine.Meadow'
+        $player = Join-Path $products "Engine.$demo"
         $pack = Join-Path $player 'actions/generated/content.ngap'
-        $preview = Join-Path $products 'Meadow.Preview'
-        $manifest = 'Examples/Engine.Meadow/Engine.Meadow.nginproj'
-        $document = if ($Scene -eq 'Basin') { 'basin' } else { 'alder' }
-        $course = Join-Path (Get-Location).Path "Examples/Engine.Meadow/content/kit/$document.scene.json"
-        $snapshot = Join-Path $output 'Engine.Meadow.json'
+        $preview = Join-Path $products "$demo.Preview"
+        $manifest = "Examples/Engine.$demo/Engine.$demo.nginproj"
+        $document = switch ($Scene) {
+            'AfterHours' { 'after-hours' }
+            'Basin'      { 'kit/basin' }
+            default      { 'kit/alder' }
+        }
+        $course = Join-Path (Get-Location).Path "Examples/Engine.$demo/content/$document.scene.json"
+        $snapshot = Join-Path $output "Engine.$demo.json"
         if (!$NoBuild) {
             & $cli stage --project $manifest --configuration Release --output $player
-            if ($LASTEXITCODE) { throw 'Cannot prepare Engine.Meadow' }
+            if ($LASTEXITCODE) { throw "Cannot prepare Engine.$demo" }
             $data = & $cli editor snapshot --project $manifest --configuration Release
-            if ($LASTEXITCODE) { throw 'Cannot inspect Engine.Meadow' }
+            if ($LASTEXITCODE) { throw "Cannot inspect Engine.$demo" }
             $data | Set-Content -LiteralPath $snapshot -Encoding utf8NoBOM
             if (!$Lightweight) {
-                & $cli stage --project Examples/Engine.Meadow/Meadow.Preview.nginproj --configuration Release --output $preview
-                if ($LASTEXITCODE) { throw 'Cannot build Meadow.Preview' }
+                & $cli stage --project "Examples/Engine.$demo/$demo.Preview.nginproj" --configuration Release --output $preview
+                if ($LASTEXITCODE) { throw "Cannot build $demo.Preview" }
             }
         }
-        $flags += @('--extra-3d', $course, $pack, '--extra-project', $snapshot, $player, '--open-extra')
+        $flags += @('--extra-3d', $course, $pack)
+        if (Test-Path -LiteralPath $snapshot -PathType Leaf) {
+            $flags += @('--extra-project', $snapshot, $player)
+        }
+        # Verification also exercises the ordinary mesh editor after unloading
+        # the provider. Keep Grove as that fallback for a transform-only scene.
+        if (!$Verify -or $Scene -ne 'AfterHours') { $flags += '--open-extra' }
         if (!$Lightweight) {
-            $module = if ($IsWindows) { 'Meadow.Preview.dll' } else { 'Meadow.Preview.so' }
+            $module = if ($IsWindows) { "$demo.Preview.dll" } else { "$demo.Preview.so" }
             $flags += @('--preview-library', (Join-Path $preview "stage/plugins/$module"))
         }
     } elseif (Test-Path -LiteralPath "$grove/briar.ngap") {

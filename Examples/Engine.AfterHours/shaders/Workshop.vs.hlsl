@@ -1,0 +1,31 @@
+#include "Frame.hlsli"
+StructuredBuffer<Camera> view : register(t0);
+struct Vertex { float4 a,b,tags; };
+StructuredBuffer<Vertex> vertices : register(t1);
+Surface main(uint index : SV_VertexID)
+{
+    Vertex v=vertices[index];
+    Camera c=view[0];
+#ifdef REFLECT_WINDOW
+    c.eyeTime.x=2*4.42-c.eyeTime.x;
+    c.rightAspect.x=-c.rightAspect.x;
+    c.upDoor.x=-c.upDoor.x;
+    c.forwardTan.x=-c.forwardTan.x;
+#endif
+    Surface o;
+    o.pos=v.a.xyz+(v.tags.w<0?c.options.xyz:float3(0,c.upDoor.w*v.tags.w,0));
+    if(v.tags.w>0)
+    {
+        // Leave the headbox fixed and roll the slats into its underside.
+        o.pos.y=v.tags.w==2?v.a.y:min(2.125,o.pos.y);
+    }
+    float3 d=o.pos-c.eyeTime.xyz;
+    o.screen=float4(dot(d,c.rightAspect.xyz)/(c.forwardTan.w*c.rightAspect.w),
+                    dot(d,c.upDoor.xyz)/c.forwardTan.w,.035,dot(d,c.forwardTan.xyz));
+    o.ndc=o.screen.xy;
+    o.normal=float3(v.a.w,v.b.xy);
+    o.uv=v.b.zw;
+    o.eye=float4(c.eyeTime.xyz,c.upDoor.w);
+    o.light=float4(c.bulb[uint(v.tags.y)].rgb*v.tags.z,v.tags.w>0?3:v.tags.x);
+    return o;
+}

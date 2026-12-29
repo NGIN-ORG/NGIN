@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "name": "After Hours",
+  "afterHours": true,
+  "landscape": {
+    "camera": [
+      {
+        "tick": 0,
+        "x": 2.17,
+        "y": 1.39,
+        "z": 2.38,
+        "yaw": -0.52,
+        "pitch": -0.056,
+        "fov": 0.81
+      },
+      {
+        "tick": 190,
+        "x": 0.92,
+        "y": 1.36,
+        "z": 0.63,
+        "yaw": -0.52,
+        "pitch": 0.025,
+        "fov": 0.91
+      },
+      {
+        "tick": 350,
+        "x": -0.93,
+        "y": 1.36,
+        "z": -1.45,
+        "yaw": -0.54,
+        "pitch": -0.19,
+        "fov": 0.753
+      },
+      {
+        "tick": 455,
+        "x": -1.37,
+        "y": 1.145,
+        "z": -1.97,
+        "yaw": -0.445,
+        "pitch": -0.15,
+        "fov": 0.725
+      },
+      {
+        "tick": 620,
+        "x": 0.71,
+        "y": 1.55,
+        "z": -0.15,
+        "yaw": 0.5,
+        "pitch": -0.05,
+        "fov": 0.95
+      },
+      {
+        "tick": 785,
+        "x": 2.33,
+        "y": 1.32,
+        "z": -0.18,
+        "yaw": 0.01,
+        "pitch": -0.117,
+        "fov": 0.875
+      },
+      {
+        "tick": 960,
+        "x": 2.19,
+        "y": 1.39,
+        "z": 0.74,
+        "yaw": 1.53,
+        "pitch": 0.03,
+        "fov": 0.87
+      },
+      {
+        "tick": 1100,
+        "x": 3.54,
+        "y": 1.56,
+        "z": 0.26,
+        "yaw": 1.54,
+        "pitch": 0.02,
+        "fov": 0.78
+      },
+      {
+        "tick": 1360,
+        "x": 0.47,
+        "y": 1.78,
+        "z": 2.89,
+        "yaw": -0.21,
+        "pitch": -0.076,
+        "fov": 0.97
+      }
+    ]
+  },
+  "objects": [
+    {
+      "id": 9001,
+      "name": "Storeroom shutter",
+      "doorLift": 2.45,
+      "local": [1, 0, 0, 2.4, 0, 1, 0, 0, 0, 0, 1, -3.45]
+    }
+  ],
+  "lights": [
+    {
+      "id": 1,
+      "circuit": 1,
+      "position": [-1.02, 2.36, -3.04],
+      "color": [1, 0.012, 0.034],
+      "intensity": 4.2,
+      "range": 4.7,
+      "radius": 0.49,
+      "shadow": true,
+      "spot": false
+    },
+    {
+      "id": 2,
+      "circuit": 1,
+      "position": [-1.02, 1.9, -3.14],
+      "color": [0.01, 0.67, 1],
+      "intensity": 3.3,
+      "range": 3.3,
+      "radius": 0.37,
+      "shadow": false,
+      "spot": false
+    },
+    {
+      "id": 4,
+      "circuit": 2,
+      "position": [-2.44, 1.39, -3.025],
+      "color": [1, 0.54, 0.23],
+      "intensity": 5.6,
+      "range": 2.25,
+      "radius": 0.075,
+      "shadow": true,
+      "spot": true,
+      "direction": [0.71, -1, 0.49],
+      "inner": 24,
+      "outer": 51
+    },
+    {
+      "id": 5,
+      "circuit": 4,
+      "position": [2.19, 1.14, -5.24],
+      "color": [0.045, 0.48, 1],
+      "intensity": 16,
+      "range": 7.8,
+      "radius": 0.085,
+      "shadow": true,
+      "spot": true,
+      "direction": [0.08, -0.42, 1],
+      "inner": 19,
+      "outer": 42
+    },
+    {
+      "id": 6,
+      "circuit": 2,
+      "position": [-1.66, 2.25, 0.64],
+      "color": [1, 0.52, 0.33],
+      "intensity": 13.8,
+      "range": 5.6,
+      "radius": 0.18,
+      "shadow": true,
+      "spot": true,
+      "direction": [0.28, -1, -0.82],
+      "inner": 28,
+      "outer": 58
+    },
+    {
+      "id": 10,
+      "circuit": 5,
+      "position": [3.79, 3.32, 0.37],
+      "color": [0.02, 0.52, 1],
+      "intensity": 13,
+      "range": 8,
+      "radius": 0.32,
+      "shadow": true,
+      "spot": true,
+      "direction": [-0.86, -0.52, -0.54],
+      "inner": 23,
+      "outer": 55
+    },
+    {
+      "id": 14,
+      "circuit": 5,
+      "position": [5.8, 2.05, 0.31],
+      "color": [0.026, 0.49, 1],
+      "intensity": 25,
+      "range": 8.8,
+      "radius": 0.45,
+      "shadow": true,
+      "spot": true,
+      "direction": [-1, -0.22, -0.13],
+      "inner": 22,
+      "outer": 53
+    },
+    {
+      "id": 15,
+      "circuit": 2,
+      "position": [-3.72, 2.38, -1.29],
+      "color": [0.18, 0.55, 0.88],
+      "direction": [-0.1, -0.93, -0.62],
+      "intensity": 4,
+      "range": 3.9,
+      "radius": 0.24,
+      "spot": true,
+      "inner": 46,
+      "outer": 60,
+      "shadow": true
+    },
+    {
+      "id": 3,
+      "circuit": 3,
+      "position": [2.41, 2.56, -3.16],
+      "color": [1, 0.046, 0.006],
+      "intensity": 1.3,
+      "range": 1.85,
+      "radius": 0.29,
+      "shadow": false,
+      "spot": false
+    },
+    {
+      "id": 7,
+      "circuit": 2,
+      "position": [-4.13, 2.05, 1.94],
+      "color": [1, 0.29, 0.12],
+      "intensity": 7.4,
+      "range": 4.1,
+      "radius": 0.12,
+      "shadow": false,
+      "spot": false
+    },
+    {
+      "id": 8,
+      "circuit": 5,
+      "position": [8.2, 1.76, 0.5],
+      "color": [1, 0.015, 0.25],
+      "intensity": 5,
+      "range": 4,
+      "radius": 0.37,
+      "shadow": false,
+      "spot": false
+    },
+    {
+      "id": 9,
+      "circuit": 5,
+      "position": [8.2, 2.34, 2.3],
+      "color": [1, 0.29, 0.06],
+      "intensity": 2,
+      "range": 3.2,
+      "radius": 0.18,
+      "shadow": false,
+      "spot": false
+    },
+    {
+      "id": 11,
+      "circuit": 2,
+      "position": [0.12, 2.38, 4.43],
+      "color": [0.06, 0.53, 0.9],
+      "intensity": 3,
+      "range": 3,
+      "radius": 0.14,
+      "shadow": false,
+      "spot": false
+    },
+    {
+      "id": 12,
+      "circuit": 1,
+      "position": [-2, 2.35, -3.19],
+      "color": [1, 0.012, 0.025],
+      "intensity": 0.65,
+      "range": 1.34,
+      "radius": 0.3,
+      "shadow": false,
+      "spot": false
+    },
+    {
+      "id": 13,
+      "circuit": 1,
+      "position": [-0.08, 2.35, -3.19],
+      "color": [1, 0.012, 0.025],
+      "intensity": 0.65,
+      "range": 1.34,
+      "radius": 0.3,
+      "shadow": false,
+      "spot": false
+    }
+  ],
+  "postProcessing": {
+    "tone": "agx",
+    "ev": 0.69,
+    "bloom": 0.084,
+    "contrast": 1.005,
+    "saturation": 1.12,
+    "vignette": 0.25
+  }
+}
