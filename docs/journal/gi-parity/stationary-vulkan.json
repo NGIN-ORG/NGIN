@@ -1,0 +1,52 @@
+{
+  "surface": {
+    "flags": "--vulkan --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface --surface-filter original",
+    "sha256": "cec6cba78e35061ba3742f3be8bb4ce192e524ca3b37580807d98e806dc1dbf2",
+    "heldFlicker": [
+      0.09236863358542198,
+      0.015340456895977166,
+      0.010575569747793735,
+      0.01028692236218435
+    ]
+  },
+  "stable": {
+    "flags": "--vulkan --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface --surface-filter stable",
+    "sha256": "6b14354e02afd628608df972ee6e18b0687b043051e713dbfc7b9bd2de1f932c",
+    "heldFlicker": [
+      0.058774782509830675,
+      0.00716227765820229,
+      0.006270362137304024,
+      0.005849397613978962
+    ]
+  },
+  "settle": {
+    "flags": "--vulkan --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect surface --surface-filter stable --surface-accumulation settle",
+    "sha256": "28d912ee03c0766e4a898199f7061b009a30d5059516b102bbe7f3d0d8900c39",
+    "heldFlicker": [
+      0.05133463886242546,
+      0.0035960857650282865,
+      0.002275854768709643,
+      0.0019744657328017124
+    ]
+  },
+  "ddgi4096": {
+    "flags": "--vulkan --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect ddgi --probe-budget 4096",
+    "sha256": "df4ff04bb6de183b1a633a793654392150f0f2818ba1d036a8a449b8f3e6cf05",
+    "heldFlicker": [
+      0.38617638756571754,
+      0.01500770379779589,
+      0.0,
+      0.0
+    ]
+  },
+  "ssilvb": {
+    "flags": "--vulkan --demo sponza --shot arcade --width 960 --height 540 --sequence 192 --indirect ddgi --probe-budget 4096 --contact-detail ssilvb",
+    "sha256": "ccefe4ef97410707abf3ed015307ea3518b8f1e3235f213906e2f1926778782d",
+    "heldFlicker": [
+      0.38560399342922896,
+      0.014999862782227555,
+      0.0,
+      0.0
+    ]
+  }
+}

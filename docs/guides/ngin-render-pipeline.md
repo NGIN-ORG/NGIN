@@ -101,9 +101,25 @@ the same choices. `view.indirect.hybrid` is available in Sponza and
 the chapel. Sponza also offers `view.indirect.ddgi` and
 `view.indirect.splitrc`. Unsupported commands expose a disabled reason.
 
+Select **Surface** and expand the row below the methods. Its name identifies
+where the view stores indirect light.
+
+| View | Controls | What changes while you wait |
+| --- | --- | --- |
+| Sponza and chapel, **Surface patches** | Filter, base rays, history and accumulation. Defaults are **Stable**, **4 rays**, **96 frames**, **Live**. | Visible patches keep receiving samples. **Settle** also averages matching stationary pixels on architecture after eight unchanged updates. It resumes normal filtering when you move. |
+| After Hours, **Surface atlas** | Batches and slices. The interactive defaults are **8 batches** and **8 slices**. | The first batch covers the room. Each later batch takes eight frames at this setting. Once the budget is met the atlas holds until invalidated. Camera motion alone preserves it. |
+
+After Hours still opens on **Probes** unless the scene specifies another
+method. Basin's outdoor Surface path has no architectural patch controls.
+In Sponza and the chapel, **Spatial** filters indirect light and **Spatial AA**
+filters final image edges. Authored rooms without a profile use spatial AA
+in the editor and with `--scene`. The [comparison](../journal/gi-parity.md)
+shows the effect of the two accumulation settings.
+
 Changing a view leaves the document alone. Use **Apply to scene**
 in the Lights panel or `scene.applyRendering` to store the selected indirect method,
-AA and local shadow settings in one undoable edit. Choose **More shadows**
+its active [Surface settings](ngin-scene.md#optional-render-profile), AA
+and local shadow settings in one undoable edit. Choose **More shadows**
 for coverage or **Fixed size** for resolution, then pick the requested
 face size. From automation, use `view.shadows` to inspect the preview,
 `view.shadow.coverage` or `view.shadow.resolution` to select the policy,
@@ -112,6 +128,8 @@ face size. From automation, use `view.shadows` to inspect the preview,
 override. Save the document for the player to pick up the profile.
 Explicit `--indirect`, `--aa`, `--shadow-policy`, `--shadow-size` and
 `--shadow-budget` arguments override individual fields.
+Use `--surface-filter`, `--rays`, `--history` and `--surface-accumulation`
+for patches or `--surface-batches` and `--surface-slices` for the atlas.
 Direct-only inspection stays local to the viewport. The scene selector
 chooses a known variant inside a trusted module.
 
@@ -126,7 +144,7 @@ loaded with `--scene`. Use one of those two entry points at a time.
 & $meadow --d3d12 --scene Examples/Engine.Meadow/content/sponza.scene.json --aa quality
 ```
 
-Rebuild the editor and provider together for private preview ABI 15.
+Rebuild the editor and provider together for private preview ABI 16.
 On first use let the script refresh the project snapshot so it includes
 the new staged scene files. Afterwards `-NoBuild` reuses it.
 
@@ -166,12 +184,20 @@ foreach ($api in 'd3d12','vulkan') {
     python -I Examples/Engine.Meadow/tests/Clustered.py $api
     python -I Examples/Engine.Meadow/tests/ProbeFields.py $api
     python -I Tools/NGIN.Editor/tests/Rendering.py $api
+    python -I Tools/NGIN.Editor/tests/SurfaceParity.py $api
     python -I Tools/NGIN.Editor/tests/AfterHours.py $api
     python Examples/Engine.AfterHours/tools/TestLighting.py --backend $api --stress --report "build/lighting-$api.json"
 }
 python -I Examples/Engine.Meadow/tests/Parity.py
 python -I Tools/NGIN.Editor/ReviewRendering.py --out build/my-review
 ```
+
+[SurfaceParity.py](../../Tools/NGIN.Editor/tests/SurfaceParity.py) compares
+the editor's live viewport with a player sequence at frame 48. For custom
+offscreen captures add `--capture-frame N` (1–256) to the editor capture
+command with a live preview provider. The editor repeats the held camera
+and prints the viewport rectangle. A single Meadow still uses a different
+sampling budget.
 
 The workshop lighting suite needs NumPy. The kit builder uses Python 3.11+
 and expects the two staged players, both matching preview modules, the full

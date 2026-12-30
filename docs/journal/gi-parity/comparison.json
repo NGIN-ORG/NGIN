@@ -1,0 +1,59 @@
+{
+  "surface": {
+    "comparison": {
+      "flags": "--d3d12 --demo sponza --shot arcade --bounces 1 --indirect surface --surface-filter original --sequence 48 --width 960 --height 540  --gpu-timings",
+      "firstMs": 0.666624,
+      "totalMs": {
+        "median": 0.45824,
+        "p95": 0.4782079999999994,
+        "worst": 0.756736
+      },
+      "passesMs": {
+        "GI surface cache": {
+          "median": 0.45824,
+          "p95": 0.4782079999999994,
+          "worst": 0.756736
+        }
+      },
+      "events": []
+    }
+  },
+  "stable": {
+    "comparison": {
+      "flags": "--d3d12 --demo sponza --shot arcade --bounces 1 --indirect surface --surface-filter stable --sequence 48 --width 960 --height 540  --gpu-timings",
+      "firstMs": 0.98816,
+      "totalMs": {
+        "median": 0.49152,
+        "p95": 0.7232512,
+        "worst": 0.746496
+      },
+      "passesMs": {
+        "GI surface cache": {
+          "median": 0.49152,
+          "p95": 0.7232512,
+          "worst": 0.746496
+        }
+      },
+      "events": []
+    }
+  },
+  "settle": {
+    "comparison": {
+      "flags": "--d3d12 --demo sponza --shot arcade --bounces 1 --indirect surface --surface-filter stable --surface-accumulation settle --sequence 48 --width 960 --height 540  --gpu-timings",
+      "firstMs": 1.16019,
+      "totalMs": {
+        "median": 0.485376,
+        "p95": 0.6759936,
+        "worst": 0.7168
+      },
+      "passesMs": {
+        "GI surface cache": {
+          "median": 0.485376,
+          "p95": 0.6759936,
+          "worst": 0.7168
+        }
+      },
+      "events": []
+    }
+  }
+}

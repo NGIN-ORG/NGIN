@@ -69,7 +69,10 @@ For surface GI the first solve fills the room immediately. Unchanged lights
 and geometry allow a running average over `--surface-batches 8` independent
 angular batches. Camera motion alone preserves this work. Interactive views
 spread each subsequent batch over `--surface-slices 8` frames. Captures default
-to one slice for repeatability. Use 1, 2, 4, 8, 16 or 32 slices. A fixed
+to one slice for repeatability unless an [atlas profile](../../docs/guides/ngin-scene.md#optional-render-profile)
+specifies the slice count. The Lights panel shows these settings under
+**Surface atlas**. Each explicit command-line option overrides the matching
+saved field. Use 1, 2, 4, 8, 16 or 32 slices. A fixed
 control uses `--surface-batches 1 --surface-limit 4`. The per-channel limit
 defaults to 8. Try 12 for a 64-batch still. See the [CPU comparison](../../docs/plans/measurements/m1011-reference.md)
 for how clipping affects bright paths. `--bounce-sampling reservoir` tests

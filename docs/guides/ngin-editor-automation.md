@@ -130,12 +130,19 @@ the complete live sequence.
 | `view.indirect.surface`, `view.indirect.probes` | Select a cache, return to lit view and show its contribution. |
 | `view.indirect.hybrid` | Combine probes with surface detail in Sponza or the chapel. |
 | `view.indirect.ddgi`, `view.indirect.splitrc` | Try scrolling irradiance fields or Split RC in Sponza. |
+| `view.surface`, `view.surface.controls` | Read the active [Surface model and settings](ngin-scene.md#optional-render-profile) or toggle its controls in the Lights panel. Select Surface first. |
+| `view.surface.original`, `view.surface.spatial`, `view.surface.stable` | Choose the patch filter. Spatial AA has a separate control. |
+| `view.surface.rays.2`, `.4`, `.8` | Choose a base patch ray count. Each suffix replaces the last component of the first command. |
+| `view.surface.history.32`, `.64`, `.96` | Limit the patch history in frames. |
+| `view.surface.live`, `view.surface.settle` | Use normal history or add averaging on stationary architectural surfaces. |
+| `view.surface.batches.4`, `.8`, `.32` | Choose the angular batch count for the surface atlas. |
+| `view.surface.slices.1`, `.8`, `.16` | Spread each additional atlas batch across this many frames. |
 | `view.aa.off`, `view.aa.spatial`, `view.aa.quality`, `view.aa.ssaa` | Choose native, native with edge filtering, 150% or 200% rendering. |
 | `view.shadows` | Read the local shadow policy, face size and light budget. |
 | `view.shadow.coverage`, `view.shadow.resolution` | Prioritize light count or map resolution within the atlas budget. |
 | `view.shadow.512`, `view.shadow.1024`, `view.shadow.2048` | Request the face size in pixels. |
 | `view.shadow.budget` | Pass `{"lights":32}` for up to 32 shadowed lights. Valid counts range from 0 to 512. |
-| `scene.applyRendering` | Write the indirect method, AA and shadow choices to the scene in one undoable edit. |
+| `scene.applyRendering` | Write the indirect method, active Surface settings, AA and shadow choices to the scene in one undoable edit. |
 | `scene.resetRendering` | Remove the scene override and return to project defaults. |
 | `view.gi.direct`, `view.gi.surface` | Compare direct light with the selected cache enabled. Read the comparison mode using `view.gi`. |
 
@@ -181,7 +188,7 @@ Choosing a lighting mode clears the tile overlay so the next draw shows
 the result. You can inspect LOD or normals and return to overlay 0 without
 losing the selected lighting mode. The choice is transient. Opening a scene
 resets it and leaves the document and undo history unchanged. Rebuild the
-editor and preview modules together for private preview ABI version 15.
+editor and preview modules together for private preview ABI version 16.
 
 Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
 eye position. The general `view.setCamera` command uses the orbit focus.

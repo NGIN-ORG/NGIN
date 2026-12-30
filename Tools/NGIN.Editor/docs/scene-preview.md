@@ -92,7 +92,11 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the editor for preview ABI 15.
+creating the context. Rebuild all providers with the editor for preview ABI 16.
+Set `indirectMask` from the methods supported by the view. For configurable
+Surface lighting, publish the model and its defaults in `defaults.surface`.
+Read `PreviewFrame::rendering.surface` in both Edit and Play. Leaving the
+model at `Default` keeps the quality controls hidden.
 A project with a single stationary terrain reference may supply its mesh ID
 in `originMesh`. The session requires that root to remain at the origin.
 The inspector labels the transform as fixed. Transform commands, deletion,

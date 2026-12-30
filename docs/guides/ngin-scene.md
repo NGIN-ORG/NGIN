@@ -90,10 +90,25 @@ and 512 lights. Omitting the profile leaves the project defaults intact.
   "objects": [],
   "renderProfile": {
     "indirect": "surface", "aa": "spatial",
+      "surface": {"model":"patches", "filter":"stable", "rays":4, "history":96, "accumulation":"live"},
     "shadowPolicy": "resolution", "shadowSize": 1024, "shadowBudget": 16
   }
 }
 ```
+
+Only `"indirect":"surface"` accepts the optional `surface` object. Omit
+it to inherit provider defaults, including for previously saved profiles.
+When present, supply all fields for one of the following models.
+
+| Model | Required fields in addition to `model` |
+| --- | --- |
+| `patches` | `filter` is `original`, `spatial` or `stable`. `rays` is an integer from 1 to 64 and `history` from 8 to 96. `accumulation` is `live` or `settle`. |
+| `atlas` | `batches` is an integer from 1 to 256. `slices` is 1, 2, 4, 8, 16 or 32. |
+
+For example, the After Hours Surface defaults are
+`"surface":{"model":"atlas","batches":8,"slices":8}`. A renderer rejects a
+model incompatible with its input geometry. Only the settings are saved.
+The next session rebuilds the lighting history.
 
 See [view configuration](ngin-render-pipeline.md#editor-and-persistence)
 for supported methods, editor commands and standalone overrides.

@@ -19,6 +19,24 @@ to install Terrain, Interior or an application factory, check a device and
 request a compatible view. Products using a package's richer geometry
 format can still construct its renderer directly.
 
+[SelectIndirectProviders](include/NGIN/Renderer/IndirectProviders.hpp) maps the
+available data to indirect methods. Receivers permit Surface GI. Architectural
+receivers expose the patch controls and, with probes, Hybrid. A bounded
+architectural volume also permits DDGI and Split RC. A triangle atlas
+exposes its own batch and slice controls. `Provider::Resolve` checks
+`ViewPipeline::surface` against that model before a view is created.
+
+The [DDGI](include/NGIN/Renderer/Indirect/DDGI.hpp) and
+[Split RC](include/NGIN/Renderer/Indirect/SplitRC.hpp) recorders take
+[shared inputs](include/NGIN/Renderer/Indirect/CascadeInputs.hpp).
+Provide the shader layout, a validated compute pipeline factory and an
+arena that owns resources through the last submission. The host supplies
+depth, normals, irradiance output, hit data and either ray queries or
+software traversal, with the appropriate resource transitions. The
+[Terrain adapter](../NGIN.Renderer.Terrain/src/SurfaceCache.inl) supplies
+the current shader bundle. Other frame loops need matching bindings
+and receiver data to enable these methods.
+
 `ShadowPolicy::Coverage` is the default. The atlas reduces resolution as
 pressure rises. `ShadowPolicy::Resolution` retains the requested face size
 and prioritizes lights within the same 96 MiB. It reserves for the most
