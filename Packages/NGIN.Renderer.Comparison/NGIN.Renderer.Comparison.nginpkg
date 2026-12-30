@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Comparison" Version="0.1.0">
+  <Metadata>
+    <Description>Two-view geometry comparison with normals, outlines, sprite overlays and meshlet inspection.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Renderer.2D" Version="0.1" Public="true" />
+    <Package Name="NGIN.Renderer.3D" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1"><Library Name="Bundle" /></Package>
+  </Uses>
+  <Library Name="Comparison" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Comparison" Name="NGIN::Renderer::Comparison" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

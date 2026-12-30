@@ -7,6 +7,25 @@ adds an outline pass. Both draw the fox and translucent ember moths from
 
 ![Two camera views of the island, lit on the left and outlined normals on the right](island.png)
 
+## Edit and play
+
+```powershell
+./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Mixed -Api d3d12
+```
+
+In the hierarchy, select **Plank bridge** to move the entire group or edit
+one plank. The editor uses a single perspective view so picking and gizmos
+track the geometry. **F5** runs the two animated orthographic views with
+the player controls below. **F7** pauses simulation, **F6** steps and
+**Esc** or **F5** returns to the layout.
+
+The [island scene](content/island.scene.json) stores all 232 mesh instances
+and 16 parent transforms. The fox tracks its first contact patch, object
+10. The player animates water from rest poses 100–106, 200–205, 210–215
+and 220–225. Camera orbits and moth paths remain part of the demo.
+After saving, pass `--scene Examples/Engine.Mixed/content/island.scene.json`
+to a staged player to see edits immediately.
+
 ## Run
 
 From the repository root, with the [native prerequisites](../../docs/contributing/building-ngin.md)
@@ -58,14 +77,16 @@ palette from Engine.Scene, selected frames and the atlas from
 Engine.Woodland, a unit block and a white texel. The example runs from its
 own pack. Neither sibling executable is required.
 
-[Island.cpp](src/Island.cpp) builds an immutable snapshot for each frame.
-[Frame.cpp](src/Frame.cpp) submits two independent 512×576 targets to the
+[Island.cpp](src/Island.cpp) poses the world snapshot for both cameras.
+The [comparison package](../../Packages/NGIN.Renderer.Comparison/README.md)
+submits two independent 512×576 targets to the
 [renderer](../../docs/guides/ngin-renderer.md). N selects between the
 prewarmed standard pipeline and `Create3DWithFragment` with the offline
-[normals variant](shaders/Normals.ps.hlsl). In lit mode both cameras use
-one `AddViews` call. The [outline](shaders/Outline.ps.hlsl) runs before
-the two 2D views so it leaves the sprite artwork untouched. The host
-composites the views, compiles the graph and owns submission and presentation.
+[normals variant](../../Packages/NGIN.Renderer.Comparison/shaders/Normals.ps.hlsl).
+In lit mode both cameras use one `AddViews` call. The
+[outline](../../Packages/NGIN.Renderer.Comparison/shaders/Outline.ps.hlsl)
+runs before the two 2D views so it leaves the sprite artwork untouched.
+The renderer composites the views and executes the graph. The host presents.
 
 The two cameras have separate logical depth targets. Their disjoint
 lifetimes allow the graph to recycle one physical depth allocation.
@@ -78,7 +99,7 @@ encoded as PNG.
 ## GPU meshlet inspector
 
 The optional [meshlet path](../../docs/guides/ngin-renderer.md#opt-in-to-gpu-meshlet-selection)
-builds the two tiny source meshes into patches on first use and shares
+builds the two tiny source meshes into patches during setup and shares
 one reversed-Z depth target across the two GPU pipelines. Level zero is
 green, level one orange and coarser levels purple. Use `--no-lod-color`
 to keep the original materials. At the opening 12-pixel threshold the
@@ -92,6 +113,12 @@ inspect only geometry. The screenshot below came from D3D12.
 ![Amber overlap of trunks, foliage, bridge and ground on the right](overdraw.png)
 
 ## Focused checks
+
+After staging the editor, player and preview in the default locations, run
+`python -I Examples/Engine.Mixed/TestEditor.py d3d12` and repeat with
+`vulkan`. The test inspects the editor capture for island pixels, switches
+the live comparison through each mode, then moves the bridge in a temporary
+copy and checks that the saved edit changes the standalone render.
 
 ```sh
 cmake -S Examples/Engine.Mixed -B build/mixed -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGIN_MIXED_WINDOW=ON -DNGIN_MIXED_VALIDATION=ON

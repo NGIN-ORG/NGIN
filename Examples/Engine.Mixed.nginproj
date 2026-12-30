@@ -6,12 +6,10 @@
     </Package>
     <Package Name="NGIN.Assets" Version="0.1" />
     <Package Name="NGIN.Platform" Version="0.1" />
-    <Package Name="NGIN.Renderer.2D" Version="0.1" />
-    <Package Name="NGIN.Renderer.3D" Version="0.1" />
+    <Package Name="NGIN.Renderer.Comparison" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.World" Version="0.1" />
     <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
-    <Package Name="NGIN.ShaderCompiler" Version="0.1">
-      <Library Name="Bundle" />
-    </Package>
   </Uses>
   <When OS="windows">
     <Uses>
@@ -32,12 +30,10 @@
     <File Include="Engine.Woodland/content/sprite-9.asset.json" />
     <File Include="Engine.Mixed/content/*.asset.json" />
   </Generate>
-  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
-    <File Include="Engine.Mixed/shaders/*.hlsl" />
-    <File Include="Engine.Mixed/shaders/*.hlsli" />
-  </Generate>
   <Stage>
     <File From="../build/players/Engine.Mixed/actions/generated/content.ngap" To="content.ngap" />
+    <File From="Engine.Mixed/content/island.scene.json" To="island.scene.json" />
+    <File From="../LICENSE" To="LICENSE" />
   </Stage>
   <Test Name="mixed" Timeout="90">
     <Argument>--verify</Argument>

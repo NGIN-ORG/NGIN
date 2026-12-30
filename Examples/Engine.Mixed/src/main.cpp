@@ -1,4 +1,4 @@
-#include "Frame.hpp"
+#include "Island.hpp"
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
@@ -8,6 +8,7 @@
 #include <charconv>
 #include <chrono>
 #include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <thread>
 
@@ -23,11 +24,15 @@ namespace Island
         bool d3d{}, verify{};
         unsigned frames{};
         const char* capture{};
+        std::filesystem::path stage, scene;
     };
 
     auto Parse(int argc, char** argv) -> Options
     {
         Options o;
+        o.stage = std::filesystem::absolute(argv[0]).parent_path();
+        if (o.stage.filename() == "bin") o.stage = o.stage.parent_path();
+        o.scene = o.stage / "island.scene.json";
         for (int i = 1; i < argc; ++i)
         {
             const std::string_view flag = argv[i];
@@ -41,6 +46,7 @@ namespace Island
 #endif
             else if (flag == "--allow-software") o.device.allowSoftware = true;
             else if (flag == "--validation") o.device.validation = true;
+            else if (flag == "--scene") o.scene = next();
             else if (flag == "--capture") o.capture = next();
             else if (flag == "--verify") o.verify = true;
             else if (flag == "--inspect") o.settings.inspect = true;
@@ -73,11 +79,11 @@ namespace Island
         return Require(G::Vulkan::CreateDevice(o.device));
     }
 
-    void Verify(Frame& frame, bool inspect)
+    void Verify(Frame& frame, const World::Snapshot& snapshot, bool inspect)
     {
-        const auto initial = frame.Capture({.inspect = inspect});
-        const auto compare = [&](Settings variant, bool isolated, unsigned minimum) {
-            const auto changed = frame.Capture(variant);
+        const auto initial = frame.Capture({.inspect = inspect}, Compose(snapshot, 0));
+        const auto compare = [&](Settings variant, bool isolated, unsigned minimum, float time = 0) {
+            const auto changed = frame.Capture(variant, Compose(snapshot, time));
             unsigned left{}, right{};
             for (std::size_t i = 0; i < initial.size(); ++i)
                 if (initial[i] != changed[i]) ++(i % (2 * Width) < Width ? left : right);
@@ -87,18 +93,18 @@ namespace Island
         compare({.normals = false}, true, 10000);
         compare({.outline = false}, true, 1000);
         compare({.sprites = false}, false, 1500);
-        compare({.time = 1.5f}, false, 10000);
+        compare({}, false, 10000, 1.5f);
         compare({.meshlets = true}, true, 10000);
         compare({.meshlets = true, .overdraw = true}, true, 10000);
-        const auto lit = frame.Capture({.normals = false, .outline = false, .sprites = false});
+        const auto lit = frame.Capture({.normals = false, .outline = false, .sprites = false}, Compose(snapshot, 0));
         const auto indirect = frame.Capture({.outline = false, .sprites = false, .inspect = inspect,
-                                             .meshlets = true, .showLevels = false, .errorPixels = 0});
+                                             .meshlets = true, .showLevels = false, .errorPixels = 0}, Compose(snapshot, 0));
         if (lit != indirect) throw std::runtime_error("Shared depth meshlet rendering changed full-detail pixels");
-        if (frame.Capture({}) != initial) throw std::runtime_error("Prior views leaked into a later frame");
+        if (frame.Capture({}, Compose(snapshot, 0)) != initial) throw std::runtime_error("Prior views leaked into a later frame");
         std::cout << "Verified independent lighting, outlines, sprite overlays and repeated frames\n";
     }
 
-    void Play(G::Device& device, const Assets::PackView& pack, const Options& o)
+    void Play(G::Device& device, const Assets::PackView& pack, const Options& o, const World::Snapshot& snapshot)
     {
         P::Window window(Width * 2, Height, "Mosslight  |  N normals   O outline   M meshlets   D overdraw   I inspect");
         const auto native = window.Native();
@@ -112,10 +118,18 @@ namespace Island
         using Clock = std::chrono::steady_clock;
         auto last = Clock::now();
         bool paused{};
+        float time{};
+        const auto retire = [&] {
+            if (!chain) return;
+            // Present may enqueue a signal after the frame's graph wait.
+            auto tail = Require(device.Record(G::Queue::Graphics, "Retire comparison swapchain"));
+            Require(device.Wait(Require(device.Submit(Require(tail.Close())))));
+            chain.reset();
+        };
         const auto recover = [&](const G::Error& e) {
             if (e.code != G::ErrorCode::SurfaceChanged) throw std::runtime_error(e.message);
             if (++retries > 12) throw std::runtime_error("Window surface did not stabilize");
-            chain.reset();
+            retire();
         };
         while (!o.frames || presented < o.frames)
         {
@@ -128,7 +142,7 @@ namespace Island
             }
             if (!chain || width != input.width || height != input.height)
             {
-                chain.reset();
+                retire();
                 width = input.width;
                 height = input.height;
                 chain = Require(device.CreateSwapchain({handle, width, height, true}));
@@ -139,54 +153,41 @@ namespace Island
                 if (image.error().code != G::ErrorCode::Timeout) recover(image.error());
                 continue;
             }
-            if (!frame) frame = std::make_unique<Frame>(device, image->desc.format, pack);
-            if (input.Pressed(K::Space)) paused = !paused;
-            if (input.Pressed(K::N))
-            {
-                settings.normals = settings.meshlets || !settings.normals;
-                settings.meshlets = settings.overdraw = false;
-            }
-            if (input.Pressed(K::M))
-            {
-                settings.meshlets = settings.overdraw || !settings.meshlets;
-                settings.overdraw = false;
-            }
-            if (input.Pressed(K::D))
-            {
-                settings.meshlets = true;
-                settings.overdraw = !settings.overdraw;
-            }
-            if (input.Pressed(K::L)) settings.showLevels = !settings.showLevels;
-            if (input.Pressed(K::Up)) settings.errorPixels = std::min(settings.errorPixels * 2, 256.f);
-            if (input.Pressed(K::Down)) settings.errorPixels = std::max(settings.errorPixels * .5f, .125f);
-            if (input.Pressed(K::O)) settings.outline = !settings.outline;
-            if (input.Pressed(K::S)) settings.sprites = !settings.sprites;
-            if (input.Pressed(K::I)) settings.inspect = true;
+            if (!frame) frame = std::make_unique<Frame>(device, image->desc.format, pack, Meshes, Sprites, Capacity);
+            Control(settings, paused, input);
             const auto now = Clock::now();
-            if (!paused) settings.time += std::min(.05f, std::chrono::duration<float>(now - last).count());
+            if (!paused) time += std::min(.05f, std::chrono::duration<float>(now - last).count());
             last = now;
-            frame->Present(*image, settings);
+            frame->Present(*image, settings, Compose(snapshot, time));
             settings.inspect = false;
             const auto presentedImage = chain->Present();
             if (!presentedImage) { recover(presentedImage.error()); continue; }
             retries = 0;
             ++presented;
         }
+        retire();
         std::cout << presented << " frames\n";
     }
 
     void Run(const Options& o)
     {
         IO::FileView storage;
-        if (!storage.Open(IO::Path("content.ngap"))) throw std::runtime_error("Cannot open content.ngap");
+        if (!storage.Open(IO::Path((o.stage / "content.ngap").string().c_str())))
+            throw std::runtime_error("Cannot open content.ngap");
+        std::ifstream input(o.scene, std::ios::binary);
+        if (!input || std::filesystem::file_size(o.scene) > 1024 * 1024)
+            throw std::runtime_error("Missing or oversized island scene");
+        auto data = NGIN::Scene::Parse(std::string(std::istreambuf_iterator<char>(input), {}));
+        if (!data) throw std::runtime_error(data.error().CStr());
+        const auto snapshot = World::World(*data).Extract();
         const auto pack = Assets::PackView::Open(storage.Data());
         if (!pack) throw std::runtime_error(std::string(pack.error()));
         auto device = Device(o);
         std::cout << "Engine.Mixed | " << device->Info().adapter << '\n';
-        if (o.device.presentation) return Play(*device, *pack, o);
-        Frame frame(*device, G::Format::RGBA8, *pack);
-        if (o.verify) return Verify(frame, o.settings.inspect);
-        const auto pixels = frame.Capture(o.settings);
+        if (o.device.presentation) return Play(*device, *pack, o, snapshot);
+        Frame frame(*device, G::Format::RGBA8, *pack, Meshes, Sprites, Capacity);
+        if (o.verify) return Verify(frame, snapshot, o.settings.inspect);
+        const auto pixels = frame.Capture(o.settings, Compose(snapshot, 0));
         std::ofstream out(o.capture, std::ios::binary);
         out << "P6\n" << Width * 2 << " " << Height << "\n255\n";
         for (const auto& pixel : pixels) out.write(reinterpret_cast<const char*>(&pixel), 3);
