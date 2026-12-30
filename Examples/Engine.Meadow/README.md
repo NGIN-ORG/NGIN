@@ -5,6 +5,9 @@ chapel doors or explore Sponza. Choose [Alder Basin](#alder-basin) for the M8.5 
 [River Tarn](#river-tarn) for the M7 lighting flight. Launch without a
 shot for the playable M6 course.
 
+For the M9 directed landscape, follow [Cook and play Rowan Mere](../../docs/guides/ngin-world-cook.md).
+The same scene supports live generation and validated baked pages.
+
 Try [AgX, ACES 2 or Neutral](../../docs/guides/ngin-post-processing.md)
 with `--demo sponza --shot arcade --tone agx --auto-exposure on`.
 F6 cycles views, F7 toggles adaptation, F8 holds it and F10 cycles

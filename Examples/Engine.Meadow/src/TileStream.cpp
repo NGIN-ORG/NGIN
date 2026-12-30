@@ -1,5 +1,8 @@
 #include "TileStream.hpp"
 #include "Basin.hpp"
+#include "BakedWorld.hpp"
+#include "WorldInputs.hpp"
+#include "WorldPage.hpp"
 
 #include <NGIN/Execution/ThreadPoolScheduler.hpp>
 #include <NGIN/Math/Vector.hpp>
@@ -26,24 +29,6 @@ namespace Meadow
         constexpr unsigned RootLevel = 5;
         using Recipe = NGIN::Scene::Landscape;
 
-        // A page samples beyond its edge for normals, root flares, fallen
-        // branches and rocks. Compare the same ordered inputs that a worker
-        // consumes, including this apron on both sides of every tile seam.
-        struct Affects
-        {
-            Tile tile;
-
-            auto Intersects(float x, float z, float radius) const -> bool
-            {
-                constexpr float Margin = 16;
-                const float extent = radius + Margin;
-                return x + extent >= tile.x && x - extent <= tile.x + tile.size &&
-                       z + extent >= tile.z && z - extent <= tile.z + tile.size;
-            }
-            auto operator()(const NGIN::Scene::Stroke& s) const -> bool { return Intersects(s.x, s.z, s.radius); }
-            auto operator()(const NGIN::Scene::TreePlacement& t) const -> bool { return Intersects(t.x, t.z, 0); }
-        };
-
         auto Child(unsigned id) -> unsigned
         {
             const unsigned local = (id - 1) % PerRoot;
@@ -52,27 +37,28 @@ namespace Meadow
 
         auto Generate(Tile tile, unsigned id, StreamSettings settings, const Recipe* recipe) -> TilePayload
         {
-            Recipe local;
-            if (recipe)
-            {
-                for (const auto& stroke : recipe->strokes)
-                    if (Affects{tile}(stroke))
-                        local.strokes.PushBack(stroke);
-                for (const auto& tree : recipe->trees)
-                    if (Affects{tile}(tree))
-                        local.trees.PushBack(tree);
-            }
-            const auto* edits = local.strokes.Size() || local.trees.Size() ? &local : nullptr;
             Geometry geometry;
             TilePayload data;
             data.area = tile;
             if (settings.grass > 0 && tile.level <= 3)
                 data.grass = std::make_unique<GrassGrid>();
-            BuildBasin(tile, geometry, data.grass.get(), settings.chapel, edits);
-            if (id <= PerRoot * (settings.size == LandscapeSize::Sector ? 1u : 15u))
-                data.stems =
-                    BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress, &data.canopy,
-                                settings.chapel, edits);
+            const bool playable = id <= PerRoot * (settings.size == LandscapeSize::Sector ? 1u : 15u);
+            if (settings.baked)
+            {
+                const auto page = settings.baked->Read(int(tile.x), int(tile.z), tile.level);
+                BuildWorldGround(tile, geometry, data.grass.get(), page.ground);
+                if (playable)
+                    data.stems = BuildWorldCanopy(tile, geometry, settings.crowns, &data.canopy, page.trees);
+            }
+            else
+            {
+                const auto local = recipe ? PageInputs(tile, *recipe) : Recipe{};
+                const auto* edits = local.world.id || local.strokes.Size() || local.trees.Size() ? &local : nullptr;
+                BuildBasin(tile, geometry, data.grass.get(), settings.chapel, edits);
+                if (playable)
+                    data.stems = BuildCanopy(tile, geometry, settings.crowns, settings.size == LandscapeSize::Stress,
+                                             &data.canopy, settings.chapel, edits);
+            }
             std::size_t nv = 0, ni = 0;
             for (const auto& model : geometry.models)
             {
@@ -177,6 +163,9 @@ namespace Meadow
         explicit Impl(StreamSettings config) : settings(config)
         {
             const bool large = settings.size != LandscapeSize::Sector;
+            if (settings.baked && (settings.baked->Revision().reach != large || settings.chapel ||
+                                   settings.size == LandscapeSize::Stress))
+                throw std::runtime_error("Baked world extent does not match the landscape stream");
             const int nx = large ? 3 : 1, nz = large ? 5 : 1;
             roots = unsigned(nx * nz);
             pages.resize(roots * PerRoot + 1);
@@ -204,10 +193,12 @@ namespace Meadow
         {
             const Recipe empty;
             const auto& previous = recipe ? *recipe : empty;
-            if (std::ranges::equal(previous.strokes, edits.strokes) && std::ranges::equal(previous.trees, edits.trees))
+            if (SameInputs(previous, edits))
                 return false;
             if (!edits.Valid())
                 throw std::runtime_error("Invalid landscape edits");
+            if (settings.baked && (recipe || settings.baked->Revision().world != edits.world.id))
+                throw std::runtime_error("Baked world is immutable. Cook the changed recipe and reopen the stream.");
             if (settings.size == LandscapeSize::Stress)
                 throw std::runtime_error(
                     "The synthetic stress population is fixed. Use --world reach for landscape edits.");
@@ -215,15 +206,14 @@ namespace Meadow
             auto next = std::make_shared<Recipe>();
             next->strokes = edits.strokes;
             next->trees = edits.trees;
+            next->world = edits.world;
             ++stats.revision;
             draws.clear();
             for (auto& p : pages)
             {
                 if (!p.storage && !p.pending && !p.deniedUntil)
                     continue;
-                auto relevant = std::views::filter(Affects{p.tile});
-                if (std::ranges::equal(previous.strokes | relevant, edits.strokes | relevant) &&
-                    std::ranges::equal(previous.trees | relevant, edits.trees | relevant))
+                if (SameInputs(PageInputs(p.tile, previous), PageInputs(p.tile, *next)))
                     continue;
                 p.revision = stats.revision;
                 p.deniedUntil = 0;
@@ -458,9 +448,21 @@ namespace Meadow
             requests.clear();
             std::vector<StreamEye> eyes(views.begin(), views.end());
             for (auto& view : eyes)
-                view.eye[1] -= std::max(0.f, recipe && recipe->strokes.Size()
-                                                  ? BasinHeight(view.eye[0], view.eye[2], *recipe)
-                                                  : BasinHeight(view.eye[0], view.eye[2]));
+            {
+                const float x = view.eye[0], z = view.eye[2];
+                if (settings.baked)
+                {
+                    // A shadow view can be outside the playable rectangle.
+                    const bool large = settings.size == LandscapeSize::Reach;
+                    if (std::abs(x) <= (large ? 1536 : 512) && std::abs(z) <= (large ? 2560 : 512))
+                        view.eye[1] -= settings.baked->Height(x, z);
+                }
+                else if (recipe && recipe->world.id)
+                    view.eye[1] -= BasinHeight(x, z, *recipe);
+                else
+                    view.eye[1] -= std::max(0.f, recipe && recipe->strokes.Size() ? BasinHeight(x, z, *recipe)
+                                                                                 : BasinHeight(x, z));
+            }
             for (unsigned i = 0; i < roots; ++i)
                 Plan(1 + i * PerRoot, eyes, 1e9f);
             for (auto id : horizon)

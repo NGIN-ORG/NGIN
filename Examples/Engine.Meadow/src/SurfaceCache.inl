@@ -54,8 +54,36 @@ namespace
         }
     };
 
+    // Both light systems use the level-zero terrain samples, without herbs
+    // or water. Never regenerate a second forest behind baked geometry.
+    void LandscapeOccluders(const Meadow::Tile& tile, Geometry* land, CanopyGrid& canopy, bool stress, bool chapel,
+                            const NGIN::Scene::Landscape* edits, const BakedWorld* baked)
+    {
+        auto trunks = [&]() -> Model* {
+            if (!land) return nullptr;
+            std::erase_if(land->models, [](const Model& m) { return m.id == 117; });
+            auto& bark = land->models.emplace_back();
+            bark.worldSpace = true;
+            return &bark;
+        };
+        if (baked)
+        {
+            const auto reach = baked->Revision().reach;
+            if (std::abs(tile.x + 16) > (reach ? 1536 : 512) || std::abs(tile.z + 16) > (reach ? 2560 : 512))
+                return;
+            const auto page = baked->Read(int(tile.x), int(tile.z), 0);
+            if (land) BuildWorldGround(tile, *land, nullptr, page.ground);
+            BuildWorldProxy(tile, trunks(), canopy, page.trees);
+        }
+        else
+        {
+            if (land) BuildBasin(tile, *land, nullptr, chapel, edits);
+            BuildCanopyProxy(tile, trunks(), canopy, stress, chapel, edits);
+        }
+    }
+
     auto PrepareRays(RayScene scene, std::array<int, 2> cell, bool landscape, bool stress, bool chapel, bool hardware,
-                     std::shared_ptr<const NGIN::Scene::Landscape> edits = {})
+                     std::shared_ptr<const NGIN::Scene::Landscape> edits = {}, std::shared_ptr<const BakedWorld> baked = {})
         -> RayScene
     {
         if (landscape)
@@ -75,15 +103,11 @@ namespace
                     Tile tile{32.f * (cell[0] + i), 32.f * (cell[1] + j), 32, 1};
                     if (std::abs(i) == 2 || std::abs(j) == 2)
                     {
-                        BuildCanopyProxy(tile, nullptr, field, stress, chapel, edits.get());
+                        LandscapeOccluders(tile, nullptr, field, stress, chapel, edits.get(), baked.get());
                         continue;
                     }
                     Geometry geometry;
-                    BuildBasin(tile, geometry, nullptr, chapel, edits.get());
-                    std::erase_if(geometry.models, [](const Model& m) { return m.id == 117; });
-                    auto& bark = geometry.models.emplace_back();
-                    bark.worldSpace = true;
-                    BuildCanopyProxy(tile, &bark, field, stress, chapel, edits.get());
+                    LandscapeOccluders(tile, &geometry, field, stress, chapel, edits.get(), baked.get());
                     scene.Append(geometry);
                 }
         }
@@ -435,7 +459,8 @@ namespace
             }
             if (!rays || (f.settle && cell != rays->cell))
             {
-                auto data = PrepareRays(architecture, cell, world != nullptr, stress, chapel, hardware, recipe);
+                auto data = PrepareRays(architecture, cell, world != nullptr, stress, chapel, hardware, recipe,
+                                        world ? world->baked : nullptr);
                 rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
                 regionChanged = true;
             }
@@ -444,7 +469,7 @@ namespace
                 loading = cell;
                 pendingRecipe = recipe;
                 pending = std::async(std::launch::async, PrepareRays, architecture, cell, true, stress, chapel,
-                                     hardware, pendingRecipe);
+                                     hardware, pendingRecipe, world ? world->baked : nullptr);
             }
         }
 

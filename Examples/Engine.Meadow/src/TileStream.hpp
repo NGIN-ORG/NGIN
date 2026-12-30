@@ -11,6 +11,8 @@
 
 namespace Meadow
 {
+    class BakedWorld;
+
     enum class LandscapeSize
     {
         Sector,
@@ -32,6 +34,7 @@ namespace Meadow
         bool reactive{true};
         bool leafAA{};
         unsigned historyView{};
+        std::shared_ptr<const BakedWorld> baked;
     };
 
     struct StreamEye

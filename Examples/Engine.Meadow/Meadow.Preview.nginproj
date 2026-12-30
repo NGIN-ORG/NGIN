@@ -35,6 +35,7 @@
     <Source Include="src/Basin.cpp" />
     <Source Include="src/Canopy.cpp" />
     <Source Include="src/TileStream.cpp" />
+    <Source Include="src/BakedWorld.cpp" />
   </Build>
   <Stage>
     <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />

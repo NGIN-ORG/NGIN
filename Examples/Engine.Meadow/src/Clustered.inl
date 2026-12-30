@@ -137,10 +137,9 @@ namespace
                 // Exclude the river and cutouts from the opaque atlas.
                 const Meadow::Tile tile{x * 32.f, z * 32.f, 32, 1};
                 Geometry land;
-                BuildBasin(tile, land, nullptr, world->chapel, edits.get());
                 CanopyGrid empty;
-                auto& bark = land.models.emplace_back();
-                BuildCanopyProxy(tile, &bark, empty, world->size == LandscapeSize::Stress, world->chapel, edits.get());
+                LandscapeOccluders(tile, &land, empty, world->size == LandscapeSize::Stress, world->chapel,
+                                   edits.get(), world->baked.get());
                 for (const auto& model : land.models)
                 {
                     if (model.id == 117)

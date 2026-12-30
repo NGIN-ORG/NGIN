@@ -23,15 +23,15 @@ try {
     # Give the implementation its own name to avoid colliding with tests/Basin.cpp.
     & clang-cl @flags /c "$src/Basin.cpp" "/Fo$out/Terrain.obj"
     if ($LASTEXITCODE) { throw 'Cannot compile Basin.cpp' }
-    & clang-cl @flags /c "$src/Canopy.cpp" "$src/TileStream.cpp" "/Fo$out/"
+    & clang-cl @flags /c "$src/Canopy.cpp" "$src/TileStream.cpp" "$src/BakedWorld.cpp" "/Fo$out/"
     if ($LASTEXITCODE) { throw 'Cannot compile streaming inputs' }
 
     $programs = [ordered]@{
         TileMesh = @()
         Basin = @("$out/Terrain.obj")
         Population = @("$out/Terrain.obj", "$out/Canopy.obj")
-        Coverage = @("$out/Terrain.obj", "$out/Canopy.obj", "$out/TileStream.obj", 'Synchronization.lib') + $libs
-        Edits = @("$out/Terrain.obj", "$out/Canopy.obj", "$out/TileStream.obj", 'Synchronization.lib') + $libs
+        Coverage = @("$out/Terrain.obj", "$out/Canopy.obj", "$out/TileStream.obj", "$out/BakedWorld.obj", 'Synchronization.lib') + $libs
+        Edits = @("$out/Terrain.obj", "$out/Canopy.obj", "$out/TileStream.obj", "$out/BakedWorld.obj", 'Synchronization.lib') + $libs
         Survey = @("$out/Terrain.obj", "$out/Canopy.obj")
     }
     if ($Film) { $programs['Continuity'] = @() }

@@ -7,12 +7,15 @@
 #include "Ravine.hpp"
 #include "Basin.hpp"
 #include "TileStream.hpp"
+#include "WorldCook.hpp"
 #include "Chapel.hpp"
 #include "Sponza.hpp"
 #include "ProbeRoom.inl"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #include <NGIN/Graphics/DiagnosticLog.hpp>
+#include <NGIN/Hashing/FNV.hpp>
+#include <NGIN/IO/FileView.hpp>
 #include <NGIN/Renderer/FrameHud.hpp>
 #include <NGIN/Scene/PostProcessingFields.hpp>
 #ifdef _WIN32
@@ -21,8 +24,10 @@
 #include <NGIN/Platform/Window.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <charconv>
 #include <chrono>
+#include <csignal>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -69,6 +74,10 @@ namespace Meadow
 #endif
             bool replay{}, verify{}, supersample{};
             std::filesystem::path scene, capture, hdr, trace, save{"alder.save"};
+            std::filesystem::path cook, baked;
+            std::string worldName{"Alder Basin"};
+            CookSettings cookSettings;
+            bool configureCook{};
             std::string_view shot, probeRoom;
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             unsigned sequence{};
@@ -96,7 +105,16 @@ namespace Meadow
             const Landscape* edits{};
             std::optional<NGIN::Scene::CameraKey> initial;
             auto Large() const -> bool { return stream.size != LandscapeSize::Sector; }
-            auto Duration() const -> unsigned { return world ? 90u : FlightSeconds; }
+            auto DirectedFlight() const -> bool
+            {
+                return edits && edits->world.id && edits->camera.Size() && shot == "flight";
+            }
+            auto Duration() const -> unsigned
+            {
+                if (DirectedFlight())
+                    return std::max(1u, unsigned((edits->camera[edits->camera.Size() - 1].tick + 59) / 60));
+                return world ? 90u : FlightSeconds;
+            }
             auto LimitX() const -> float { return !world ? 127.f : Large() ? 1535.f : 511.f; }
             auto LimitZ() const -> float { return !world ? 127.f : Large() ? 2559.f : 511.f; }
             auto Floor(float px, float pz) const -> float
@@ -105,6 +123,10 @@ namespace Meadow
                     return 0;
                 if (stream.chapel && ChapelFootprint(px, pz))
                     return ChapelY;
+                if (stream.baked && std::abs(px) <= LimitX() + 1 && std::abs(pz) <= LimitZ() + 1)
+                    return stream.baked->Height(px, pz);
+                if (edits && edits->world.id)
+                    return BasinHeight(px, pz, *edits);
                 if (edits)
                     return std::max(0.f, BasinHeight(px, pz, *edits));
                 return std::max(0.f, world ? BasinHeight(px, pz) : RavineGround(px, pz));
@@ -115,6 +137,8 @@ namespace Meadow
                     return {0, x, Floor(x, z) + altitude, z, yaw, pitch, 1.08f};
                 if (!probeRoom.empty()) return ProbeRoomCamera();
                 if (initial) return *initial;
+                if (DirectedFlight())
+                    return edits->CameraAt(double(at) * edits->camera[edits->camera.Size() - 1].tick);
                 if (stream.chapel)
                     return ChapelCamera(shot);
                 if (sponza)
@@ -130,7 +154,7 @@ namespace Meadow
                     return {0, 9.7f, 1.53f, -.5f, -1.55334f, .192f, 1.15f};
                 }
                 auto pose = world ? BasinCamera(shot, at, Large()) : RavineCamera(shot, at);
-                if (edits && edits->strokes.Size())
+                if (edits && (edits->world.id || edits->strokes.Size()))
                     pose.y += Floor(pose.x, pose.z) - std::max(0.f, BasinHeight(pose.x, pose.z));
                 return pose;
             }
@@ -415,6 +439,20 @@ namespace Meadow
                 }
                 else if (flag == "--pack")
                     (void)next();
+                else if (flag == "--cook-world")
+                    o.cook = next();
+                else if (flag == "--baked-world")
+                    o.baked = next();
+                else if (flag == "--cook-workers")
+                {
+                    o.configureCook = true;
+                    o.cookSettings.workers = Number(next(), 1u, 16u);
+                }
+                else if (flag == "--cook-budget-mib")
+                {
+                    o.configureCook = true;
+                    o.cookSettings.budgetMiB = Number(next(), 1u, 65536u);
+                }
                 else if (flag == "--save")
                     o.save = next();
                 else if (flag == "--capture")
@@ -781,6 +819,14 @@ namespace Meadow
                 throw std::runtime_error("Use --gi with --world or --demo");
             if (!o.world && (o.configured || (o.custom && !o.sponza)))
                 throw std::runtime_error("Streaming options require --world");
+            if (o.configureCook && o.cook.empty())
+                throw std::runtime_error("Use cook controls with --cook-world");
+            if ((!o.cook.empty() || !o.baked.empty()) &&
+                (!o.world || !o.stream.authored || !doc.landscape.world.id || o.stream.size == LandscapeSize::Stress ||
+                 o.Demo() || (!o.cook.empty() && !o.baked.empty())))
+                throw std::runtime_error("Use --cook-world or --baked-world with --scene <v2> --world sector|reach");
+            if (!o.cook.empty() && (!o.capture.empty() || !o.trace.empty() || o.benchmark || o.verify || o.frames))
+                throw std::runtime_error("World cooking is an offline operation. Use --baked-world for capture and timing.");
             if ((o.drops || o.reverse || o.laps > 1) &&
                 (!o.world || !o.benchmark || o.shot != "flight" || o.laps > o.benchmark))
                 throw std::runtime_error("Use route changes with --world, --shot flight and --benchmark");
@@ -807,6 +853,12 @@ namespace Meadow
                     throw std::runtime_error("Choose cold streaming or repeat verification");
                 if (o.custom && (!o.shot.empty() || std::abs(o.x) > o.LimitX() || std::abs(o.z) > o.LimitZ()))
                     throw std::runtime_error("Use --at inside the selected world without --shot");
+                if (o.stream.authored && doc.landscape.world.id)
+                {
+                    o.worldName = doc.Name().empty() ? "Directed world" : std::string(doc.Name());
+                    if (o.shot.empty() && !o.custom && doc.landscape.camera.Size())
+                        o.initial = doc.landscape.camera[0];
+                }
                 if (o.shot.empty())
                     o.shot = "lookout";
                 if (!o.stream.chapel && o.shot != "flight" && o.shot != "lookout" && o.shot != "trail" &&
@@ -1183,7 +1235,7 @@ namespace Meadow
             };
             std::cout << (o.sponza           ? "Sponza "
                           : o.stream.chapel  ? "Chapel "
-                          : o.world          ? "Alder Basin "
+                          : o.world          ? o.worldName + " "
                           : o.weather.ravine ? "River Tarn "
                                              : "Alder Reach ")
                       << width << "x" << height << " | " << Warmup << " warm-up frames, " << intervals.size()
@@ -1201,7 +1253,7 @@ namespace Meadow
                 : o.lighting.sphereEmitters ? "Sponza  |  WASD move   RMB look   I lighting   L emission   R reset"
                 : o.sponza                ? "Sponza  |  WASD move   RMB look   I lighting   P surface/probes   H hybrid   C DDGI   V Split RC   N contact   B filter"
                 : o.stream.chapel         ? "Chapel  |  WASD move   RMB look   I lighting   L lamps   O door   R reset"
-                : o.world ? "Alder Basin  |  WASD move   RMB look   I lighting   G ground   Q/E altitude   Shift fast  "
+                : o.world ? o.worldName + "  |  WASD move   RMB look   I lighting   G ground   Q/E altitude   Shift fast  "
                             " R reset"
                 : o.weather.ravine
                     ? "River Tarn  |  WASD move   RMB look   Q/E descend / rise   G walk   Shift fast   R reset"
@@ -1505,7 +1557,7 @@ namespace Meadow
                                 renderer.SetLighting(o.lighting);
                                 const char* names[]{"Ambient", IndirectName(o.lighting), "Indirect", "Patches", "Direct"};
                                 const char* sceneName = !o.probeRoom.empty() ? "GI room" : o.sponza ? "Sponza"
-                                                           : o.stream.chapel ? "Chapel" : "Alder Basin";
+                                                           : o.stream.chapel ? "Chapel" : o.worldName.c_str();
                                 title = std::string(sceneName) + "  |  " + names[unsigned(o.lighting.view)] +
                                         "  |  I lighting   J/K sun   R reset";
                                 window.SetTitle(title.c_str());
@@ -1631,6 +1683,54 @@ namespace Meadow
             if (o.replay)
                 Report(*game, presented);
         }
+        // Pin both the source pack revisions and Meadow's external kit.
+        // Paths, drive letters and file timestamps never enter the hash.
+        auto WorldAssets(const std::filesystem::path& directory, const Pack& pack) -> NGIN::UInt64
+        {
+            std::vector<NGIN::UInt64> revisions;
+            for (NGIN::UIntSize i = 0; i < pack.Count(); ++i)
+            {
+                const auto id = *pack.IdAt(i);
+                revisions.push_back(id.value);
+                if (const auto mesh = pack.Mesh(id))
+                    revisions.push_back(mesh->revision);
+                else if (const auto texture = pack.Texture(id))
+                    revisions.push_back(texture->revision);
+                else
+                    throw std::runtime_error("Unknown asset in world pack");
+            }
+            for (const auto name : {"trees.bin", "sward.bin", "outcrop.bin", "wood.bin", "spray.bin"})
+            {
+                const auto path = (directory / name).u8string();
+                NGIN::IO::FileView file;
+                if (!file.Open(NGIN::IO::Path(reinterpret_cast<const char*>(path.c_str()))) || file.Data().empty())
+                    throw std::runtime_error("Missing or unreadable world asset " + std::string(name));
+                const auto bytes = file.Data();
+                revisions.push_back(NGIN::Hashing::FNV1a64(reinterpret_cast<const NGIN::UInt8*>(bytes.data()), bytes.size()));
+            }
+            return NGIN::Hashing::FNV1a64(reinterpret_cast<const NGIN::UInt8*>(revisions.data()),
+                                          revisions.size() * sizeof(NGIN::UInt64));
+        }
+
+        void Bake(Options& options, const Landscape& landscape, NGIN::UInt64 assets)
+        {
+            static std::atomic_flag s_cancel;
+            std::signal(SIGINT, [](int) { s_cancel.test_and_set(); });
+            std::stop_source stop;
+            std::jthread monitor([&](std::stop_token done) {
+                while (!done.stop_requested() && !s_cancel.test())
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                if (s_cancel.test()) stop.request_stop();
+            });
+            options.cookSettings.cancel = stop.get_token();
+            const auto start = Clock::now();
+            const auto report = CookWorld(options.cook, landscape, options.Large(), assets, options.cookSettings);
+            const auto seconds = std::chrono::duration<double>(Clock::now() - start).count();
+            std::cout << options.worldName << " | " << options.cook.string() << " | evaluated " << report.evaluated
+                      << " reused " << report.reused << " pages in " << report.chunks << " chunks | new chunk bytes "
+                      << report.newBytes << " published bytes " << report.publishedBytes << " | " << seconds
+                      << " s | digest " << std::hex << report.digest << std::dec << '\n';
+        }
     } // namespace
 
     int Player(int argc, char** argv, const std::filesystem::path& directory, const Snapshot& snapshot,
@@ -1640,6 +1740,21 @@ namespace Meadow
         const auto& landscape = document.landscape;
         if (options.world && options.stream.authored)
             options.edits = &landscape;
+        if (!options.cook.empty() || !options.baked.empty())
+        {
+            const auto assets = WorldAssets(directory, pack);
+            if (!options.cook.empty())
+            {
+                Bake(options, landscape, assets);
+                return 0;
+            }
+            auto baked = std::make_shared<BakedWorld>(BakedWorld::Open(options.baked));
+            if (baked->Revision() != RevisionOf(landscape, options.Large(), assets))
+                throw std::runtime_error("Baked world extent, inputs or assets changed. Re-run --cook-world.");
+            baked->Validate();
+            options.stream.baked = std::move(baked);
+            options.worldName += " (baked)";
+        }
         auto valley = options.weather.ravine && !options.world && !options.sponza ? RavineObjects() : Snapshot{};
         const auto& objects = options.weather.ravine && !(options.world && options.stream.authored) ? valley : snapshot;
         auto& log = G::DiagnosticLog::Current();
@@ -1689,7 +1804,7 @@ namespace Meadow
         renderer.SetLighting(options.lighting);
         std::cout << (options.sponza           ? "Sponza | "
                       : options.stream.chapel  ? "Chapel | "
-                      : options.world          ? "Alder Basin | "
+                      : options.world          ? options.worldName + " | "
                       : options.weather.ravine ? "River Tarn | "
                                                : "Alder Reach | ")
                   << gpu->Info().adapter << " | " << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | "

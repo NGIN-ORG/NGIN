@@ -200,7 +200,8 @@ namespace
                 PreviewDiagnostics stats{};
                 stats.frame = serial;
                 stats.provider = room ? (interior == Interior::Sponza ? "Sponza" : "Woodland chapel") :
-                                        (source.streamed ? "Alder Basin" : "Alder Reach");
+                                        (source.landscape.world.id ? "Directed landscape" :
+                                         source.streamed ? "Alder Basin" : "Alder Reach");
                 stats.hasGpuTimers = timed;
                 stats.hasDraws = true;
                 stats.draws = renderer.GeometryDraws();

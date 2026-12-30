@@ -143,7 +143,7 @@ namespace
 
     void Streaming()
     {
-        constexpr StreamSettings settings{.authored = true};
+        const StreamSettings settings{.authored = true};
         TileStream stream(settings);
         Pages pages;
         const auto install = Record(pages);

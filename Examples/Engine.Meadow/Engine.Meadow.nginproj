@@ -40,6 +40,8 @@
     <Source Include="src/Basin.cpp" />
     <Source Include="src/Canopy.cpp" />
     <Source Include="src/TileStream.cpp" />
+    <Source Include="src/BakedWorld.cpp" />
+    <Source Include="src/WorldCook.cpp" />
     <Source Include="src/Player.cpp" />
   </Build>
   <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
@@ -52,6 +54,7 @@
     <File From="../../build/players/Engine.Meadow/actions/generated/content.ngap" To="content.ngap" />
     <File From="content/kit/alder.scene.json" To="alder.scene.json" />
     <File From="content/kit/basin.scene.json" To="basin.scene.json" />
+    <File From="content/kit/mere.scene.json" To="mere.scene.json" />
     <File From="content/sponza.scene.json" To="sponza.scene.json" />
     <File From="content/chapel.scene.json" To="chapel.scene.json" />
     <File From="content/trees.bin" To="trees.bin" />

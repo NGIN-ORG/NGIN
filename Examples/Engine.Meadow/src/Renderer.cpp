@@ -2,6 +2,8 @@
 #include <iostream>
 #include "Geometry.hpp"
 #include "Basin.hpp"
+#include "BakedWorld.hpp"
+#include "WorldPage.hpp"
 #include "TileStream.hpp"
 #include <chrono>
 #include <thread>
