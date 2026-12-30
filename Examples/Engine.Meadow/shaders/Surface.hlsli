@@ -1,7 +1,14 @@
+#ifdef WORLD_TILE
+bool CrownModel(uint model)
+{
+    return model==102 || model==104 || model==114 || model==118;
+}
+#endif
+
 struct Pixel
 {
     float4 position : SV_Position;
-    float3 world : TEXCOORD0;
+    float3 world : TEXCOORD0; // Camera relative on tiled crowns until the pixel derivatives are taken.
     float3 normal : TEXCOORD1;
     float2 uv : TEXCOORD2;
     float4 color : TEXCOORD3;

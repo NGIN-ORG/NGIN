@@ -29,6 +29,8 @@ def capture(args, flags, frames, select):
         log = run.stdout + run.stderr
         require(run.returncode == 0 and not re.search(r"validation error|\bERROR:|VUID-", log, re.I),
                 f"{flags}\n{log}")
+        if args.traversal and "--gi indirect" in flags:
+            require(f"| {args.traversal} |" in log, log)
         header = f"P6\n{WIDTH} {HEIGHT}\n255\n".encode()
         with path.open("rb") as stream:
             for i in range(frames):
@@ -65,6 +67,20 @@ def crown(args, mode):
     require(sides[0] - sides[1] > 30, f"{mode} transmission control lost contrast {sides}")
 
 
+def shadows(args):
+    # The same interior of a broad leaf is sunlit, partially occluded,
+    # then mostly in shade. An all-white visibility buffer must fail too.
+    pose = "--at -72.7 85.3 4.21 -18 3 --gi surface --shadow-view visibility"
+    cases = ((119, 46, 248, 255, 1), (160, 60, 195, 247, 4), (137, 18, 5, 65, 4))
+    for angle, elevation, low, high, limit in cases:
+        flags = f"{pose} --azimuth {angle} --elevation {elevation}"
+        for _, image in capture(args, flags, 8, [7]):
+            patch = image[258:338, 708:843, 0].astype(float)
+            step = np.abs(np.diff(patch, axis=1)).mean()
+            print(f"Sun {angle}/{elevation} visibility {patch.mean():.2f}, horizontal step {step:.2f}", flush=True)
+            require(low <= patch.mean() <= high and step < limit, "Incorrect leaf occlusion or striped receiver")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("api", choices=("d3d12", "vulkan"))
@@ -74,6 +90,7 @@ def main():
     args.trace = ["--traversal", args.traversal] if args.traversal else []
     for mode in ("surface", "probes"):
         crown(args, mode)
+    shadows(args)
     for flags in ("--rise 1", "--leaf-transmission -0.1", "--leaf-transmission 1.1"):
         run = subprocess.run([args.game, "--" + args.api, "--world", "reach", "--frames", "1",
                               *flags.split()], capture_output=True, timeout=30)

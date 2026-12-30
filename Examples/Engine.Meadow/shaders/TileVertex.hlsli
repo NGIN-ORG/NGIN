@@ -38,7 +38,9 @@ Pixel ProjectTile(uint index)
     Pixel o;
     o.position=float4(xy/c.forwardTan.w,.045,dot(c.forwardTan.xyz,delta));
     if(c.params.y>0 && (model==117 || model==107)) o.position=float4(0,0,-1,1);
-    o.world=world;
+    // Interpolate close leaves near zero so adjacent pixels retain the
+    // sub-millimetre differences needed to recover the shadow slope.
+    o.world=CrownModel(model) ? delta : world;
     o.normal=float3(v.nx,v.ny,v.nz);
     o.uv=float2(v.u,v.v);
     o.color=float4(v.r,v.g,v.b,1);

@@ -92,16 +92,17 @@ float4 main(Pixel p) : SV_Target0
 #endif
     float3 dx = ddx(p.world), dy = ddy(p.world);
     float2 du = ddx(p.uv), dv = ddy(p.uv);
+#ifdef WORLD_TILE
+    bool crown = CrownModel(material);
+    if(crown) p.world += p.camera.xyz;
+#else
+    const bool crown = false;
+#endif
     clip(textureColor.a * p.color.a - p.surface.w);
     if (skyView.params.y>0) clip(p.world.y);
 
     uint model = uint(p.surface.x);
     bool leaf = model == 102 || model == 104 || model == 118;
-#ifdef WORLD_TILE
-    bool crown = leaf || model == 114;
-#else
-    const bool crown = false;
-#endif
     bool grass = model == 106 || model == 107;
     bool foliage = leaf || grass || model == 114;
     bool wood = model == 101 || model == 103 || model == 111 || model==119;
@@ -255,7 +256,13 @@ float4 main(Pixel p) : SV_Target0
     // still move OUT of the surface, even on reversed or two-sided meshes.
     float3 receiver = foliage || dot(plane,plane)<1e-18 || skyView.effects.x==1 ?
                       surfaceNormal : normalize(plane)*(dot(plane,surfaceNormal)<0 ? -1 : 1);
-    float visibility = Visibility(p.world, receiver, !foliage);
+    // A spray can bend its shading normal almost parallel to the triangle.
+    // Filter sun depths on the wind-deformed triangle instead. A relative
+    // test retains tiny nearby triangles but rejects collapsed footprints.
+    float3 shadowNormal = receiver;
+    if(crown && dot(plane,plane)>max(1e-30,1e-8*dot(dx,dx)*dot(dy,dy)))
+        shadowNormal = normalize(plane)*(dot(plane,Sun)<0 ? -1 : 1);
+    float visibility = Visibility(p.world, shadowNormal, !foliage, crown);
     if (p.camera.w>=5) return float4(visibility.xxx,1);
     float vis = visibility * cloud;
     float facing = dot(normal, Sun);

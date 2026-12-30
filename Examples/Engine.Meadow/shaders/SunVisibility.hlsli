@@ -66,15 +66,17 @@ float ClassicVisibility(float3 world, float3 normal)
 // axis points up, while texture rows run down. Clamp grazing slopes so a
 // near-parallel triangle cannot pull a shadow across an unrelated face.
 float ReceiverVisibility(Texture2D<float> map, float3 light, float3 normal, float radius,
-                         float side, bool soft)
+                         float side, bool soft, bool crown)
 {
     float texel = 2*radius/side;
     float depth = skyView.cascades.y;
     float3 right = normalize(cross(float3(0,1,0),Sun));
     float3 up = cross(Sun,right);
     float facing = dot(normal,Sun);
+    // Thin sprays can be almost edge-on to the sun. Follow their actual
+    // slope farther before clamping, without widening the depth bias.
     float2 slope = float2(dot(normal,right),-dot(normal,up)) *
-                   ((facing<0 ? -1 : 1) / max(.22,abs(facing)));
+                   ((facing<0 ? -1 : 1) / max(crown?.12:.22,abs(facing)));
     float2 uv = (light.xy*float2(.5,-.5)+.5)*side-.5;
     int2 base = int2(floor(uv));
     float2 f = frac(uv);
@@ -120,7 +122,7 @@ float Coverage(float3 light)
     return (1-smoothstep(.8,1,edge))*smoothstep(0,.04,min(light.z,1-light.z));
 }
 
-float Visibility(float3 world, float3 normal, bool opaque = false)
+float Visibility(float3 world, float3 normal, bool opaque = false, bool crown = false)
 {
     uint width,height;
     shadowMap.GetDimensions(width,height);
@@ -136,14 +138,14 @@ float Visibility(float3 world, float3 normal, bool opaque = false)
         float3 p=SunProjection(world,Sun,float4(skyView.shadow.xyz,layout.w),side,layout.y);
         detail=Coverage(p);
         [branch] if(detail>0)
-            close=levels?1:ReceiverVisibility(detailMap,p,normal,layout.w,side,soft);
+            close=levels?1:ReceiverVisibility(detailMap,p,normal,layout.w,side,soft,crown);
         if(detail>=1) return close;
     }
     float3 light=SunProjection(world,Sun,skyView.shadow,width,layout.y);
     float weight=Coverage(light);
     float primary=0, wide=0;
     [branch] if(weight>0)
-        primary=levels?.56:ReceiverVisibility(shadowMap,light,normal,skyView.shadow.w,width,false);
+        primary=levels?.56:ReceiverVisibility(shadowMap,light,normal,skyView.shadow.w,width,false,crown);
     [branch] if(weight<1)
         wide=levels?.16:RidgeLight(world,normal,width);
     return lerp(lerp(wide,primary,weight),close,detail);
