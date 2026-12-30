@@ -7,11 +7,11 @@ receiving surface does not require baking that paint into its own sample.
 
 Two placement strategies use [the same tangent-plane and normal tests](shaders/SurfacePatch.hlsli).
 
-- [Meadow](../../Examples/Engine.Meadow/shaders/SurfaceCache.hlsli) selects
+- [Meadow](../NGIN.Renderer.Terrain/shaders/SurfaceCache.hlsli) selects
   visible surfaces from depth and normals and reuses their history.
-  [Gathering](../../Examples/Engine.Meadow/shaders/CacheGather.cs.hlsl)
+  [Gathering](../NGIN.Renderer.Terrain/shaders/CacheGather.cs.hlsl)
   weights compatible neighbours and can reject occluders in screen space.
-- [After Hours](../../Examples/Engine.AfterHours/src/Renderer.cpp) covers a
+- [After Hours](../NGIN.Renderer.Interior/src/Renderer.cpp) covers a
   bounded room at load time. Camera movement reuses the result, including
   samples outside the view. Lighting and geometry changes refresh all
   patches. This can make a moving lamp much more expensive than moving the
@@ -49,12 +49,19 @@ auto patches = SurfacePatches::Build(fixedVertices, movingVertices, 0.16f, norma
    from [SurfaceAtlas.hlsli](shaders/SurfaceAtlas.hlsli). Define
    `NGIN_PATCH_SLOT` with the reader's texture register and
    `NGIN_PATCH_VISIBLE(a,b,d)` with a visibility predicate. After Hours
-   [uses the shutter opening](../../Examples/Engine.AfterHours/shaders/Partition.hlsli).
+   [uses the shutter opening](../NGIN.Renderer.Interior/shaders/Partition.hlsli).
    Define `PROBE_PASS` on compute paths and `REBOUND` on a second solve.
    Bind the first solution as a read-only texture named `field` during
    the second solve. A material binds the final solution as `field`.
-   The [transport shader](../../Examples/Engine.AfterHours/shaders/Transport.hlsli)
-   demonstrates the complete binding and tracing contract.
+   The [transport shader](../NGIN.Renderer.Interior/shaders/Transport.hlsli)
+   demonstrates the complete binding and tracing contract. Supply the previous
+   complete field as `previousSurface` and the zero-based batch in `target.w`.
+   The four `refinement` values are the radiance limit, frame count per
+   refinement, stripe count and zero-based stripe index. Refresh the full
+   field on invalidation. Retain the scratch texture across stripes and
+   finish its first bounce before starting the second. Ping-pong the final
+   estimate, carrying unchanged texels through each dispatch. Never feed a
+   final two-bounce estimate back as first-bounce input.
 5. Call `LookupSurface` with the world position, geometric normal, aperture
    state and a four-component motion value. Supply zero for static objects
    or XYZ translation and W = 1 for the moving set. The material uses

@@ -62,6 +62,17 @@ disables both diffuse solves. Add `--no-reflections` to skip ray geometry.
 The default is `--local clustered`. Pass `--switch-gi` to prepare both
 diffuse providers for a live **P** comparison. They share the scene, ray
 geometry and reflection resources. Only the selected provider runs.
+For surface GI the first solve fills the room immediately. Unchanged lights
+and geometry allow a running average over `--surface-batches 8` independent
+angular batches. Camera motion alone preserves this work. Interactive views
+spread each subsequent batch over `--surface-slices 8` frames. Captures default
+to one slice for repeatability. Use 1, 2, 4, 8, 16 or 32 slices. A fixed
+control uses `--surface-batches 1 --surface-limit 4`. The per-channel limit
+defaults to 8. Try 12 for a 64-batch still. See the [CPU comparison](../../docs/plans/measurements/m1011-reference.md)
+for how clipping affects bright paths. `--bounce-sampling reservoir` tests
+one weighted visibility ray per diffuse hit. The default `all` tests every
+eligible source. Neither mode reuses visibility across pixels.
+
 The editor enables switching automatically. With a fixed selection the
 player skips the other provider's shaders, atlas and patch setup.
 

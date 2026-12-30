@@ -78,6 +78,15 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
     if(partitionPlane.z>0 && abs(at.z-partitionPlane.x)<.0002) at.z=partitionPlane.x+sign(p.z-partitionPlane.x)*.001;
     if(!ClearPath(p,at,c.upDoor.w)) return 0;
     float3 sum=0;
+#ifdef SURFACE_GI
+    // Draw one candidate from all contributing lights in the hit cell.
+    // The full sum is the control. This only saves visibility rays.
+    bool sampled=c.scene.y!=0 && !reflection;
+    uint rng=asuint(d.x)^(asuint(d.y)*747796405u)^(asuint(at.z)*2891336453u);
+    float total=0;
+    float3 chosen=0, direction=0;
+    float distanceToLight=0;
+#endif
     int3 coord=clamp(int3(floor((at-float3(-4.5,0,-7))/1.5)),0,int3(8,2,7));
     uint cell=coord.x+9*(coord.y+3*coord.z);
     [loop] for(uint group=0;group*32<uint(c.features.x);++group)
@@ -96,12 +105,35 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
             if(z>=positionRange.w || z<=.005 || dot(v,n)<=0) continue;
             v/=z;
             float cone=axisOuter.w< -.5?1:smoothstep(axisOuter.w,grid[j+3].x,-dot(axisOuter.xyz,v));
-            if(cone<=0 || Blocked(at,v,z-.002,c.upDoor.w)) continue;
+            if(cone<=0) continue;
             float f=z/positionRange.w;
             float att=1-f*f*f*f;
-            sum+=powerRadius.rgb*(cone*dot(n,v)*att*att/(z*z+powerRadius.w*powerRadius.w));
+            float3 flux=powerRadius.rgb*(cone*dot(n,v)*att*att/(z*z+powerRadius.w*powerRadius.w));
+#ifdef SURFACE_GI
+            if(sampled)
+            {
+                float weight=dot(flux,float3(.2126,.7152,.0722));
+                if(weight<=0) continue;
+                total+=weight;
+                rng=rng*747796405u+2891336453u;
+                uint bitsOut=((rng>>((rng>>28u)+4u))^rng)*277803737u;
+                float u=(((bitsOut>>22u)^bitsOut)>>8u)*(1.0/16777216.0);
+                if(u*total<weight)
+                {
+                    chosen=flux/weight;
+                    direction=v;
+                    distanceToLight=z;
+                }
+                continue;
+            }
+#endif
+            if(!Blocked(at,v,z-.002,c.upDoor.w)) sum+=flux;
         }
     }
+#ifdef SURFACE_GI
+    if(sampled && total>0 && !Blocked(at,direction,distanceToLight-.002,c.upDoor.w))
+        sum=chosen*total;
+#endif
     // The corresponding analytic lights already provide the direct
     // component. Visible filaments belong in the specular capture only.
     float3 source=c.bulb[uint(h.normalAndFixture.w)].rgb*h.albedoAndEmission.w;

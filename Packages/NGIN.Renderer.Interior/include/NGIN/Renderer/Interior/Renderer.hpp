@@ -45,8 +45,10 @@ namespace NGIN::Renderer::Interior
         unsigned shadowResolution{1024};
         bool softShadows{true};
         // Number of independent angular batches per unchanged lighting state. One freezes the first solve.
-        unsigned surfaceBatches{8};
-        float ballX{-.52f};
+        unsigned surfaceBatches{8}, surfaceSlices{8};
+        float surfaceLimit{8}; // Per-channel radiance cap before accumulation.
+        bool sampleBounceLight{}; // Experimental weighted visibility sampling at diffuse ray hits.
+        Vec motion{}; // Displacement of the independently translated triangle group.
         bool brute{}, reflections{true}, fog{true}, glass{true}, gtao{true};
         HdrLayer* layer{}; // Borrowed for this draw only.
     };

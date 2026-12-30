@@ -59,15 +59,16 @@ namespace NGIN::Renderer::Interior
         {
             Row eyeTime, forwardTan, rightAspect, upDoor, region, features, options, quality;
             std::array<Row, 16> bulb;
-            Row target, partition;
+            Row target, partition, refinement, scene;
 
             auto SameCache(const Camera& c) const -> bool
             {
-                return features[0] == c.features[0] && features[1] == c.features[1] && features[3] == c.features[3] &&
+                return scene[1] == c.scene[1] && refinement[0] == c.refinement[0] && refinement[1] == c.refinement[1] &&
+                       features[0] == c.features[0] && features[1] == c.features[1] && features[3] == c.features[3] &&
                        upDoor[3] == c.upDoor[3] && bulb == c.bulb && options == c.options && quality[2] == c.quality[2];
             }
         };
-        static_assert(sizeof(Camera) == 416 && sizeof(Vertex) == 48 && sizeof(Hit) == 32);
+        static_assert(sizeof(Camera) == 448 && sizeof(Vertex) == 48 && sizeof(Hit) == 32);
 
         auto MakeCamera(const Frame& f, unsigned w, unsigned h, G::Rect r, bool lab, unsigned fixedCount,
                         unsigned active) -> Camera
@@ -86,8 +87,6 @@ namespace NGIN::Renderer::Interior
             c.quality = {float(f.aa), float(lab), float(f.bounces), 0};
             for (const auto& light : f.lights)
             {
-                if (!lab && light.id == 5)
-                    c.options = {light.position[0] - 2.19f, light.position[1] - 1.14f, light.position[2] + 5.24f};
                 if (!light.enabled || light.intensity <= 0)
                     continue;
                 auto b = light.color;
@@ -96,14 +95,7 @@ namespace NGIN::Renderer::Interior
                 if (light.id < c.bulb.size())
                     c.bulb[light.id] = {b[0], b[1], b[2], 1};
             }
-            if (lab)
-            {
-                c.options[0] = f.ballX + .52f;
-                // Slide around the polished sphere, leaving 1 cm clearance.
-                const float dx = f.ballX - .88f;
-                const float dz = std::sqrt(std::max(0.f, 1.18f * 1.18f - dx * dx - .07f * .07f));
-                c.options[2] = std::max(0.f, dz - 1.04f);
-            }
+            c.options = {f.motion[0], f.motion[1], f.motion[2], 0};
             c.options[3] = float(fixedCount);
             return c;
         }
@@ -232,7 +224,7 @@ namespace NGIN::Renderer::Interior
             IndirectMode mode{IndirectMode::Off};
             G::Pipeline shade, mirror, probes, rebound;
             G::Texture field, first, anchors, history;
-            unsigned batches{};
+            unsigned batches{}, slice{};
             unsigned columns{18 * 24}, rows{8}, count{};
             bool ready{}, scratchReady{};
         };
@@ -248,6 +240,7 @@ namespace NGIN::Renderer::Interior
         G::AccelerationStructure room;
         G::Texture captures, raw;
         Row partition{};
+        float mirrorX{};
         Camera last{};
         bool ready{};
         Stats stats{};
@@ -360,6 +353,9 @@ namespace NGIN::Renderer::Interior
             stats.triangles = unsigned(shop.indices.size() / 3);
             opaque = std::move(shop.opaque);
             glass = std::move(shop.glass);
+            // Parallel X-facing sheets share the innermost reflector.
+            if (!glass.empty())
+                mirrorX = std::ranges::min_element(glass, {}, [](const Batch& b) { return b.center[0]; })->center[0];
             for (auto& material : shop.materials)
                 Upload(material);
             lighting.SetGeometry(shop.casters, shop.shutterStart, shop.cartStart);
@@ -505,6 +501,7 @@ namespace NGIN::Renderer::Interior
             Camera c = MakeCamera(f, width, height, r, lab, fixedCount, unsigned(assignment.active.size()));
             // Fixed for the renderer lifetime, like the reflection atlas.
             c.partition = partition;
+            c.scene = {mirrorX, float(f.sampleBounceLight), 0, 0};
             stats.motion = XYZ(c.options);
             c.quality[3] = float(smoothProbes);
             c.features[1] = float(rays);
@@ -512,10 +509,23 @@ namespace NGIN::Renderer::Interior
             c.target = {1.f / w, 1.f / h, float(f.gtao && rays && !lab), 0};
             if (!f.surfaceBatches || f.surfaceBatches > 256)
                 throw std::invalid_argument("Surface batches must be in [1, 256]");
+            if (f.surfaceSlices < 1 || f.surfaceSlices > 32 || (f.surfaceSlices & (f.surfaceSlices - 1)) ||
+                !(f.surfaceLimit >= 1 && f.surfaceLimit <= 1024))
+                throw std::invalid_argument("Surface slices must be a power of two up to 32 and limit in [1, 1024]");
+            c.refinement = {f.surfaceLimit, float(f.surfaceSlices), 0, 0};
             stats.rebuilt = traceEnabled && (changed || !ready || lastMode != active.mode || !last.SameCache(c));
-            if (stats.rebuilt) active.batches = 0;
+            if (stats.rebuilt) active.batches = active.slice = 0;
             stats.refined = patches && rays && !stats.rebuilt && active.batches < f.surfaceBatches;
             const bool update = stats.rebuilt || stats.refined;
+            // Do the complete first solve immediately. Spread subsequent solves
+            // across frames, finishing every scratch texel before sampling it.
+            const bool twice = f.bounces == 2 && rays;
+            const unsigned steps = stats.refined ? f.surfaceSlices : 1;
+            const bool separate = twice && steps > 1;
+            const unsigned stripes = separate ? steps / 2 : steps;
+            const bool firstOnly = separate && active.slice < stripes;
+            c.refinement[2] = float(stripes);
+            c.refinement[3] = float(active.slice % stripes);
             c.target[3] = float(active.batches);
             const auto submit = [&](G::CommandRecorder& cmd) { return Check(gpu.Submit(Check(cmd.Close()))); };
             auto record = [&](const char* name) { return Check(gpu.Record(G::Queue::Graphics, name)); };
@@ -548,14 +558,15 @@ namespace NGIN::Renderer::Interior
                 auto trace = record(patches ? "Surface refresh" : "Probe refresh");
                 if (patches && active.ready)
                     Check(trace.Barrier(active.anchors, Access::FragmentRead, Access::ComputeRead));
-                if (patches)
+                if (patches && !firstOnly)
                 {
                     std::swap(active.field, active.history);
                     Check(trace.Barrier(active.history, active.ready ? Access::FragmentRead : Access::Undefined,
                                         Access::ComputeRead));
                 }
                 const auto beforeField = patches ? Access::ComputeRead : Access::FragmentRead;
-                Check(trace.Barrier(active.field, active.ready ? beforeField : Access::Undefined, Access::ComputeWrite));
+                if (!firstOnly)
+                    Check(trace.Barrier(active.field, active.ready ? beforeField : Access::Undefined, Access::ComputeWrite));
                 Check(trace.Barrier(raw, ready ? Access::ComputeRead : Access::Undefined, Access::ComputeWrite));
                 const auto solve = [&](G::Texture output, bool second, bool withCapture) {
                     std::vector<Binding> inputs{hardware ? Binding{room} : Binding{software}, Binding{hits},
@@ -573,8 +584,7 @@ namespace NGIN::Renderer::Interior
                     Check(trace.Bind(second ? active.rebound : active.probes, inputs));
                     Check(trace.Dispatch(active.columns, withCapture ? active.rows + (reflectionSize / 8) * 9 : active.rows));
                 };
-                const bool twice = f.bounces == 2 && rays;
-                if (twice)
+                if (twice && (!separate || firstOnly))
                 {
                     Check(trace.Barrier(active.first, active.scratchReady ? Access::ComputeRead : Access::Undefined,
                                         Access::ComputeWrite));
@@ -582,7 +592,7 @@ namespace NGIN::Renderer::Interior
                     Check(trace.Barrier(active.first, Access::ComputeWrite, Access::ComputeRead));
                     active.scratchReady = true;
                 }
-                solve(active.field, twice, glossy && stats.rebuilt);
+                if (!firstOnly) solve(active.field, twice, glossy && stats.rebuilt);
                 Check(trace.Barrier(raw, Access::ComputeWrite, Access::ComputeRead));
                 if (reflections && stats.rebuilt)
                 {
@@ -596,10 +606,14 @@ namespace NGIN::Renderer::Interior
                 }
                 if (patches)
                     Check(trace.Barrier(active.anchors, Access::ComputeRead, Access::FragmentRead));
-                Check(trace.Barrier(active.field, Access::ComputeWrite, Access::FragmentRead));
+                if (!firstOnly) Check(trace.Barrier(active.field, Access::ComputeWrite, Access::FragmentRead));
                 Check(trace.Barrier(s.packet, Access::ComputeRead, Access::VertexRead));
                 submit(trace);
-                if (patches && rays) ++active.batches;
+                if (patches && rays && ++active.slice == steps)
+                {
+                    active.slice = 0;
+                    ++active.batches;
+                }
                 active.ready = true;
                 lastMode = active.mode;
                 last = c;
@@ -651,7 +665,7 @@ namespace NGIN::Renderer::Interior
             auto reflection = record("Window reflection");
             Check(NGIN::Renderer::PlanarReflection(reflection, rt.mirror, rt.mirrorDepth, rt.initial,
                 [&]() -> G::Result<void> {
-                    if (f.glass && glossy && edge > 0 && f.eye[0] < 4.42f)
+                    if (f.glass && !glass.empty() && glossy && edge > 0 && f.eye[0] < mirrorX)
                     {
                         Check(reflection.SetIndexBuffer(indices));
                         surfaces(reflection, active.mirror);

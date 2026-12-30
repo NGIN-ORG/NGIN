@@ -74,7 +74,7 @@ namespace AfterHours
         auto Parse(int argc, char** argv, const Path& directory, S::Document& scene) -> Options
         {
             Options o;
-            bool explicitAA{}, explicitGI{};
+            bool explicitAA{}, explicitGI{}, explicitSlices{};
 
             std::vector<std::pair<std::string_view, std::string_view>> overrides;
             for (int i = 1; i < argc; ++i)
@@ -146,11 +146,25 @@ namespace AfterHours
                     o.settings.neutralBall = true;
                 else if (flag == "--ball")
                 {
-                    o.frame.ballX = Number(next(), -1.37f, 1.37f);
+                    o.ballX = Number(next(), -1.37f, 1.37f);
                     o.ballPosition = true;
                 }
                 else if (flag == "--sequence")
                     o.sequence = true;
+                else if (flag == "--bounce-sampling")
+                {
+                    const auto method = next();
+                    if (method != "all" && method != "reservoir")
+                        throw std::invalid_argument("Choose --bounce-sampling all or reservoir");
+                    o.frame.sampleBounceLight = method == "reservoir";
+                }
+                else if (flag == "--surface-slices")
+                {
+                    o.frame.surfaceSlices = Number(next(), 1u, 32u);
+                    explicitSlices = true;
+                }
+                else if (flag == "--surface-limit")
+                    o.frame.surfaceLimit = Number(next(), 1.f, 1024.f);
                 else if (flag == "--surface-batches")
                     o.frame.surfaceBatches = Number(next(), 1u, 256u);
                 else if (flag == "--bounces")
@@ -222,6 +236,7 @@ namespace AfterHours
             }
             using namespace NGIN::Renderer;
             o.device.presentation = o.capture.empty() && o.linear.empty();
+            if (!explicitSlices && !o.device.presentation) o.frame.surfaceSlices = 1;
             if (o.profile && o.device.presentation)
                 throw std::runtime_error("--profile requires a --capture or --linear path");
             if (o.benchmark && (o.frames || !o.device.presentation))
@@ -250,6 +265,8 @@ namespace AfterHours
                 throw std::invalid_argument("After Hours supports --indirect off, surface or probes");
             if (!o.frame.rays) o.pipeline.indirect = IndirectMode::Off;
             if (o.pipeline.indirect == IndirectMode::Off) o.frame.rays = 0;
+            if (o.frame.sampleBounceLight && o.pipeline.indirect != IndirectMode::SurfaceCache)
+                throw std::invalid_argument("Reservoir sampling requires surface GI");
             if (o.settings.patchSize && o.pipeline.indirect != IndirectMode::SurfaceCache)
                 throw std::runtime_error("--patch-size needs --indirect surface");
             o.pipeline.traceReflections = o.settings.reflections = o.frame.reflections;

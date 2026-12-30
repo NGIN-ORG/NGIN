@@ -3,7 +3,7 @@ struct Camera
     float4 eyeTime, forwardTan, rightAspect, upDoor;
     float4 region, features, options, quality;
     float4 bulb[16];
-    float4 target, partition;
+    float4 target, partition, refinement, scene;
 };
 struct Surface
 {
@@ -18,6 +18,7 @@ struct Surface
     nointerpolation uint smoothProbes : TEXCOORD7;
     nointerpolation float4 patchMotion : TEXCOORD8;
     nointerpolation float4 partition : TEXCOORD9;
+    nointerpolation float mirrorX : TEXCOORD10;
 };
 
 float3 Ray(float2 uv,Camera c)

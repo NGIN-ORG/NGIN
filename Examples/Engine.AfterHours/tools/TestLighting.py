@@ -113,6 +113,14 @@ def main():
             return int(count.group(1)) if count else 0
         surface = '--indirect surface'
         booth = capture('surfaceShop', '--shot 0 ' + surface)
+        full = capture('fullBatches', surface + ' --surface-batches 4 --surface-slices 1', 4)
+        partial = capture('sliced', surface + ' --surface-batches 4 --surface-slices 8', 25)
+        check(np.array_equal(full, partial), 'Interleaved diffuse solve changed the final radiance')
+        frozen = capture('frozen', surface + ' --surface-batches 1', 4)
+        check(np.mean(abs(full - frozen)) > 1e-7, 'Surface GI did not refine')
+        check(np.array_equal(frozen, capture('cold', surface, 1)), 'First solve or batch cap drifted')
+        sampled = capture('sampled', surface + ' --bounce-sampling reservoir')
+        check(np.mean(abs(sampled - booth)) > 1e-7, 'Missing sampled visibility path')
         check(patches('surfaceShop') > 0 and not patches('cached'), 'Incorrect cache allocation')
         check(booth.mean() > direct.mean() and np.mean(abs(booth - base)) > 1e-5,
               'Workshop surface estimate is absent or identical to probes')

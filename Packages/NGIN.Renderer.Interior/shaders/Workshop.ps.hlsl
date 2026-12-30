@@ -15,7 +15,7 @@ struct Result
 Result main(Surface p)
 {
 #ifdef REFLECT_WINDOW
-    clip(4.40-p.pos.x);
+    clip(p.mirrorX-.02-p.pos.x);
 #endif
     float3 v=normalize(p.eye.xyz-p.pos);
     float3 geom=normalize(p.normal);

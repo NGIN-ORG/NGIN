@@ -15,7 +15,7 @@ float4 main(Surface p) : SV_Target0
     // Sample by pixel centre, independent of the distance to the pane.
     // Only the room-facing sheet contributes the planar specular lobe.
     // The outside sheet transmits and carries the wet film.
-    bool inner=p.pos.x<4.465;
+    bool inner=abs(p.pos.x-p.mirrorX)<.001;
     float2 tc=p.screen.xy*p.inverseViewport+n.zy*float2(.016,-.026);
     float2 edge=saturate(30*min(tc,1-tc));
     float3 planar=mirror.SampleLevel(linearClamp,tc,0).rgb;

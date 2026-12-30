@@ -23,6 +23,21 @@ namespace AfterHours
         Emergency
     };
 
+    inline auto Motion(bool lab, float ballX, std::span<const S::Light> lights) -> Vec
+    {
+        if (lab)
+        {
+            // Slide around the polished sphere, leaving 1 cm clearance.
+            const float dx = ballX - .88f;
+            const float dz = std::sqrt(std::max(0.f, 1.18f * 1.18f - dx * dx - .07f * .07f));
+            return {ballX + .52f, 0, std::max(0.f, dz - 1.04f)};
+        }
+        for (const auto& light : lights)
+            if (light.id == 5)
+                return {light.position[0] - 2.19f, light.position[1] - 1.14f, light.position[2] + 5.24f};
+        return {};
+    }
+
     struct PlayOptions
     {
         unsigned width{1600}, height{900}, benchmark{}, stress{};
@@ -32,6 +47,7 @@ namespace AfterHours
         std::optional<float> lamp;
         std::vector<unsigned> off;
         std::filesystem::path effects;
+        float ballX{-.52f};
         Frame frame;
         Settings settings;
         NGIN::Renderer::ViewPipeline pipeline{.indirect = NGIN::Renderer::IndirectMode::IrradianceProbes,
@@ -229,8 +245,7 @@ namespace AfterHours
             }
             Frame frame = options.frame;
             frame.aa = aa;
-            if (options.settings.lab && moved)
-                frame.ballX = -frame.ballX;
+
             frame.eye = {camera.x, camera.y, camera.z};
             frame.forward = Forward(camera);
             frame.tanHalfFov = std::tan(.5f * camera.fov);
@@ -273,6 +288,7 @@ namespace AfterHours
             }
             if (options.pipeline.local != NGIN::Renderer::LocalMode::Off)
                 frame.lights = active;
+            frame.motion = Motion(options.settings.lab, moved ? -options.ballX : options.ballX, active);
             return frame;
         }
     };

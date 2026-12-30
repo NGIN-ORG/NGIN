@@ -6,6 +6,21 @@ void IntegrateSurface(uint2 group,uint lane,uint count,float3 translation)
     uint id=group.y*512+group.x;
     float4 layout=SurfaceRow(0);
     if(id>=uint(layout.w)) return;
+    float4 options=view[0].refinement;
+    // Unchanged scratch texels stay in place. The final field ping-pongs,
+    // so carry unselected texels forward without updating their weight.
+    if((id&(uint(options.z)-1))!=uint(options.w))
+    {
+#ifndef REBOUND
+        if(view[0].quality.z>1) return;
+#endif
+        if(lane<2)
+        {
+            uint2 at=uint2(group.x*2+lane,group.y);
+            cache[at]=previousSurface.Load(int3(at,0));
+        }
+        return;
+    }
     uint start=uint(layout.z)+id*2;
     float4 a=SurfaceRow(start);
     float3 n=SurfaceRow(start+1).xyz;
@@ -27,7 +42,7 @@ void IntegrateSurface(uint2 group,uint lane,uint count,float3 translation)
         float angle=2.39996323*j+6.283185307*shift.y;
         float3 d=n*(signZ*sqrt(saturate(1-r2)))+sqrt(r2)*(cos(angle)*tangent+sin(angle)*bitangent);
         float distance,inside;
-        accum+=float4(min(Trace(startPoint,d,distance,false,inside),4),1);
+        accum+=float4(min(Trace(startPoint,d,distance,false,inside),options.x),1);
     }
     sums[lane]=accum;
     GroupMemoryBarrierWithGroupSync();

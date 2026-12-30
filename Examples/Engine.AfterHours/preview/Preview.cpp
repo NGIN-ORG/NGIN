@@ -110,6 +110,7 @@ namespace
                 frame.tanHalfFov = float(source.tanHalfFov);
                 frame.time = float(source.seconds);
                 frame.lights = source.lights;
+                frame.motion = AfterHours::Motion(lab, options.ballX, frame.lights);
                 frame.shutter = lab ? 0.f : Lift(source.objects);
             }
             if (source.lighting == PreviewLighting::Direct) frame.rays = 0;

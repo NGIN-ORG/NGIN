@@ -7,7 +7,7 @@ Surface main(uint index : SV_VertexID)
     Vertex v=vertices[index];
     Camera c=view[0];
 #ifdef REFLECT_WINDOW
-    c.eyeTime.x=2*4.42-c.eyeTime.x;
+    c.eyeTime.x=2*c.scene.x-c.eyeTime.x;
     c.rightAspect.x=-c.rightAspect.x;
     c.upDoor.x=-c.upDoor.x;
     c.forwardTan.x=-c.forwardTan.x;
@@ -29,6 +29,7 @@ Surface main(uint index : SV_VertexID)
     o.reflections=c.features.w;
     o.smoothProbes=c.features.y==0?2:uint(c.quality.w);
     o.partition=c.partition;
+    o.mirrorX=c.scene.x;
     o.patchMotion=v.tags.w<0?float4(c.options.xyz,1):0;
     o.light=float4(c.bulb[uint(v.tags.y)].rgb*v.tags.z,v.tags.w>0?3:(c.quality.y?4:v.tags.x));
     return o;
