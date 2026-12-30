@@ -1,0 +1,120 @@
+{
+  "version": 2,
+  "tickHz": 60,
+  "seed": "1701",
+  "duration": 240,
+  "parameters": [
+    {
+      "id": "5",
+      "name": "Wind",
+      "unit": "m/s",
+      "value": [1.4, -0.54, 0.1]
+    }
+  ],
+  "curves": [
+    {
+      "id": "9",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.45, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "10",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.46, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    }
+  ],
+  "emitters": [
+    {
+      "id": "27",
+      "name": "Seeds",
+      "capacity": 448,
+      "rate": 80,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 0,
+      "lifeTicks": 280,
+      "origin": [0, 2, 0],
+      "extent": [4, 1.25, 3],
+      "velocity": [0.03, -0.08, 0.04],
+      "spread": [0.62, 0.36, 0.25],
+      "update": [
+        {
+          "id": "40",
+          "op": "drag",
+          "strength": 0.78,
+          "parameter": "5"
+        },
+        {
+          "id": "41",
+          "op": "flutter",
+          "strength": 1.38,
+          "parameter": "0"
+        },
+        {
+          "id": "42",
+          "op": "bounce",
+          "strength": 0.22,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "34",
+          "shape": "mesh",
+          "color": [1, 0.84, 0.42],
+          "power": 1.6,
+          "size": 0.062,
+          "gain": 0.97,
+          "curve": "9"
+        }
+      ],
+      "onContact": "0"
+    },
+    {
+      "id": "28",
+      "name": "Fluff",
+      "capacity": 152,
+      "rate": 35,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 0,
+      "lifeTicks": 218,
+      "origin": [0, 2.3, 0],
+      "extent": [4, 1.35, 3],
+      "velocity": [0.05, -0.2, 0],
+      "spread": [0.48, 0.42, 0.3],
+      "update": [
+        {
+          "id": "50",
+          "op": "drag",
+          "strength": 0.51,
+          "parameter": "5"
+        },
+        {
+          "id": "51",
+          "op": "flutter",
+          "strength": 0.9,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "35",
+          "shape": "sprite",
+          "color": [0.95, 0.87, 0.67],
+          "power": 1.4,
+          "size": 0.046,
+          "gain": 0.83,
+          "curve": "10"
+        }
+      ],
+      "onContact": "0"
+    }
+  ]
+}

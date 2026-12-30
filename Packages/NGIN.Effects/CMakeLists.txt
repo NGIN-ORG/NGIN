@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.25)
+project(NGIN.Effects VERSION 0.1.0 LANGUAGES CXX)
+
+if(TARGET NGIN::Effects)
+    return()
+endif()
+add_library(NGIN.Effects INTERFACE)
+add_library(NGIN::Effects ALIAS NGIN.Effects)
+target_include_directories(NGIN.Effects INTERFACE include)
+target_compile_features(NGIN.Effects INTERFACE cxx_std_23)

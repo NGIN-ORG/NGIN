@@ -1,0 +1,114 @@
+{
+  "version": 2,
+  "tickHz": 60,
+  "seed": "1701",
+  "duration": 240,
+  "parameters": [
+    {
+      "id": "5",
+      "name": "Wind",
+      "unit": "m/s",
+      "value": [0.45, 0, -0.08]
+    }
+  ],
+  "curves": [
+    {
+      "id": "9",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.15, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "10",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.19, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    }
+  ],
+  "emitters": [
+    {
+      "id": "27",
+      "name": "Dust",
+      "capacity": 220,
+      "rate": 0,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 74,
+      "lifeTicks": 118,
+      "origin": [0, 0.03, 0],
+      "extent": [0.13, 0.01, 0.12],
+      "velocity": [0, 1.26, 0],
+      "spread": [1.08, 0.87, 1.16],
+      "update": [
+        {
+          "id": "40",
+          "op": "drag",
+          "strength": 1.72,
+          "parameter": "5"
+        },
+        {
+          "id": "41",
+          "op": "flutter",
+          "strength": 0.34,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "34",
+          "shape": "volume",
+          "color": [0.72, 0.47, 0.23],
+          "power": 1,
+          "size": 0.4,
+          "gain": 0.36,
+          "curve": "9"
+        }
+      ],
+      "onContact": "0"
+    },
+    {
+      "id": "28",
+      "name": "Grit",
+      "capacity": 220,
+      "rate": 0,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 80,
+      "lifeTicks": 95,
+      "origin": [0, 0.04, 0],
+      "extent": [0.04, 0.02, 0.08],
+      "velocity": [0, 2.36, 0],
+      "spread": [1.74, 2.21, 1.8],
+      "update": [
+        {
+          "id": "50",
+          "op": "gravity",
+          "strength": 9.81,
+          "parameter": "0"
+        },
+        {
+          "id": "51",
+          "op": "bounce",
+          "strength": 0.39,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "35",
+          "shape": "mesh",
+          "color": [0.67, 0.42, 0.21],
+          "power": 0.95,
+          "size": 0.037,
+          "gain": 0.9,
+          "curve": "10"
+        }
+      ],
+      "onContact": "0"
+    }
+  ]
+}

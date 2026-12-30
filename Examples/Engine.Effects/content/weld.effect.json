@@ -1,0 +1,168 @@
+{
+  "version": 2,
+  "tickHz": 60,
+  "seed": "1701",
+  "duration": 240,
+  "parameters": [
+    {
+      "id": "5",
+      "name": "Wind",
+      "unit": "m/s",
+      "value": [0.45, 0, 0]
+    }
+  ],
+  "curves": [
+    {
+      "id": "9",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.12, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "10",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.2, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "11",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.32, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    }
+  ],
+  "emitters": [
+    {
+      "id": "27",
+      "name": "Spatter",
+      "capacity": 320,
+      "rate": 264,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 0,
+      "lifeTicks": 66,
+      "origin": [0, 0.07, 0],
+      "extent": [0.02, 0.01, 0.015],
+      "velocity": [0.4, 3.8, 0],
+      "spread": [4.4, 2.1, 1.1],
+      "update": [
+        {
+          "id": "40",
+          "op": "gravity",
+          "strength": 9.81,
+          "parameter": "0"
+        },
+        {
+          "id": "41",
+          "op": "drag",
+          "strength": 0.5,
+          "parameter": "5"
+        },
+        {
+          "id": "42",
+          "op": "bounce",
+          "strength": 0.28,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "34",
+          "shape": "streak",
+          "color": [1, 0.29, 0.035],
+          "power": 6,
+          "size": 0.018,
+          "gain": 0.92,
+          "curve": "9"
+        }
+      ],
+      "onContact": "0"
+    },
+    {
+      "id": "28",
+      "name": "Swarf",
+      "capacity": 224,
+      "rate": 138,
+      "startTick": 9,
+      "endTick": 240,
+      "burst": 0,
+      "lifeTicks": 92,
+      "origin": [0, 0.06, 0],
+      "extent": [0.01, 0.01, 0.01],
+      "velocity": [0.05, 1.9, 0],
+      "spread": [2.25, 1.5, 0.9],
+      "update": [
+        {
+          "id": "50",
+          "op": "gravity",
+          "strength": 9.81,
+          "parameter": "0"
+        },
+        {
+          "id": "51",
+          "op": "bounce",
+          "strength": 0.45,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "35",
+          "shape": "mesh",
+          "color": [1, 0.18, 0.018],
+          "power": 3,
+          "size": 0.021,
+          "gain": 0.9,
+          "curve": "10"
+        }
+      ],
+      "onContact": "0"
+    },
+    {
+      "id": "29",
+      "name": "Smoke",
+      "capacity": 96,
+      "rate": 30,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 0,
+      "lifeTicks": 138,
+      "origin": [0, 0.11, 0],
+      "extent": [0.12, 0.04, 0.12],
+      "velocity": [-0.18, 1.45, 0],
+      "spread": [0.28, 0.2, 0.26],
+      "update": [
+        {
+          "id": "60",
+          "op": "drag",
+          "strength": 0.5,
+          "parameter": "5"
+        },
+        {
+          "id": "61",
+          "op": "flutter",
+          "strength": 0.41,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "36",
+          "shape": "volume",
+          "color": [0.36, 0.51, 0.68],
+          "power": 0.8,
+          "size": 0.66,
+          "gain": 0.25,
+          "curve": "11"
+        }
+      ],
+      "onContact": "0"
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+{
+  "version": 2,
+  "tickHz": 60,
+  "seed": "1701",
+  "duration": 240,
+  "parameters": [
+    {
+      "id": "5",
+      "name": "Wind",
+      "unit": "m/s",
+      "value": [0.15, 0, -0.08]
+    }
+  ],
+  "curves": [
+    {
+      "id": "9",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.41, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "10",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.16, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "11",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.35, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    }
+  ],
+  "emitters": [
+    {
+      "id": "27",
+      "name": "Falls",
+      "capacity": 640,
+      "rate": 540,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 0,
+      "lifeTicks": 64,
+      "origin": [0, 4, 0],
+      "extent": [1.5, 0.025, 0.11],
+      "velocity": [0, -1, 0.31],
+      "spread": [0.05, 0.26, 0.1],
+      "update": [
+        {
+          "id": "40",
+          "op": "gravity",
+          "strength": 9.81,
+          "parameter": "0"
+        },
+        {
+          "id": "41",
+          "op": "bounce",
+          "strength": 0,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "34",
+          "shape": "ribbon",
+          "color": [0.52, 0.83, 0.94],
+          "power": 1.2,
+          "size": 0.085,
+          "gain": 0.88,
+          "curve": "9"
+        }
+      ],
+      "onContact": "28"
+    },
+    {
+      "id": "28",
+      "name": "Splashes",
+      "capacity": 840,
+      "rate": 0,
+      "startTick": 0,
+      "endTick": 0,
+      "burst": 2,
+      "lifeTicks": 45,
+      "origin": [0, 0, 0],
+      "extent": [0, 0, 0],
+      "velocity": [0, 1.68, 0.21],
+      "spread": [1.45, 1.2, 0.96],
+      "update": [
+        {
+          "id": "50",
+          "op": "gravity",
+          "strength": 9.81,
+          "parameter": "0"
+        },
+        {
+          "id": "51",
+          "op": "bounce",
+          "strength": 0.1,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "35",
+          "shape": "streak",
+          "color": [0.65, 0.94, 1],
+          "power": 1.3,
+          "size": 0.028,
+          "gain": 0.82,
+          "curve": "10"
+        }
+      ],
+      "onContact": "0"
+    },
+    {
+      "id": "29",
+      "name": "Mist",
+      "capacity": 220,
+      "rate": 57,
+      "startTick": 31,
+      "endTick": 240,
+      "burst": 0,
+      "lifeTicks": 122,
+      "origin": [0, 0.13, 0.36],
+      "extent": [1.37, 0.11, 0.21],
+      "velocity": [0.07, 0.77, 0.15],
+      "spread": [0.3, 0.23, 0.33],
+      "update": [
+        {
+          "id": "60",
+          "op": "drag",
+          "strength": 0.58,
+          "parameter": "5"
+        },
+        {
+          "id": "61",
+          "op": "flutter",
+          "strength": 0.35,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "36",
+          "shape": "volume",
+          "color": [0.74, 0.94, 1],
+          "power": 1,
+          "size": 0.76,
+          "gain": 0.29,
+          "curve": "11"
+        }
+      ],
+      "onContact": "0"
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "version": 2,
+  "tickHz": 60,
+  "seed": "1701",
+  "duration": 240,
+  "parameters": [
+    {
+      "id": "5",
+      "name": "Wind",
+      "unit": "m/s",
+      "value": [0.5, 0, 0.15]
+    }
+  ],
+  "curves": [
+    {
+      "id": "9",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.08, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "10",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.16, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    },
+    {
+      "id": "11",
+      "keys": [
+        {"age": 0, "value": 0},
+        {"age": 0.32, "value": 1},
+        {"age": 1, "value": 0}
+      ]
+    }
+  ],
+  "emitters": [
+    {
+      "id": "27",
+      "name": "Sparks",
+      "capacity": 560,
+      "rate": 0,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 480,
+      "lifeTicks": 130,
+      "origin": [0, 1.3, 0],
+      "extent": [0.16, 0.11, 0.18],
+      "velocity": [0, 2.25, 0],
+      "spread": [6.3, 6.1, 5.75],
+      "update": [
+        {
+          "id": "40",
+          "op": "gravity",
+          "strength": 9.81,
+          "parameter": "0"
+        },
+        {
+          "id": "41",
+          "op": "drag",
+          "strength": 0.72,
+          "parameter": "5"
+        },
+        {
+          "id": "42",
+          "op": "bounce",
+          "strength": 0.4,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "34",
+          "shape": "streak",
+          "color": [1, 0.26, 0.037],
+          "power": 5,
+          "size": 0.028,
+          "gain": 0.98,
+          "curve": "9"
+        }
+      ],
+      "onContact": "0"
+    },
+    {
+      "id": "28",
+      "name": "Shards",
+      "capacity": 180,
+      "rate": 0,
+      "startTick": 0,
+      "endTick": 240,
+      "burst": 142,
+      "lifeTicks": 165,
+      "origin": [0, 1.3, 0],
+      "extent": [0.33, 0.16, 0.22],
+      "velocity": [0, 3.6, 0],
+      "spread": [4.75, 4.2, 4.43],
+      "update": [
+        {
+          "id": "50",
+          "op": "gravity",
+          "strength": 9.81,
+          "parameter": "0"
+        },
+        {
+          "id": "51",
+          "op": "bounce",
+          "strength": 0.52,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "35",
+          "shape": "mesh",
+          "color": [1, 0.45, 0.082],
+          "power": 1.8,
+          "size": 0.086,
+          "gain": 0.89,
+          "curve": "10"
+        }
+      ],
+      "onContact": "0"
+    },
+    {
+      "id": "29",
+      "name": "Plume",
+      "capacity": 160,
+      "rate": 0,
+      "startTick": 1,
+      "endTick": 240,
+      "burst": 144,
+      "lifeTicks": 206,
+      "origin": [0, 1.3, 0],
+      "extent": [0.31, 0.27, 0.25],
+      "velocity": [0, 1.03, 0],
+      "spread": [2.64, 1.7, 2.2],
+      "update": [
+        {
+          "id": "60",
+          "op": "drag",
+          "strength": 0.95,
+          "parameter": "5"
+        },
+        {
+          "id": "61",
+          "op": "flutter",
+          "strength": 0.6,
+          "parameter": "0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "36",
+          "shape": "volume",
+          "color": [0.39, 0.31, 0.25],
+          "power": 1,
+          "size": 0.94,
+          "gain": 0.46,
+          "curve": "11"
+        }
+      ],
+      "onContact": "0"
+    }
+  ]
+}

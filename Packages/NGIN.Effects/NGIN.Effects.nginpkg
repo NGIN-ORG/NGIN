@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Effects" Version="0.1.0">
+  <Metadata>
+    <Description>Bounded, fixed-tick effects with an optional offline compiler.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Library Name="Effects" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Effects" Name="NGIN::Effects" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>
