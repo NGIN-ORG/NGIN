@@ -11,6 +11,7 @@ direct light alone gave zero across this crop.
 Each strip shows **1, 8 and 64 GPU batches, then the CPU estimate**, left
 to right. They plot diffuse indirect light only. The gain is fixed across
 each row and deliberately high to make low-light structure visible.
+The initial comparison holds the per-channel limit at 4.
 
 ![Storeroom brick corner rendered with 1, 8 and 64 batches and a separate CPU path trace](../../journal/m1011/reference-corner.png)
 
@@ -18,8 +19,8 @@ each row and deliberately high to make low-light structure visible.
 rear wall. Mean indirect luminance at 64 batches is still 14.4% below
 the two-bounce CPU estimate. A control on the same CPU paths reproduced
 most of the first-bounce deficit by limiting each incoming RGB channel to
-4, as [SurfaceSolve](../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceSolve.hlsli)
-does. The black metal sphere has no diffuse response in this view.
+4, matching [SurfaceSolve](../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceSolve.hlsli)
+at that setting. The black metal sphere has no diffuse response in this view.
 
 ![Colour lab rendered with 1, 8 and 64 batches and a separate CPU path trace](../../journal/m1011/reference-lab.png)
 
@@ -50,9 +51,35 @@ Limiting the CPU first bounce moved the lab mean from 0.100905 to
 **0.084432**, within 0.75% of the GPU first bounce. The corner first
 bounce was unchanged. This control isolates the cost of clipping
 bright paths. It leaves the second bounce and all main CPU estimates
-unclipped. A useful next experiment is to vary the limit and check
-both energy and isolated bright pixels at equal ray budgets. These
-two views alone cannot establish a safe global setting.
+unclipped.
+
+## Varying the per-ray limit
+
+Increasing the limit lets a bright ceiling contribute more energy. With
+few paths those rare hits create bright patches, especially on the first
+frame. The table shows Y MAE at three batch counts and the 99th percentile
+of absolute Y error at eight. All other settings and CPU buffers are fixed.
+
+| Lab limit | 1 batch | 8 batches | p99 at 8 | 64 batches | Mean Y at 64 |
+|---|---:|---:|---:|---:|---:|
+| 4 | 0.02337 | 0.01983 | 0.04807 | 0.01866 | 0.11053 |
+| 8 | 0.02988 | **0.01361** | **0.04714** | 0.00531 | 0.12409 |
+| 12 | 0.03440 | 0.01590 | 0.06397 | **0.00255** | 0.12956 |
+| 16 | 0.03581 | 0.01703 | 0.07134 | 0.00306 | 0.13117 |
+| 64 | 0.03582 | 0.01704 | 0.07134 | 0.00307 | 0.13118 |
+
+**Limit 8** gave the lowest error at eight batches. The one-batch p99
+rose from 0.06652 at limit 4 to 0.09962 at 8. Frequent invalidation
+therefore favours the lower limit in this scene.
+
+![Lab at limit 8 with 1, 8 and 64 batches and the independent CPU trace](../../journal/m1011/reference-lab-limit8.png)
+
+**Limit 12** gave the closest settled result in the lab. At 64 batches
+the mean is within 0.3% of the CPU estimate. At one batch the p99 reaches
+0.16333. The corner crop had the same error at 4, 16 and 64. These two
+views alone cannot establish a safe global setting.
+
+![Lab at limit 12 with 1, 8 and 64 batches and the independent CPU trace](../../journal/m1011/reference-lab-limit12.png)
 
 ## Method and limits
 
@@ -113,3 +140,15 @@ uses only the Python standard library. The default stage is
 `build/players/Engine.AfterHours/stage`. Use `--stage` to override it.
 Outputs go to `build/m1011-results/{corner,lab}`. Use `--report-only` to
 read completed runs, or `--samples 64` for a quick noisy check.
+
+To repeat the limit sweep without recomputing the CPU paths, keep the same
+assets and run the following after the baseline. The driver checks the
+scene bytes before reusing a reference. Use `--view lab` to restrict the
+experiment to one crop. For interleaving tests, `--surface-slices N`
+extends each capture to 1 + (batches − 1) × N frames.
+
+```powershell
+foreach ($limit in 8, 12, 16, 64) {
+    python Examples/Engine.AfterHours/tests/CompareReference.py --reuse-solver build/m1011-results --surface-limit $limit --output "build/m1011-limit-$limit"
+}
+```

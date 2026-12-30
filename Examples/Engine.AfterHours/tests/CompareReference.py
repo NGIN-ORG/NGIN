@@ -4,10 +4,11 @@ import argparse
 import json
 from math import isfinite, sqrt
 from statistics import fmean
-import zlib
 from pathlib import Path
+import shutil
 import struct
 import subprocess
+import zlib
 
 WIDTH, HEIGHT = 320, 180
 LEFT, TOP, W, H = 96, 50, 128, 80
@@ -17,16 +18,19 @@ BATCHES = (1, 8, 64)
 SEEDS = (28971, 8380117)
 
 
-def capture(directory, stage, scene):
-    player = stage / "bin/Engine.AfterHours.exe"
+def capture(directory, options, scene):
+    player = options.stage / "bin/Engine.AfterHours.exe"
     for count in (0, *BATCHES):
+        # The first complete estimate is available on frame one.
+        frames = 1 + max(0, count - 1) * options.surface_slices
         args = [player, "--backend", "d3d12", "--scene", scene,
                 "--width", str(WIDTH), "--height", str(HEIGHT),
                 "--aa", "off", "--no-fog", "--no-gtao", "--no-reflections", "--no-glass",
-                "--frames", str(max(1, count)), "--indirect", "surface" if count else "off",
+                "--frames", str(frames), "--indirect", "surface" if count else "off",
                 "--linear", directory / f"gpu-{count}.f16"]
         if count:
-            args += ["--surface-batches", str(count)]
+            args += ["--surface-batches", str(count), "--surface-slices", str(options.surface_slices),
+                     "--surface-limit", str(options.surface_limit)]
         subprocess.run(args, check=True)
     # Same control as the last capture, with indirect transport truncated
     # after one diffuse reflection. Separate file keeps both estimates.
@@ -50,7 +54,7 @@ def gpu_crop(path):
 
 
 def subtract(a, b):
-    return [tuple(x - y for x, y in zip(l, r)) for l, r in zip(a, b)]
+    return [tuple(x - y for x, y in zip(left, right)) for left, right in zip(a, b)]
 
 
 def luma(colors):
@@ -62,10 +66,11 @@ def report(directory, name):
         rows = fields(directory / f"ref-{seed}.f32", "<12f", W * H)
         first = [row[3:6] for row in rows]
         second = [row[6:9] for row in rows]
-        return first, second, [tuple(x+y for x, y in zip(a, b)) for a, b in zip(first, second)], [r[9:] for r in rows]
+        total = [tuple(x+y for x, y in zip(a, b)) for a, b in zip(first, second)]
+        return first, second, total, [r[9:] for r in rows]
 
     a, b = map(reference, SEEDS)
-    mean = [tuple((x+y)*0.5 for x, y in zip(l, r)) for l, r in zip(a[2], b[2])]
+    mean = [tuple((x+y)*0.5 for x, y in zip(left, right)) for left, right in zip(a[2], b[2])]
     reference_y = luma(mean)
     print(f"\n{name}  mean first, second, total, CPU first limited to 4")
     print("CPU ", *(f"{0.5*(fmean(luma(x))+fmean(luma(y))):.7g}" for x, y in zip(a, b)))
@@ -74,14 +79,15 @@ def report(directory, name):
     panels = [subtract(gpu_crop(directory / f"gpu-{n}.f16"), direct) for n in BATCHES]
     total = luma(panels[-1])
     print("GPU ", *(f"{x:.7g}" for x in [fmean(one), fmean(total)-fmean(one), fmean(total)]))
-    print("Pass, mean Y, Y MAE, Y RMSE, 8x8 block Y MAE")
+    print("Pass, mean Y, Y MAE, Y RMSE, 8x8 block Y MAE, p99 absolute error, max positive error")
     for label, estimate in zip([*BATCHES, "half-seed-difference"], [*panels, a[2]]):
         values = luma(estimate)
         errors = [x-y for x, y in zip(values, reference_y)]
         blocks = [fmean(errors[(j+y)*W+i+x] for y in range(8) for x in range(8))
                   for j in range(0, H, 8) for i in range(0, W, 8)]
-        print(label, *(f"{x:.7g}" for x in [fmean(values), fmean(map(abs, errors)),
-              sqrt(fmean(e*e for e in errors)), fmean(map(abs, blocks))]))
+        metrics = (fmean(values), fmean(map(abs, errors)), sqrt(fmean(e*e for e in errors)),
+                   fmean(map(abs, blocks)), sorted(map(abs, errors))[len(errors)*99//100], max(errors))
+        print(label, *(f"{x:.7g}" for x in metrics))
     diagnostic(directory / f"{name}.png", [*panels, mean], 1400 if name == "corner" else 1.7)
 
 
@@ -112,11 +118,22 @@ def main():
     parser.add_argument("--solver", type=Path,
                         default=Path("build/m1011-reference/stage/bin/AfterHours.Reference.exe"))
     parser.add_argument("--samples", type=int, default=2048, help="paths per estimate, repeated twice")
+    parser.add_argument("--view", choices=["corner", "lab"], help="restrict to one view")
+    parser.add_argument("--surface-limit", type=float, default=4.0, help="GPU per-channel contribution limit")
+    parser.add_argument("--surface-slices", type=int, default=1, choices=[1, 2, 4, 8, 16, 32],
+                        help="frames per GPU refinement")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gpu-only", action="store_true")
     mode.add_argument("--report-only", action="store_true")
+    mode.add_argument("--reuse-solver", type=Path, help="reuse CPU buffers from an identical scene and asset set")
     args = parser.parse_args()
+    if not 1 <= args.surface_limit <= 1024 or not 1 <= args.samples <= 65536:
+        parser.error("Expected a limit between 1 and 1024 and samples between 1 and 65536.")
+    if args.reuse_solver and args.reuse_solver.resolve() == args.output.resolve():
+        parser.error("Choose a separate output directory to keep the reference run intact.")
     for name, source in [("corner", "after-hours"), ("lab", "bleed")]:
+        if args.view and args.view != name:
+            continue
         directory = args.output / name
         if args.report_only:
             report(directory, name)
@@ -127,12 +144,19 @@ def main():
             document["landscape"]["camera"][0].update(CORNER)
         scene = directory / "input.scene.json"
         scene.write_text(json.dumps(document), encoding="utf-8")
-        capture(directory, args.stage, scene)
+        if args.reuse_solver:
+            source_dir = args.reuse_solver / name
+            if (source_dir / "input.scene.json").read_bytes() != scene.read_bytes():
+                raise ValueError(f"{name} document changed; regenerate the CPU reference")
+            for seed in SEEDS:
+                shutil.copyfile(source_dir / f"ref-{seed}.f32", directory / f"ref-{seed}.f32")
+        capture(directory, args, scene)
         if args.gpu_only:
             continue
-        for seed in SEEDS:
-            subprocess.run([args.solver, args.stage, scene, directory / f"ref-{seed}.f32",
-                            *map(str, [WIDTH, HEIGHT, LEFT, TOP, W, H, args.samples, seed])], check=True)
+        if not args.reuse_solver:
+            for seed in SEEDS:
+                subprocess.run([args.solver, args.stage, scene, directory / f"ref-{seed}.f32",
+                                *map(str, [WIDTH, HEIGHT, LEFT, TOP, W, H, args.samples, seed])], check=True)
         report(directory, name)
 
 
