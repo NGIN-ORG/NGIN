@@ -8,6 +8,40 @@ lighting passes. [M8.9.2](../../docs/journal/m892.md) examines shadow
 resolution and visible probe boundaries. The example uses its own player and a native
 [preview provider](preview/Preview.cpp). Neither runtime depends on the editor.
 
+## Inspect a weld
+
+Stage the workshop as below. The optional weld also needs
+[the cooked effects](../../docs/guides/ngin-effects.md#cook-a-program).
+The original workshop, lab and native editor preview need no effects files.
+
+```powershell
+$shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
+& $shop --bench --aa quality
+& $shop --bench --aa quality --effects build/m10/programs
+```
+
+The first command places a suspended torch above the repair vice. The second
+starts the arc. Compare the blue light on the vice, smoke above the nozzle
+and sparks crossing the lamp. The fixture uses existing scanned industrial
+pipe fittings. The weld and its light follow circuit **2**. Press **2** to
+switch the circuit, **R** to return to the bench or **T** to fly the route.
+To test another cook, point `--effects` at a directory containing `weld.fx`.
+
+The effect runs at 60 ticks per second. It starts at tick 112 unless a
+`--shot` is supplied. In bench mode the camera stays independent of this
+tick. The previous loop drains while the new loop emits. This fixture
+requires independent emitters with lifetimes no longer than the clip and
+at most 32,768 output slots per clip. The rig samples opaque depth at the
+internal render resolution and blends in linear HDR before downsampling,
+exposure and bloom. A steady local light drives scene illumination, letting
+the cached indirect solve persist. Sparks emit visible light without
+inserting a light or triggering a new probe solve on each birth.
+
+The bench and vice use simplified collision surfaces. The pass has no
+per-fragment ordering with glass, secondary reflection or shadow from
+the moving particles. The rig is available in this player only. Use the
+separate effects lab to examine smoke crossing one glass pane.
+
 ## Choose the rendering passes
 
 The [M8.10 guide](../../docs/guides/ngin-render-pipeline.md) covers the common
@@ -125,6 +159,7 @@ the player and plugin.
 | --- | --- |
 | `--backend d3d12` or `--backend vulkan`, `--validation` | Select the device and optional debug validation |
 | `--shot N`, `--tour`, `--showcase` | Pick a tick, run the camera path, run camera plus lighting cues |
+| `--bench`, `--effects DIR` | Inspect the vice at a fixed camera or load DIR/weld.fx, independently. Both require the workshop without stress lights. The bench startup conflicts with a tour. |
 | `--door`, `--lamp X`, `--off N`, `--emergency`, `--blackout` | Set initial shutter, cart X coordinate, disabled circuit or power state |
 | `--shadow-budget 0..8` or `--shadows 0..8`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Defaults are 8 and 512 |
 | `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 12 shop faces into 48 MiB. Higher requests share a 96 MiB cap. F3 reports the chosen base size |
@@ -150,6 +185,7 @@ for GPU and startup resources.
 
 ```powershell
 python -B Examples/Engine.AfterHours/tools/TestLighting.py --backend d3d12 --stress
+python -I Examples/Engine.AfterHours/tools/TestWeld.py --backend d3d12
 python -B Examples/Engine.AfterHours/tools/TestAA.py --backend vulkan
 python -B Examples/Engine.AfterHours/tools/TestContact.py --backend d3d12
 python -I Tools/NGIN.Editor/tests/AfterHours.py vulkan

@@ -277,7 +277,7 @@ namespace AfterHours
                 Add(Load(id).first, std::array{0u, 1u, 2u, 2u, 1u, 3u}, base,
                     {(lo[0] + hi[0]) * .5f, (lo[1] + hi[1]) * .5f, (lo[2] + hi[2]) * .5f});
             }
-            void Build();
+            void Build(bool weldingRig);
             void Lab(bool neutral);
         };
         // Open-front colour-bleeding control. Dimensions, albedo and emitter
@@ -337,7 +337,7 @@ namespace AfterHours
             sphere({-1.11f, .40f, -1.05f}, .40f, swatch("rough", 200, 200, 200, 161, 255), false);
         }
 
-        void Workshop::Build()
+        void Workshop::Build(bool weldingRig)
         {
             constexpr auto brick = "factory_brick", concrete = "dirty_concrete", iron = "rusty_painted_metal";
             constexpr auto pipe = "modular_industrial_pipes_01", wires = "modular_electric_cables";
@@ -420,6 +420,25 @@ namespace AfterHours
             Place("pliers", -2.41f, top, -2.59f, {.yaw = -36, .pitch = 90});
             Place("flathead_screwdriver", -1.65f, top, -2.55f, {.yaw = 19, .pitch = 90});
             Place("bench_vice_01", -2.79f, top, -2.51f, {9});
+            if (weldingRig)
+            {
+                // Assemble a suspended feed and electrode from the workshop's
+                // existing scanned pipe fittings. Angled sections share an axis.
+                const auto tube = [&](float offset, float scale, unsigned part) {
+                    const float length = scale * (part == 0 ? .859f : 1.955f);
+                    Place(pipe, -2.773f - (offset + length * .5f) * .6f,
+                          1.085f + offset * .8f - .062f * scale, -2.418f,
+                          {.yaw = -90, .scale = scale, .pitch = 36.87f, .first = part, .count = 1});
+                };
+                tube(.002f, .024f, 1);
+                tube(.039f, .117f, 0);
+                tube(.128f, .214f, 1);
+                tube(.533f, .29f, 0);
+                Place(pipe, -3.237f, 1.65f, -2.418f, {.scale = .47f, .first = 6, .count = 1});
+                Place(pipe, -3.237f, 1.78f, -2.418f, {.scale = .42f, .first = 1, .count = 1});
+                Place(pipe, -3.237f, 2.583f, -2.418f, {.scale = .42f, .first = 1, .count = 1});
+                Place(pipe, -3.237f, 3.386f, -2.418f, {.scale = .42f, .first = 0, .count = 1});
+            }
             Place("industrial_microscope", -.58f, top, -2.94f, {38});
             Place("metal_tool_chest", .41f, top, -3.06f, {-7});
             Place(spray, -.16f, top, -2.82f, {15});
@@ -504,7 +523,7 @@ namespace AfterHours
         if (settings.lab)
             workshop.Lab(settings.neutralBall);
         else
-            workshop.Build();
+            workshop.Build(settings.weldingRig);
         hits.insert(hits.end(), workshop.cartHits.begin(), workshop.cartHits.end());
         shutterStart = unsigned(casters.size());
         casters.insert(casters.end(), workshop.moving.begin(), workshop.moving.end());

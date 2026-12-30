@@ -661,6 +661,12 @@ namespace AfterHours
             screen(combine, compose, rt.hdr,
                    std::array{packet, Binding{rt.depth}, Binding{rt.scene}, Binding{rt.normals}, Binding{rt.haze},
                               Linear});
+            if (f.layer)
+            {
+                Check(combine.Barrier(rt.hdr, Access::FragmentRead, Access::ColorAttachment));
+                f.layer->Draw(combine, rt.hdr, rt.depth, w, h, c.eyeTime, c.forwardTan, c.rightAspect, c.upDoor);
+                Check(combine.Barrier(rt.hdr, Access::ColorAttachment, Access::FragmentRead));
+            }
             const auto hdr = supersample ? rt.reduced : rt.hdr;
             if (supersample)
                 screen(combine, downsample, hdr, std::array{packet, Binding{rt.hdr}, Linear});

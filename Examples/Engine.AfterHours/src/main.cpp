@@ -1,4 +1,5 @@
 #include "Renderer.hpp"
+#include "Weld.hpp"
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
@@ -66,7 +67,8 @@ namespace AfterHours
             std::optional<unsigned> shot;
             std::optional<float> lamp;
             std::vector<unsigned> off;
-            Path scene, capture, linear;
+            Path scene, capture, linear, effects;
+            bool bench{};
             Frame frame;
             Settings settings;
             NGIN::Renderer::Pipeline pipeline{.indirect = NGIN::Renderer::IndirectMode::IrradianceProbes,
@@ -116,6 +118,10 @@ namespace AfterHours
                     o.device.validation = true;
                 else if (flag == "--scene")
                     o.scene = next();
+                else if (flag == "--effects")
+                    o.effects = next();
+                else if (flag == "--bench")
+                    o.bench = true;
                 else if (flag == "--capture")
                     o.capture = next();
                 else if (flag == "--linear")
@@ -237,6 +243,7 @@ namespace AfterHours
                 throw std::runtime_error("--patch-size needs --indirect surface");
             o.pipeline.traceReflections = o.settings.reflections = o.frame.reflections;
             o.settings.indirect = o.pipeline.indirect;
+            o.settings.weldingRig = o.bench || !o.effects.empty();
             o.settings.compute = o.pipeline.traversal == Traversal::Compute;
             o.frame.shadows = o.pipeline.ShadowSlots();
             o.frame.shadowResolution = o.pipeline.shadowResolution;
@@ -252,6 +259,10 @@ namespace AfterHours
                 throw std::runtime_error("--overlap requires --stress");
             if (o.sequence && (o.capture.empty() || !o.frames || !o.linear.empty()))
                 throw std::runtime_error("Use --sequence with --capture and --frames, without --linear");
+            if ((o.settings.lab || o.stress) && (o.bench || !o.effects.empty()))
+                throw std::runtime_error("--bench and --effects require the workshop without --stress");
+            if (o.bench && o.tour)
+                throw std::runtime_error("--bench selects a fixed start instead of --tour or --showcase");
             if (!o.settings.lab && (o.settings.neutralBall || o.ballPosition))
                 throw std::runtime_error("Ball controls require --lab");
             if (o.settings.lab)
@@ -344,7 +355,18 @@ namespace AfterHours
             bool tour{}, moved{}, cut{true};
             Antialias aa{};
 
-            Player(const Options& o, const S::Document& document) : options(o), scene(document) { Reset(); }
+            std::unique_ptr<Weld> weld;
+
+            Player(const Options& o, const S::Document& document, G::Device& gpu) : options(o), scene(document)
+            {
+                if (!o.effects.empty()) weld = std::make_unique<Weld>(gpu, o.effects);
+                Reset();
+            }
+
+            auto Bench() const -> S::CameraKey
+            {
+                return {0, -2.27f, 1.28f, -1.54f, -.47f, -.105f, .76f};
+            }
 
             auto End() const -> double
             {
@@ -355,7 +377,8 @@ namespace AfterHours
             void Reset()
             {
                 tick = options.shot.value_or(0);
-                camera = scene.landscape.CameraAt(tick);
+                camera = options.bench ? Bench() : scene.landscape.CameraAt(tick);
+                if (weld) weld->Reset(options.shot.value_or(112));
                 clock = float(tick / 60);
                 tour = options.tour;
                 aa = options.frame.aa;
@@ -370,6 +393,12 @@ namespace AfterHours
                 else
                     for (auto light : scene.lights)
                         lamps.push_back(light);
+                if (weld)
+                {
+                    if (lamps.size() >= 512 || std::ranges::any_of(lamps, [](auto l) { return l.id == Weld::LightId; }))
+                        throw std::runtime_error("Workshop weld requires one free light slot and reserved ID 8900");
+                    lamps.push_back(Weld::Light());
+                }
                 for (auto& light : lamps)
                 {
                     if (std::ranges::find(options.off, light.circuit) != options.off.end())
@@ -433,7 +462,7 @@ namespace AfterHours
                 {
                     const double progress = double(index > Warmup ? index - Warmup : 0) / (options.benchmark - 1);
                     tick = options.shot ? *options.shot : progress * End();
-                    camera = scene.landscape.CameraAt(tick);
+                    camera = options.bench ? Bench() : scene.landscape.CameraAt(tick);
                     clock = float(tick / 60);
                 }
                 else
@@ -485,6 +514,11 @@ namespace AfterHours
                         if (camera.tick >= 1240 && camera.tick < 1326 && light.circuit != 3)
                             light.enabled = false;
                     }
+                }
+                if (weld)
+                {
+                    weld->Step(dt);
+                    if (active.back().enabled) frame.layer = weld.get();
                 }
                 if (options.pipeline.local != NGIN::Renderer::LocalMode::Off)
                     frame.lights = active;
@@ -826,12 +860,13 @@ namespace AfterHours
         const auto directory = binary.filename() == "bin" ? binary.parent_path() : binary;
         S::Document scene;
         const Options o = Parse(argc, argv, directory, scene);
-        Player player(o, scene);
+
 #ifdef _WIN32
         auto gpu = o.d3d ? Require(G::D3D12::CreateDevice(o.device)) : Require(G::Vulkan::CreateDevice(o.device));
 #else
         auto gpu = Require(G::Vulkan::CreateDevice(o.device));
 #endif
+        Player player(o, scene, *gpu);
         const bool hardware = NGIN::Renderer::UseRayQueries(o.pipeline.traversal, gpu->Info().rayQueries);
         std::cout << "After Hours | " << gpu->Info().adapter << " | "
                   << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | "

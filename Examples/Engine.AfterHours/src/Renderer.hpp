@@ -11,7 +11,7 @@ namespace AfterHours
     using NGIN::Renderer::Antialias;
     struct Settings
     {
-        bool compute{}, lab{}, neutralBall{};
+        bool compute{}, lab{}, neutralBall{}, weldingRig{};
         bool smoothProbes{true};
         unsigned reflectionSize{128};
         NGIN::Renderer::IndirectMode indirect{NGIN::Renderer::IndirectMode::IrradianceProbes};
@@ -23,6 +23,16 @@ namespace AfterHours
             return NGIN::Renderer::Pipeline{.indirect = indirect, .traceReflections = reflections}.NeedsRays();
         }
     };
+    // Optional player-owned HDR pass. Camera axes are shared with opaque shading.
+    // The target preserves its linear contents and depth is sampled reversed Z.
+    struct HdrLayer
+    {
+        virtual ~HdrLayer() = default;
+        virtual void Draw(G::CommandRecorder& cmd, G::Texture color, G::Texture depth, unsigned w, unsigned h,
+                          std::array<float, 4> eyeTime, std::array<float, 4> forwardTan,
+                          std::array<float, 4> rightAspect, std::array<float, 4> up) = 0;
+    };
+
     struct Frame
     {
         Vec eye{}, forward{0, 0, -1};
@@ -35,6 +45,7 @@ namespace AfterHours
         bool softShadows{true};
         float ballX{-.52f};
         bool brute{}, reflections{true}, fog{true}, glass{true};
+        HdrLayer* layer{}; // Borrowed for this draw only.
     };
     struct Stats
     {
