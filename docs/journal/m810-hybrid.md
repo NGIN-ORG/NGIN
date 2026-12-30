@@ -24,11 +24,11 @@ The motion measurements below use separate sequences.*
 
 ## What changed
 
-The [resolve shader](../../Examples/Engine.Meadow/shaders/CacheCompose.ps.hlsl)
+The [resolve shader](../../Packages/NGIN.Renderer.Terrain/shaders/CacheCompose.ps.hlsl)
 reprojects surface lighting first and saves only that estimate in the
 surface history. A second lookup samples the stationary building field at
 the receiver position and material normal. Both paths estimate the same
-diffuse light. The [blend](../../Examples/Engine.Meadow/shaders/Hybrid.hlsli)
+diffuse light. The [blend](../../Packages/NGIN.Renderer.Terrain/shaders/Hybrid.hlsli)
 works in linear light before albedo and direct lighting. It leaves outdoor
 receivers on the surface path. The two estimators share ray geometry.
 

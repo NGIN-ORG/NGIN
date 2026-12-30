@@ -51,21 +51,21 @@ automatically reach other games, the cooked viewport or its preview plugins.
 | Path | How shading works | Lights today |
 | --- | --- | --- |
 | [Stock 3D](../../Packages/NGIN.Renderer.3D/shaders/Surface.ps.hlsl#L26) | Forward shading with a fixed key, sky fill and optional metallic-roughness material shading | **0** dynamic local slots. The key direction is hard-coded. |
-| [Meadow](../../Examples/Engine.Meadow/src/Renderer.cpp#L931) including Alder Basin, chapel and Sponza | Forward sun and material shading. With surface GI, extra normal, diffuse and motion targets feed a later diffuse and local-light resolve. This is a hybrid forward path. | One sun plus **4** local slots total. Chapel sets four lamps. Sponza sets four spherical emitters in `shadows` and `emission`. Basin supplies none. |
-| [Briar](../../Examples/Engine.Forest/shaders/Lights.cs.hlsl#L6) | Clustered forward, in the Forward+ family. Compute builds a 32 × 18 × 16 grid of masks. | [Up to 32 visible lanterns](../../Examples/Engine.Forest/src/Route.cpp#L335) across the scene, with unshadowed local diffuse. A collectible has its own effect. |
-| [Pier 07](../../Examples/Engine.Quay/shaders/Lamp.hlsli#L52) | Custom forward shading with planar reflections, wet glass and bloom | Eight hard-coded light positions across branches. Up to four inside or seven outside. Only the pendant uses a shadow map. |
+| [Meadow](../../Packages/NGIN.Renderer.Terrain/src/Renderer.cpp#L931) including Alder Basin, chapel and Sponza | Forward sun and material shading. With surface GI, extra normal, diffuse and motion targets feed a later diffuse and local-light resolve. This is a hybrid forward path. | One sun plus **4** local slots total. Chapel sets four lamps. Sponza sets four spherical emitters in `shadows` and `emission`. Basin supplies none. |
+| [Briar](../../Packages/NGIN.Renderer.Woodland/shaders/Lights.cs.hlsl#L6) | Clustered forward, in the Forward+ family. Compute builds a 32 × 18 × 16 grid of masks. | [Up to 32 visible lanterns](../../Examples/Engine.Forest/src/Route.cpp#L335) across the scene, with unshadowed local diffuse. A collectible has its own effect. |
+| [Pier 07](../../Packages/NGIN.Renderer.Waterfront/shaders/Lamp.hlsli#L52) | Custom forward shading with planar reflections, wet glass and bloom | Eight hard-coded light positions across branches. Up to four inside or seven outside. Only the pendant uses a shadow map. |
 
 There is no general deferred material pass or common light capacity.
 The [scene document](../../Packages/NGIN.Scene/include/NGIN/Scene/Document.hpp#L34)
-has no typed light component. [Meadow's four slots](../../Examples/Engine.Meadow/src/Radiance.hpp#L28)
-share one lamp or sphere mode. [Local shading](../../Examples/Engine.Meadow/shaders/LocalLight.hlsli#L1)
+has no typed light component. [Meadow's four slots](../../Packages/NGIN.Renderer.Terrain/include/NGIN/Renderer/Terrain/Radiance.hpp#L28)
+share one lamp or sphere mode. [Local shading](../../Packages/NGIN.Renderer.Terrain/shaders/LocalLight.hlsli#L1)
 uses one visibility ray per contributing light at a sampled receiver.
 It adds diffuse illumination without a local specular lobe. The
-[receiver weight](../../Examples/Engine.Meadow/shaders/Receiver.hlsli#L14)
+[receiver weight](../../Packages/NGIN.Renderer.Terrain/shaders/Receiver.hlsli#L14)
 fades from 44 to 55 m on architecture and 24 to 40 m elsewhere, which
 also attenuates this direct term. A changed light array invalidates the
-[GI history](../../Examples/Engine.Meadow/src/SurfaceCache.inl#L310)
-and [tile history](../../Examples/Engine.Meadow/src/Renderer.cpp#L1055).
+[GI history](../../Packages/NGIN.Renderer.Terrain/src/SurfaceCache.inl#L310)
+and [tile history](../../Packages/NGIN.Renderer.Terrain/src/Renderer.cpp#L1055).
 Moving neon can therefore disturb an unrelated dark corner.
 
 ## 1 · Make performance and failures visible
@@ -159,11 +159,11 @@ Check keyboard access, detached windows and 100%, 125%, 150% and 200% DPI.
 
 ## 4 · Improve sun shadows without adding trails
 
-The [projection already snaps to texels](../../Examples/Engine.Meadow/shaders/Daylight.hlsli#L42).
-[Near visibility](../../Examples/Engine.Meadow/shaders/SunVisibility.hlsli#L10)
+The [projection already snaps to texels](../../Packages/NGIN.Renderer.Terrain/shaders/Daylight.hlsli#L42).
+[Near visibility](../../Packages/NGIN.Renderer.Terrain/shaders/SunVisibility.hlsli#L10)
 uses 16 weighted depth comparisons and slope-dependent offsets. The wide
 map uses four comparisons. They blend across the outer 18% of the near
-map. In Basin both maps follow the eye and [redraw every frame](../../Examples/Engine.Meadow/src/Renderer.cpp#L887).
+map. In Basin both maps follow the eye and [redraw every frame](../../Packages/NGIN.Renderer.Terrain/src/Renderer.cpp#L887).
 At 2048² the light-plane texel spans 4.10 cm across the 84 m near map
 and 29.30 cm across the 600 m wide map. In Sponza the spans are 60 and
 360 m, giving 2.93 and 17.58 cm. Projection on steep surfaces can stretch
@@ -173,7 +173,7 @@ them further.
 16 m near region at 2048², about 7.8 mm per texel and 16 MiB of raw D32.
 Fit depth to include off-camera blockers, blend over the boundaries and
 test receiver-plane bias on slopes. Separate the three extents from the
-current [radius-based mode switch](../../Examples/Engine.Meadow/src/Renderer.cpp#L589).
+current [radius-based mode switch](../../Packages/NGIN.Renderer.Terrain/src/Renderer.cpp#L589).
 Measure extra caster draws before accepting a third level. Compare it
 with redistributing the existing two maps indoors. The trail test measured
 +1.65 ms median frame time and +96 MiB when both maps went to 4096².
@@ -192,15 +192,15 @@ invalidation are measured. [Epic's analysis](https://dev.epicgames.com/documenta
 documents the deformation cost and the noise tradeoff from sampling penumbrae.
 
 **Image stability.** Meadow already applies [edge smoothing, depth contact,
-shafts, exposure and a film curve](../../Examples/Engine.Meadow/shaders/Finish.ps.hlsl).
+shafts, exposure and a film curve](../../Packages/NGIN.Renderer.Terrain/shaders/Finish.ps.hlsl).
 The current contact multiplier affects the whole HDR image. Restrict any
 replacement occlusion to the appropriate diffuse environment contribution.
 Protect emission, direct highlights and already occluded GI. Compare a
 depth-aware spatial filter against [Intel's XeGTAO](https://github.com/GameTechDev/XeGTAO)
 only if residual grounding problems justify it.
 
-The [live landscape resolve](../../Examples/Engine.Meadow/src/TileRenderer.inl#L273)
-can reuse up to [92.5% history](../../Examples/Engine.Meadow/shaders/Reconstruct.ps.hlsl#L57)
+The [live landscape resolve](../../Packages/NGIN.Renderer.Terrain/src/TileRenderer.inl#L273)
+can reuse up to [92.5% history](../../Packages/NGIN.Renderer.Terrain/shaders/Reconstruct.ps.hlsl#L57)
 at a stable pixel. Authored Basin previews and settled captures skip that
 resolve. GI has separate history. Keep a native spatial control, compare
 [SMAA](https://www.iryoku.com/smaa/) against the current edge filter, and
@@ -233,7 +233,7 @@ daylight forest hides.
 
 - **Light transport.** Separate sky and sun, including true zero.
   [Intensity currently stops at 0.1](../../Examples/Engine.Meadow/src/Player.cpp#L416)
-  and [the sky shares its scale](../../Examples/Engine.Meadow/shaders/Weather.hlsli#L9).
+  and [the sky shares its scale](../../Packages/NGIN.Renderer.Terrain/shaders/Weather.hlsli#L9).
   Lock exposure, inspect linear luminance before the film curve and check
   a black patch, dark material detail and the saturated sign. Add optional
   restrained HDR bloom after the lighting is correct. Compare bloom off
@@ -264,7 +264,7 @@ daylight forest hides.
   for layered smoke later. It approximates ordering and cannot solve
   physical refraction. Give masked geometry an explicit ray policy too.
   [Sponza's masked groups](../../Examples/Engine.Meadow/tools/SponzaCook.cpp#L149)
-  are currently [skipped by the ray scene](../../Examples/Engine.Meadow/src/Radiance.cpp#L88).
+  are currently [skipped by the ray scene](../../Packages/NGIN.Renderer.Terrain/src/Radiance.cpp#L88).
 
 **Review shots.** Close the door and check light leaking through the seam.
 Switch off the sign and measure both the glass highlight and nearby wall

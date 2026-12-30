@@ -77,7 +77,7 @@ sRGB colour with opacity (2048² unless listed above), BC5 XY normals
 and height in RGB (1024²). Missing occlusion is white. Bark001 keeps the
 physical aspect of its original rectangular scan through UV scaling.
 The branch file contains one 2048² BC7 sRGB cutout. There are no headers.
-The [loader](../src/Surfaces.inl) knows the exact dimensions and checks
+The [loader](../../../Packages/NGIN.Renderer.Terrain/src/Surfaces.inl) knows the exact dimensions and checks
 length. Each map runs from the largest mip down through 1×1 in 16-byte
 blocks, with at least one 4×4 block per level and no row padding on disk.
 The compressed set takes 169,171,008 bytes before a profile limits mips.

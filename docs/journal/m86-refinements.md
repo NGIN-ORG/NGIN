@@ -37,16 +37,16 @@ geometry and exposure. It shares the renderer's approximations.
 The [previous reading of Rasmus Rønn Nielsen's Unity talk](m86-stability.md#what-was-missing)
 left two ideas open. We tested our own bounded versions of both.
 
-- **Neighbors.** The [gather shader](../../Examples/Engine.Meadow/shaders/CacheGather.cs.hlsl)
+- **Neighbors.** The [gather shader](../../Packages/NGIN.Renderer.Terrain/shaders/CacheGather.cs.hlsl)
   keeps the center and rotates eight surrounding taps per pixel. The
   pattern stays fixed across frames. Widening the search on every new
   patch softened even high-sample stills. We now narrow it as the patch
   accumulates its first 20 paths. Neighboring surfaces still have to agree
   in plane and normal.
 - **Hits outside the camera.** A first diffuse hit can contribute a sample
-  to a [second table](../../Examples/Engine.Meadow/shaders/CacheHits.cs.hlsl)
+  to a [second table](../../Packages/NGIN.Renderer.Terrain/shaders/CacheHits.cs.hlsl)
   even if no pixel sees it. We store the incoming light from the rest of
-  a fresh path. The [path shader](../../Examples/Engine.Meadow/shaders/Bounce.hlsli)
+  a fresh path. The [path shader](../../Packages/NGIN.Renderer.Terrain/shaders/Bounce.hlsli)
   evaluates the hit's direct light and reflectance again on lookup. Feeding
   filtered light back into the table would count old energy repeatedly.
   The table accepts one candidate per active receiver, checks geometry,
@@ -104,7 +104,7 @@ Each side uses 640 × 360 pixels with 12 pixels of padding above and below.
 Playback is slowed to 16 fps. H.264 can obscure fine noise.
 
 Sky had no usable motion vector. We now project its direction into the
-previous camera, ignoring translation. The [temporal pass](../../Examples/Engine.Meadow/shaders/Reconstruct.ps.hlsl)
+previous camera, ignoring translation. The [temporal pass](../../Packages/NGIN.Renderer.Terrain/shaders/Reconstruct.ps.hlsl)
 interpolates color but checks a real depth sample. Blending leaf and sky
 depth had created positions belonging to neither surface.
 

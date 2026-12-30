@@ -81,7 +81,7 @@ independently of the values used to randomize its appearance.
    which validates the full value, skips identical changes and stores the
    previous landscape for undo. Large repeated edits would retain multiple
    complete versions.
-2. **The stream identifies affected pages.** Each [quadtree](../../../Examples/Engine.Meadow/src/Tile.hpp)
+2. **The stream identifies affected pages.** Each [quadtree](../../../Packages/NGIN.Renderer.Terrain/include/NGIN/Renderer/Terrain/Tile.hpp)
    spans 1,024 m down to 32 m leaves. Basin has 3 × 5 playable roots and
    a coarse horizon ring. [TileStream](../../../Examples/Engine.Meadow/src/TileStream.cpp#L203)
    compares ordered old and new strokes and trees near each active page.
@@ -91,8 +91,8 @@ independently of the values used to randomize its appearance.
    need their own dependency bounds. Wind and camera changes skip geometry.
 3. **Workers generate the replacement.** Workers hold immutable inputs.
    [Publication](../../../Examples/Engine.Meadow/src/TileStream.cpp#L318)
-   discards stale results. A [renderer refresh](../../../Examples/Engine.Meadow/src/Renderer.cpp#L1278)
-   resets history and [settles affected pages](../../../Examples/Engine.Meadow/src/TileRenderer.inl#L324).
+   discards stale results. A [renderer refresh](../../../Packages/NGIN.Renderer.Terrain/src/Renderer.cpp#L1278)
+   resets history and [settles affected pages](../../../Packages/NGIN.Renderer.Terrain/src/TileRenderer.inl#L324).
    Even with worker threads, a large edit can block presentation.
 4. **Several consumers must agree.** The [valley and trail](../../../Examples/Engine.Meadow/src/Basin.cpp#L68)
    feed height, tree probability, grass, soil and debris. The
@@ -100,8 +100,8 @@ independently of the values used to randomize its appearance.
    interpolates one-metre terrain triangles. `BasinWoods` samples the
    continuous valley plus the local raise. A narrow stroke between vertices
    can affect a site while missing the displayed mesh. The
-   [ray scene](../../../Examples/Engine.Meadow/src/SurfaceCache.inl#L57) and
-   [local light geometry](../../../Examples/Engine.Meadow/src/Clustered.inl#L140)
+   [ray scene](../../../Packages/NGIN.Renderer.Terrain/src/SurfaceCache.inl#L57) and
+   [local light geometry](../../../Packages/NGIN.Renderer.Terrain/src/Clustered.inl#L140)
    also generate terrain and canopy proxies. A changed road must reach
    all these consumers, including after a save and reload.
 

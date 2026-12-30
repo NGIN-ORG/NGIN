@@ -25,7 +25,7 @@ from a reconstruction of the reported view. They use the same camera and
 four paths, without temporal history. Open the originals to see individual
 rows. The remaining warm speckles show why one frame is insufficient.*
 
-The [upsampler](../../Examples/Engine.Meadow/shaders/CacheCompose.ps.hlsl)
+The [upsampler](../../Packages/NGIN.Renderer.Terrain/shaders/CacheCompose.ps.hlsl)
 had a hard threshold on the depth difference between a pixel and the
 nearest half-resolution samples. On the floor the difference could exceed
 the threshold across a single pixel even though both samples lay on the
@@ -81,12 +81,12 @@ including the title. Our implementation uses these ideas selectively.
 
 - **Patch identity, pages 23 and 29–33.** Our single-slot hash allowed
   unrelated surfaces to compete for history each frame. Unity uses a
-  lookup structure and a ring. Our [bounded alternative](../../Examples/Engine.Meadow/shaders/CacheKeys.cs.hlsl)
+  lookup structure and a ring. Our [bounded alternative](../../Packages/NGIN.Renderer.Terrain/shaders/CacheKeys.cs.hlsl)
   keeps four distinct ordered keys per bucket. History follows the key
   when it moves between slots. Bins now center on zero so small normal
   changes on flat walls do not constantly flip their keys.
 - **Temporal filtering, pages 78–79.** The previous moving average had
-  a fixed limit of 16. The [revised estimator](../../Examples/Engine.Meadow/shaders/Bounce.hlsli)
+  a fixed limit of 16. The [revised estimator](../../Packages/NGIN.Renderer.Terrain/shaders/Bounce.hlsli)
   tracks running luminance variance, limits bright outliers and uses 32–96
   history samples under steady light. It traces from actual samples while
   reconstructing around their running centroid. Gradual sun motion shortens
@@ -101,7 +101,7 @@ including the title. Our implementation uses these ideas selectively.
   6.665, while the courtyard measured zero. We were including sampling
   jitter in the motion of the resolved image and treating thin coverage
   changes as lost history. Correcting reprojection alone brought the GI
-  trail to 5.777. The [coverage test](../../Examples/Engine.Meadow/shaders/Reconstruct.ps.hlsl)
+  trail to 5.777. The [coverage test](../../Packages/NGIN.Renderer.Terrain/shaders/Reconstruct.ps.hlsl)
   now permits reuse at almost stationary edges if the old depth remains
   in the local neighborhood. The final result was 2.533. Architecture
   also stops subtracting terrain jitter from unjittered positions.

@@ -102,7 +102,7 @@ here are image comparisons. The desktop was busy during timing collection.
    luma difference. Equal-pose comparisons isolate repeatability, while
    a moving-camera review is still needed for trails and disocclusions.
 
-The [128-path reference](../../Examples/Engine.Meadow/shaders/Reference.ray.cs.hlsl)
+The [128-path reference](../../Packages/NGIN.Renderer.Terrain/shaders/Reference.ray.cs.hlsl)
 shares NGIN's ray geometry and illumination evaluator. It has sampling
 noise, and cannot reveal errors common to both inputs. These are comparative
 diagnostics. Add a converged, independently checked linear-HDR reference
@@ -111,9 +111,9 @@ before claiming physical accuracy.
 ## What the shaders actually do
 
 1. **The resolve has no measure of probe reliability.** The
-   [receiver](../../Examples/Engine.Meadow/shaders/CacheCompose.ps.hlsl#L255)
+   [receiver](../../Packages/NGIN.Renderer.Terrain/shaders/CacheCompose.ps.hlsl#L255)
    supplies the weight of compatible surface taps. It measures spatial
-   support, not convergence. The [blend](../../Examples/Engine.Meadow/shaders/Hybrid.hlsli)
+   support, not convergence. The [blend](../../Packages/NGIN.Renderer.Terrain/shaders/Hybrid.hlsli)
    gives probes at least 65% of the final mix at the trial setting, even
    when their own support is poor. Its luminance ceiling limits excess
    brightness. Dark probe failures pass through. Keeping the surface
@@ -129,18 +129,18 @@ before claiming physical accuracy.
    [integrator](../../Packages/NGIN.Renderer.Lighting/shaders/ProbeIntegrate.hlsli)
    projects both into six wide cosine lobes. A single lobe can see a nearby
    pillar and a distant opening. The moments lose the edge. Sponza has no
-   equivalent to the [workshop's analytic partition test](../../Examples/Engine.AfterHours/shaders/Partition.hlsli).
+   equivalent to the [workshop's analytic partition test](../../Packages/NGIN.Renderer.Interior/shaders/Partition.hlsli).
    Probe interpolation also uses the material normal to offset the receiver
    and reject probes. Test the geometric normal for visibility and reserve
    the shading normal for evaluating light.
 4. **The sampling error stays fixed.** The field uses the same primary
-   direction set, deterministic [secondary seeds](../../Examples/Engine.Meadow/shaders/ProbeField.cs.hlsl)
+   direction set, deterministic [secondary seeds](../../Packages/NGIN.Renderer.Terrain/shaders/ProbeField.cs.hlsl)
    and a coarse backface confidence. There is no probe relocation or
-   progressive refinement at rest. The [field setup](../../Examples/Engine.Meadow/src/SurfaceCache.inl#L111)
+   progressive refinement at rest. The [field setup](../../Packages/NGIN.Renderer.Terrain/src/SurfaceCache.inl#L111)
    gives approximately 58 × 49 × 48 cm spacing even in dense Sponza,
    compared with 8–16 cm architectural surface cells. A changed sun can
    refresh all 98,304 probes in one frame.
-5. **Our reference has blind spots.** The [ray scene](../../Examples/Engine.Meadow/src/Radiance.cpp#L88)
+5. **Our reference has blind spots.** The [ray scene](../../Packages/NGIN.Renderer.Terrain/src/Radiance.cpp#L88)
    skips the three [masked material groups](../../Examples/Engine.Meadow/tools/SponzaCook.cpp#L149)
    and approximates reflectance per triangle. The staged Sponza asset
    contains 34,940 masked triangles out of 262,267. Verify coverage on

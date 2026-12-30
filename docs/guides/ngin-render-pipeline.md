@@ -41,7 +41,7 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 For the [Sponza hybrid experiment](../journal/m810-hybrid.md), start the
 Meadow player with `--demo sponza --indirect hybrid --probe-density 2`.
 Press **P** once for surface, twice for probes and **H** for hybrid at
-the same position. Both scenes also expose hybrid in the editor. The
+the same position. Sponza and Chapel both expose hybrid in the editor. The
 workshop and colour lab support surface cache and probes.
 
 In Sponza and the three [test rooms](../journal/m811.md), press **C** or use
@@ -64,7 +64,7 @@ mode. Select surface alone for repair and reference.
 On After Hours use `--gi cached` or `--gi reference` to select 64 or 512
 directions. The latter is a high-sample real-time comparison. Use the
 [offline diffuse reference](../plans/measurements/m1011-reference.md)
-for independent error measurements. `--gi off` overrides the diffuse
+for independent error measurements and the [sampling study](../plans/measurements/m1011-sampling.md) for visibility tradeoffs. `--gi off` overrides the diffuse
 selection in After Hours.
 
 - **Meadow** keeps surface GI in its indoor demos and ambient sky for Basin
@@ -126,7 +126,7 @@ loaded with `--scene`. Use one of those two entry points at a time.
 & $meadow --d3d12 --scene Examples/Engine.Meadow/content/sponza.scene.json --aa quality
 ```
 
-Rebuild the editor and provider together for private preview ABI 14.
+Rebuild the editor and provider together for private preview ABI 15.
 On first use let the script refresh the project snapshot so it includes
 the new staged scene files. Afterwards `-NoBuild` reuses it.
 

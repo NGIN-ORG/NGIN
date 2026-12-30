@@ -705,14 +705,14 @@ The separate replay executable needs neither a window nor a GPU.
 | --- | --- | --- |
 | Authoring | Scene document, stable IDs, pack access, transforms, tint and editor command host | [Course and proxy sources](content/kit), [offline tree cook](content/README.md) and game roles |
 | Simulation | World snapshots, fixed clock and platform input | [Game](src/Game.cpp), capsule queries, gate state and save file |
-| Presentation | Graphics interfaces, shader bundles and editor [provider contract](../../Tools/NGIN.Editor/docs/scene-preview.md) | [Renderer](src/Renderer.cpp), shaders, ground, foliage, [preview module](preview/Preview.cpp) and camera |
+| Presentation | Graphics interfaces, shader bundles and editor [provider contract](../../Tools/NGIN.Editor/docs/scene-preview.md) | Ground, foliage, [preview module](preview/Preview.cpp), camera and tile inputs for the [Terrain renderer](../../Packages/NGIN.Renderer.Terrain/src/Renderer.cpp) |
 
-The three manifests produce two executables and a plugin. Only the plugin
-references NGIN.Editor. The full-detail pass takes transforms, object tint,
+The game and headless replay build independently of the preview plugin.
+Only the plugin references NGIN.Editor. The full-detail pass takes transforms, object tint,
 base colour, alpha, emission, metallic, roughness, normal strength and
 cutoff from the effective pack and scene. It uses its own dense geometry
 and maps. Check pivot, UV, map and template changes against the **F8**
 proxy. Editing these does not regenerate the private models. The mesh
 page's LOD and triangle counts describe the cooked proxy. The backdrop
-uses fixed vegetation. The two scenes share a moving sky and wind clock.
-Neither streams a large world or simulates a meteorological system.
+uses fixed vegetation. The course and Briar share a moving sky and wind clock. The larger Basin
+and Mere scenes exercise tile streaming.

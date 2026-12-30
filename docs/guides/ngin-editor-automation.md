@@ -119,7 +119,7 @@ to save tone mapping, exposure and grading.
 
 The [light commands](ngin-editor-commands.md#lights-and-circuits) work
 headlessly and in the native editor. The following preview commands need
-a lit provider. Use empty arguments, stop play first and grant edit access
+a lit provider. Use empty arguments unless specified, stop play first and grant edit access
 for writes. The [interior and Basin test](../../Tools/NGIN.Editor/tests/Rendering.py)
 and [After Hours test](../../Tools/NGIN.Editor/tests/AfterHours.py) show
 the complete live sequence.
@@ -131,7 +131,11 @@ the complete live sequence.
 | `view.indirect.hybrid` | Combine probes with surface detail in Sponza or the chapel. |
 | `view.indirect.ddgi`, `view.indirect.splitrc` | Try scrolling irradiance fields or Split RC in Sponza. |
 | `view.aa.off`, `view.aa.spatial`, `view.aa.quality`, `view.aa.ssaa` | Choose native, native with edge filtering, 150% or 200% rendering. |
-| `scene.applyRendering` | Write the current indirect method and AA to the scene in one undoable edit. |
+| `view.shadows` | Read the local shadow policy, face size and light budget. |
+| `view.shadow.coverage`, `view.shadow.resolution` | Prioritize light count or map resolution within the atlas budget. |
+| `view.shadow.512`, `view.shadow.1024`, `view.shadow.2048` | Request the face size in pixels. |
+| `view.shadow.budget` | Pass `{"lights":32}` for up to 32 shadowed lights. Valid counts range from 0 to 512. |
+| `scene.applyRendering` | Write the indirect method, AA and shadow choices to the scene in one undoable edit. |
 | `scene.resetRendering` | Remove the scene override and return to project defaults. |
 | `view.gi.direct`, `view.gi.surface` | Compare direct light with the selected cache enabled. Read the comparison mode using `view.gi`. |
 
@@ -164,7 +168,11 @@ arguments as in the [live test](../../Tools/NGIN.Editor/tests/Basin.py).
 | `view.overlay` | `{"index":2}` | Select lit (0), LOD (1), blend (2), projected error (3) or normals (4) in Basin. Providers with `supportsSunViews` also offer raw sun visibility (5) and cascades (6). |
 | `view.gi` | `{}` | Read the selected lighting mode, initially `{"mode":"ambient"}`. |
 | `view.gi.surface`, `view.gi.ambient` | `{}` | Compare the selected GI provider with ambient sky. |
-| `scene.applyRendering` | Write the current indirect method and AA to the scene in one undoable edit. |
+| `view.shadows` | Read the local shadow policy, face size and light budget. |
+| `view.shadow.coverage`, `view.shadow.resolution` | Prioritize light count or map resolution within the atlas budget. |
+| `view.shadow.512`, `view.shadow.1024`, `view.shadow.2048` | Request the face size in pixels. |
+| `view.shadow.budget` | Pass `{"lights":32}` for up to 32 shadowed lights. Valid counts range from 0 to 512. |
+| `scene.applyRendering` | Write the indirect method, AA and shadow choices to the scene in one undoable edit. |
 | `scene.resetRendering` | Remove the scene override and return to project defaults. |
 | `view.gi.direct`, `view.gi.indirect`, `view.gi.patches` | `{}` | Inspect direct illumination, indirect illumination or cache patches. Patches require the surface provider. |
 
@@ -173,7 +181,7 @@ Choosing a lighting mode clears the tile overlay so the next draw shows
 the result. You can inspect LOD or normals and return to overlay 0 without
 losing the selected lighting mode. The choice is transient. Opening a scene
 resets it and leaves the document and undo history unchanged. Rebuild the
-editor and preview modules together for private preview ABI version 11.
+editor and preview modules together for private preview ABI version 15.
 
 Basin accepts X within ±1536 m and Z within ±2560 m. Teleport uses the
 eye position. The general `view.setCamera` command uses the orbit focus.

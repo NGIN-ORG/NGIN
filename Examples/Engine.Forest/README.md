@@ -99,7 +99,7 @@ from the foliage and warm reflections from nearby bark. Voxel editing
 defaults to the faster sky approximation. Use `--probes` to include the
 bake on every voxel rebuild.
 
-The [baker](src/Probes.cpp) accumulates linearized tints and fractional
+The [baker](../../Packages/NGIN.Renderer.Woodland/src/Probes.cpp) accumulates linearized tints and fractional
 area coverage in one-metre cells. Leaves block less than bark. The central
 64 × 64 m route has 9,216 probes. Each integrates 48 rays, recording upward
 sky visibility and a distance-weighted diffuse reflection estimate.
@@ -108,7 +108,7 @@ each 16 m cell of the canopy ring. A page tag identifies the world cell
 and the vertical origin of its probes. Geometry and lighting publish in
 the same upload and count against the same per-frame transfer limit.
 
-The [vertex lookup](shaders/Probes.hlsli) interpolates eight neighbors on
+The [vertex lookup](../../Packages/NGIN.Renderer.Woodland/shaders/Probes.hlsli) interpolates eight neighbors on
 a two-metre lattice at rest-pose coordinates, including across page edges.
 Unpublished cells and mismatched tags fall back to sky lighting. The
 route and 169 lighting pages occupy 1,534,608 bytes in total. The run
@@ -244,8 +244,8 @@ It falls back to indexed when support, output size or dispatch capacity
 is insufficient. Both profiles use the same GPU culling, deformation,
 materials, shadow caster bins and streamed pages.
 
-The [mesh culler](shaders/Cull.cs.hlsl) partitions each surviving group
-into contiguous packets of up to 32 triangles. A 32-thread [mesh shader](shaders/Forest.ms.hlsl)
+The [mesh culler](../../Packages/NGIN.Renderer.Woodland/shaders/Cull.cs.hlsl) partitions each surviving group
+into contiguous packets of up to 32 triangles. A 32-thread [mesh shader](../../Packages/NGIN.Renderer.Woodland/shaders/Forest.ms.hlsl)
 outputs up to 96 corners, preserving hard edges and vertex-specific root
 weights. This first experiment uses packed triangle corners with local
 indices. It does not deduplicate vertices or generate normal cones. The
@@ -292,7 +292,7 @@ opening view and the voxel world, using the threshold below.
 `--hiz` adds a depth-only draw of static opaque core geometry before
 visibility. It excludes the brook and moving foliage. Each in-flight slot
 owns a [reversed-depth pyramid](../../Packages/NGIN.Renderer.Visibility).
-The [forest shader](shaders/Occlusion.hlsli) projects motion-expanded bounds
+The [forest shader](../../Packages/NGIN.Renderer.Woodland/shaders/Occlusion.hlsli) projects motion-expanded bounds
 in camera space, skips near-plane intersections and partly offscreen boxes,
 then tests a conservative pixel rectangle against up to four minima.
 It implements the projection and query locally because the CLI requires
@@ -332,10 +332,10 @@ remove `--taa` from the last command and use another output name.
 ./build/forest/Engine.Forest --camera-route --trail-step 345 --taa --capture bridge.ppm
 ```
 
-The [temporal variant](shaders/Motion.ps.hlsl) writes radiance and motion
-in the same draw. It projects both poses of the [animated vertex](shaders/Canopy.hlsli)
+The [temporal variant](../../Packages/NGIN.Renderer.Woodland/shaders/Motion.ps.hlsl) writes radiance and motion
+in the same draw. It projects both poses of the [animated vertex](../../Packages/NGIN.Renderer.Woodland/shaders/Canopy.hlsli)
 and applies one coverage test to both outputs. An eight-phase
-subpixel jitter moves the sample position. [Reprojection](shaders/Temporal.ps.hlsl)
+subpixel jitter moves the sample position. [Reprojection](../../Packages/NGIN.Renderer.Woodland/shaders/Temporal.ps.hlsl)
 rejects invalid coordinates and inconsistent prior depth. It clips history
 to the new 3 × 3 neighborhood and reduces reuse for high contrast and large
 motion. See Brian Karis's [temporal supersampling presentation](https://www.advances.realtimerendering.com/s2014/index.html).
@@ -398,7 +398,7 @@ moving subset. `--expedition` flies a 900 m transect at a simulated 90 m/s
 above the canopy, reversing after 600 frames. It disables the HUD, amber
 and trail particles, so it has its own benchmark name in JSON.
 
-The [streamer](src/Stream.cpp) uses three rolling grids with a guard ring.
+The [streamer](../../Packages/NGIN.Renderer.Woodland/src/Stream.cpp) uses three rolling grids with a guard ring.
 Each terrain cell is 16 m square. The 25 × 25 grid carries the horizon
 on a two-metre lattice. It reuses the same tree placement, heights,
 pigments and lean as the 13 × 13 canopy grid. The canopy grid preserves
@@ -407,7 +407,7 @@ lighting probes. Both representations overlap from 53 to 84 m. A 7 × 7
 inner grid adds flowers, dogwood colonies, grass ribbons, ferns, seed
 heads and secondary branches. Each plant contracts to its own root
 starting between 23 and 28 m and finishing between 37 and 41 m.
-The [same deformation](shaders/Inputs.hlsli)
+The [same deformation](../../Packages/NGIN.Renderer.Woodland/shaders/Inputs.hlsli)
 applies to motion, color and both shadow passes. A cold crossing test
 renders independent populations 0.2 mm apart across a cell boundary.
 Six Base workers share at most 24 outstanding jobs. Each frame publishes
@@ -575,12 +575,12 @@ controls vegetation motion in the player. G toggles it on and off.
   rebuilds the whole mesh and waits for prior frames. Large or continually
   changing worlds need chunk updates.
 - [Mesh](src/Mesh.hpp) spatially sorts triangles and builds conservative
-  bounds for groups of up to 64 triangles. [Compute](shaders/Cull.cs.hlsl)
-  rejects groups outside the camera frustum. An [ordered scan](shaders/Compact.cs.hlsl)
+  bounds for groups of up to 64 triangles. [Compute](../../Packages/NGIN.Renderer.Woodland/shaders/Cull.cs.hlsl)
+  rejects groups outside the camera frustum. An [ordered scan](../../Packages/NGIN.Renderer.Woodland/shaders/Compact.cs.hlsl)
   packs the visible commands in input order for indexed and mesh paths.
   This keeps equal-depth fragments consistent across runs. See the
   [GPU Gems chapter on parallel prefix sums](https://developer.nvidia.com/gpugems/gpugems3/part-vi-gpu-computing/chapter-39-parallel-prefix-sum-scan-cuda).
-  The [renderer](src/Renderer.cpp) compacts two additional caster
+  The [renderer](../../Packages/NGIN.Renderer.Woodland/src/Renderer.cpp) compacts two additional caster
   lists independently of camera visibility so an offscreen tree can
   shade the trail. The 18 m and 88 m square light-space regions move
   in whole texel increments. Filtered shadow comparisons blend through
@@ -588,33 +588,33 @@ controls vegetation motion in the player. G toggles it on and off.
   The pair takes 32 MiB at 2048². See Microsoft's guidance on
   [cascade transitions](https://learn.microsoft.com/en-us/windows/win32/dxtecharts/cascaded-shadow-maps)
   and [stabilizing the projection](https://learn.microsoft.com/en-us/windows/desktop/DxTechArts/common-techniques-to-improve-shadow-depth-maps).
-- [Wind](shaders/Inputs.hlsli) uses one byte of each vertex tint for a
+- [Wind](../../Packages/NGIN.Renderer.Woodland/shaders/Inputs.hlsli) uses one byte of each vertex tint for a
   root-to-tip weight. A moving gust reaches the canopy before the grass.
   Walk into the undergrowth or throw a ball to bend nearby plants. The
   first active projectile contributes, and the same deformation applies
   to the shadow and color passes. For background on painting stiffness into vertex colors,
   see [Tiago Sousa's vegetation chapter in GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis).
-- Two generated, mipmapped tiles carry [broadleaf and pine cutouts](src/Foliage.hpp)
-  and [bark, mineral relief and fallen leaves](src/SurfaceTile.hpp). The
+- Two generated, mipmapped tiles carry [broadleaf and pine cutouts](../../Packages/NGIN.Renderer.Woodland/include/NGIN/Renderer/Woodland/Foliage.hpp)
+  and [bark, mineral relief and fallen leaves](../../Packages/NGIN.Renderer.Woodland/include/NGIN/Renderer/Woodland/SurfaceTile.hpp). The
   mask filter adjusts the threshold distribution at each level to retain
   coverage. See [Computing Alpha Mipmaps](https://the-witness.net/news/2010/09/computing-alpha-mipmaps/).
-- [Water reflections](shaders/Water.ps.hlsl) trace up to 22 samples against
+- [Water reflections](../../Packages/NGIN.Renderer.Woodland/shaders/Water.ps.hlsl) trace up to 22 samples against
   the current depth image and refine visible hits before temporal filtering.
   At screen edges, disocclusions and beyond 55 m, water uses the approximate
   sky and treeline. The riverbed and foam are procedural. Mountain
   silhouettes belong to the sky outside the playable terrain.
-- [Clustered lighting](shaders/Lights.cs.hlsl) assigns lanterns to 32 × 18
+- [Clustered lighting](../../Packages/NGIN.Renderer.Woodland/shaders/Lights.cs.hlsl) assigns lanterns to 32 × 18
   screen tiles and 16 logarithmic depth slices. The first row of the
   32 × 289 RGBA32F grid stores the 32 lights. Each remaining texel stores
   a mask in four byte lanes. Both geometry paths read the same grid.
   The player rejects a 33rd visible lantern during scene load.
-- [Material shading](shaders/Forest.ps.hlsl) uses filtered detail normals,
+- [Material shading](../../Packages/NGIN.Renderer.Woodland/shaders/Forest.ps.hlsl) uses filtered detail normals,
   a GGX sun reflection with correlated Smith visibility, and a diffuse
   lobe weighted by the remaining light. See [Filament's shading equations](https://google.github.io/filament/Filament.md.html).
   Foliage receives an artistic transmission term. Indirect light uses
   sky and local probe lighting. The lanterns and active amber crystal
   are local emitters without individual shadows. A quarter-resolution
-  separable filter spreads highlights. The [display pass](shaders/Display.ps.hlsl)
+  separable filter spreads highlights. The [display pass](../../Packages/NGIN.Renderer.Woodland/shaders/Display.ps.hlsl)
   applies depth-based contact shading, sun shaft filtering, spatial edge
   smoothing, bloom and tone mapping before the HUD. The `--taa` variant
   sharpens local detail and reduces spatial smoothing after reprojection.
