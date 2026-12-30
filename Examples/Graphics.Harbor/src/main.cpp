@@ -1,7 +1,9 @@
-#include "Renderer.hpp"
+#include "Camera.hpp"
+#include "Layout.hpp"
 #include "Streaming.hpp"
 #include "Window.hpp"
 
+#include <NGIN/Renderer/Harbor.hpp>
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef NGIN_GRAPHICS_OPENGL
 #    include <NGIN/Graphics/Backend/OpenGL.hpp>
@@ -26,26 +28,9 @@ namespace Harbor
     namespace fs = std::filesystem;
     namespace
     {
-        auto DefaultCache() -> fs::path
-        {
-#ifdef _WIN32
-            wchar_t* raw = nullptr;
-            std::size_t length = 0;
-            if (_wdupenv_s(&raw, &length, L"LOCALAPPDATA") == 0 && raw)
-            {
-                std::unique_ptr<wchar_t, decltype(&std::free)> path(raw, &std::free);
-                return fs::path(path.get()) / L"NGIN" / L"Harbor";
-            }
-#else
-            if (const auto* path = std::getenv("XDG_CACHE_HOME")) return fs::path(path) / "ngin" / "harbor";
-            if (const auto* path = std::getenv("HOME")) return fs::path(path) / ".cache" / "ngin" / "harbor";
-#endif
-            return fs::temp_directory_path() / "NGIN" / "Harbor";
-        }
-
         struct Options
         {
-            fs::path cache = DefaultCache(), capture, sequence;
+            fs::path cache = DefaultCache(), capture, sequence, scene;
             std::uint32_t width = 1280, height = 720, shadowSize = 2048, frames = 0, budgetKiB = 3072;
             float time = 0, step = 1.f / 30;
             bool validation = false, software = false, verify = false, cook = false, shadows = true, stream = true;
@@ -83,6 +68,7 @@ namespace Harbor
                 else if (flag == "--verify") o.verify = true;
                 else if (flag == "--cook") o.cook = true;
                 else if (flag == "--cache") o.cache = value();
+                else if (flag == "--scene") o.scene = value();
                 else if (flag == "--capture") o.capture = value();
                 else if (flag == "--sequence") o.sequence = value();
                 else if (flag == "--width") number(o.width, 128u, 8192u);
@@ -95,7 +81,7 @@ namespace Harbor
                 else if (flag == "--help")
                 {
                     std::cout << "Graphics.Harbor [--vulkan | --d3d12 | --opengl] [--validation] [--allow-software]\n"
-                                 "  [--width N] [--height N] [--shadow-size N] [--budget-kib N] [--cache DIR]\n"
+                                 "  [--scene FILE.scene.json] [--width N] [--height N] [--shadow-size N] [--budget-kib N] [--cache DIR]\n"
                                  "  [--cook | --verify | --capture FILE.ppm | --sequence DIR --frames N]\n"
                                  "  [--time SECONDS] [--step SECONDS] [--frames N] [--no-shadows] [--no-streaming]\n"
                                  "Space pauses, drag orbits, wheel zooms, R resets, H toggles shadows,\n"
@@ -279,14 +265,36 @@ namespace Harbor
         }
     }
 
+    auto LoadHarbor(const fs::path& path) -> Scene
+    {
+        if (path.empty())
+            return BuildScene();
+        std::ifstream input(path, std::ios::binary);
+        if (!input)
+            throw std::runtime_error("Cannot open scene " + path.string());
+        const auto doc = NGIN::Scene::Parse(std::string(std::istreambuf_iterator<char>(input), {}));
+        if (!doc)
+            throw std::runtime_error(doc.error().CStr());
+        if (!IsHarbor(*doc))
+            throw std::runtime_error("Expected a Porto Lume scene");
+        return BuildScene(ReadLayout({doc->objects.data(), doc->objects.Size()}));
+    }
+
     auto Run(int argc, char** argv) -> int
     {
-        const auto o = Parse(argc, argv);
+        auto o = Parse(argc, argv);
         if (o.cook)
         {
             Streaming::Cook(o.cache);
             std::cout << "Cooked material levels in " << o.cache << '\n';
             return 0;
+        }
+        if (o.scene.empty())
+        {
+            const auto directory = fs::absolute(argv[0]).parent_path();
+            const auto staged = (directory.filename() == "bin" ? directory.parent_path() : directory) / "harbor.scene.json";
+            if (fs::exists(staged))
+                o.scene = staged;
         }
         const bool window = !o.verify && o.capture.empty() && o.sequence.empty();
         G::DeviceDesc desc{.validation = o.validation, .allowSoftware = o.software, .presentation = window};
@@ -300,7 +308,7 @@ namespace Harbor
 #endif
         else throw std::runtime_error("Requested graphics backend was not built");
         std::cout << "Porto Lume | " << device->Info().adapter << (device->Info().software ? " (software)" : "") << '\n';
-        Renderer renderer(*device, BuildScene(), o.shadowSize);
+        Renderer renderer(*device, LoadHarbor(o.scene), o.shadowSize);
         Streaming stream(*device, o.cache, std::uint64_t(o.budgetKiB) * 1024);
         if (o.verify) Verify(renderer, stream, o);
         else if (window) Show(renderer, stream, *device, o);

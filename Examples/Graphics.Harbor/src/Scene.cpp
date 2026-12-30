@@ -1,11 +1,62 @@
-#include "Scene.hpp"
+#include "Layout.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <cstdlib>
+#include <memory>
 #include <numbers>
+#include <optional>
+#include <stdexcept>
 
 namespace Harbor
 {
+    auto DefaultCache() -> std::filesystem::path
+    {
+#ifdef _WIN32
+        wchar_t* raw = nullptr;
+        std::size_t length = 0;
+        if (_wdupenv_s(&raw, &length, L"LOCALAPPDATA") == 0 && raw)
+        {
+            std::unique_ptr<wchar_t, decltype(&std::free)> path(raw, &std::free);
+            return std::filesystem::path(path.get()) / L"NGIN" / L"Harbor";
+        }
+#else
+        if (const auto* path = std::getenv("XDG_CACHE_HOME")) return std::filesystem::path(path) / "ngin" / "harbor";
+        if (const auto* path = std::getenv("HOME")) return std::filesystem::path(path) / ".cache" / "ngin" / "harbor";
+#endif
+        return std::filesystem::temp_directory_path() / "NGIN" / "Harbor";
+    }
+
+    auto ReadLayout(std::span<const NGIN::Scene::Object> objects) -> Placements
+    {
+        Placements result;
+        for (const auto& obj : objects)
+        {
+            const auto part = obj.Annotation("harborPart");
+            if (part.empty())
+                continue;
+            unsigned key{};
+            const auto end = part.data() + part.size();
+            const auto parsed = std::from_chars(part.data(), end, key);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || !key)
+                throw std::runtime_error("harborPart must be a positive integer");
+            auto world = obj.local;
+            auto parent = obj.parent;
+            std::size_t depth{};
+            while (parent)
+            {
+                const auto it = std::ranges::find(objects, parent, &NGIN::Scene::Object::id);
+                if (it == objects.end() || ++depth >= objects.size())
+                    throw std::runtime_error("Missing or cyclic harbor parent");
+                world = it->local * world;
+                parent = it->parent;
+            }
+            result.push_back({key, obj.id, world});
+        }
+        return result;
+    }
+
     namespace
     {
         using enum Surface;
@@ -54,12 +105,90 @@ namespace Harbor
             unsigned seed;
         };
 
+        auto AtRest(const Placement& part, Vec3 origin) -> bool
+        {
+            const auto& m = part.world;
+            return m.Linear() == NGIN::Math::AffineMatrix3D{}.Linear() &&
+                   float(m(0, 3)) == origin.x && float(m(1, 3)) == origin.y && float(m(2, 3)) == origin.z;
+        }
+
+        auto Transform(const Placement& part, Vec3 origin, Vec3 p) -> Vec3
+        {
+            using namespace NGIN::Math;
+            const auto v = TransformPoint(part.world, Vector3<double>{p.x - origin.x, p.y - origin.y, p.z - origin.z});
+            return {float(v.X()), float(v.Y()), float(v.Z())};
+        }
+
         struct Model
         {
             Scene mesh;
             std::vector<Breaker> breakers;
+            std::optional<std::span<const Placement>> layout;
+            Ranges* ranges{};
+            std::size_t matched{};
+            std::ptrdiff_t phaseCorrection{};
 
             auto Mark() const -> std::size_t { return mesh.vertices.size(); }
+
+            void Part(unsigned key, Vec3 origin, std::size_t begin, std::size_t first)
+            {
+                if (!layout)
+                    return;
+                const auto copies = std::ranges::count(*layout, key, &Placement::key);
+                matched += copies;
+                const auto count = mesh.indices.size() - first;
+                // Boat phases are seeded by original vertex offset, even when a
+                // preceding building or boat has been removed or duplicated.
+                phaseCorrection += (1 - copies) * std::ptrdiff_t(Mark() - begin);
+                std::vector<Vertex> source;
+                std::vector<std::uint32_t> indices;
+                if (copies != 1)
+                {
+                    if (copies > 1)
+                    {
+                        source.assign(mesh.vertices.begin() + begin, mesh.vertices.end());
+                        indices.assign(mesh.indices.begin() + first, mesh.indices.end());
+                    }
+                    mesh.vertices.resize(begin);
+                    mesh.indices.resize(first);
+                }
+                for (const auto& part : *layout)
+                {
+                    if (part.key != key)
+                        continue;
+                    const auto base = copies == 1 ? begin : Mark();
+                    if (copies > 1)
+                    {
+                        first = mesh.indices.size();
+                        mesh.vertices.insert(mesh.vertices.end(), source.begin(), source.end());
+                        for (auto index : indices)
+                            mesh.indices.push_back(index + std::uint32_t(base - begin));
+                    }
+                    if (ranges)
+                        ranges->push_back({part.object, first, count});
+                    if (AtRest(part, origin))
+                        continue;
+                    using namespace NGIN::Math;
+                    const auto linear = part.world.Linear();
+                    const auto inverse = TryInverse(linear);
+                    if (!inverse)
+                        throw std::runtime_error("Singular harbor transform");
+                    const auto normals = Transpose(*inverse);
+                    for (auto i = base; i < Mark(); ++i)
+                    {
+                        auto& v = mesh.vertices[i];
+                        v.position = Transform(part, origin, v.position);
+                        if (v.boatPhase != 0)
+                            v.boatPivot = Transform(part, origin, v.boatPivot);
+                        const Vector3<double> original{v.normal.x, v.normal.y, v.normal.z};
+                        const auto n = TryNormalize(normals * original).value_or(original);
+                        v.normal = {float(n.X()), float(n.Y()), float(n.Z())};
+                    }
+                    if (Determinant(linear) < 0)
+                        for (auto i = first; i < first + count; i += 3)
+                            std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
+                }
+            }
 
             // Components are modelled around their own origin with the front
             // facing +Z. Apply the same rigid transform to normals and positions.
@@ -382,7 +511,7 @@ namespace Harbor
             void House(Vec3 base, float width, float depth, int floors, float yaw,
                        Color stucco, Color shutters, unsigned seed, Color awning = 0)
             {
-                const auto mark = Mark();
+                const auto mark = Mark(), firstIndex = mesh.indices.size();
                 const float h = 2.12f + float(floors - 1) * 1.56f + .32f * Noise(seed);
                 const float w = width * .5f, z = depth * .5f;
                 const Paint wall{Plaster, stucco};
@@ -431,11 +560,12 @@ namespace Harbor
                 if (seed == 15 || seed == 6 || seed == 31)
                     Bougainvillea({-w + .07f, h - .18f, z + .08f}, h * .52f, 900 + seed);
                 Place(mark, base, yaw);
+                Part(100 + seed, base, mark, firstIndex);
             }
 
             void Lighthouse(Vec3 base)
             {
-                const auto mark = Mark();
+                const auto mark = Mark(), firstIndex = mesh.indices.size();
                 constexpr int n = 28;
                 const Paint red{Plaster, 0xd64130};
                 Column({0, -.15f, 0}, .45f, 1.62f, 1.49f, Limestone, n);
@@ -480,11 +610,12 @@ namespace Harbor
                     Place(s, {r * std::sin(angle), y, r * std::cos(angle)}, angle);
                 }
                 Place(mark, base, .21f);
+                Part(1, base, mark, firstIndex);
             }
 
             void BellTower(Vec3 base)
             {
-                const auto mark = Mark();
+                const auto mark = Mark(), firstIndex = mesh.indices.size();
                 const Paint ochre{Plaster, 0xffdd9d};
                 Box({0, 1.93f, 0}, {1.73f, 3.98f, 1.73f}, ochre);
                 for (float y : {3.45f, 3.74f, 5.64f, 5.86f})
@@ -520,6 +651,7 @@ namespace Harbor
                 Rod({0, 7.16f, 0}, {0, 7.98f, 0}, .045f, {Metal, Brass});
                 Rod({-.24f, 7.72f, 0}, {.24f, 7.72f, 0}, .046f, {Metal, Brass});
                 Place(mark, base, -.12f);
+                Part(2, base, mark, firstIndex);
             }
 
             void Bridge()
@@ -654,7 +786,7 @@ namespace Harbor
 
             void Cafe(Vec3 position, Color stripe)
             {
-                const auto mark = Mark();
+                const auto mark = Mark(), firstIndex = mesh.indices.size();
                 Column({}, 2.02f, .031f, .031f, Timber, 6);
                 Column({0, .54f, 0}, .055f, .407f, .407f, Trim, 14);
                 for (int i = 0; i < 12; ++i)
@@ -678,6 +810,7 @@ namespace Harbor
                     Box({x + side * .161f, .594f, 0}, {.041f, .128f, .39f}, {Wood, Spruce});
                 }
                 Place(mark, position, -.16f);
+                Part(3, position, mark, firstIndex);
             }
 
             void Jetty(Vec3 p, int planks, float angle)
@@ -757,9 +890,9 @@ namespace Harbor
                     }
             }
 
-            void Boat(Vec3 position, float angle, float scale, Color hull, Color cloth, Color stripe, bool rigged)
+            void Boat(unsigned key, Vec3 position, float angle, float scale, Color hull, Color cloth, Color stripe, bool rigged)
             {
-                const auto mark = Mark();
+                const auto mark = Mark(), firstIndex = mesh.indices.size();
                 constexpr int n = 12;
                 std::array<Vec3, 5> previous{};
                 for (int i = 0; i <= n; ++i)
@@ -816,8 +949,9 @@ namespace Harbor
                 for (auto i = mark; i < Mark(); ++i)
                 {
                     mesh.vertices[i].boatPivot = position;
-                    mesh.vertices[i].boatPhase = 1.f + Tau * Noise(static_cast<unsigned>(mark));
+                    mesh.vertices[i].boatPhase = 1.f + Tau * Noise(static_cast<unsigned>(std::ptrdiff_t(mark) + phaseCorrection));
                 }
+                Part(key, position, mark, firstIndex);
             }
 
             void Coast()
@@ -945,17 +1079,27 @@ namespace Harbor
                 }
             }
 
+            void Mooring(unsigned key, Vec3 origin, Vec3 bow, Vec3 anchor, float radius)
+            {
+                if (!layout)
+                    Rod(bow, anchor, radius, {Fabric, Sand});
+                else
+                    for (const auto& part : *layout)
+                        if (part.key == key)
+                            Rod(AtRest(part, origin) ? bow : Transform(part, origin, bow), anchor, radius, {Fabric, Sand});
+            }
+
             void Fleet()
             {
-                Boat({-7.37f, 0, 9.02f}, -.27f, 1.02f, 0x1d526c, 0xffe9bb, 0xd34f32, true);
-                Boat({5.61f, 0, 8.85f}, .35f, .76f, Vermilion, 0xffecc2, 0x23858a, true);
-                Boat({13.82f, 0, 5.88f}, -.79f, .75f, 0x237874, 0xe9b567, 0xb44331, true);
-                Boat({-15.06f, 0, 7.67f}, .65f, .64f, 0xaf4432, 0xfff1d8, 0xe6a13d, true);
-                Boat({2.43f, 0, 6.18f}, -.17f, .49f, 0x15776c, 0, 0, false);
-                Boat({11.49f, 0, 7.17f}, 1.34f, .57f, 0x2b6f93, 0, 0, false);
-                Boat({-7.31f, 0, 5.06f}, .11f, .45f, 0xb1422f, 0, 0, false);
-                Rod({-4.77f, .82f, 9.74f}, {-4.19f, .1f, 10.51f}, .023f, {Fabric, Sand});
-                Rod({7.48f, .63f, 8.15f}, {9.42f, 1.07f, 8.93f}, .022f, {Fabric, Sand});
+                Boat(11, {-7.37f, 0, 9.02f}, -.27f, 1.02f, 0x1d526c, 0xffe9bb, 0xd34f32, true);
+                Boat(12, {5.61f, 0, 8.85f}, .35f, .76f, Vermilion, 0xffecc2, 0x23858a, true);
+                Boat(13, {13.82f, 0, 5.88f}, -.79f, .75f, 0x237874, 0xe9b567, 0xb44331, true);
+                Boat(14, {-15.06f, 0, 7.67f}, .65f, .64f, 0xaf4432, 0xfff1d8, 0xe6a13d, true);
+                Boat(15, {2.43f, 0, 6.18f}, -.17f, .49f, 0x15776c, 0, 0, false);
+                Boat(16, {11.49f, 0, 7.17f}, 1.34f, .57f, 0x2b6f93, 0, 0, false);
+                Boat(17, {-7.31f, 0, 5.06f}, .11f, .45f, 0xb1422f, 0, 0, false);
+                Mooring(11, {-7.37f, 0, 9.02f}, {-4.77f, .82f, 9.74f}, {-4.19f, .1f, 10.51f}, .023f);
+                Mooring(12, {5.61f, 0, 8.85f}, {7.48f, .63f, 8.15f}, {9.42f, 1.07f, 8.93f}, .022f);
                 constexpr std::array<Vec3, 4> buoys{{{-4.19f, .04f, 10.51f}, {-12.31f, .04f, 7.79f},
                                                      {1.68f, .04f, 11.38f}, {13.89f, .04f, 8.69f}}};
                 for (unsigned i = 0; i < buoys.size(); ++i)
@@ -1068,19 +1212,33 @@ namespace Harbor
                 Face({-200, 0, -200}, {-200, 0, 200}, {200, 0, 200}, {200, 0, -200}, {Water, 0x218fa2}, Up);
             }
         };
+        auto Generate(Model& model) -> Scene
+        {
+            model.mesh.vertices.reserve(240000);
+            model.mesh.indices.reserve(390000);
+            model.Headlands();
+            model.Coast();
+            model.Town();
+            model.Fleet();
+            model.Gulls();
+            model.Sea();
+            if (model.layout && model.matched != model.layout->size())
+                throw std::runtime_error("Unknown harborPart key");
+            return std::move(model.mesh);
+        }
     }
 
     auto BuildScene() -> Scene
     {
         Model model;
-        model.mesh.vertices.reserve(240000);
-        model.mesh.indices.reserve(390000);
-        model.Headlands();
-        model.Coast();
-        model.Town();
-        model.Fleet();
-        model.Gulls();
-        model.Sea();
-        return std::move(model.mesh);
+        return Generate(model);
+    }
+
+    auto BuildScene(std::span<const Placement> layout, Ranges* ranges) -> Scene
+    {
+        Model model;
+        model.layout = layout;
+        model.ranges = ranges;
+        return Generate(model);
     }
 }

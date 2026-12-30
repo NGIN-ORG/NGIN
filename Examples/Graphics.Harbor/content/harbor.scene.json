@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "name": "Porto Lume",
+  "portoLume": true,
+  "landscape": {
+    "camera": [
+      {"tick": 0, "x": 12, "y": 10.5, "z": 34, "yaw": -0.33929261, "pitch": -0.14595032, "fov": 0.82030474}
+    ]
+  },
+  "objects": [
+    {"id": 10001, "name": "Cape lighthouse", "local": [1, 0, 0, -11.54, 0, 1, 0, 6.12, 0, 0, 1, -0.97], "harborPart": 1},
+    {"id": 10002, "name": "Hilltop bell tower", "local": [1, 0, 0, 2.72, 0, 1, 0, 5.16, 0, 0, 1, -5.45], "harborPart": 2},
+    {"id": 10003, "name": "Quayside cafe", "local": [1, 0, 0, 10.61, 0, 1, 0, 1.1, 0, 0, 1, 4.03], "harborPart": 3},
+    {"id": 10102, "name": "Upper lane house 1", "local": [1, 0, 0, -9.18, 0, 1, 0, 6.12, 0, 0, 1, -3.64], "harborPart": 102},
+    {"id": 10104, "name": "Upper lane house 2", "local": [1, 0, 0, -5.22, 0, 1, 0, 5.17, 0, 0, 1, -5.52], "harborPart": 104},
+    {"id": 10112, "name": "Upper lane house 3", "local": [1, 0, 0, -2.22, 0, 1, 0, 5.17, 0, 0, 1, -5.07], "harborPart": 112},
+    {"id": 10103, "name": "Upper lane house 4", "local": [1, 0, 0, 0.66, 0, 1, 0, 5.17, 0, 0, 1, -5.74], "harborPart": 103},
+    {"id": 10119, "name": "Upper lane house 5", "local": [1, 0, 0, 5.22, 0, 1, 0, 5.16, 0, 0, 1, -5.78], "harborPart": 119},
+    {"id": 10123, "name": "Upper lane house 6", "local": [1, 0, 0, 8.01, 0, 1, 0, 3.59, 0, 0, 1, -4.57], "harborPart": 123},
+    {"id": 10107, "name": "Upper lane house 7", "local": [1, 0, 0, 11.11, 0, 1, 0, 3.59, 0, 0, 1, -3.35], "harborPart": 107},
+    {"id": 10113, "name": "Hillside house 8", "local": [1, 0, 0, -5.67, 0, 1, 0, 2.64, 0, 0, 1, -2.37], "harborPart": 113},
+    {"id": 10101, "name": "Hillside house 9", "local": [1, 0, 0, -2.72, 0, 1, 0, 3.19, 0, 0, 1, -1.87], "harborPart": 101},
+    {"id": 10122, "name": "Hillside house 10", "local": [1, 0, 0, 0.26, 0, 1, 0, 3.19, 0, 0, 1, -1.47], "harborPart": 122},
+    {"id": 10106, "name": "Hillside house 11", "local": [1, 0, 0, 3.31, 0, 1, 0, 3.19, 0, 0, 1, -1.44], "harborPart": 106},
+    {"id": 10125, "name": "Hillside house 12", "local": [1, 0, 0, 6.28, 0, 1, 0, 3.19, 0, 0, 1, -1.37], "harborPart": 125},
+    {"id": 10128, "name": "Hillside house 13", "local": [1, 0, 0, 9.38, 0, 1, 0, 2.06, 0, 0, 1, -0.73], "harborPart": 128},
+    {"id": 10131, "name": "Waterfront house 14", "local": [1, 0, 0, -1.77, 0, 1, 0, 3.18, 0, 0, 1, 1.2], "harborPart": 131},
+    {"id": 10114, "name": "Waterfront house 15", "local": [1, 0, 0, 1.23, 0, 1, 0, 1.095, 0, 0, 1, 2.04], "harborPart": 114},
+    {"id": 10115, "name": "Waterfront house 16", "local": [1, 0, 0, 4.51, 0, 1, 0, 1.095, 0, 0, 1, 1.88], "harborPart": 115},
+    {"id": 10108, "name": "Waterfront house 17", "local": [1, 0, 0, 7.82, 0, 1, 0, 1.095, 0, 0, 1, 2.09], "harborPart": 108},
+    {"id": 10116, "name": "Waterfront house 18", "local": [1, 0, 0, 10.68, 0, 1, 0, 1.095, 0, 0, 1, 1.87], "harborPart": 116},
+    {"id": 10011, "name": "Blue sloop", "local": [1, 0, 0, -7.37, 0, 1, 0, 0.0, 0, 0, 1, 9.02], "harborPart": 11},
+    {"id": 10012, "name": "Red sloop", "local": [1, 0, 0, 5.61, 0, 1, 0, 0.0, 0, 0, 1, 8.85], "harborPart": 12},
+    {"id": 10013, "name": "Ochre sailboat", "local": [1, 0, 0, 13.82, 0, 1, 0, 0.0, 0, 0, 1, 5.88], "harborPart": 13},
+    {"id": 10014, "name": "Western sailboat", "local": [1, 0, 0, -15.06, 0, 1, 0, 0.0, 0, 0, 1, 7.67], "harborPart": 14},
+    {"id": 10015, "name": "Green skiff", "local": [1, 0, 0, 2.43, 0, 1, 0, 0.0, 0, 0, 1, 6.18], "harborPart": 15},
+    {"id": 10016, "name": "Blue skiff", "local": [1, 0, 0, 11.49, 0, 1, 0, 0.0, 0, 0, 1, 7.17], "harborPart": 16},
+    {"id": 10017, "name": "Red skiff", "local": [1, 0, 0, -7.31, 0, 1, 0, 0.0, 0, 0, 1, 5.06], "harborPart": 17}
+  ]
+}
