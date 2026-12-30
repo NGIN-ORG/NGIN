@@ -51,14 +51,16 @@ def build(args, scene):
             {"id": 4, "op": "smoothstep", "a": 3, "value": 0.15}]},
         {"operation": "zone", "id": "7", "x": 0, "z": 3, "fern": True,
          "radius": 15, "falloff": 4, "moisture": 0.8, "density": 0.75},
+        {"operation": "zone", "id": "8", "x": 9, "z": 10, "biome": "meadow",
+         "radius": 19, "falloff": 4, "priority": 2},
         {"operation": "route", "id": "10", "kind": "road", "points": [
             {"id": "1", "x": -30, "z": -5}, {"id": "2", "x": 0, "z": -2}, {"id": "3", "x": 30, "z": -5}]},
-        {"operation": "route", "id": "12", "kind": "lake", "width": 4, "points": [
-            {"id": "1", "x": 12, "z": 17, "y": 11}, {"id": "2", "x": 26, "z": 18, "y": 11},
-            {"id": "3", "x": 27, "z": 37, "y": 11}, {"id": "4", "x": 15, "z": 38, "y": 11}]},
-        {"operation": "route", "id": "13", "kind": "river", "outlet": "12", "points": [
-            {"id": "1", "x": 63, "z": 9, "y": 13}, {"id": "2", "x": 34, "z": 15, "y": 12},
-            {"id": "3", "x": 23, "z": 22, "y": 11}]},
+        {"operation": "route", "id": "12", "kind": "lake", "width": 5, "shoulder": 4,
+         "points": [{"id": str(i + 1), "x": x, "z": z, "y": 8.45} for i, (x, z) in enumerate([
+             (12, 17), (20, 15), (26, 18), (30, 25), (27, 35), (17, 39), (10, 35), (14, 26), (10, 21)])]},
+        {"operation": "route", "id": "13", "kind": "river", "outlet": "12", "shoulder": 4, "points": [
+            {"id": "1", "x": 63, "z": 9, "y": 11.4}, {"id": "2", "x": 34, "z": 15, "y": 9.0},
+            {"id": "3", "x": 23, "z": 22, "y": 8.45}]},
         {"operation": "keep", "id": "9007199254740993", "cellX": -4, "cellZ": 2}
     ]
     with editor(args, scene) as call:
@@ -71,8 +73,11 @@ def build(args, scene):
         call("scene.redo", write=True)
         call("scene.landscape.preview", {"edits": [
             {"operation": "moveAnchor", "route": "10", "anchor": "2", "x": -14, "z": 10}]}, write=True, ok=False)
-        call("scene.camera.set", {"tick": 0, "x": 3, "y": 21, "z": 9, "yaw": 0, "pitch": -0.5, "fov": 1.08},
-             write=True)
+        for tick, x, y, z, yaw, pitch in [(0, 3, 14, -2, 2.65, -0.04),
+                                         (480, 9, 15, 10, 2.59, -0.16),
+                                         (1200, 28, 48, 14, 3.70, -1.02)]:
+            call("scene.camera.set", {"tick": tick, "x": x, "y": y, "z": z, "yaw": yaw,
+                                      "pitch": pitch, "fov": 1.08}, write=True)
         call("scene.save", write=True)
     with editor(args, scene) as call:
         if call("scene.landscape.inspect")["result"] != expected:

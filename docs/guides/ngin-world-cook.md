@@ -84,3 +84,51 @@ the directory can grow beyond the reported published size. To compact
 the set, cook once to a new path and validate it, close readers of the old
 generation, then retire the previous index and its entire pages directory.
 An incremental cook never deletes older generations automatically.
+
+## Export a world for review
+
+Use the [native editor](ngin-editor-world.md) to save a directed scene
+and record at least one camera key. For a tour, record two or more
+keys and keep the path inside the chosen extent. From the repository
+root in a Visual Studio developer PowerShell with a built CLI, run
+
+```powershell
+$env:CC = 'clang-cl'
+$env:CXX = 'clang-cl'
+$cli = '.\build\dev\Tools\NGIN.CLI\ngin.exe'
+& $cli stage --project Examples/Engine.Meadow/Engine.Meadow.nginproj --configuration Release --output build/players/Engine.Meadow
+& $cli stage --project Examples/Engine.Meadow/Meadow.Replay.nginproj --configuration Release --output build/players/Meadow.Replay
+.\Examples\Engine.Meadow\tools\Export-World.ps1 -Destination build/Review
+```
+
+The [exporter](../../Examples/Engine.Meadow/tools/Export-World.ps1)
+defaults to Rowan Mere and the complete reach. Use `-Scene <path>` for
+a different saved file. Use `-Extent sector` to test a smaller package.
+The destination must be new. A successful export contains the staged
+Windows players, kit, licenses, scene, baked data and a launcher. Only
+the final step writes the launcher. Allow about 1.2 GB for the full
+Mere package. The folder can move as a unit on Windows with the same
+runtime and GPU requirements as the staged viewer.
+
+```powershell
+.\build\Review\Play.ps1
+.\build\Review\Play.ps1 -Flight -Api vulkan
+.\build\Review\Play.ps1 -Replay
+```
+
+The first command starts free exploration with Surface GI. The second
+follows the camera track. The third runs the CPU route test without a
+graphics device. It checks every chunk, verifies the landscape fingerprint
+against the recorded asset revision and samples the camera and baked ground
+at 60 Hz. It reports minimum ground clearance and a digest over the poses
+and ground heights. Only the graphical player checks the external texture
+files. The clearance test does not detect branches or scene-object collisions.
+For a direct invocation use the following command.
+
+```powershell
+.\build\Review\bin\Meadow.Replay.exe --scene build/Review/world.scene.json --baked-world build/Review/world.ngworld
+```
+
+Running the graphical executable with `--headless` and the same scene
+and index selects this route check too. Its original v1 game replay
+remains available with no directed scene selected.

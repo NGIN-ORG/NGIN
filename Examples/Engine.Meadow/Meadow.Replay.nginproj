@@ -15,6 +15,7 @@
     <Source Include="src/Game.cpp" />
     <Source Include="src/Ground.cpp" />
     <Source Include="src/main.cpp" />
+    <Source Include="src/BakedWorld.cpp" />
     <Define Name="MEADOW_REPLAY" />
   </Build>
   <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
@@ -23,6 +24,7 @@
   <Stage>
     <File From="../../build/players/Meadow.Replay/actions/generated/content.ngap" To="content.ngap" />
     <File From="content/kit/alder.scene.json" To="alder.scene.json" />
+    <File From="content/kit/mere.scene.json" To="mere.scene.json" />
     <File From="../../LICENSE" To="LICENSE" />
   </Stage>
   <Test Name="route" Timeout="60">

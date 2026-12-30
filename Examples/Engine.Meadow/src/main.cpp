@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "WorldReplay.hpp"
 #ifndef MEADOW_REPLAY
 #include "Player.hpp"
 #include <NGIN/Graphics/DiagnosticLog.hpp>
@@ -28,7 +29,7 @@ try
 {
     const auto binary = fs::absolute(argv[0]).parent_path();
     const auto directory = binary.filename() == "bin" ? binary.parent_path() : binary;
-    fs::path file = directory / "alder.scene.json", packed = directory / "content.ngap";
+    fs::path baked, file = directory / "alder.scene.json", packed = directory / "content.ngap";
 #ifdef MEADOW_REPLAY
     bool headless = true;
 #else
@@ -39,15 +40,15 @@ try
         std::string_view flag = argv[i];
         if (flag == "--headless")
             headless = true;
-        else if (flag == "--scene" || flag == "--pack")
+        else if (flag == "--scene" || flag == "--pack" || flag == "--baked-world")
         {
             if (++i == argc)
                 throw std::runtime_error("Missing input path");
-            (flag == "--scene" ? file : packed) = argv[i];
+            (flag == "--scene" ? file : flag == "--baked-world" ? baked : packed) = argv[i];
         }
 #ifdef MEADOW_REPLAY
         else
-            throw std::runtime_error("Use --headless, --scene or --pack");
+            throw std::runtime_error("Use --headless, --scene, --pack or --baked-world");
 #endif
     }
     const auto sceneData = Read(file), packData = Read(packed);
@@ -60,6 +61,12 @@ try
         throw std::runtime_error(doc.error().CStr());
     if (auto ok = NGIN::Scene::Validate(*doc, &*pack); !ok)
         throw std::runtime_error(ok.error().CStr());
+    if (headless && (doc->landscape.world.id || !baked.empty()))
+    {
+        if (baked.empty()) throw std::runtime_error("Replay a directed world with --baked-world <index.ngworld>");
+        Meadow::ReplayWorld(doc->landscape, baked);
+        return 0;
+    }
     auto snapshot = NGIN::World::World(*doc).Extract();
     if (headless)
     {
