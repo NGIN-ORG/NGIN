@@ -9,12 +9,23 @@ namespace NGIN::Effects
     inline constexpr std::size_t MaxEvents = 1024;
     inline constexpr float StepSeconds = 1.f / Hz;
 
+    // Finite one-sided surface, including a zero-thickness plate or streamed terrain patch.
+    struct Patch
+    {
+        float minX{}, maxX{}, minZ{}, maxZ{};
+        float ground{}, slopeX{}, slopeZ{};
+    };
+
     struct Fields
     {
         Vec3 wind{}; // Additive world gust in m/s.
         float ground{}, slopeX{}, slopeZ{}; // Surface y = ground + slopeX*x + slopeZ*z.
         std::uint64_t revision{};
-        auto operator==(const Fields&) const -> bool = default;
+        std::span<const Patch> patches{}; // Borrowed only for one tick. At most 16.
+        [[nodiscard]] auto Default() const -> bool
+        {
+            return wind == Vec3{} && ground == 0 && slopeX == 0 && slopeZ == 0 && !revision && patches.empty();
+        }
     };
 
     struct TickInputs
@@ -60,7 +71,7 @@ namespace NGIN::Effects
         inline auto Dot(Vec3 a, Vec3 b) -> float { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
         inline auto Integrate(Particle& p, std::span<const Module> updates, std::span<const Vec3> values,
-                              const ::NGIN::Effects::Fields& input) -> bool
+                              const ::NGIN::Effects::Fields& input, Vec3& impact) -> bool
         {
             p.previous = p.position;
             float gravity{}, bounce = -1;
@@ -99,17 +110,31 @@ namespace NGIN::Effects
 
             // Intersect the actual travel segment, reflect at time of contact,
             // then consume the remaining fraction. No endpoint-only height test.
-            const Vec3 n{-input.slopeX, 1, -input.slopeZ};
-            const float b = Dot(n, p.position) - input.ground;
-            if (b >= 0) return false;
-            const float a = Dot(n, p.previous) - input.ground;
-            const float inv = 1.f / Dot(n, n);
-            const float t = a > 0 ? a / (a - b) : 0.f;
-            const Vec3 contact = a > 0 ? p.previous + (p.position - p.previous) * t
-                                       : p.previous - n * (a * inv);
+            Vec3 n{};
+            float t = 2, inv{};
+            const auto consider = [&](Vec3 normal, float level, const Patch* patch) {
+                const float a = Dot(normal, p.previous) - level;
+                const float b = Dot(normal, p.position) - level;
+                if (b >= 0 || (patch && a < 0)) return;
+                const float hit = a > 0 ? a / (a - b) : 0.f;
+                if (hit >= t) return;
+                const float scale = 1.f / Dot(normal, normal);
+                const auto point = a > 0 ? p.previous + (p.position - p.previous) * hit
+                                         : p.previous - normal * (a * scale);
+                if (patch && (point.x < patch->minX || point.x >= patch->maxX ||
+                              point.z < patch->minZ || point.z >= patch->maxZ)) return;
+                impact = point;
+                t = hit;
+                inv = scale;
+                n = normal;
+            };
+            consider({-input.slopeX, 1, -input.slopeZ}, input.ground, nullptr);
+            for (const auto& patch : input.patches)
+                consider({-patch.slopeX, 1, -patch.slopeZ}, patch.ground, &patch);
+            if (t > 1) return false;
             const float incoming = Dot(n, p.velocity);
             if (incoming < 0) p.velocity = p.velocity - n * ((1.f + bounce) * incoming * inv);
-            p.position = contact + p.velocity * ((1.f - t) * StepSeconds);
+            p.position = impact + p.velocity * ((1.f - t) * StepSeconds);
             return incoming < 0 && p.contacts++ == 0;
         }
     }
@@ -217,6 +242,13 @@ namespace NGIN::Effects
             Require(input.events.size() <= MaxEvents, "Input event limit exceeded");
             Require(In(input.fields.wind, -500, 500) && In(input.fields.ground, -10000, 10000) &&
                     In(input.fields.slopeX, -10, 10) && In(input.fields.slopeZ, -10, 10), "Invalid field snapshot");
+            Require(input.fields.patches.size() <= 16, "Terrain patch budget exceeded");
+            for (const auto& patch : input.fields.patches)
+                Require(In(patch.minX, -10000, 10000) && In(patch.maxX, -10000, 10000) &&
+                        In(patch.minZ, -10000, 10000) && In(patch.maxZ, -10000, 10000) &&
+                        patch.minX < patch.maxX && patch.minZ < patch.maxZ &&
+                        In(patch.ground, -10000, 10000) && In(patch.slopeX, -10, 10) &&
+                        In(patch.slopeZ, -10, 10), "Invalid terrain patch");
             for (const auto& event : input.events)
             {
                 Require(event.count <= 16384 && In(event.position, -10000, 10000), "Invalid event");
@@ -229,7 +261,7 @@ namespace NGIN::Effects
                 Require(Detail::EventKey(m_events[i - 1]) != Detail::EventKey(m_events[i]), "Duplicate event key");
 
             m_frame.tick = input.tick;
-            m_external |= !m_events.empty() || input.fields != Fields{};
+            m_external |= !m_events.empty() || !input.fields.Default();
             m_fieldRevision = input.fields.revision;
             m_children.clear();
             for (std::size_t i = 0; i < m_program.emitters.size(); ++i)
@@ -239,10 +271,11 @@ namespace NGIN::Effects
                 std::size_t kept{};
                 for (auto& particle : state.particles)
                 {
-                    if (Detail::Integrate(particle, e.update, m_bindings[i], input.fields) && e.onContact)
+                    Vec3 impact{};
+                    if (Detail::Integrate(particle, e.update, m_bindings[i], input.fields, impact) && e.onContact)
                     {
                         if (m_children.size() < MaxEvents)
-                            m_children.push_back({e.onContact, particle.position, 0, e.id,
+                            m_children.push_back({e.onContact, impact, 0, e.id,
                                                   std::uint32_t(particle.id >> 32), std::uint32_t(particle.id)});
                         else ++m_frame.rejectedEvents;
                     }

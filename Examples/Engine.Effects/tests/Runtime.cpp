@@ -115,6 +115,73 @@ namespace
             Check(original[i].velocity == after[i + a.count].velocity, "Independent event resampled");
     }
 
+    void ThinPlate(Program p)
+    {
+        p.emitters.resize(2);
+        auto& parent = p.emitters[0];
+        parent.rate = 0;
+        parent.burst = 1;
+        parent.extent = parent.spread = {};
+        parent.origin = {0, 3, 0};
+        parent.velocity = {30, -240, 0};
+        parent.update = {{40, Op::Bounce, .75f}};
+        parent.onContact = p.emitters[1].id;
+        auto& child = p.emitters[1];
+        child.burst = 3;
+        child.rate = child.startTick = child.endTick = 0;
+        child.origin = child.extent = {};
+        Instance shot(p);
+        shot.Step();
+        // Both endpoints of the travel segment are outside this 2 cm strip.
+        const std::array patches{Patch{.24f, .26f, -.1f, .1f, 1}};
+        shot.Advance({2, {}, {.revision = 7, .patches = patches}});
+        const auto& hit = shot.State();
+        Check(hit.pending.size() == 1 && hit.emitters[1].particles.empty(), "Missed plate or instant child feedback");
+        Check(std::abs(hit.pending.front().position.y - 1.f) < 1e-5f &&
+              hit.emitters[0].particles.front().position.y > 2.f, "Contact position or remaining bounce lost");
+        const auto checkpoint = shot.Capture();
+        shot.Step();
+        const auto result = shot.Publish();
+        Check(result.emitters[1].particles.size() == 3 && result.pending.empty(), "Child not delivered exactly once");
+        NoChange(shot, [&] { shot.Restore(checkpoint, 8); });
+        shot.Restore(checkpoint, 7);
+        shot.Step();
+        Check(result == shot.State(), "Checkpoint failed to carry pending contacts");
+
+        parent.capacity = parent.burst = 1200;
+        Instance overflow(p);
+        overflow.Step();
+        overflow.Step();
+        Check(overflow.State().pending.size() == MaxEvents && overflow.State().rejectedEvents == 176,
+              "Contact queue overflow miscounted");
+        overflow.Step();
+        Check(overflow.State().emitters[1].requested == 3072 &&
+              overflow.State().emitters[1].rejected == 3072 - child.capacity, "Child pressure lost");
+        const std::array<Patch, 17> invalid{};
+        NoChange(overflow, [&] { overflow.Advance({4, {}, {.patches = invalid}}); });
+    }
+
+    void StreamedWind(const Program& p)
+    {
+        Instance complete(p), split(p), calm(p);
+        const std::array whole{Patch{-20, 20, -8, 8, 1.1f, .01f}};
+        const std::array halves{Patch{-20, 0, -8, 8, 1.1f, .01f}, Patch{0, 20, -8, 8, 1.1f, .01f}};
+        const auto step = [&](Instance& player, unsigned tick, std::span<const Patch> patches) {
+            player.Advance({tick, {}, {.wind = {tick < 120 ? 2.f : -.5f, 0, 0},
+                                       .revision = tick < 120 ? 1u : 2u, .patches = patches}});
+        };
+        for (unsigned tick = 1; tick <= 240; ++tick)
+        {
+            step(complete, tick, whole);
+            if (tick < 120) step(split, tick, whole);
+            else step(split, tick, halves);
+            calm.Step();
+            Check(complete.State() == split.State(), "Repartition changed sampled terrain");
+        }
+        Check(complete.State().emitters[0].particles[0].position.x != calm.State().emitters[0].particles[0].position.x,
+              "Wind field had no effect");
+    }
+
     void Analytic(Program p)
     {
         p.emitters.resize(1);
@@ -149,6 +216,8 @@ int main(int argc, char** argv)
         Pressure(p);
         Events(p);
         Analytic(p);
+        ThinPlate(p);
+        StreamedWind(ParseSource(Read(argv[3])));
         return 0;
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

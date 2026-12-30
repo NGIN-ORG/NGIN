@@ -128,3 +128,33 @@ different densities, including simultaneous events, owner removal and
 producer generation changes. The test compares canonical transforms,
 game state and ordered events on each tick within the active binary and
 compares cumulative hashes against the independent control.
+
+## Wind, terrain and contact events
+
+`Advance(TickInputs)` accepts one immutable input snapshot per tick. The
+instance borrows the input span only during the call. Use an additive wind
+velocity in metres per second, an infinite ground plane, and optionally
+up to sixteen bounded collision patches. Each plane has height
+`ground + slopeX*x + slopeZ*z`. Patches include minimum X and Z edges and
+exclude maxima, letting adjacent tiles share a seam. The solver intersects
+the tick segment against the top surface of each patch and keeps the first
+hit. It supports one bounce per tick. It does not trace curved motion,
+vertical walls or arbitrary physics shapes.
+
+Submit at most 1,024 external events each tick. The instance orders them by
+producer, generation and sequence, rejecting duplicate keys before mutation.
+The target emitter applies its origin relative to the event position. A
+nonzero event count overrides the emitter's burst. Random variation for
+that event depends on its key, tick, emitter and local ordinal. Each
+particle's first contact can also raise one child request. The next tick
+delivers up to 1,024 ordered contact events before external requests and
+continuous births. Inspect `Frame::rejectedEvents` for lost contacts and
+`EmitterState::rejected` for excess births.
+
+After submitting external fields or events, keep a tick tape. Exact replay
+requires resetting or restoring a checkpoint with the same field revision
+and then replaying the recorded inputs. Plain `Seek` deliberately fails in
+this case. The [runtime tests](../../Examples/Engine.Effects/tests/Runtime.cpp)
+split a terrain tile during a gust, sweep a 240 m/s impact through a 2 cm
+strip and restore a pending splash. They also saturate the event queue and
+recover exactly the admitted children.
