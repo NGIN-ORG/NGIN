@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Engine.EffectsLab" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Effects" Version="0.1" />
+    <Package Name="NGIN.Renderer.Effects" Version="0.1" />
+    <Package Name="NGIN.ExampleShaders" Version="0.1"><Library Name="EffectsLab" /></Package>
+    <Package Name="NGIN.Renderer.Overlay" Version="0.1" />
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1"><Library Name="Bundle" /></Package>
+  </Uses>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+  </When>
+  <Build Conventions="false">
+    <Source Include="src/main.cpp" />
+  </Build>
+  <Stage>
+    <Directory From="../../build/m10/programs" To="effects" />
+    <File From="../../LICENSE" To="LICENSE" />
+  </Stage>
+</Executable>

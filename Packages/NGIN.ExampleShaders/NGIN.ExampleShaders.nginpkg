@@ -13,11 +13,13 @@
   <Library Name="Meadow" />
   <Library Name="Quay" />
   <Library Name="AfterHours" />
+  <Library Name="EffectsLab" />
   <Adapters>
     <cmake:AddSubdirectory Source=".">
       <cmake:Target Export="Meadow" Name="NGIN::ExampleShaders::Meadow" />
       <cmake:Target Export="Quay" Name="NGIN::ExampleShaders::Quay" />
       <cmake:Target Export="AfterHours" Name="NGIN::ExampleShaders::AfterHours" />
+      <cmake:Target Export="EffectsLab" Name="NGIN::ExampleShaders::EffectsLab" />
     </cmake:AddSubdirectory>
   </Adapters>
 </Package>

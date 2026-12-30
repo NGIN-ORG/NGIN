@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Effects" Version="0.1.0">
+  <Metadata>
+    <Description>Optional HDR particle layers and ballistic compute provider.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1"><Library Name="Bundle" /></Package>
+  </Uses>
+  <Library Name="Effects" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Effects" Name="NGIN::Renderer::Effects" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>
