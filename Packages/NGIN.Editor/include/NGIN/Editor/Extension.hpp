@@ -15,7 +15,7 @@ namespace NGIN::Editor::SDK
 {
     using Id = std::uint64_t;
     using U32 = std::uint32_t;
-    inline constexpr U32 Version = 0x0001'0002;
+    inline constexpr U32 Version = 0x0001'0003;
 #ifdef _MSC_VER
     inline constexpr U32 Compiler = _MSC_VER;
 #else
@@ -49,6 +49,9 @@ namespace NGIN::Editor::SDK
         U32 count;
         bool (*origin)(void*, U32 index, double* xyz);
         const void* (*service)(void*, const char* name, U32 version, U32 minimumSize);
+        // Opaque per-open identity and content revision of the resolved document.
+        const char* target{};
+        Id revision{};
         auto Arg(const char* key) const { return argument(context, key); }
     };
     enum class Mode : U32 { Local, Read, Preview };
@@ -100,6 +103,10 @@ namespace NGIN::Editor::SDK
         bool (*image)(void* canvas, float x, float y, float width, float height,
                       U32 pixelWidth, U32 pixelHeight, const unsigned char* rgba){};
         bool (*swatch)(void* canvas, float x, float y, float side, Id mesh, bool sphere){};
+        // Typed views have one bound document. Read/Invoke route to this
+        // target, even when a sibling tab observes another file of that type.
+        const char* target{};
+        Id revision{};
         auto Read(const char* id, const char* arguments = "{}") const { return read(context, id, arguments); }
         auto Invoke(const char* id, const char* arguments = "{}") const { return invoke(context, id, arguments); }
     };

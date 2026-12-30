@@ -74,7 +74,18 @@ namespace NGIN::Editor
         if (!m_codec->validate(text.c_str(), Output(problem))) throw Error(problem);
     }
 
-    void ExtensionDocument::Open(const SDK::Codec& codec, const std::filesystem::path& file)
+    auto ExtensionDocument::Name() const -> std::string
+    {
+        const auto text = m_file.filename().u8string();
+        return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+    }
+
+    auto ExtensionDocument::Address() const -> std::string
+    {
+        return std::format(R"("target":{},"baseRevision":"{}")", Quote(m_target), m_revision);
+    }
+
+    void ExtensionDocument::Open(const SDK::Codec& codec, const std::filesystem::path& file, std::string target)
     {
         if (m_codec) throw Error("A custom document is already open");
         if (!file.is_absolute() || !std::filesystem::is_regular_file(file) || std::filesystem::is_symlink(file))
@@ -82,6 +93,11 @@ namespace NGIN::Editor
         ExtensionDocument next;
         next.m_codec = &codec;
         next.m_file = std::filesystem::canonical(file);
+        next.m_target = std::move(target);
+        // Layout keys survive restarts. They are never accepted as open-generation tokens.
+        SDK::Id key = 14695981039346656037ull;
+        for (auto byte : next.m_file.generic_u8string()) key = (key ^ byte) * 1099511628211ull;
+        next.m_resource = std::format("file-{:016x}", key);
         next.m_recovery = next.m_file;
         next.m_recovery += ".ngin-recover";
         next.m_content = next.m_saved = Read(next.m_file).value_or("");
@@ -117,6 +133,7 @@ namespace NGIN::Editor
         m_past.push_back(m_content);
         m_content = std::move(text);
         m_recoverable = false;
+        ++m_revision;
     }
 
     auto ExtensionDocument::Preview(std::string text) -> std::string
@@ -125,6 +142,7 @@ namespace NGIN::Editor
         Validate(text);
         auto diff = "{\"before\":" + m_content + ",\"after\":" + text + "}";
         m_draft = std::move(text);
+        ++m_revision;
         return diff;
     }
 
@@ -151,6 +169,7 @@ namespace NGIN::Editor
         to.push_back(std::move(m_content));
         m_content = std::move(from.back());
         from.pop_back();
+        ++m_revision;
     }
 
     void ExtensionDocument::Save()
@@ -161,6 +180,7 @@ namespace NGIN::Editor
         Publish(m_file, m_content, m_saved);
         m_saved = m_content;
         Checkpoint(m_content);
+        ++m_revision;
     }
 
     void ExtensionDocument::Discard()
@@ -170,6 +190,7 @@ namespace NGIN::Editor
         m_content = m_saved;
         m_past.clear();
         m_future.clear();
+        ++m_revision;
     }
 
     auto ExtensionDocument::Cook() const -> std::string

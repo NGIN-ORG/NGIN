@@ -13,10 +13,16 @@ namespace NGIN::Editor
     class ExtensionDocument
     {
     public:
-        void Open(const SDK::Codec& codec, const std::filesystem::path& file);
+        void Open(const SDK::Codec& codec, const std::filesystem::path& file, std::string target);
+        auto Target() const -> const std::string& { return m_target; }
+        auto Resource() const -> const std::string& { return m_resource; }
+        auto File() const -> const std::filesystem::path& { return m_file; }
+        auto Revision() const -> SDK::Id { return m_revision; }
+        auto Name() const -> std::string;
+        auto Address() const -> std::string;
         auto Preview(std::string text) -> std::string;
         void Commit();
-        void Cancel() { m_draft.reset(); }
+        void Cancel() { if (m_draft) { m_draft.reset(); ++m_revision; } }
         void Step(bool redo);
         void Save();
         void Discard();
@@ -32,6 +38,8 @@ namespace NGIN::Editor
         void Validate(const std::string&) const;
         void Checkpoint(const std::string&);
         const SDK::Codec* m_codec{};
+        std::string m_target, m_resource;
+        SDK::Id m_revision{1};
         std::filesystem::path m_file, m_recovery;
         std::vector<std::string> m_past, m_future;
         std::string m_content, m_saved;

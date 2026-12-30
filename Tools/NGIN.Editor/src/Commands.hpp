@@ -4,6 +4,7 @@
 #include <chrono>
 #include <deque>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,7 @@ namespace NGIN::Editor
         std::string owner;
         bool remote{true}, previewEnd{};
         std::string previewCancel, previewCommit;
+        std::string documentType; // Typed extension or "*" for a host document operation.
         [[nodiscard]] auto RequiresArguments() const -> bool;
     };
 
@@ -53,7 +55,7 @@ namespace NGIN::Editor
     public:
         CommandRegistry();
         void Retire(std::string_view owner);
-        auto Read(Controller& app, std::string_view id, std::string_view arguments) -> std::string;
+        auto Read(Controller& app, std::string_view id, std::string_view arguments, std::string_view target = {}) -> std::string;
         void Lifecycle(std::string_view preview, std::string_view commit, std::string_view cancel);
         auto Exposed(std::string_view id) const -> bool { return Find(id) != nullptr; }
         auto Add(Command command) -> bool;
@@ -61,14 +63,16 @@ namespace NGIN::Editor
         [[nodiscard]] auto List() const -> const std::vector<Command>& { return m_commands; }
         [[nodiscard]] auto Reason(const Controller& app, const Command& command) const -> std::string;
         auto Run(Controller& app, std::string_view id) -> bool;
-        auto RunNative(Controller& app, std::string_view id, std::string_view arguments = "{}") -> bool;
+        auto RunNative(Controller& app, std::string_view id, std::string_view arguments = "{}", std::string_view target = {}) -> bool;
         [[nodiscard]] auto Binding(Action action, UInt64 id = 0) const -> const Command*;
         void Invoke(Controller& app, Action action, UInt64 id);
         auto Dispatch(Controller& app, std::string_view request, Access grants, std::string_view client) -> std::string;
         void Disconnect(Controller& app, std::string_view client);
         void AcceptPreview(Controller& app);
         void Expire(Controller& app);
-        auto Previewing() const -> bool { return !m_owner.empty(); }
+        auto Previewing() const -> bool { return !m_owner.empty() || !m_leases.empty(); }
+        auto ModalPreview(const Controller& app) const -> bool;
+        auto Leased(std::string_view target) const -> bool { return m_leases.contains(target); }
         auto LocalCommit() const -> std::string_view { return m_owner.empty() ? std::string_view(m_commit) : std::string_view{}; }
         auto LocalCancel() const -> std::string_view { return m_owner.empty() ? std::string_view(m_cancel) : std::string_view{}; }
         bool windowed{true};
@@ -81,7 +85,17 @@ namespace NGIN::Editor
             std::string client, requestId, request, response;
         };
         auto Find(std::string_view id) const -> const Command*;
-        auto RunLocal(Controller& app, std::string_view id, std::string_view arguments, bool palette) -> bool;
+        auto RunLocal(Controller& app, std::string_view id, std::string_view arguments, bool palette, std::string_view target = {}) -> bool;
+        auto Execute(Controller&, const Command&, Arguments, std::string_view client,
+                     std::string_view target, std::string* address = nullptr) -> std::string;
+        struct Lease
+        {
+            std::string owner;
+            std::chrono::steady_clock::time_point deadline;
+        };
+        std::map<std::string, Lease, std::less<>> m_leases;
+        std::string m_localTarget;
+        void Release(Controller& app, std::string_view client, bool expired);
         void Synchronize(const Controller& app);
         auto Catalog(const Controller& app, Access grants, Arguments args) const -> std::string;
         auto State(const Controller& app) const -> std::string;
@@ -93,7 +107,7 @@ namespace NGIN::Editor
         std::string m_document, m_owner, m_diff, m_cancel, m_commit;
         UInt64 m_catalogGeneration{};
         std::chrono::steady_clock::time_point m_deadline{};
-        UInt64 m_generation{}, m_editRevision{}, m_revision{}, m_selected{};
+        UInt64 m_extensionGeneration{}, m_generation{}, m_editRevision{}, m_revision{}, m_selected{};
         bool m_executing{};
     };
 

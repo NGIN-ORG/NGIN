@@ -105,8 +105,8 @@ def options(argv=None):
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--extension", nargs=2, action="append", default=[], metavar=("ABSOLUTE_DLL", "SHA256"),
                         help="Load a trusted Windows extension in the private editor (repeatable)")
-    parser.add_argument("--document", nargs=2, metavar=("TYPE", "ABSOLUTE_PATH"),
-                        help="Open a typed extension document in the private editor")
+    parser.add_argument("--document", nargs=2, action="append", default=[], metavar=("TYPE", "ABSOLUTE_PATH"),
+                        help="Open a typed extension document in the private editor (repeatable)")
     parser.add_argument("--expose-extensions", action="store_true", help="Expose extension commands with the selected grants")
     for grant in GRANTS:
         parser.add_argument("--allow-" + grant, action="store_true")
@@ -135,8 +135,9 @@ def options(argv=None):
                     or path.resolve(strict=True) != path or path in seen or not re.fullmatch("[a-fA-F0-9]{64}", digest)):
                 parser.error("--extension requires a distinct canonical absolute DLL path and 64 hex SHA256 digits")
             seen.add(path)
-        if args.document:
-            kind, filename = args.document
+        if len(args.document) > 8:
+            parser.error("Use up to eight extension documents")
+        for kind, filename in args.document:
             path = Path(filename)
             if (not re.fullmatch(r"[a-zA-Z0-9._-]{1,96}", kind) or ".." in kind or kind.strip(".") != kind
                     or not path.is_absolute() or not path.is_file() or path.is_symlink()):
@@ -165,8 +166,8 @@ class Native:
             command = [args.editor, "--commands", "--scene", args.scene, "--pack", args.pack]
             for dll, digest in args.extension:
                 command += ["--extension", dll, digest]
-            if args.document:
-                command += ["--document", *args.document]
+            for document in args.document:
+                command += ["--document", *document]
             if args.expose_extensions:
                 command.append("--expose-extensions")
             command += ["--allow-" + grant for grant in sorted(self.grants)]
@@ -382,9 +383,13 @@ class Registry:
         for info in self.details.values():
             if target := info.get("previewCancel"):
                 end = self.details.get(target)
+                required = set(CONTEXT)
+                source = self.tools[info["name"]]["inputSchema"]
+                if {"target", "baseRevision"} <= set(source["required"]):
+                    required.update(("target", "baseRevision"))
                 if (info["access"] != "edit" or not end or end["access"] != "edit" or "previewCancel" in end
-                        or set(self.tools[target]["inputSchema"]["required"]) != CONTEXT.keys()
-                        or self.tools[target]["inputSchema"].get("minProperties", 0) > len(CONTEXT)):
+                        or set(self.tools[target]["inputSchema"]["required"]) != required
+                        or self.tools[target]["inputSchema"].get("minProperties", 0) > len(required)):
                     raise Fault(-32603, "Invalid or ungranted preview cancellation command")
 
     def handle(self, method, params, modern, cancelled):
@@ -517,7 +522,8 @@ class Server:
                 # Acknowledge it or cancel that exact revision before processing more work.
                 preview = result["structuredContent"]
                 try:
-                    self.native.call({"command": preview_cancel, "arguments": {},
+                    address = {key: preview[key] for key in ("target", "baseRevision") if key in preview}
+                    self.native.call({"command": preview_cancel, "arguments": address,
                                       "requestId": uuid.uuid4().hex, "document": preview["document"],
                                       "revision": preview["revision"]})
                 except Fault:

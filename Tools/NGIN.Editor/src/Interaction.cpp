@@ -75,7 +75,7 @@ namespace NGIN::Editor
         const auto& bounds = desktop.windows[host].bounds;
         switch (action)
         {
-        case Action::Tab: desktop.Activate(panel); ui.Focus(panel); break;
+        case Action::Tab: desktop.Activate(panel); ui.FocusDocument(*this,panel); break;
         case Action::Maximize: desktop.Maximize(panel); break;
         case Action::Hide: ui.Close(*this,panel); desktop.Hide(panel); break;
         case Action::Float:

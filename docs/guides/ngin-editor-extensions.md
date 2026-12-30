@@ -127,14 +127,17 @@ ABI guarantee.
 
 ## Share a document
 
-Use `--document TYPE ABSOLUTE_FILE` to add **one** custom JSON document
-to a scene session. Multiple views can edit it. A codec declares a version,
+Repeat `--document TYPE ABSOLUTE_FILE` to open up to eight distinct custom
+JSON documents in a scene session. Two paths resolving to the same file
+share an open target and its history. Opening the same file through a
+different codec is rejected. A codec declares a version,
 validator and optional in-memory cook. The file must contain an object with
 a matching numeric `version` and fit in 128 KiB. Unsupported versions fail
 before editing. Keep separate file upgrades explicit.
 
 | Operation | Contract |
 | --- | --- |
+| `document.list` | List open files by name, type, target, revision, dirty and preview state. |
 | `Mode::Read` | Query state without mutation. |
 | `Mode::Preview` | Return a complete proposed source object. The host validates it and supplies before and after values. |
 | `document.commit` and `document.cancel` | Commit one history step or release the draft. The remote preview owner holds a time-limited lease. |
@@ -144,6 +147,25 @@ before editing. Keep separate file upgrades explicit.
 | `document.recover` and `document.discard` | Resolve a prior `.ngin-recover` checkpoint explicitly. Recovery requires the same source baseline. Discard drops local changes. |
 | `document.cook` | Return a validated program in memory. An independent runtime must understand that program. |
 | `Mode::Local` | Presentation controls such as time scrubbing and window actions stay local. |
+
+The matching SDK revision is `0x00010003`. Rebuild extensions after
+upgrading. A typed `Frame` receives its source, opaque `target` and
+`revision`. Cache presentation state by target and view instance.
+`Frame.Read` and `Frame.Invoke` inherit the bound target. The SDK
+`Call` also carries the target and revision. A view cannot redirect a
+typed invocation to another document. Use `SDK::Open` or
+`--open-view VIEW_ID` to bring up matching tabs. A docked inspector
+with the same document type and instance follows the selected document
+within its visible tab group. A detached inspector stays independent.
+
+Every file owns its saved baseline, draft, history, disk checkpoint
+and recovery decision. A committed source stays open when the last
+view closes. The session close prompt saves or discards all dirty
+extension files individually. This operation has no cross-file rollback.
+A new open after retirement gets a different target, even for the same
+path. The host rejects a cook completion with a stale target or revision.
+The codec itself still runs synchronously. A tool with background work
+must copy its inputs and compare both identities before displaying it.
 
 The focused typed view selects the history for toolbar and keyboard edits.
 A mesh inspector uses the existing `material.*` and `assets.*` commands.
@@ -161,6 +183,21 @@ Use `editor.commands` to discover only permitted commands. When the result
 has `nextOffset`, send it as `offset` with the returned `generation`.
 Restart discovery on a stale generation. Use the advertised `previewCancel`
 on cancellation. No plugin-specific branch is required in the bridge.
+
+With several open extension files, inspect `document.list` before using a
+typed command. Pass `target` in the arguments of every typed query. Include
+`baseRevision` from the chosen entry's decimal string `revision` on writes.
+Keep the usual session `document`, `revision` and `requestId` at the top
+level of the native request. Every successful typed reply carries the
+new `target` and `baseRevision` at its top level for the next operation.
+One open file allows implicit addressing. An explicit target always
+requires its revision on a remote write.
+
+Remote drafts expire independently after 60 seconds. A new preview of
+the same document by its owner renews that lease. Different clients
+can hold drafts on different files. The session revision may still change
+between calls. Reinspect before retrying a conflict. Disconnect cancels
+only that client's drafts. See [the MCP example](../../Tools/NGIN.Editor/docs/mcp.md#multiple-extension-documents).
 
 See the [Windows review](../plans/measurements/m910-review.md) for the
 reproduction commands, test scope and remaining limitations.

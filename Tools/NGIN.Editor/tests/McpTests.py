@@ -183,7 +183,8 @@ def cancel_during_dispatch():
                 if name != "document.cancel":
                     received.set()
                     check(release.wait(5), "Dispatch test timed out")
-            return {"ok": True, "document": "active", "revision": "42", "result": result}
+            address = {"target": "open-7", "baseRevision": "3"} if name == "plugin.try" else {}
+            return {"ok": True, "document": "active", "revision": "42", "result": result, **address}
 
     server = adapter["Server"](Host())
     server.send = lambda ident, **payload: replies.put((ident, payload))
@@ -204,6 +205,8 @@ def cancel_during_dispatch():
             check(ident == ping and "result" in message, "Cancelled response leaked or worker stalled")
         check([w["command"] for w in writes] == ["plugin.try", "document.cancel", "scene.edit.apply"],
               "Incorrect cancellation side effects")
+        check(writes[1]["arguments"] == {"target": "open-7", "baseRevision": "3"},
+              "Cancellation lost extension target")
         check(writes[1]["document"] == "active" and writes[1]["revision"] == "42"
               and writes[1]["requestId"] != writes[0]["requestId"], "Preview cancellation targeted wrong state")
     finally:
@@ -548,6 +551,30 @@ def studio(args, path, scene):
         writer.write("document.commit")
         writer.rpc("tools/call", {"name": "document.save"}, error=-32602)
         writer.write("document.undo")
+    other = path / "second.effect.json"
+    other.write_bytes(ext[-1].read_bytes())
+    with Client(path, *target, *ext, "--document", "studio.effect", other, "--allow-edit") as writer:
+        first, second = writer.call("document.list")["result"]["documents"]
+        tools = writer.catalog()
+        check({"target", "baseRevision"} <= set(tools[RATE]["inputSchema"]["required"]) and
+              "target" in tools["document.state"]["inputSchema"]["required"], "Missing multi-document schema")
+        check(first["target"] != second["target"], "Duplicate document generation")
+        writer.call("document.state", fail=True)
+        writer.write(RATE, VALUE, fail=True)
+
+        def address(file):
+            return {"target": file["target"], "baseRevision": file["revision"]}
+
+        preview = writer.write(RATE, {**VALUE, **address(first)})
+        pending = {"target": preview["target"], "baseRevision": preview["baseRevision"]}
+        writer.write("document.commit", address(first), fail=True)
+        writer.write("document.cancel", address(second), fail=True)
+        check(writer.call("document.state", address(second))["result"] == state, "Unrelated draft")
+        writer.write("document.commit", pending)
+        after = writer.call("document.state", {"target": first["target"]})
+        check(after["result"]["source"]["particlesPerSecond"] == 47, "Targeted commit lost")
+        writer.write("document.undo", {"target": first["target"], "baseRevision": after["baseRevision"]})
+        check(other.read_bytes() == ext[-1].read_bytes(), "Targeted write changed a source")
     with Client(path, *target, *ext, "--allow-edit", "--allow-save", legacy=True) as writer:
         writer.write(RATE, VALUE)
         writer.write("document.commit")
@@ -669,19 +696,31 @@ def live(args, path, source):
     command = [args.editor, "--d3d12", "--scene", scene, "--pack", args.pack, "--commands-live", token,
                "--allow-edit", "--allow-save"]
     if args.studio_domain:
-        command.extend([*studio_inputs(args, path), "--expose-extensions"])
+        ext = studio_inputs(args, path)
+        peer_effect = path / "peer.effect.json"
+        peer_effect.write_bytes(ext[-1].read_bytes())
+        command.extend([*ext, "--document", "studio.effect", peer_effect, "--expose-extensions"])
     editor = subprocess.Popen(command, cwd=path, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     try:
         pair = ["--connect", token, "--allow-edit", "--allow-save"]
         with Client(path, *pair) as first, Client(path, *pair, legacy=True) as second:
             if args.studio_domain:
+                left, right = first.call("document.list")["result"]["documents"]
+                a = {"target": left["target"]}
+                b = {"target": right["target"]}
                 with Client(path, *pair) as owner:
-                    owner.write(RATE, VALUE)
-                    check(second.call("document.state")["result"]["preview"], "Peer cannot see extension preview")
-                    second.write("document.commit", fail=True)
+                    draft = owner.write(RATE, {**a, "baseRevision": left["revision"], **VALUE})
+                    check(second.call("document.state", a)["result"]["preview"], "Peer cannot see extension preview")
+                    second.write("document.commit", {**a, "baseRevision": draft["baseRevision"]}, fail=True)
+                    own = second.write(RATE, {**b, "baseRevision": right["revision"], **VALUE})
                 deadline = time.monotonic() + 5
-                while first.call("document.state")["result"]["preview"]:
+                while first.call("document.state", a)["result"]["preview"]:
                     check(time.monotonic() < deadline, "Disconnected extension draft retained")
+                check(first.call("document.state", b)["result"]["preview"], "Disconnect cancelled another owner")
+                done = second.write("document.commit", {**b, "baseRevision": own["baseRevision"]})
+                second.write("document.undo", {**b, "baseRevision": done["baseRevision"]})
+                check(first.call("document.state", a)["result"]["source"] ==
+                      first.call("document.state", b)["result"]["source"], "Targeted undo diverged")
             cancel(first)
             before = first.inspect()
             after = edit(first, second)

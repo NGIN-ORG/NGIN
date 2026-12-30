@@ -26,8 +26,9 @@ namespace
 
     struct Tools
     {
-        fs::path cli, root, document;
-        std::string type, openView;
+        fs::path cli, root;
+        std::vector<std::pair<std::string,fs::path>> documents;
+        std::string openView;
         bool expose{}, noLandscape{};
         std::vector<ExtensionSource> extensions;
         std::string plan;
@@ -75,7 +76,7 @@ namespace
             else if (arg == "--extension") tools.extensions.push_back({next(),next()});
             else if (arg == "--expose-extensions") tools.expose = true;
             else if (arg == "--no-landscape") tools.noLandscape = true;
-            else if (arg == "--document") { tools.type = next(); tools.document = next(); }
+            else if (arg == "--document") tools.documents.push_back({next(),next()});
             else if (arg == "--open-view") tools.openView = next();
             else if (arg == "--preview-library")
             {
@@ -261,7 +262,7 @@ try
     if (terrain && !app.landscapeTools) throw std::runtime_error("Terrain layout requires the Landscape workspace");
     app.commands.windowed = !options.commands.stdio;
     app.extensions.Attach(app, tools.extensions, {}, tools.expose);
-    if (!tools.type.empty()) app.extensions.Open(tools.type, tools.document);
+    for (const auto& [type,file] : tools.documents) app.extensions.Open(type,file);
     if (!tools.extensions.empty() && app.commands.windowed)
     {
         app.ui.Attach(app);

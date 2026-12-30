@@ -1,4 +1,5 @@
 #include "Controller.hpp"
+#include "ExtensionDocument.hpp"
 #include "PostPanel.hpp"
 
 #include <algorithm>
@@ -13,6 +14,12 @@ namespace NGIN::Editor
     {
         namespace Json = Serialization::JSON;
         using Clock = std::chrono::steady_clock;
+
+        struct RoutingError : std::runtime_error
+        {
+            RoutingError(const char* type, const char* message) : std::runtime_error(message), code(type) {}
+            const char* code;
+        };
 
         auto Allowed(Access grants, Access needed) -> bool
         {
@@ -32,7 +39,7 @@ namespace NGIN::Editor
             }
         }
 
-        auto Schema(const Command& command) -> std::string
+        auto Schema(const Command& command, bool multipleDocuments) -> std::string
         {
             std::string properties, required;
             constexpr std::string_view types[]{"string", "string", "integer", "number", "boolean", "array", "object"};
@@ -50,7 +57,9 @@ namespace NGIN::Editor
                     properties += p.itemsSchema.empty() ? "{}" : p.itemsSchema;
                 }
                 properties += "}";
-                if (p.required)
+                const bool address = multipleDocuments && !command.documentType.empty() &&
+                    (p.name == "target" || (p.name == "baseRevision" && command.access != Access::Read));
+                if (p.required || address)
                 {
                     if (!required.empty()) required += ',';
                     required += Quote(p.name);
@@ -228,6 +237,11 @@ namespace NGIN::Editor
     void CommandRegistry::Retire(std::string_view owner)
     {
         if (owner.empty() || m_executing) return;
+        if (owner == "@document")
+        {
+            m_localTarget.clear();
+            m_leases.clear();
+        }
         // The retiring provider drops its own draft. Release only the matching
         // lease, without invoking handlers on a controller during destruction.
         if (const auto* cancel = Find(m_cancel); cancel && cancel->owner == owner)
@@ -259,7 +273,8 @@ namespace NGIN::Editor
         }
     }
 
-    auto CommandRegistry::Read(Controller& app, std::string_view id, std::string_view arguments) -> std::string
+    auto CommandRegistry::Read(Controller& app, std::string_view id, std::string_view arguments, std::string_view target)
+        -> std::string
     {
         const auto* command = Find(id);
         if (!command || command->access != Access::Read || m_executing || arguments.size() > 65536)
@@ -269,11 +284,80 @@ namespace NGIN::Editor
         if (!parsed || !parsed->Root().TryObject()) throw std::runtime_error("Expected a JSON object");
         auto args = *parsed->Root().TryObject();
         Validate(*command,args);
-        return command->run(app,args);
+        return Execute(app,*command,args,{},target);
+    }
+
+    auto CommandRegistry::Execute(Controller& app, const Command& command, Arguments args,
+                                  std::string_view client, std::string_view target, std::string* address)
+        -> std::string
+    {
+        if (command.documentType.empty()) return command.run(app,args);
+        const bool remote = !client.empty(), write = command.access != Access::Read;
+        if (args.Find("target"))
+        {
+            const auto requested = String(args,"target");
+            if (!target.empty() && target != requested)
+                throw RoutingError("conflict","Command target differs from the invoking view");
+            target = requested;
+        }
+        // Enter and Escape complete the captured local gesture, never the focused tab.
+        if (!remote && target.empty() && command.previewEnd) target = m_localTarget;
+        if (target.empty() && app.extensions.Count() > 1)
+            throw RoutingError("invalid","Specify a target from document.list");
+        auto* doc = app.extensions.Find(target);
+        if (!doc || (command.documentType != "*" && doc->Type() != command.documentType))
+            throw RoutingError("conflict","Stale or incompatible document target");
+        if (remote && write && !target.empty() && !args.Find("baseRevision"))
+            throw RoutingError("invalid","Targeted writes require baseRevision");
+        if (args.Find("baseRevision") && ReadId(String(args,"baseRevision")) != doc->Revision())
+            throw RoutingError("conflict","Document revision changed. Inspect the target again.");
+
+        const auto& key = doc->Target();
+        if (write)
+        {
+            const auto it = m_leases.find(key);
+            if (it != m_leases.end() && it->second.owner != client)
+                throw RoutingError("busy","Another client owns this document preview");
+            if (doc->Previewing() && remote && it == m_leases.end())
+                throw RoutingError("unavailable","Finish the local document preview first");
+            if (command.previewEnd && !doc->Previewing())
+                throw RoutingError("unavailable","No matching draft on this document");
+            if (doc->Previewing() && !command.previewEnd && command.previewCancel.empty())
+                throw RoutingError("unavailable","Resolve the document preview first");
+            if (!remote && !m_localTarget.empty() && m_localTarget != key &&
+                (!command.previewCancel.empty() || command.previewEnd))
+                throw RoutingError("busy","Finish the captured local gesture first");
+        }
+        auto binding = app.extensions.Bind(doc);
+        auto result = command.run(app,args);
+        if (write && !command.previewCancel.empty())
+        {
+            if (remote)
+            {
+                m_leases[key] = {std::string(client), Clock::now()+std::chrono::seconds(60)};
+                app.message = app.extensions.Count() == 1 ? "Remote preview    /    Enter to keep    Esc to cancel" :
+                              "Remote preview    /    " + doc->Name();
+            }
+            else m_localTarget = key;
+        }
+        else if (command.previewEnd)
+        {
+            if (remote) m_leases.erase(key);
+            else m_localTarget.clear();
+        }
+        if (address) *address = doc->Address() + ",";
+        return result;
     }
 
     void CommandRegistry::Synchronize(const Controller& app)
     {
+        if (m_extensionGeneration != app.extensions.Generation())
+        {
+            m_extensionGeneration = app.extensions.Generation();
+            ++m_catalogGeneration;
+            m_recent.clear();
+            ++m_revision;
+        }
         if (m_generation != app.m_documentSerial)
         {
             m_generation = app.m_documentSerial;
@@ -300,9 +384,12 @@ namespace NGIN::Editor
                 command.action != Action::MapCamera && command.action != Action::TerrainMode)
                 return "Apply or cancel the landscape proposal first";
             if (app.Prompt() != dialog) return dialog ? "No dialog" : "Resolve the current dialog first";
-            if (command.previewEnd && (command.id != m_commit && command.id != m_cancel))
+            if (command.previewEnd && command.documentType.empty() && (command.id != m_commit && command.id != m_cancel))
                 return "No matching pending preview";
-            if (!command.previewEnd && (app.Document().Editing() || app.extensions.Previewing() ||
+            if (command.previewEnd && !command.documentType.empty() && !app.extensions.Previewing())
+                return "No matching pending preview";
+            if (!command.previewEnd && (app.Document().Editing() ||
+                (app.extensions.Previewing() && command.documentType.empty()) ||
                 app.Dragging() || app.Naming() || app.Searching() != Panel::Count))
                 return "Finish the current edit first";
             if (app.Playing() && !command.id.starts_with("play.") && !command.id.starts_with("view.") &&
@@ -340,7 +427,7 @@ namespace NGIN::Editor
             const auto reason = Blocked(app, c);
             out += std::format(R"({{"id":{},"version":1,"label":{},"description":{},"access":"{}","available":{},"reason":{},"inputSchema":{},"previewCancel":{}}})",
                                Quote(c.id), Quote(c.label), Quote(c.description.empty() ? c.label : c.description),
-                               Name(c.access), reason.empty(), Quote(reason), Schema(c), Quote(c.previewCancel));
+                               Name(c.access), reason.empty(), Quote(reason), Schema(c,app.extensions.Count()>1), Quote(c.previewCancel));
         }
         return "{\"commands\":[" + out + "],\"generation\":\"" + std::to_string(m_catalogGeneration) + "\"" + next + "}";
     }
@@ -372,12 +459,13 @@ namespace NGIN::Editor
         return RunLocal(app, id, "{}", true);
     }
 
-    auto CommandRegistry::RunNative(Controller& app, std::string_view id, std::string_view arguments) -> bool
+    auto CommandRegistry::RunNative(Controller& app, std::string_view id, std::string_view arguments, std::string_view target) -> bool
     {
-        return RunLocal(app, id, arguments, false);
+        return RunLocal(app, id, arguments, false, target);
     }
 
-    auto CommandRegistry::RunLocal(Controller& app, std::string_view id, std::string_view arguments, bool palette) -> bool
+    auto CommandRegistry::RunLocal(Controller& app, std::string_view id, std::string_view arguments, bool palette,
+                                   std::string_view target) -> bool
     {
         const auto* command = Find(id);
         if (!command || m_executing) return false;
@@ -390,7 +478,7 @@ namespace NGIN::Editor
             const auto args = *parsed->Root().TryObject();
             Validate(*command, args);
             m_executing = true;
-            const auto result = command->run(app, args);
+            const auto result = Execute(app,*command,args,{},target);
             if (!command->previewCancel.empty())
             {
                 m_cancel = command->previewCancel;
@@ -445,7 +533,7 @@ namespace NGIN::Editor
 
     void CommandRegistry::Invoke(Controller& app, Action action, UInt64 id)
     {
-        if (action == Action::None || Previewing()) return;
+        if (action == Action::None || ModalPreview(app)) return;
         const auto* binding = Binding(action, id);
         if (!binding) throw std::logic_error("Unregistered editor action");
         app.m_commandFailed = false;
@@ -471,11 +559,25 @@ namespace NGIN::Editor
         }
     }
 
-    void CommandRegistry::Disconnect(Controller& app, std::string_view client)
+    auto CommandRegistry::ModalPreview(const Controller& app) const -> bool
     {
-        if (m_owner.empty() || (!client.empty() && m_owner != client)) return;
-        if (app.extensions.Previewing()) app.extensions.Cancel();
-        else app.Abort();
+        return !m_owner.empty() || (app.extensions.Count() == 1 && !m_leases.empty());
+    }
+
+    void CommandRegistry::Release(Controller& app, std::string_view client, bool expired)
+    {
+        const auto now = Clock::now();
+        std::erase_if(m_leases,[&](const auto& entry) {
+            const auto& [target, lease] = entry;
+            if ((!client.empty() && lease.owner != client) || (expired && now < lease.deadline)) return false;
+            if (auto* doc = app.extensions.Find(target)) doc->Cancel();
+            ++m_revision;
+            Record("document.cancel",lease.owner,true);
+            app.message = "Remote document preview cancelled";
+            return true;
+        });
+        if (m_owner.empty() || (!client.empty() && m_owner != client) || (expired && now < m_deadline)) return;
+        app.Abort();
         ++m_revision;
         Record(m_cancel, m_owner, true);
         m_cancel.clear();
@@ -485,15 +587,27 @@ namespace NGIN::Editor
         app.message = "Remote preview cancelled";
     }
 
+    void CommandRegistry::Disconnect(Controller& app, std::string_view client)
+    {
+        Release(app,client,false);
+    }
+
     void CommandRegistry::AcceptPreview(Controller& app)
     {
-        if (!Previewing()) return;
-        if (app.extensions.Previewing())
+        if (!ModalPreview(app)) return;
+        if (m_owner.empty())
         {
-            try { app.extensions.Commit(); }
+            auto* doc = app.extensions.Find(m_leases.begin()->first);
+            if (!doc) return;
+            try { doc->Commit(); }
             catch (const std::exception& e) { app.message = e.what(); return; }
+            m_leases.clear();
+            ++m_revision;
+            Record("document.commit","native",true);
+            app.Reflow();
+            return;
         }
-        else if (!app.Apply(app.m_scene->session.Commit())) return;
+        if (!app.Apply(app.m_scene->session.Commit())) return;
         app.Reflow();
         Synchronize(app);
         ++m_revision;
@@ -506,7 +620,7 @@ namespace NGIN::Editor
 
     void CommandRegistry::Expire(Controller& app)
     {
-        if (Previewing() && Clock::now() >= m_deadline) Disconnect(app, {});
+        if (Previewing()) Release(app,{},true);
     }
 
     auto CommandRegistry::Dispatch(Controller& app, std::string_view request, Access grants, std::string_view client)
@@ -550,9 +664,9 @@ namespace NGIN::Editor
                         return entry.request == request ? entry.response : fail("conflict", "Request ID already used");
                 if (String(root, "document") != m_document || String(root, "revision") != std::to_string(m_revision))
                     return fail("conflict", "State changed. Inspect the document again.");
-                if ((app.extensions.Previewing() || app.Document().Editing()) && !Previewing())
+                if ((app.Document().Editing() || (app.extensions.Previewing() && command->documentType.empty())) && !Previewing())
                     return fail("unavailable", "Finish the local preview first");
-                if (Previewing() && client != m_owner) return fail("busy", "Another client owns the preview");
+                if (!m_owner.empty() && client != m_owner) return fail("busy", "Another client owns the preview");
                 if (app.palette.Active()) return fail("busy", "The command palette is open");
                 if (app.PointerCaptured() || app.context.host >= 0)
                     return fail("busy", "Finish the current pointer gesture or context menu first");
@@ -560,12 +674,13 @@ namespace NGIN::Editor
             if (auto reason = Blocked(app, *command); !reason.empty()) return fail("unavailable", reason);
             Validate(*command, *args->TryObject());
             m_executing = true;
+            std::string address;
             const auto result = name == "editor.commands" ? Catalog(app, grants, *args->TryObject()) :
-                                command->run(app, *args->TryObject());
+                                Execute(app,*command,*args->TryObject(),client,{},&address);
             m_executing = false;
             if (write)
             {
-                if (!command->previewCancel.empty())
+                if (command->documentType.empty() && !command->previewCancel.empty())
                 {
                     m_cancel = command->previewCancel;
                     m_commit = command->previewCommit;
@@ -574,12 +689,12 @@ namespace NGIN::Editor
                     m_deadline = Clock::now() + std::chrono::seconds(60);
                     app.message = "Remote preview    /    Enter to keep    Esc to cancel";
                 }
-                else if (command->previewEnd) { m_owner.clear(); m_diff.clear(); m_cancel.clear(); m_commit.clear(); }
+                else if (command->documentType.empty() && command->previewEnd) { m_owner.clear(); m_diff.clear(); m_cancel.clear(); m_commit.clear(); }
                 Synchronize(app);
                 ++m_revision;
                 Record(name, client, true);
             }
-            auto reply = envelope(true) + "\"result\":" + result + "}";
+            auto reply = envelope(true) + address + "\"result\":" + result + "}";
             // An extension may return formatted JSON. Keep one physical line per reply.
             std::ranges::replace(reply, '\n', ' ');
             std::ranges::replace(reply, '\r', ' ');
@@ -591,6 +706,12 @@ namespace NGIN::Editor
                 m_recent.push_back({std::string(client), std::string(requestId), std::string(request), reply});
             }
             return reply;
+        }
+        catch (const RoutingError& error)
+        {
+            m_executing = false;
+            if (!requestId.empty()) Record(name, client, false);
+            return fail(error.code,error.what());
         }
         catch (const std::exception& error)
         {

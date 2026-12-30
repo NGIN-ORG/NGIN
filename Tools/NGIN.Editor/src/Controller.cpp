@@ -991,7 +991,8 @@ namespace NGIN::Editor
             commands.Run(*this, "editor.disconnect");
             return;
         }
-        if (commands.Previewing())
+        if (input.quit && !commands.ModalPreview(*this)) commands.Disconnect(*this,{});
+        if (commands.ModalPreview(*this))
         {
             if (input.quit || pressed(Key::Escape)) commands.Disconnect(*this, {});
             else if (input.focused && pressed(Key::Enter)) commands.AcceptPreview(*this);

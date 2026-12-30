@@ -1,4 +1,5 @@
 #include "Controller.hpp"
+#include "ExtensionDocument.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -21,13 +22,13 @@ namespace NGIN::Editor
             return nullptr;
         }
 
-        auto Applicable(const Controller& app, const SDK::View& view) -> bool
+        auto Applicable(const Controller& app, const SDK::View& view, std::string_view resource = {}) -> bool
         {
             const std::string_view type = view.type ? view.type : "";
             if (type.empty()) return true;
             if (type == "object") return app.Document().Selected() != 0;
             if (type == "mesh") return app.ExtensionMesh() != 0;
-            return type == app.extensions.DocumentType();
+            return app.extensions.ForView(type,resource) != nullptr;
         }
 
         auto SceneBounds(const Controller& app) -> Rect
@@ -280,15 +281,64 @@ namespace NGIN::Editor
         const auto* view = Lookup(app, viewId);
         if (!view || (view->flags & SDK::Overlay)) throw std::runtime_error("View is unavailable");
         auto& desk = app.desktop;
-        const auto panel = desk.Register({view->id, std::string(instance), std::string(document), view->title});
+        std::string title = view->title;
+        if (*view->type && app.extensions.Count() > 1 && app.extensions.Supports(view->type))
+        {
+            if (document.empty())
+            {
+                const auto files = app.extensions.Documents(view->type);
+                for (auto it = files.rbegin(); it != files.rend(); ++it)
+                    Show(app,viewId,instance,(*it)->Resource());
+                return;
+            }
+            const auto* file = app.extensions.ForView(view->type,document);
+            if (!file) throw std::runtime_error("Unavailable view document");
+            auto name = file->Name();
+            if (name.ends_with(".json") && name.size() > 5) name.resize(name.size()-5);
+            if (name.size() > 40)
+            {
+                std::size_t length = 40;
+                while (length && (static_cast<unsigned char>(name[length]) & 0xC0) == 0x80) --length;
+                name.resize(length);
+                name += "...";
+            }
+            if (title.size()+name.size()+3 <= 160) title += " / " + name;
+        }
+        const auto panel = desk.Register({view->id, std::string(instance), std::string(document), title});
         if (panel == Panel::Count) throw std::runtime_error("Invalid view identity or panel limit reached");
         const auto inspector = desk.HostOf(Panel::Inspector);
         if ((view->flags & SDK::Inspector) && inspector >= 0 && desk.HostOf(panel) < 0)
             desk.Dock(panel, {inspector, desk.GroupOf(Panel::Inspector), Zone::Tab});
         else desk.Show(panel);
         m_requested = desk.Key(panel);
-        Focus(panel);
+        FocusDocument(app,panel);
         app.Reflow();
+    }
+
+    void ExtensionUI::FocusDocument(Controller& app, Panel panel)
+    {
+        Focus(panel);
+        auto& desk = app.desktop;
+        const auto* source = desk.Identity(panel);
+        if (!source || source->document.empty()) return;
+        const auto* view = Lookup(app,source->type);
+        if (!view || !app.extensions.ForView(view->type,source->document)) return;
+        // Follow a matching document only inside an already visible sibling
+        // group. Preserve hidden, detached and independently selected tools.
+        for (int i = PanelCount+1; i < desk.Slots(); ++i)
+        {
+            const auto peer = Panel(i);
+            const auto* id = desk.Identity(peer);
+            if (!id->available || id->document != source->document || id->instance != source->instance ||
+                desk.HostOf(peer) != desk.HostOf(panel) || desk.GroupOf(peer) == desk.GroupOf(panel)) continue;
+            const auto* other = Lookup(app,id->type);
+            if (!other || std::string_view(other->type) != view->type ||
+                !((other->flags ^ view->flags) & SDK::Inspector)) continue;
+            const auto group = desk.GroupOf(peer);
+            if (group < 0) continue;
+            const auto* active = desk.Identity(desk.nodes[group].active);
+            if (active && active->type == id->type && active->instance == id->instance) desk.Activate(peer);
+        }
     }
 
     bool ExtensionUI::Animate(const Controller& app) const
@@ -323,7 +373,7 @@ namespace NGIN::Editor
         for (const auto& view : app.extensions.Views())
         {
             if (overlay ? !(view.flags & SDK::Overlay) : id->type != view.id) continue;
-            if (!Applicable(app, view))
+            if (!Applicable(app, view,overlay ? "" : id->document))
             {
                 if (!overlay)
                 {
@@ -357,27 +407,33 @@ namespace NGIN::Editor
         const auto* focus = app.desktop.Identity(m_focus);
         if (!focus || !focus->available || !app.Showing(m_focus)) return false;
         const auto* view = Lookup(app,focus->type);
-        if (!view || !view->type || !Applicable(app,*view)) return false;
+        if (!view || !view->type || !Applicable(app,*view,focus->document)) return false;
         const std::string_view type = view->type;
         const bool mesh = type == "mesh";
-        if (!mesh && (type.empty() || type != app.extensions.DocumentType())) return false;
+        const auto* doc = app.extensions.ForView(type,focus->document);
+        if (!mesh && !doc) return false;
         // Reuse the stock glyphs. Route clicks by command ID so focus cannot
         // change the receiver between painting the toolbar and activating it.
         const auto add = [&](Action glyph, float x, float width, const char* id, const char* label,
                              const char* keys, bool enabled) {
             auto b = Bind(app,{"toolbar",id,label,keys});
+            if (doc)
+            {
+                b.arguments = "{" + doc->Address() + "}";
+                if (app.commands.Leased(doc->Target())) b.enabled = false;
+            }
             b.enabled &= enabled && !app.Playing();
             app.controls.PushBack({glyph,buttons.size(),{x,8,width,32},b.enabled,false,true});
             buttons.push_back(std::move(b));
         };
         add(mesh ? Action::SaveAssets : Action::Save,234,34,mesh ? "assets.save" : "document.save",
-            mesh ? "Save asset recipes" : "Save document","Ctrl+S",mesh || !app.extensions.Previewing());
+            mesh ? "Save asset recipes" : "Save document","Ctrl+S",mesh || !doc->Previewing());
         add(Action::Undo,272,31,mesh ? "assets.undo" : "document.undo",
             mesh ? "Undo asset edit" : "Undo document edit","Ctrl+Z",
-            mesh ? app.Scene().recipes.CanUndo() : app.extensions.CanStep(false));
+            mesh ? app.Scene().recipes.CanUndo() : doc->CanStep(false));
         add(Action::Redo,304,31,mesh ? "assets.redo" : "document.redo",
             mesh ? "Redo asset edit" : "Redo document edit","Ctrl+Y",
-            mesh ? app.Scene().recipes.CanRedo() : app.extensions.CanStep(true));
+            mesh ? app.Scene().recipes.CanRedo() : doc->CanStep(true));
         return true;
     }
 
@@ -504,7 +560,7 @@ namespace NGIN::Editor
             const auto* view = Lookup(app,target.view);
             const auto panel = app.desktop.Find(target.key);
             const auto bounds = panel == Panel::View ? SceneBounds(app) : app.Area(panel);
-            if (!view || input.Pressed(Key::Escape) || !Applicable(app,*view) || app.host != target.host ||
+            if (!view || input.Pressed(Key::Escape) || !Applicable(app,*view,target.resource) || app.host != target.host ||
                 !app.Showing(panel) || bounds.w != target.bounds.w || bounds.h != target.bounds.h ||
                 bounds.x != target.bounds.x || bounds.y != target.bounds.y ||
                 app.Generation() != target.generation || app.Document().Revision() != target.revision)
@@ -540,17 +596,18 @@ namespace NGIN::Editor
         const auto* focus = app.desktop.Identity(m_focus);
         if (focus && focus->available && app.Area(m_focus).w > 0 && !input.Presses().empty())
         {
-            if (const auto* view = Lookup(app,focus->type); view && Applicable(app,*view))
+            if (const auto* view = Lookup(app,focus->type); view && Applicable(app,*view,focus->document))
             {
                 const std::string_view type = view->type ? view->type : "";
                 const bool mesh = type == "mesh";
-                if ((mesh || (!type.empty() && type == app.extensions.DocumentType())) && input.Down(Key::Control) &&
+                const auto* doc = app.extensions.ForView(type,focus->document);
+                if ((mesh || doc) && input.Down(Key::Control) &&
                     (input.Pressed(Key::S) || input.Pressed(Key::Z) || input.Pressed(Key::Y)))
                 {
                     const auto cmd = input.Pressed(Key::S) ? (mesh ? "assets.save" : "document.save") :
                         input.Pressed(Key::Y) || input.Down(Key::Shift) ? (mesh ? "assets.redo" : "document.redo") :
                         (mesh ? "assets.undo" : "document.undo");
-                    app.commands.RunNative(app,cmd);
+                    app.commands.RunNative(app,cmd,"{}",doc ? doc->Target() : "");
                     app.Reflow();
                     return true;
                 }
@@ -639,7 +696,7 @@ namespace NGIN::Editor
             if (!app.Area(Panel(i)).Contains(x,y)) continue;
             const auto& id = *app.desktop.Identity(Panel(i));
             const auto* view = Lookup(app,id.type);
-            if (view && id.available && Applicable(app,*view) && dispatch(*view,Panel(i))) return true;
+            if (view && id.available && Applicable(app,*view,id.document) && dispatch(*view,Panel(i))) return true;
             break;
         }
         return false;

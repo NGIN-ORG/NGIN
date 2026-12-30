@@ -36,6 +36,7 @@ namespace NGIN::Editor
         void Detach(Controller& app);
         void Show(Controller& app, std::string_view viewId, std::string_view instance = {}, std::string_view document = {});
         void Focus(Panel panel) { m_focus = panel; }
+        void FocusDocument(Controller& app, Panel panel);
         void Close(Controller& app, Panel panel);
         void Cancel(Controller& app);
         bool Captured() const { return !m_capture.view.empty(); }

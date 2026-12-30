@@ -71,6 +71,35 @@ Review the returned before and after values. The owner can then use
 latest editor revision for each step. `document.undo` and `document.redo`
 operate on that document. `document.save` requires a separate save grant.
 
+### Multiple extension documents
+
+Repeat `--document TYPE ABSOLUTE_PATH` for up to eight documents. Call
+`document.list` to discover the open files. The host scopes each target
+to one open generation. Use the selected entry's target and revision in
+the MCP arguments for `studio.effect.rate.preview`. For example, with
+placeholder identities and a fresh request ID, send
+
+```json
+{
+  "document": "session-document-token",
+  "revision": "41",
+  "requestId": "rate-1",
+  "target": "open-12345678-2",
+  "baseRevision": "3",
+  "emitter": "9",
+  "particlesPerSecond": 47
+}
+```
+
+The host replies with a new session revision and target baseRevision.
+For `document.commit` or `document.cancel`, pass both updated numbers,
+the same target, the session document token and a fresh request ID.
+For `document.state` and other typed reads, a target is sufficient.
+A second client may edit another document while this draft is pending.
+If another operation advanced the session revision, inspect the current
+state and pending draft before completing it. The bridge forwards the
+specific target and revision when cancelling interrupted previews.
+
 ## Pair with a live editor on Windows
 
 Generate a fresh 128-bit capability for one editing session. In PowerShell

@@ -5,6 +5,7 @@
 #include <charconv>
 #include <format>
 #include <map>
+#include <random>
 #include <set>
 #include <stdexcept>
 #ifdef _WIN32
@@ -116,7 +117,8 @@ namespace NGIN::Editor
                 else if (auto i = value.TryInt64()) s = std::to_string(*i);
                 else if (auto v = value.TryDouble()) s = std::format("{}", *v);
             }
-            SDK::Call call{command.id, app.extensions.Content(), app.ExtensionMesh(), app.Document().Selected(), &input,
+            auto* doc = command.type ? &app.extensions.Current() : nullptr;
+            SDK::Call call{command.id, doc ? doc->Content() : "", app.ExtensionMesh(), app.Document().Selected(), &input,
                 [](void* p, const char* name) -> const char* {
                     const auto& values = static_cast<Input*>(p)->args;
                     auto it = values.find(name);
@@ -131,11 +133,11 @@ namespace NGIN::Editor
                 [](void* p, const char* name, unsigned version, unsigned size) {
                     auto& ctx = *static_cast<Input*>(p);
                     return ctx.app.extensions.Service(ctx.owner.id, name, version, size);
-                }};
+                }, doc ? doc->Target().c_str() : "", doc ? doc->Revision() : 0};
             std::string output;
             if (!command.run(call, Writer(output))) throw Error(output.empty() ? "Extension command failed" : output);
             if (output.size() > 131072) throw Error("Extension response exceeds 128 KiB");
-            if (command.mode == SDK::Mode::Preview) return app.extensions.Preview(std::move(output));
+            if (command.mode == SDK::Mode::Preview) return doc->Preview(std::move(output));
             const auto result = Json::Parse(output);
             if (!result || !result->Root().TryObject()) throw Error("Expected an object from the extension");
             return output;
@@ -179,7 +181,9 @@ namespace NGIN::Editor
         std::vector<const SDK::Extension*> active;
         std::map<std::string, const SDK::Codec*, std::less<>> codecs;
         Controller* app{};
-        ExtensionDocument document;
+        std::vector<std::unique_ptr<ExtensionDocument>> documents;
+        ExtensionDocument* current{};
+        SDK::Id generation{};
         Clock::time_point start{Clock::now()};
     };
 
@@ -194,7 +198,9 @@ namespace NGIN::Editor
         if (state.app) state.app->commands.Retire("@document");
         // Drop the draft and borrowed codec pointer before stopping its owner.
         // Committed, unsaved work keeps its recovery file on disk.
-        state.document = {};
+        state.current = nullptr;
+        state.documents.clear();
+        ++state.generation;
         state.codecs.clear();
         while (!state.active.empty())
         {
@@ -246,12 +252,16 @@ namespace NGIN::Editor
         auto sorted = Sorted(selected);
         std::set<std::string> ids;
         std::vector<Command> pending;
-        auto& doc = state.document;
         if (sorted.empty()) return;
         state.app = &app;
         try
         {
             auto add = [&](Command c, std::string owner) {
+                if (!c.documentType.empty())
+                {
+                    c.parameters.push_back({"target",Kind::String,"Open document token from document.list. Required with multiple documents."});
+                    c.parameters.push_back({"baseRevision",Kind::Id,"Document revision from document.list. Required for targeted writes."});
+                }
                 c.owner = std::move(owner);
                 c.remote = remote;
                 if (app.commands.Exposed(c.id) || !ids.insert(c.id).second)
@@ -287,8 +297,9 @@ namespace NGIN::Editor
                         .access=c.mode == SDK::Mode::Read ? Access::Read :
                                 c.mode == SDK::Mode::Preview ? Access::Edit : Access::Local,
                         .run=[e,c](Controller& host, const Arguments& args) { return Run(host,*e,c,args); }};
+                    if (c.type) cmd.documentType = c.type;
                     if (c.type) cmd.disabled = [c](const Controller& host) -> std::string {
-                        return host.extensions.DocumentType() == c.type ? "" : "Open a matching document";
+                        return host.extensions.Supports(c.type) ? "" : "Open a matching document";
                     };
                     if (c.mode == SDK::Mode::Preview)
                     {
@@ -323,7 +334,7 @@ namespace NGIN::Editor
                         }, .disabled=[view](const Controller& host) -> std::string {
                             if (!host.commands.windowed) return "Requires a window";
                             if (*view.type && std::string_view(view.type) != "mesh" && std::string_view(view.type) != "object" &&
-                                host.extensions.DocumentType() != view.type) return "Open a matching document";
+                                !host.extensions.Supports(view.type)) return "Open a matching document";
                             return {};
                         }}, e->id);
                 }
@@ -337,15 +348,29 @@ namespace NGIN::Editor
 
             if (!state.codecs.empty())
             {
+                add({.id="document.list",.label="List open extension documents",.access=Access::Read,
+                    .run=[](Controller& app, const Arguments&) {
+                        std::string documents;
+                        for (const auto* d : app.extensions.Documents())
+                        {
+                            if (!documents.empty()) documents += ',';
+                            documents += std::format(R"({{"target":{},"revision":"{}","type":{},"name":{},"dirty":{},"preview":{}}})",
+                                Quote(d->Target()),d->Revision(),Quote(d->Type()),Quote(d->Name()),d->Dirty(),d->Previewing());
+                        }
+                        return "{\"documents\":[" + documents + "]}";
+                    }}, "@document");
                 auto operation = [&](const char* id, const char* label, Access access, auto fn) {
-                    add({.id=id,.label=label,.access=access,.run=[&doc,fn](Controller&, const Arguments&) {
-                        return fn(doc);
+                    add({.id=id,.label=label,.access=access,.run=[fn](Controller& host, const Arguments&) {
+                        return fn(host.extensions.Current());
                     },.disabled=[](const Controller& host) -> std::string {
                         return host.extensions.DocumentOpen() ? "" : "Open an extension document";
-                    }}, "@document");
+                    },.documentType="*"}, "@document");
                 };
                 operation("document.state","Inspect custom document",Access::Read,[](auto& d) { return d.State(); });
-                operation("document.cook","Cook document in memory",Access::Read,[](auto& d) { return d.Cook(); });
+                operation("document.cook","Cook document in memory",Access::Read,[&app](auto& d) {
+                    const CookTicket ticket{d.Target(), d.Revision()};
+                    return app.extensions.CompleteCook(ticket, d.Cook());
+                });
                 operation("document.undo","Undo document edit",Access::Edit,[](auto& d) { d.Step(false); return d.State(); });
                 operation("document.redo","Redo document edit",Access::Edit,[](auto& d) { d.Step(true); return d.State(); });
                 operation("document.commit","Apply document draft",Access::Edit,[](auto& d) { d.Commit(); return d.State(); });
@@ -380,23 +405,116 @@ namespace NGIN::Editor
         }
     }
 
-    void ExtensionHost::Open(std::string_view type, const std::filesystem::path& file)
+    auto ExtensionHost::Open(std::string_view type, const std::filesystem::path& file) -> std::string
     {
         auto codec = m_data->codecs.find(type);
         if (codec == m_data->codecs.end()) throw Error("No matching document codec. Source preserved");
-        m_data->document.Open(*codec->second, file);
+        if (!file.is_absolute() || !std::filesystem::is_regular_file(file) || std::filesystem::is_symlink(file))
+            throw Error("Expected an absolute local document path");
+        for (const auto& doc : m_data->documents)
+            if (std::filesystem::equivalent(doc->File(),file))
+            {
+                if (doc->Type() != type) throw Error("Document already open with a different codec");
+                return doc->Target();
+            }
+        // Keep bounded snapshot histories below 64 MiB in aggregate, excluding overhead.
+        if (Count() >= 8) throw Error("At most eight extension documents can be open");
+        const auto token = std::format("open-{:08x}-{}", std::random_device{}(), m_data->generation+1);
+        auto next = std::make_unique<ExtensionDocument>();
+        next->Open(*codec->second, file, token);
+        for (const auto& doc : m_data->documents)
+            if (next->Resource() == doc->Resource()) throw Error("Conflicting document layout identity");
+        m_data->documents.push_back(std::move(next));
+        ++m_data->generation;
+        return token;
     }
-    bool ExtensionHost::DocumentOpen() const { return !DocumentType().empty(); }
-    auto ExtensionHost::DocumentType() const -> std::string_view { return m_data->document.Type(); }
-    bool ExtensionHost::CanStep(bool redo) const { return m_data->document.CanStep(redo); }
-    bool ExtensionHost::Dirty() const { return m_data->document.Dirty(); }
-    bool ExtensionHost::Previewing() const { return m_data->document.Previewing(); }
-    void ExtensionHost::Cancel() { m_data->document.Cancel(); }
-    void ExtensionHost::Commit() { m_data->document.Commit(); }
-    void ExtensionHost::Save() { m_data->document.Save(); }
-    void ExtensionHost::Discard() { m_data->document.Discard(); }
-    auto ExtensionHost::Content() const -> const char* { return m_data->document.Content(); }
-    auto ExtensionHost::Preview(std::string text) -> std::string { return m_data->document.Preview(std::move(text)); }
+
+    void ExtensionHost::Close(std::string_view target)
+    {
+        auto* doc = Find(target);
+        if (!doc) throw Error("Stale document target");
+        if (doc == m_data->current || doc->Previewing() || doc->Dirty())
+            throw Error("Resolve pending document edits before closing");
+        std::erase_if(m_data->documents, [&](const auto& item) { return item.get() == doc; });
+        ++m_data->generation;
+    }
+
+    auto ExtensionHost::Find(std::string_view target) const -> ExtensionDocument*
+    {
+        for (const auto& doc : m_data->documents)
+            if (target == doc->Target() || (target.empty() && Count() == 1)) return doc.get();
+        return nullptr;
+    }
+
+    auto ExtensionHost::Documents(std::string_view type) const -> std::vector<const ExtensionDocument*>
+    {
+        std::vector<const ExtensionDocument*> out;
+        for (const auto& doc : m_data->documents)
+            if (type.empty() || doc->Type() == type) out.push_back(doc.get());
+        return out;
+    }
+
+    auto ExtensionHost::ForView(std::string_view type, std::string_view resource) const -> const ExtensionDocument*
+    {
+        for (const auto& doc : m_data->documents)
+            if (doc->Type() == type && (resource == doc->Resource() ||
+                (Count() == 1 && !resource.starts_with("file-")))) return doc.get();
+        return nullptr;
+    }
+
+    auto ExtensionHost::Count() const -> std::size_t { return m_data->documents.size(); }
+    auto ExtensionHost::Generation() const -> SDK::Id { return m_data->generation; }
+    bool ExtensionHost::DocumentOpen() const { return Count() != 0; }
+
+    bool ExtensionHost::Supports(std::string_view type) const
+    {
+        return std::ranges::any_of(m_data->documents,[&](const auto& d) { return d->Type() == type; });
+    }
+
+    bool ExtensionHost::Dirty() const
+    {
+        return std::ranges::any_of(m_data->documents,[](const auto& d) { return d->Dirty(); });
+    }
+
+    bool ExtensionHost::Previewing() const
+    {
+        return std::ranges::any_of(m_data->documents,[](const auto& d) { return d->Previewing(); });
+    }
+
+    void ExtensionHost::Save()
+    {
+        if (Previewing()) throw Error("Resolve drafts before saving");
+        for (const auto& d : m_data->documents)
+            if (d->Dirty()) d->Save();
+    }
+
+    void ExtensionHost::Discard()
+    {
+        if (Previewing()) throw Error("Resolve drafts before discarding");
+        for (const auto& d : m_data->documents)
+            if (d->Dirty()) d->Discard();
+    }
+
+    auto ExtensionHost::CompleteCook(const CookTicket& ticket, std::string result) const -> std::string
+    {
+        const auto* doc = Find(ticket.target);
+        if (ticket.target.empty() || !doc || doc->Revision() != ticket.revision || doc->Previewing())
+            throw Error("Cook no longer matches the open document");
+        return result;
+    }
+
+    auto ExtensionHost::Bind(ExtensionDocument* doc) -> Binding
+    {
+        auto* previous = m_data->current;
+        m_data->current = doc;
+        return {m_data->current, previous};
+    }
+
+    auto ExtensionHost::Current() const -> ExtensionDocument&
+    {
+        if (!m_data->current) throw Error("No document target");
+        return *m_data->current;
+    }
 
     bool ExtensionHost::Send(const Controller& app, const SDK::View& view, SDK::Frame& frame) const
     {
@@ -406,29 +524,32 @@ namespace NGIN::Editor
     bool ExtensionHost::Send(Controller& app, const SDK::View& view, SDK::Frame& frame) const
     {
         if (!std::ranges::any_of(m_views,[&](const auto& v) { return v.id == view.id && v.send == view.send; })) return false;
-        if (*view.type && std::string_view(view.type) != "mesh" && std::string_view(view.type) != "object" &&
-            DocumentType() != view.type) return false;
+        const auto* doc = ForView(view.type,frame.resource ? frame.resource : "");
+        if (*view.type && std::string_view(view.type) != "mesh" && std::string_view(view.type) != "object" && !doc)
+            return false;
         struct Context
         {
             Controller& app;
             bool writable;
-            std::string result, value;
-        } context{app,frame.event != SDK::Event::Paint && frame.event != SDK::Event::Close};
+            std::string target, result, value;
+        } context{app,frame.event != SDK::Event::Paint && frame.event != SDK::Event::Close,doc ? doc->Target() : ""};
         frame.context = &context;
-        const std::string source = Content();
+        frame.target = context.target.c_str();
+        frame.revision = doc ? doc->Revision() : 0;
+        const std::string source = doc ? doc->Content() : "";
         frame.document = source.c_str();
         frame.object = app.Document().Selected();
         frame.mesh = app.ExtensionMesh();
         frame.seconds = std::chrono::duration<double>(Clock::now()-m_data->start).count();
         frame.read = [](void* p, const char* id, const char* args) -> const char* {
             auto& ctx = *static_cast<Context*>(p);
-            try { ctx.result = ctx.app.commands.Read(ctx.app,id,args); }
+            try { ctx.result = ctx.app.commands.Read(ctx.app,id,args,ctx.target); }
             catch (...) { ctx.result = "{}"; }
             return ctx.result.c_str();
         };
         frame.invoke = [](void* p, const char* id, const char* args) {
             auto& ctx = *static_cast<Context*>(p);
-            return ctx.writable && ctx.app.commands.RunNative(ctx.app,id,args);
+            return ctx.writable && ctx.app.commands.RunNative(ctx.app,id,args,ctx.target);
         };
         frame.field = [](void* p, const char* pointer) -> const char* {
             auto& ctx = *static_cast<Context*>(p);

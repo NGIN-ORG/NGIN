@@ -264,7 +264,7 @@ namespace NGIN::Editor
                              !input.Presses().empty() || input.Down(Key::MouseLeft) || input.Down(Key::MouseRight) ||
                              input.Down(Key::MouseMiddle) || PointerCaptured() || Dragging() || palette.Active() ||
                              Prompt() || Document().Editing() || Naming() || Searching() != Panel::Count ||
-                             commands.Previewing() || context.host >= 0 || (menu != Action::None && !hit.extension);
+                             commands.ModalPreview(*this) || context.host >= 0 || (menu != Action::None && !hit.extension);
         if (blocked || inputHost != host || !SameTarget(hit, m_hover) || input.deltaX || input.deltaY)
         {
             m_hover = blocked ? Control{} : hit;
@@ -294,7 +294,14 @@ namespace NGIN::Editor
             break;
         case Action::Select: tip.label = "Double-click to frame"; break;
         case Action::Asset: tip.label = "Double-click to inspect mesh"; break;
-        case Action::Tab: tip.label = "Double-click to maximize or restore"; break;
+        case Action::Tab:
+            if (const auto* view = desktop.Identity(Panel(hit.id)))
+            {
+                tip.label = view->title;
+                tip.reason = "Double-click to maximize or restore";
+            }
+            else tip.label = "Double-click to maximize or restore";
+            break;
         case Action::Maximize: tip.shortcut = "Ctrl Space"; break;
         case Action::Field: tip.label = "Drag to adjust or type a value"; break;
         case Action::Find: tip.label = hit.id == UInt64(Panel::Tree) ? "Find object" : "Find mesh"; break;

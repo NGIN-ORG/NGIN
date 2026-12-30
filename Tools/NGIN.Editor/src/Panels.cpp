@@ -1190,7 +1190,23 @@ namespace NGIN::Editor
                     auto name = app.desktop.Title(panel);
                     if (a < 78 && panel == Panel::Tree) name = "Tree";
                     if (a < 78 && panel == Panel::Inspector) name = "Inspect";
-                    caption(name, active ? White : ink, a < 78 ? 11 : 13);
+                    const auto size = a < 78 ? 11.f : 13.f;
+                    // In narrow document stacks prefer the file stem over the
+                    // common view name. Stop on a UTF-8 boundary if it still overflows.
+                    const auto fit = std::size_t(std::max(0.f,(a-9)/(size*.65f)));
+                    if (name.size() > fit && app.desktop.Identity(panel))
+                    {
+                        const auto split = name.rfind(" / ");
+                        if (split != name.npos) name.remove_prefix(split+3);
+                        if (name.size() > fit && name.ends_with(".json")) name.remove_suffix(5);
+                    }
+                    if (name.size() > fit && app.desktop.Identity(panel))
+                    {
+                        auto length = fit > 2 ? fit-2 : fit;
+                        while (length && (static_cast<unsigned char>(name[length]) & 0xC0) == 0x80) --length;
+                        caption(std::string(name.substr(0,length)) + (fit > 2 ? ".." : ""),active ? White : ink,size);
+                    }
+                    else caption(name,active ? White : ink,size);
                     break;
                 }
                 case Action::Float:
