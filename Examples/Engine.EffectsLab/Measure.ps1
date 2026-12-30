@@ -1,7 +1,7 @@
 # Run in Windows PowerShell from the checkout. The player runs offscreen.
 [CmdletBinding()]
 param(
-    [string]$Player = 'build/m10/lab/stage/bin/Engine.EffectsLab.exe',
+    [string]$Player = 'build/players/Engine.EffectsLab/stage/bin/Engine.EffectsLab.exe',
     [string]$Directory = 'build/m10/performance',
     [ValidateSet('Pairs','Routes','Variants')][string]$Mode = 'Pairs',
     [ValidateRange(2,200000)][int]$Frames = 10000,

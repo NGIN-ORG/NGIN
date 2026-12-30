@@ -1,5 +1,44 @@
 # NGIN Effects Lab
 
+## Edit and play
+
+Open a scene in a Windows developer shell. The launcher cooks the clips
+and stages the player and preview. It accepts `Weld`, `Spillway`, `Seeds`,
+`Dust`, `Burst` and `Shower`.
+
+```powershell
+./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Spillway -Api d3d12
+./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Shower -Api d3d12 -NoBuild
+```
+
+In Edit, select an emitter in the hierarchy. Move it, change its tint,
+undo, redo or save. Each committed edit replays the shot to the authored
+tick. F8 shows the diamond markers on the editing grid. The clip's
+emitter IDs are the stable IDs of those markers. The shower uses a second
+range starting at 100000. Removing a marker disables that emitter and
+incoming contact events. Rotation and scale transform velocity and the
+axis-aligned bounds of the launch box. The spillway's child splash marker
+is an offset from impact. Procedural scenery and the continuous sheet of
+water belong to the backdrop. Adding an unrelated mesh or duplicating a
+marker does not define another emitter. Edit the clip in Effects Studio
+to change its modules, curves or outputs.
+
+F5 starts the same player, including the tour or compute workload chosen
+by the document. F7 pauses the host, F6 advances one fixed tick and F5
+returns to Edit. In Play, the lab's Space key separately holds the clip
+for orbiting. The number keys for switching clips apply only to the
+standalone shortcut mode. To play a saved edit outside the editor use
+
+```powershell
+./build/players/Engine.EffectsLab/stage/bin/Engine.EffectsLab.exe --document Examples/Engine.EffectsLab/content/spillway.scene.json
+python -I Examples/Engine.EffectsLab/TestEditor.py d3d12
+```
+
+The test uses temporary copies. It checks project Play, camera movement,
+paused stepping, stop, undo/redo and saved edits in an offscreen player.
+The [optional stage renderer](../../Packages/NGIN.Renderer.EffectStage/README.md)
+can also be selected by products outside Effects Lab.
+
 ## Windows review
 
 From the checkout in PowerShell 7, reuse the staged Windows programs.
@@ -20,8 +59,8 @@ See the [studio workflow](../../docs/guides/ngin-effects-studio.md),
 [After Hours circuit](../Engine.AfterHours/README.md#inspect-a-weld)
 and [Rowan Mere trail](../Engine.Meadow/README.md) for staging instructions
 and controls. The launcher opens the saved working copies in Studio or
-Gauge. Lab and the games start with their respective staged or cooked
-examples. Use the studio export command to audition saved edits.
+Gauge. Lab opens the authored scene with staged effect programs.
+Use the studio export command to audition saved clip edits.
 
 ## Build the lab
 
@@ -32,7 +71,7 @@ the native player. Keep the whole stage directory together.
 
 ```powershell
 ./Examples/Engine.EffectsLab/Stage.ps1
-$lab = 'build/m10/lab/stage/bin/Engine.EffectsLab.exe'
+$lab = 'build/players/Engine.EffectsLab/stage/bin/Engine.EffectsLab.exe'
 & $lab --scene weld --glass
 & $lab --scene spillway --pole --tour --backend vulkan
 & $lab --scene burst --split

@@ -19,7 +19,7 @@ try {
     & "$root/cook/stage/bin/EffectCook.exe" --cook "Examples/Engine.EffectsLab/content/shower.effect.json" "$root/programs/shower.fx"
     if ($LASTEXITCODE) { throw 'Shower cook failed' }
     if ($CookOnly) { return }
-    & $Cli stage --project Examples/Engine.EffectsLab/Engine.EffectsLab.nginproj --configuration Release --output "$root/lab"
+    & $Cli stage --project Examples/Engine.EffectsLab/Engine.EffectsLab.nginproj --configuration Release --output 'build/players/Engine.EffectsLab'
     if ($LASTEXITCODE) { throw 'Effects player stage failed' }
 } finally {
     $env:CC = $oldCC

@@ -89,7 +89,7 @@ run the following commands. Repeat the last three after saving a change.
 
 ```powershell
 ./Examples/Engine.EffectsLab/Stage.ps1
-$lab = './build/m10/lab/stage/bin/Engine.EffectsLab.exe'
+$lab = './build/players/Engine.EffectsLab/stage/bin/Engine.EffectsLab.exe'
 $program = ./Examples/Editor.EffectsStudio/Export-Effect.ps1 -Scene weld
 & $lab --scene weld --program $program --tick 112
 ```

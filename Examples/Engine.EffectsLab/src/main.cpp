@@ -1,5 +1,5 @@
 #include <NGIN/Renderer/EffectStage/Canvas.hpp>
-#include "Shower.hpp"
+#include "Player.hpp"
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
@@ -14,18 +14,7 @@
 
 namespace Lab
 {
-    namespace P = NGIN::Platform;
     using Clock = std::chrono::steady_clock;
-    using Key = P::Key;
-    struct Options
-    {
-        Shot shot;
-        Experiment experiment;
-        unsigned width{1600}, height{900}, tick{67}, frames{}, benchmark{}, stride{1};
-        Path capture, source, trace;
-        bool vulkan{}, validation{}, tour{}, hold{};
-    };
-
     auto Parse(int argc, char **argv) -> Options
     {
         Options o;
@@ -51,9 +40,20 @@ namespace Lab
                 }
                 return n;
             };
-            if (flag == "--scene")
+            if (flag == "--scene" || flag == "--document")
             {
                 auto name = take();
+                if (flag == "--document" || name.ends_with(".scene.json"))
+                {
+                    Path path(name);
+                    std::ifstream file(path, std::ios::binary);
+                    if (!file || std::filesystem::file_size(path) > 1024 * 1024)
+                        throw std::invalid_argument("Missing or oversized stage document");
+                    auto doc = NGIN::Scene::Parse(std::string(std::istreambuf_iterator<char>(file), {}));
+                    if (!doc) throw std::invalid_argument(doc.error().CStr());
+                    Configure(o, *doc, NGIN::World::World(*doc).Extract());
+                    continue;
+                }
                 auto it = std::ranges::find(Names, name);
                 if (it == Names.end())
                 {
@@ -240,147 +240,6 @@ namespace Lab
                           << " p99=" << q(.99) << " max=" << times.back()
                           << " over33=" << std::ranges::count_if(times, [](double v) { return v > 33.3; }) << '\n';
             }
-        }
-    };
-
-    class Player
-    {
-        Path m_root;
-        Path m_override;
-        std::unique_ptr<Fx::Instance> m_instance;
-        Fx::Frame m_disabled;
-
-      public:
-        Fx::Program program;
-        Shot shot;
-        bool pause{}, tour{};
-        explicit Player(Path root, const Options &o)
-            : m_root(std::move(root)), m_override(o.source), shot(o.shot), tour(o.tour)
-        {
-            Select(shot.scene, o.tick);
-        }
-        void Select(unsigned n, unsigned tick)
-        {
-            m_instance.reset();
-            shot.scene = n;
-            program = Load(m_override.empty() ? m_root / (std::string(Names[n]) + ".fx") : m_override);
-            Seek(std::min(tick, program.duration));
-        }
-        void Seek(unsigned tick)
-        {
-            if (shot.off)
-            {
-                m_disabled.tick = tick;
-                m_instance.reset();
-                return;
-            }
-            if (!m_instance)
-            {
-                m_instance = std::make_unique<Fx::Instance>(program);
-            }
-            m_instance->Seek(tick);
-        }
-        auto Frame() const -> const Fx::Frame & { return m_instance ? m_instance->State() : m_disabled; }
-        void Advance(unsigned steps)
-        {
-            for (unsigned i = 0; i < steps; i++)
-            {
-                if (Frame().tick >= program.duration)
-                {
-                    Seek(0);
-                }
-                if (m_instance)
-                {
-                    m_instance->Step();
-                }
-                else
-                {
-                    ++m_disabled.tick;
-                }
-            }
-            if (tour)
-            {
-                shot.yaw = .54f * std::sin(Frame().tick * .02618f);
-            }
-        }
-        void Input(const P::InputFrame &input, float dt)
-        {
-            if (input.Pressed(Key::Space))
-            {
-                pause = !pause;
-            }
-            if (input.Pressed(Key::R))
-            {
-                Seek(0);
-            }
-            if (input.Pressed(Key::Left) || input.Pressed(Key::Right))
-            {
-                pause = true;
-                Seek(unsigned(
-                    std::clamp(int(Frame().tick) + (input.Pressed(Key::Right) ? 1 : -1), 0, int(program.duration))));
-            }
-            if (input.Pressed(Key::T))
-            {
-                tour = !tour;
-            }
-            if (input.Pressed(Key::H))
-            {
-                shot.half = !shot.half;
-                shot.smoke = Smoke::Sprites;
-            }
-            if (input.Pressed(Key::B) && shot.scene == 4 && m_override.empty())
-            {
-                shot.half = shot.flat = shot.glass = shot.coverage = false;
-                shot.smoke = Smoke((unsigned(shot.smoke) + 1) % 4);
-            }
-            if (input.Pressed(Key::G))
-            {
-                shot.glass = !shot.glass;
-            }
-            if (input.Pressed(Key::P))
-            {
-                shot.pole = !shot.pole;
-            }
-            if (input.Pressed(Key::V))
-            {
-                shot.split = !shot.split;
-            }
-            if (input.Pressed(Key::F))
-            {
-                shot.flat = !shot.flat;
-            }
-            if (input.Pressed(Key::C))
-            {
-                shot.coverage = !shot.coverage;
-            }
-            if (input.Pressed(Key::O))
-            {
-                unsigned tick = Frame().tick;
-                shot.off = !shot.off;
-                Seek(tick);
-            }
-            if (m_override.empty())
-            {
-                for (unsigned i = 0; i < Names.size(); i++)
-                {
-                    if (input.Pressed(Key(unsigned(Key::Digit1) + i)))
-                    {
-                        shot = Shot{};
-                        Select(i, 1);
-                        pause = false;
-                    }
-                }
-            }
-            if (input.Down(Key::MouseRight))
-            {
-                tour = false;
-                shot.yaw += input.deltaX * .004f;
-                shot.pitch = std::clamp(shot.pitch + input.deltaY * .004f, -.21f, 1.1f);
-            }
-            shot.pan = std::clamp(shot.pan + dt * (input.Down(Key::D) - input.Down(Key::A)) * 2, -3.f, 3.f);
-            shot.zoom =
-                std::clamp(shot.zoom * std::exp(-.10f * input.wheel + dt * (input.Down(Key::S) - input.Down(Key::W))),
-                           .35f, 3.f);
         }
     };
 
@@ -649,7 +508,7 @@ try
     {
         o.experiment = {};
     }
-    Shower shower(*gpu, root / "effects", o.experiment);
+    Shower shower(*gpu, root / "effects", o.experiment, o.placement);
     if (desc.presentation)
     {
         Interactive(*gpu, player, o, shower);

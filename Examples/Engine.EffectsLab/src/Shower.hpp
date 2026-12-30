@@ -78,7 +78,7 @@ namespace Lab
         }
 
       public:
-        Shower(G::Device &gpu, const Path &root, Experiment options) : m_options(options)
+        Shower(G::Device &gpu, const Path &root, Experiment options, const Placement &scene = {}) : m_options(options)
         {
             if (!options.requests)
             {
@@ -89,6 +89,7 @@ namespace Lab
                 throw std::invalid_argument("More emitters than sparks");
             }
             auto program = Load(root / "shower.fx");
+            if (!Place(program, scene, ShowerBase)) return;
             if (program.emitters.size() != 1 || program.curves.size() != 1)
             {
                 throw std::invalid_argument("Ballistic demo requires one emitter and one curve");

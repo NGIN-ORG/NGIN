@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Executable Name="Engine.EffectsLab" Version="0.1.0">
   <Uses>
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
     <Package Name="NGIN.Effects" Version="0.1" />
     <Package Name="NGIN.Renderer.Effects" Version="0.1" />
     <Package Name="NGIN.Renderer.EffectStage" Version="0.1" />
@@ -18,7 +20,17 @@
   <Build Conventions="false">
     <Source Include="src/main.cpp" />
   </Build>
+  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
+    <File Include="content/kit/*.asset.json" />
+  </Generate>
   <Stage>
+    <File From="../../build/players/Engine.EffectsLab/actions/generated/content.ngap" To="content.ngap" />
+    <File From="content/weld.scene.json" To="scenes/weld.scene.json" />
+    <File From="content/spillway.scene.json" To="scenes/spillway.scene.json" />
+    <File From="content/seeds.scene.json" To="scenes/seeds.scene.json" />
+    <File From="content/dust.scene.json" To="scenes/dust.scene.json" />
+    <File From="content/burst.scene.json" To="scenes/burst.scene.json" />
+    <File From="content/shower.scene.json" To="scenes/shower.scene.json" />
     <File From="../../build/m10/programs/weld.fx" To="effects/weld.fx" />
     <File From="../../build/m10/programs/spillway.fx" To="effects/spillway.fx" />
     <File From="../../build/m10/programs/seeds.fx" To="effects/seeds.fx" />

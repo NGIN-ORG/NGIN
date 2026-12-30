@@ -17,7 +17,7 @@ try {
         & ./Examples/Editor.EffectsStudio/Open-Studio.ps1 -NoBuild -Mode $mode -Single:($Demo -eq 'Gauge') -Capture $Capture -Validation:$Validation
         return
     }
-    $player = './build/m10/lab/stage/bin/Engine.EffectsLab.exe'
+    $player = './build/players/Engine.EffectsLab/stage/bin/Engine.EffectsLab.exe'
     $flags = @()
     switch ($Demo) {
         'AfterHours' {
@@ -31,12 +31,7 @@ try {
                        '--gi','surface','--effects','build/m10/programs')
             if ($Capture) { $flags += @('--time','0.92') }
         }
-        'Spillway' { $flags = @('--scene','spillway','--pole','--tour','--tick','102') }
-        'Weld'     { $flags = @('--scene','weld','--glass','--tick','112') }
-        'Shower'   { $flags = @('--scene','burst','--sparks','65536','--provider','compute','--tick','40') }
-        'Burst'    { $flags = @('--scene','burst','--volume','grid','--tick','54') }
-        'Dust'     { $flags = @('--scene','dust','--tick','13') }
-        'Seeds'    { $flags = @('--scene','seeds','--tick','122') }
+        default { $flags = @('--document',"Examples/Engine.EffectsLab/content/$($Demo.ToLowerInvariant()).scene.json") }
     }
     if ($Validation) { $flags += '--validation' }
     if ($Capture) { $flags += @('--capture',$Capture) }

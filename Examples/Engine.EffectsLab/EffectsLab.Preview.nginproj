@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="EffectsLab.Preview" Kind="Plugin" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.Effects" Version="0.1" />
+    <Package Name="NGIN.Renderer.Effects" Version="0.1" />
+    <Package Name="NGIN.Renderer.EffectStage" Version="0.1" />
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1"><Library Name="Input" /></Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="preview/Preview.cpp" />
+  </Build>
+  <Stage>
+    <File From="../../build/m10/programs/weld.fx" To="effects/weld.fx" />
+    <File From="../../build/m10/programs/spillway.fx" To="effects/spillway.fx" />
+    <File From="../../build/m10/programs/seeds.fx" To="effects/seeds.fx" />
+    <File From="../../build/m10/programs/dust.fx" To="effects/dust.fx" />
+    <File From="../../build/m10/programs/burst.fx" To="effects/burst.fx" />
+    <File From="../../build/m10/programs/shower.fx" To="effects/shower.fx" />
+    <File From="../../LICENSE" To="LICENSE" />
+  </Stage>
+</Library>

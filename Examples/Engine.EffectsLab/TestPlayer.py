@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--player", type=pathlib.Path, default=pathlib.Path("build/m10/lab/stage/bin/Engine.EffectsLab.exe"))
+parser.add_argument("--player", type=pathlib.Path, default=pathlib.Path("build/players/Engine.EffectsLab/stage/bin/Engine.EffectsLab.exe"))
 parser.add_argument("--backend", choices=["d3d12", "vulkan"], default="d3d12")
 parser.add_argument("--validation", action="store_true")
 args = parser.parse_args()

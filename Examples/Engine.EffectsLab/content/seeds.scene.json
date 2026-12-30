@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Effects Lab / Seeds",
+  "effectStage": "seeds",
+  "effectTick": 122,
+  "landscape": {"camera": [{"tick": 0, "x": -1.17575212, "y": 2.37360685, "z": 5.51627399, "yaw": 0.21, "pitch": -0.145, "fov": 0.71578734}]},
+  "objects": [
+    {"id": 27, "name": "Seeds", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1, 0]},
+    {"id": 28, "name": "Fluff", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 2.3, 0, 0, 1, 0]}
+  ]
+}

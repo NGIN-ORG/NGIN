@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -34,12 +35,25 @@ namespace NGIN::Renderer::EffectStage
         Baked,
         Flipbook
     };
+    struct Orbit
+    {
+        Vec target;
+        float radius{}, azimuth{}, elevation{}, tanHalfFov{.374f};
+    };
+    inline auto StageOrbit(unsigned scene) -> Orbit
+    {
+        constexpr std::array height{.72f, 2.1f, 1.55f, .52f, 1.46f};
+        constexpr std::array radius{4.15f, 8.43f, 5.7f, 3.2f, 8.6f};
+        constexpr std::array azimuth{-.18f, -.24f, -.21f, .31f, -.15f};
+        return {{0, height.at(scene), 0}, radius[scene], azimuth[scene], scene == 1 ? .118f : .145f};
+    }
     struct Shot
     {
         unsigned scene{};
         Smoke smoke{};
         float yaw{}, pitch{}, zoom{1}, exposure{1}, pan{};
         bool flat{}, glass{}, pole{}, off{}, coverage{}, split{}, half{};
+        std::optional<Orbit> orbit;
     };
 
     struct Camera
@@ -51,21 +65,19 @@ namespace NGIN::Renderer::EffectStage
 
     inline auto MakeCamera(const Shot &s, unsigned w, unsigned h, unsigned tick, bool second = false) -> Camera
     {
-        constexpr std::array height{.72f, 2.1f, 1.55f, .52f, 1.46f};
-        constexpr std::array radius{4.15f, 8.43f, 5.7f, 3.2f, 8.6f};
-        constexpr std::array azimuth{-.18f, -.24f, -.21f, .31f, -.15f};
-        float a = s.yaw + azimuth.at(s.scene) + (second ? 1.13f : 0.f);
-        float b = std::clamp(s.pitch + (s.scene == 1 ? .118f : .145f) + (second ? .21f : 0), -.05f, 1.46f);
+        auto pose = s.orbit.value_or(StageOrbit(s.scene));
+        float a = s.yaw + pose.azimuth + (second ? 1.13f : 0.f);
+        float b = std::clamp(s.pitch + pose.elevation + (second ? .21f : 0), s.orbit ? -1.52f : -.05f, 1.52f);
         const Vec fwd{-std::sin(a) * std::cos(b), -std::sin(b), -std::cos(a) * std::cos(b)};
         const Vec right{std::cos(a), 0, -std::sin(a)};
         const Vec up{-std::sin(a) * std::sin(b), std::cos(b), -std::cos(a) * std::sin(b)};
-        const Vec target{s.pan, height[s.scene], 0};
-        const auto dist = radius[s.scene] * s.zoom;
+        const Vec target = pose.target + Vec{s.pan, 0, 0};
+        const auto dist = pose.radius * s.zoom;
         Camera c{};
         c.view.eyeTime = XYZW(target - fwd * dist, tick / 60.f);
-        c.view.forwardTan = XYZW(fwd, .374f);
+        c.view.forwardTan = XYZW(fwd, pose.tanHalfFov);
         c.view.rightAspect = XYZW(right, float(w) / h);
-        c.view.upOrtho = XYZW(up, s.flat ? dist * .374f : 0);
+        c.view.upOrtho = XYZW(up, s.flat ? dist * pose.tanHalfFov : 0);
         if (s.glass && !s.flat)
         {
             c.view.pane = {.08f, 1.14f, -.023f, 1.74f};

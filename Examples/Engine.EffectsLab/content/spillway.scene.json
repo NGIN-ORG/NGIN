@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Effects Lab / Spillway",
+  "effectStage": "spillway",
+  "effectTick": 102,
+  "effectPole": true,
+  "effectTour": true,
+  "landscape": {"camera": [{"tick": 0, "x": -1.98989863, "y": 3.09243315, "z": 8.13143775, "yaw": 0.24, "pitch": -0.118, "fov": 0.71578734}]},
+  "objects": [
+    {"id": 27, "name": "Falls", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 4, 0, 0, 1, 0]},
+    {"id": 28, "name": "Splashes", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]},
+    {"id": 29, "name": "Mist", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 0.13, 0, 0, 1, 0.36]}
+  ]
+}

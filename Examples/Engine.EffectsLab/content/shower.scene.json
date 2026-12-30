@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Effects Lab / Shower",
+  "effectStage": "shower",
+  "effectTick": 40,
+  "effectSparks": 65536,
+  "landscape": {"camera": [{"tick": 0, "x": -1.27168127, "y": 2.7026349, "z": 8.41419546, "yaw": 0.15, "pitch": -0.145, "fov": 0.71578734}]},
+  "objects": [
+    {"id": 27, "name": "Sparks", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 1.3, 0, 0, 1, 0]},
+    {"id": 28, "name": "Shards", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 1.3, 0, 0, 1, 0]},
+    {"id": 29, "name": "Plume", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 1.3, 0, 0, 1, 0]},
+    {"id": 100027, "name": "Grinding sparks", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 0.15, 0, 0, 1, 0]}
+  ]
+}

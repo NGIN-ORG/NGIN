@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Effects Lab / Dust",
+  "effectStage": "dust",
+  "effectTick": 13,
+  "landscape": {"camera": [{"tick": 0, "x": 0.96594343, "y": 0.98237578, "z": 3.01548701, "yaw": -0.31, "pitch": -0.145, "fov": 0.71578734}]},
+  "objects": [
+    {"id": 27, "name": "Dust", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 0.03, 0, 0, 1, 0]},
+    {"id": 28, "name": "Grit", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 0.04, 0, 0, 1, 0]}
+  ]
+}
