@@ -46,6 +46,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M9.10.1–9 · Who owns the editor?](m910.md) | Measuring a scene, sharing material edits, bending a road and replaying an effect from independent tools. |
 | [M10.0 · The sparks that never appeared](m100.md) | A full emitter hid 228 rejected births. A timeline study makes the loss visible and tests two independent documents. |
 | [M10.1–10.9 · Following a spark](m10.md) | Can independent tools edit the same effects, and what happens to the game when we turn every effect off? |
+| [M10.10–10.11 · The same scene in three places](m1010.md) | Can a new game use the same rendering techniques? Does Play match the player? Does an idle camera improve the light estimate? |
 | [After Hours · Glass and shadows](after-hours-optics.md) | Why did the sign grow as we approached the window, and which light was missing its shadow? |
 
 ## How to keep the record
