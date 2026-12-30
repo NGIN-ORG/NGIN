@@ -34,7 +34,9 @@ namespace
         if (s.compare) return false;
         if (f.key == 9 && !s.controls.empty())
         {
-            auto i = std::ranges::find(s.controls, s.focus.field, &Slider::field);
+            auto i = std::ranges::find_if(s.controls, [&](const Slider& item) {
+                return item.field == s.focus.field && item.height == s.focus.height;
+            });
             if (i == s.controls.end() || ++i == s.controls.end()) i = s.controls.begin();
             s.Cancel();
             s.focus = *i;

@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 
 
@@ -97,6 +98,68 @@ def exercise(work):
             print(name, "matched edits and replay", stats["emitters"][0],
                   "edited JSON digest", digest(json.dumps(edits[0][1], separators=(",", ":")).encode()))
             check(not file.with_name(name + ".ngin-recover").exists(), "Recovery still dirty")
+    # Re-open both targets with a separate save grant. Use exactly the output
+    # and binding commands exercised through graph pointer events in StudioTests.
+    with Client(work, *args, "--allow-edit", "--allow-save") as client:
+        docs = client.call("document.list")["result"]["documents"]
+        targets = {entry["name"]: entry["target"] for entry in docs}
+        for file in files:
+            name = file.name
+            other = next(f.name for f in files if f.name != name)
+            untouched = read(other, "document.state")
+            initial = read(name, "document.cook")
+            output = {"emitter": "27", "output": "34"}
+            for invalid, values in (
+                ("fx.output.bind.preview", {**output, "curve": "9999"}),
+                ("fx.output.preview", {**output, "field": "gain", "value": -1}),
+                ("fx.curve.key.preview", {"curve": "9", "index": 1, "age": 1, "value": 0.3}),
+            ):
+                target = targets[name]
+                state = client.call("document.state", {"target": target})
+                client.write(invalid, {"target": target, "baseRevision": state["baseRevision"], **values},
+                             state=state, fail=True)
+                check(initial == read(name, "document.cook"), "Bad proposal changed the cook")
+            write(name, "fx.output.bind.preview", **output, curve="10")
+            write(name, "document.commit")
+            bound = read(name, "document.cook")
+            check(bound != initial, "Curve rebind ignored")
+            write(name, "fx.output.preview", **output, field="gain", value=0.5)
+            write(name, "document.commit")
+            changed = read(name, "document.cook")
+            check(changed != bound, "Output gain ignored")
+            write(name, "document.undo")
+            check(read(name, "document.cook") == bound, "Undo changed more than one field")
+            write(name, "document.redo")
+            write(name, "document.save")
+            saved = json.loads(file.read_bytes())["emitters"][0]["outputs"][0]
+            check(saved["gain"] == 0.5 and saved["curve"] == "10", "Output edits not saved")
+            check(read(other, "document.state") == untouched, "Unrelated document touched by save")
+            path = file.with_suffix(".fx")
+            subprocess.run(["pwsh", "-NoProfile", "-File", Path(__file__).parents[1] / "Export-Effect.ps1",
+                            "-Document", file, "-Destination", path], check=True)
+            data = path.read_bytes()
+            check(json.loads(data) == changed, "Saved effect differs from in-memory cook")
+            print(name, "saved curve 10, gain 0.5, cooked program", digest(data))
+        source = files[0].read_bytes()
+        name = files[0].name
+        write(name, RATE, emitter="27", perSecond=222)
+        write(name, "document.commit")
+        pending = read(name, "document.cook")
+
+    # Drop the full workspace before recovering through the vendor inspector
+    # and shared domain provider. Nothing in either view owns recovery data.
+    start = args.index(BIN / "FluxStudio.dll") - 1
+    inspector = args[:start] + args[start + 3:]
+    with Client(work, *inspector, "--allow-edit") as client:
+        docs = client.call("document.list")["result"]["documents"]
+        targets = {entry["name"]: entry["target"] for entry in docs}
+        check(read(name, "document.state")["recovery"], "Missing recovery after restart")
+        write(name, "document.recover")
+        check(read(name, "document.cook") == pending, "Recovery altered the program")
+        write(name, "document.undo")
+        check(files[0].read_bytes() == source, "Recovery touched the source")
+        check(not files[0].with_name(name + ".ngin-recover").exists(), "Recovery sidecar left behind")
+        print(name, "inspector-only restart, recovery and undo passed")
     check(digest(HOST.read_bytes()) == host_hash, "Host changed during the test")
     print("Frozen host and two-target MCP parity passed")
 

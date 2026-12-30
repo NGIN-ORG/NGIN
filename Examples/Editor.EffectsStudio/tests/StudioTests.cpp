@@ -167,6 +167,22 @@ try
     d.f.document = weld.c_str();
     Check(d.Send(timeline, Event::Paint) && d.image && d.labels.contains("112 / 240"), "Weld preview missing");
     Check(d.Send(stack, Event::Paint) && d.labels.contains("264 / s") && d.ops.empty(), "Stack missing rate");
+    // Focus the rate with Tab, enter a precise replacement, then nudge it.
+    for (auto k : {9, int('1'), int('8'), int('0'), 13})
+    {
+        d.f.key = k;
+        Check(d.Send(stack, Event::Key), "Lost keyboard edit");
+    }
+    d.Pair("fx.emitter.rate.preview", R"("perSecond":180)");
+    d.f.document = rate.c_str();
+    ++d.f.revision;
+    d.Send(stack, Event::Paint);
+    d.f.key = 258;
+    d.Send(stack, Event::Key);
+    d.Pair("fx.emitter.rate.preview", R"("perSecond":181)");
+    d.f.document = weld.c_str();
+    ++d.f.revision;
+    d.Send(stack, Event::Paint);
     d.Send(stack, Event::Down, 151, 143);
     d.Send(stack, Event::Move, 130, 143);
     d.Send(stack, Event::Cancel);
@@ -183,6 +199,11 @@ try
     d.Send(stack, Event::Down, 150, 15);
     d.Send(stack, Event::Paint);
     Check(d.labels.contains("Multiply"), "No expression view");
+    d.Send(stack, Event::Down, 210, 129);
+    d.Pair("fx.output.bind.preview", R"("curve":"10")");
+    d.Send(stack, Event::Down, 151.5f, 317);
+    d.Send(stack, Event::Up, 151.5f, 317);
+    d.Pair("fx.output.preview", R"("field":"gain","value":0.5)");
     d.Send(stack, Event::Down, 49, 350);
     d.Send(stack, Event::Up, 151.5f, 394);
     d.Pair("fx.curve.key.preview", R"("age":0.5)");

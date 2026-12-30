@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Canvas.hpp"
 #include <NGIN/Effects/Runtime.hpp>
 #include <NGIN/Editor/Extension.hpp>
 #include <array>
@@ -202,7 +203,7 @@ namespace Flux
                   std::size_t selected, const std::vector<bool>& visible, bool overlap, bool bounds)
         {
             const auto& e = program.emitters.front();
-            const auto stage = e.origin.y >= 3.f && e.velocity.y < 0                              ? Stage::Falls
+            const auto stage = e.origin.y >= 3.f                                                  ? Stage::Falls
                                : e.outputs.front().shape == Fx::Shape::Streak && e.origin.y < .3f ? Stage::Bench
                                                                                                   : Stage::Ground;
             const float factor = std::min(1.25f, 1024.f / std::max(height, f.width));
@@ -213,6 +214,7 @@ namespace Flux
                 m_canvas = m_plate;
             m_strokes.clear();
             const auto w = float(m_w);
+            std::uint64_t area{};
             float minX = w, maxX = 0, minY = m_h, maxY = 0;
             for (std::size_t i = 0; i < frame.emitters.size(); ++i)
             {
@@ -240,6 +242,15 @@ namespace Flux
                         if (x + r < std::min(0.f, dx) || x - r > w + std::max(0.f, dx) || y + r < std::min(0.f, dy) ||
                             y - r > m_h + std::max(0.f, dy))
                             continue;
+                        // Keep expensive edits reversible even with a full pool of large particles.
+                        const float edge = r * (o.shape == Fx::Shape::Streak ? 6.f : 1.1f) * 2 + 2;
+                        area += std::uint64_t(std::min(w, edge + std::abs(dx)) *
+                                              std::min(float(m_h), edge + std::abs(dy)));
+                        if (area > 24'000'000 || m_strokes.size() >= 65'536)
+                        {
+                            Canvas{f}.Text(14, top + 22, "CPU preview full. Reduce size or solo an emitter.", Error);
+                            return;
+                        }
                         m_strokes.push_back(
                             {x, y, dx, dy, p.position.z, r, alpha, o.color * o.power, o.shape, i == selected});
                         if (i == selected)

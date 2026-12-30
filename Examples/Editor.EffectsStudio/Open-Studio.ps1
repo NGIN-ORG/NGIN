@@ -5,6 +5,8 @@ param(
     [ValidateSet('weld','spillway','seeds','dust','burst')] [string] $Scene='weld',
     [ValidateSet('Studio','Inspect','Both')] [string] $Mode='Studio',
     [ValidateSet('d3d12','vulkan')] [string] $Api='d3d12',
+    [ValidateSet('Stack','Graph','Budget')] [string] $Tab='Stack',
+    [string] $Document,
     [string] $HostExe,
     [switch] $External,
     [switch] $NoBuild,
@@ -21,6 +23,8 @@ if (!$IsWindows) { throw 'Effects Studio currently targets Windows.' }
 if ($Frames -and $Capture) { throw 'Choose a frame limit or capture.' }
 if ($Capture) { $Capture=[IO.Path]::GetFullPath($Capture,(Get-Location).Path) }
 if ($HostExe) { $HostExe=(Resolve-Path -LiteralPath $HostExe).Path }
+if ($Document) { $Document=(Resolve-Path -LiteralPath $Document).Path }
+$oldTab=$env:NGIN_FLUX_TAB
 $oldCC=$env:CC
 $oldCXX=$env:CXX
 Push-Location -LiteralPath "$PSScriptRoot/../.."
@@ -92,13 +96,17 @@ try {
             ($Mode -eq 'Inspect' -and $name -eq 'FluxStudio')) { continue }
         $flags+=@('--extension',[IO.Path]::GetFullPath($dll),(Get-Content -LiteralPath $receipt -Raw).Trim())
     }
-    $samples=@($Scene)
-    if (!$Single) {
-        if ($Scene -eq 'weld') { $samples+='spillway' } else { $samples+='weld' }
-    }
-    foreach ($sample in $samples) {
-        Copy-StudioFixture "Examples/Engine.Effects/content/$sample.effect.json" "$build/work/$sample.json"
-        $flags+=@('--document','fx.system',"$build/work/$sample.json")
+    if ($Document) {
+        $flags+=@('--document','fx.system',$Document)
+    } else {
+        $samples=@($Scene)
+        if (!$Single) {
+            if ($Scene -eq 'weld') { $samples+='spillway' } else { $samples+='weld' }
+        }
+        foreach ($sample in $samples) {
+            Copy-StudioFixture "Examples/Engine.Effects/content/$sample.effect.json" "$build/work/$sample.json"
+            $flags+=@('--document','fx.system',"$build/work/$sample.json")
+        }
     }
     $view=if ($Mode -eq 'Inspect') { 'gauge.rates' } else { 'flux.timeline' }
     $flags+=@('--open-view',$view)
@@ -107,9 +115,11 @@ try {
     if ($Capture) { $flags+=@('--capture',$Capture) }
     if ((Get-FileHash -LiteralPath $HostExe).Hash -ne $hostHash) { throw 'Host changed during staging' }
     Set-Location -LiteralPath $work
+    $env:NGIN_FLUX_TAB=$Tab.ToLowerInvariant()
     & $HostExe @flags
     if ($LASTEXITCODE) { throw "Editor exited with code $LASTEXITCODE" }
 } finally {
+    $env:NGIN_FLUX_TAB=$oldTab
     $env:CC=$oldCC
     $env:CXX=$oldCXX
     Pop-Location

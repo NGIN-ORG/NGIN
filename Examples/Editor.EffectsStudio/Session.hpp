@@ -5,6 +5,7 @@
 #include <NGIN/Editor/Extension.hpp>
 #include <array>
 #include <charconv>
+#include <cstdlib>
 #include <format>
 #include <memory>
 #include <set>
@@ -125,6 +126,21 @@ namespace Flux
         Graph,
         Budget
     };
+    // Optional presentation preference for reviewing or capturing a specific tab.
+    inline Mode StartupTab()
+    {
+#ifdef _WIN32
+        char* value{};
+        std::size_t count{};
+        if (_dupenv_s(&value, &count, "NGIN_FLUX_TAB")) return Mode::Stack;
+        std::unique_ptr<char, decltype(&std::free)> owned(value, &std::free);
+#else
+        auto* value = std::getenv("NGIN_FLUX_TAB");
+#endif
+        const std::string_view tab = value ? value : "";
+        return tab == "graph" ? Mode::Graph : tab == "budget" ? Mode::Budget : Mode::Stack;
+    }
+
     enum class Field
     {
         None,
@@ -161,9 +177,9 @@ namespace Flux
         Fx::Id selected{}, solo{};
         U32 tick{112};
         double last{}, carry{};
-        bool play{}, loop{true}, overlap{}, bounds{}, compare{}, seek{};
+        bool committed{}, play{}, loop{true}, overlap{}, bounds{}, compare{}, seek{};
         std::set<Fx::Id> hidden;
-        Mode mode{};
+        Mode mode{StartupTab()};
         std::size_t output{}, first{}, keyIndex{1};
         Clip clip;
         Slider drag, focus;
@@ -189,7 +205,8 @@ namespace Flux
                 clip.dirty = true;
                 if (drag.field != Field::None || !entry.empty()) notice = "New revision. Gesture cancelled.";
                 Cancel();
-                focus = {};
+                if (!committed) focus = {};
+                committed = false;
                 bytes = f.document;
                 revision = f.revision;
                 tick = std::min(tick, source.duration);
@@ -416,18 +433,27 @@ namespace Flux
         {
             if (compare) return;
             Cancel();
-            notice = action.Commit(f) ? "" : "Edit rejected. Check diagnostics.";
+            committed = action.Commit(f);
+            notice = committed ? "" : "Edit rejected. Check diagnostics.";
         }
 
         void Commit(const SDK::Frame& f)
         {
             if (compare || drag.field == Field::None) return;
-            if (Fx::EncodeSource(source) == Fx::EncodeSource(draft))
+            try
+            {
+                if (Fx::EncodeSource(source) == Fx::EncodeSource(draft))
+                {
+                    Cancel();
+                    return;
+                }
+                Apply(f, Edit());
+            }
+            catch (const std::exception& e)
             {
                 Cancel();
-                return;
+                notice = e.what();
             }
-            Apply(f, Edit());
         }
 
         void Set(const SDK::Frame& f, Slider control, float value)
