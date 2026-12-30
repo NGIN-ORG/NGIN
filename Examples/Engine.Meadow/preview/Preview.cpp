@@ -2,7 +2,7 @@
 #include "../src/Chapel.hpp"
 #include "../src/Sponza.hpp"
 #include "../src/Renderer.hpp"
-#include "../src/Game.hpp"
+#include "../src/PlayControls.hpp"
 #include "../src/Basin.hpp"
 #include "../src/TileStream.hpp"
 #include <NGIN/Editor/Preview.hpp>
@@ -34,7 +34,18 @@ namespace
         Interior interior{};
         NGIN::World::Snapshot building;
         bool probes{};
-        bool loaded{}, lift{}, jump{};
+        bool loaded{}, streamed{}, rowan{}, restoreLighting{};
+        std::filesystem::path directory;
+        Meadow::ReachControls controls;
+        std::uint64_t started{};
+        Meadow::Navigation navigation{};
+        Meadow::Lighting playLighting;
+        Meadow::Weather playWeather;
+        unsigned overlay{};
+        float door{.76f};
+        double seconds{};
+        NGIN::Scene::Landscape playLandscape;
+        std::unique_ptr<Meadow::WorldEffects> effects;
         std::chrono::steady_clock::time_point lastFrame{};
 
         Preview(G::Device& device, G::Format target) : gpu(device), renderer(device), format(target) {}
@@ -103,6 +114,9 @@ namespace
                 if (!source.module)
                     throw std::runtime_error("Missing trusted preview location");
                 const auto kit = source.module->parent_path().parent_path() / "trees.bin";
+                directory = kit.parent_path();
+                streamed = source.streamed;
+                rowan = streamed && source.document && source.document->authoring.Annotation("meadowEffects") == "true";
                 renderer.SetDisplayDirectory(kit.parent_path());
                 if (interior != Interior::None)
                 {
@@ -124,7 +138,7 @@ namespace
                 else if (source.streamed)
                 {
                     Meadow::StreamSettings settings;
-                    settings.size = Meadow::LandscapeSize::Reach;
+                    settings.size = rowan ? Meadow::LandscapeSize::Sector : Meadow::LandscapeSize::Reach;
                     settings.authored = true;
                     renderer.OpenWorld(kit, settings);
                 }
@@ -143,7 +157,13 @@ namespace
             }
             const bool room = interior != Interior::None;
             renderer.SetAntialias(R::Antialias(source.rendering.aa));
-            if ((room || source.streamed) && (source.lighting != lighting || probes != source.rendering.probes))
+            if (restoreLighting && interior == Interior::Chapel && door != .76f)
+            {
+                door = .76f;
+                renderer.ReplaceArchitecture(Meadow::BuildChapel(directory, door));
+            }
+            if ((room || source.streamed) && !source.playing &&
+                (restoreLighting || source.lighting != lighting || probes != source.rendering.probes))
             {
                 using View = Meadow::LightingView;
                 Meadow::Lighting settings;
@@ -158,23 +178,36 @@ namespace
                 probes = source.rendering.probes;
                 settings.indirect = probes ? R::IndirectMode::IrradianceProbes : R::IndirectMode::SurfaceCache;
                 renderer.SetLighting(settings);
+                playLighting = settings;
                 lighting = source.lighting;
+                restoreLighting = false;
             }
             auto vector = [](auto v) { return std::array<float, 3>{float(v[0]), float(v[1]), float(v[2])}; };
+            const auto time = source.playing && (room || streamed) ? seconds : source.seconds;
             Meadow::Frame frame{vector(source.eye),
                                 vector(source.forward),
                                 float(source.tanHalfFov),
-                                float(source.seconds),
+                                float(time) * source.landscape.wind,
                                 unsigned(source.view),
                                 room ? building : source.snapshot,
                                 source.pack};
             const auto& w = source.weather;
             frame.weather = {w.azimuth, w.elevation, w.intensity, w.cloud, w.fog, w.wetness,
-                             w.exposure, w.wind * source.landscape.wind, w.quality};
+                             w.exposure, w.wind, w.quality};
+            frame.elapsed = time;
             frame.weather.ravine = room || source.streamed;
             frame.weather.reflections = !room;
             frame.weather.localLights = source.lights;
             frame.weather.localMode = R::LocalMode::Clustered;
+            if (source.playing && (room || streamed))
+            {
+                frame.weather.azimuth += playWeather.azimuth;
+                frame.weather.contact = playWeather.contact;
+                frame.weather.surfaceFilter = playWeather.surfaceFilter;
+                frame.debug = overlay;
+                if (interior == Interior::Chapel && !playLighting.lamps)
+                    frame.weather.localMode = R::LocalMode::Off;
+            }
             if (interior == Interior::Sponza) frame.weather.sunMap = Meadow::SunMap::Split;
             auto& display = frame.weather.display;
             display.post = source.postProcessing;
@@ -250,28 +283,96 @@ namespace
             }
         }
 
+        auto Floor(float x, float z) const -> float
+        {
+            if (interior == Interior::Sponza) return 0.f;
+            if (interior == Interior::Chapel)
+                return Meadow::ChapelFootprint(x, z) ? Meadow::ChapelY : std::max(0.f, Meadow::BasinHeight(x, z));
+            const auto height = Meadow::BasinHeight(x, z, playLandscape);
+            return playLandscape.world.id ? height : std::max(0.f, height);
+        }
+
+        void Explore(PreviewStep& call)
+        {
+            using Key = NGIN::Platform::Key;
+            const bool sponza = interior == Interior::Sponza, chapel = interior == Interior::Chapel;
+            const auto floor = [this](float x, float z) { return Floor(x, z); };
+            const auto& input = call.input;
+            if (call.begin)
+            {
+                if (!call.document) throw std::runtime_error("Missing play document");
+                playLandscape = call.document->landscape;
+                playWeather = {};
+                playWeather.azimuth = 0;
+                overlay = 0;
+                if (rowan)
+                {
+                    effects = std::make_unique<Meadow::WorldEffects>(gpu, directory / "programs", floor, playLandscape.wind);
+                    renderer.SetSceneLayer(effects.get());
+                }
+            }
+            seconds += call.elapsed;
+            if (call.begin || input.Pressed(Key::R))
+            {
+                seconds = 0;
+                if (effects) effects->Reset();
+                if (playLandscape.camera.Size()) navigation = {playLandscape.camera[0]};
+                else if (chapel) navigation = {Meadow::ChapelCamera("sanctuary")};
+                else if (sponza) navigation = {{0, 9.7f, 1.53f, -.5f, -1.55334f, .192f, 1.15f}};
+                else navigation = {Meadow::BasinCamera("lookout", 0, !rowan)};
+            }
+            const auto changes = Meadow::AdjustLighting(input, call.elapsed, playLighting, playWeather,
+                                                        overlay, sponza, chapel);
+            if (changes.Rebind()) renderer.SetLighting(playLighting);
+            if (chapel && input.Pressed(Key::O))
+            {
+                door = door > .5f ? 0.f : 1.f;
+                renderer.ReplaceArchitecture(Meadow::BuildChapel(directory, door));
+            }
+            const bool large = streamed && !rowan;
+            navigation.Move(input, call.elapsed, !sponza, sponza ? 127.f : large ? 1535.f : 511.f,
+                            sponza ? 127.f : large ? 2559.f : 511.f, floor, effects.get(), seconds);
+            const auto& pose = navigation.pose;
+            call.eye = {pose.x, pose.y, pose.z};
+            call.forward = navigation.Forward();
+            call.fov = pose.fov;
+            if (effects && input.Pressed(Key::Space))
+                effects->Impact(seconds, pose.x + call.forward[0] * 3.5f, pose.z + call.forward[2] * 3.5f);
+            call.status = chapel ? "Chapel   O door   L lamps   G walk   R reset" :
+                          sponza ? "Sponza   P surface/probes   H hybrid   C DDGI   V Split RC   I lighting" :
+                          rowan ? "Rowan Mere   G walk   Space impact   Q/E altitude   R reset" :
+                                  "WASD move   G walk   Q/E altitude   Shift fast   R reset";
+        }
+
+        void Stop()
+        {
+            game.reset();
+            restoreLighting = true;
+            if (effects)
+            {
+                renderer.SetSceneLayer(nullptr);
+                renderer.Drain();
+                effects.reset();
+            }
+            playLandscape = {};
+        }
+
         void Play(PreviewStep& call)
         {
-            if (call.begin)
+            if (streamed || interior != Interior::None) return Explore(call);
+            if (call.begin || call.input.Pressed(NGIN::Platform::Key::R))
             {
                 game = std::make_unique<Meadow::Game>(call.snapshot, call.pack, call.scene, [&](std::uint64_t id) {
                     return call.collision ? call.collision(call.assets, id) : nullptr;
                 });
-                lift = jump = false;
+                controls = {};
+                started = call.snapshot.tick;
             }
-            if (!game || call.snapshot.tick < game->Snapshot().tick || call.snapshot.tick - game->Snapshot().tick > 8)
+            const auto tick = call.snapshot.tick - started;
+            if (!game || tick < game->Snapshot().tick || tick - game->Snapshot().tick > NGIN::World::World::MaxCatchUpSteps)
                 throw std::runtime_error("Restart play after recreating the viewport");
-            auto input = Meadow::ReadInput(call.input);
-            lift |= input.lift;
-            // Space belongs to the editor's pause command.
-            using Key = NGIN::Platform::Key;
-            jump |= call.input.focused && (call.input.Down(Key::J) || call.input.Pressed(Key::J));
-            while (game->Snapshot().tick < call.snapshot.tick)
-            {
-                input.lift = std::exchange(lift, false);
-                input.jump = std::exchange(jump, false);
-                game->Step(input);
-            }
+            controls.Read(call.input);
+            while (game->Snapshot().tick < tick) game->Step(controls.Consume());
             // The host retains its own allocation and ECS identity. Only
             // copy the simulated transforms for this particular fixed tick.
             const auto& src = game->Snapshot();
@@ -287,6 +388,7 @@ namespace
             }
             call.eye = game->Eye();
             call.forward = game->Forward();
+            call.fov = 1.04f;
             status = game->Status();
             call.status = status.c_str();
         }
@@ -333,6 +435,10 @@ namespace
     {
         return Guard([&] { static_cast<Preview*>(ctx)->Play(call); });
     }
+    void Stop(void* ctx) noexcept
+    {
+        Guard([&] { static_cast<Preview*>(ctx)->Stop(); });
+    }
     void Destroy(void* ctx) noexcept
     {
         auto* p = static_cast<Preview*>(ctx);
@@ -377,7 +483,7 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         true,
         false,
         true,
-        true, {}, {}, Select};
+        true, {}, {}, Select, Stop};
     return &provider;
 }
 
@@ -391,6 +497,8 @@ namespace
             p.create = chapel ? CreateInterior<Interior::Chapel> : CreateInterior<Interior::Sponza>;
             p.draw = Draw;
             p.destroy = Destroy;
+            p.play = Play;
+            p.stop = Stop;
             p.groundHeight = [](float, float, const NGIN::Scene::Landscape&) noexcept { return 0.f; };
             p.supportsLocalLandscape = false;
             p.supportsWeather = p.supportsSunViews = p.supportsPostProcessing = true;
@@ -400,6 +508,16 @@ namespace
             return p;
         };
         static constexpr auto chapel = room(true), sponza = room(false);
+        if (document.authoring.Annotation("meadowEffects") == "true")
+        {
+            static const auto rowan = [] {
+                auto p = *NGIN_GetPreviewProvider();
+                p.streamExtent = {512.f, 512.f};
+                p.supportsSurfaceGI = true;
+                return p;
+            }();
+            return &rowan;
+        }
         switch (Meadow::InteriorOf(document))
         {
         case Interior::Sponza: return &sponza;

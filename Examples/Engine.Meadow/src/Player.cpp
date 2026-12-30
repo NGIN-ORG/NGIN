@@ -8,7 +8,7 @@
 #include "Basin.hpp"
 #include "TileStream.hpp"
 #include "WorldCook.hpp"
-#include "WorldEffects.hpp"
+#include "PlayControls.hpp"
 #include "Chapel.hpp"
 #include "Sponza.hpp"
 #include "ProbeRoom.inl"
@@ -177,6 +177,18 @@ namespace Meadow
             Options o;
             const auto interior = InteriorOf(doc);
             const bool authoredRoom = interior != Interior::None;
+            const bool streamed = !authoredRoom && doc.authoring.Annotation("meadowBasin") == "true";
+            if (streamed)
+            {
+                o.world = true;
+                o.stream.size = LandscapeSize::Reach;
+                if (doc.authoring.Annotation("meadowEffects") == "true")
+                {
+                    o.stream.size = LandscapeSize::Sector;
+                    o.effects = directory / "programs";
+                    o.lighting.view = LightingView::Surface;
+                }
+            }
             // Apply demo defaults first so explicit switches always win.
             for (int i = 0; i + 1 < argc; ++i)
                 if ((!i && authoredRoom) || (i && std::string_view(argv[i]) == "--demo"))
@@ -859,7 +871,7 @@ namespace Meadow
                     throw std::runtime_error("Choose cold streaming or repeat verification");
                 if (o.custom && (!o.shot.empty() || std::abs(o.x) > o.LimitX() || std::abs(o.z) > o.LimitZ()))
                     throw std::runtime_error("Use --at inside the selected world without --shot");
-                if (o.stream.authored && doc.landscape.world.id)
+                if (o.stream.authored && (streamed || doc.landscape.world.id))
                 {
                     o.worldName = doc.Name().empty() ? "Directed world" : std::string(doc.Name());
                     if (o.shot.empty() && !o.custom && doc.landscape.camera.Size())
@@ -1315,14 +1327,12 @@ namespace Meadow
                 chain.reset();
             };
 
-            bool lift{}, jump{}, replayStepped{};
-            float dragTurn{}, dragLook{};
+            bool replayStepped{};
+            ReachControls controls;
             std::string notice;
             auto last = Clock::now(), previousPresent = last, noticeEnd = last;
             double remaining = 0, seconds = o.time;
-            auto pose = o.Camera(o.progress);
-            bool walking = false, manual = o.weather.ravine && o.shot != "flight";
-            float stride{};
+            Navigation navigation{o.Camera(o.progress), o.weather.ravine && o.shot != "flight"};
             while (!limit || presented < limit)
             {
                 const auto input = window.Poll();
@@ -1442,8 +1452,7 @@ namespace Meadow
                     {
                         game = start();
                         remaining = 0;
-                        dragTurn = dragLook = 0;
-                        lift = jump = false;
+                        controls = {};
                     }
                     if (input.Pressed(Key::F5) || input.Pressed(Key::F9))
                     {
@@ -1462,25 +1471,11 @@ namespace Meadow
                         }
                         noticeEnd = now + std::chrono::seconds(3);
                     }
-                    auto controls = ReadInput(input);
-                    // Integrate pointer motion once, including sub-tick input
-                    // at high display rates. Held arrows apply every tick.
-                    if (input.Down(Key::MouseRight))
-                    {
-                        dragTurn += input.deltaX * .09f;
-                        dragLook -= input.deltaY * .13f;
-                    }
-                    lift |= controls.lift || input.Pressed(Key::E);
-                    jump |= controls.jump || input.Pressed(Key::Space) || input.Pressed(Key::J);
+                    controls.Read(input);
                     remaining += dt;
                     while (remaining >= NGIN::World::World::FixedSeconds)
                     {
-                        auto tick = controls;
-                        tick.turn += std::exchange(dragTurn, 0.f);
-                        tick.look += std::exchange(dragLook, 0.f);
-                        tick.lift = std::exchange(lift, false);
-                        tick.jump = std::exchange(jump, false);
-                        game->Step(tick);
+                        game->Step(controls.Consume());
                         remaining -= NGIN::World::World::FixedSeconds;
                     }
                     seconds = o.time + game->Snapshot().tick * NGIN::World::World::FixedSeconds;
@@ -1488,8 +1483,7 @@ namespace Meadow
                 else
                 {
                     remaining = 0;
-                    dragTurn = dragLook = 0;
-                    lift = jump = false;
+                    controls = {};
                 }
 
                 if (game && !o.replay)
@@ -1508,67 +1502,22 @@ namespace Meadow
                     progress = std::fmod(o.progress + (seconds - o.time) / o.Duration(), 2.);
                     if (progress > 1)
                         progress = 2 - progress;
-                    if (!manual)
-                        pose = o.Camera(float(progress));
+                    if (!navigation.manual)
+                        navigation.pose = o.Camera(float(progress));
                     if (input.focused)
                     {
                         if (o.world || o.sponza)
                         {
-                            if ((input.Pressed(Key::P) || (input.Pressed(Key::H) && o.Demo()) ||
-                                 ((input.Pressed(Key::C) || input.Pressed(Key::V)) && o.sponza)) && !o.lighting.repair)
+                            const auto changes = AdjustLighting(input, float(dt), o.lighting, o.weather, o.overlay,
+                                                                o.sponza, o.stream.chapel, !o.probeRoom.empty());
+                            if (changes.Rebind()) renderer.SetLighting(o.lighting);
+                            if (changes.emission)
+                                G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
+                                    std::format("Emission {}", o.lighting.emission));
+                            if (changes.view)
                             {
-                                using Mode = R::IndirectMode;
-                                if (input.Pressed(Key::V) && o.sponza)
-                                    o.lighting.indirect = Mode::SplitRC;
-                                else if (input.Pressed(Key::C) && o.sponza)
-                                    o.lighting.indirect = Mode::DDGI;
-                                else if (input.Pressed(Key::H) && o.Demo())
-                                    o.lighting.indirect = Mode::Hybrid;
-                                else
-                                    o.lighting.indirect = o.lighting.indirect == Mode::SurfaceCache
-                                        ? Mode::IrradianceProbes : Mode::SurfaceCache;
-                                o.lighting.view = LightingView::Surface;
-                                o.lighting.giDiagnostic = 0;
-                                o.overlay = 0;
-                                renderer.SetLighting(o.lighting);
-                                title = o.sponza ? indoorTitle() : std::string(IndirectName(o.lighting)) +
-                                        "  |  P switch GI   I lighting" + (o.Demo() ? "   H hybrid   B filter" : "");
-                                window.SetTitle(title.c_str());
-                            }
-                            if (input.Pressed(Key::N) && o.sponza && o.lighting.indirect == R::IndirectMode::DDGI &&
-                                o.lighting.view == LightingView::Surface && !o.lighting.giDiagnostic && !o.overlay)
-                            {
-                                const auto next = (unsigned(o.weather.contact) + 1) % ContactNames.size();
-                                o.weather.contact = Weather::Contact(next);
-                                title = indoorTitle();
-                                window.SetTitle(title.c_str());
-                            }
-                            if (input.Pressed(Key::B) && o.Demo() && o.lighting.indirect == R::IndirectMode::SurfaceCache &&
-                                o.lighting.view == LightingView::Surface && !o.overlay && o.lighting.adaptiveFilter &&
-                                o.lighting.stochasticGather && o.lighting.history >= 8)
-                            {
-                                using Filter = Weather::SurfaceFilter;
-                                bool stable = o.weather.surfaceFilter != Filter::Stable;
-                                o.weather.surfaceFilter = stable ? Filter::Stable : Filter::Original;
-                                title = o.sponza ? indoorTitle() : stable ? "Surface GI  |  Stable   B original"
-                                                                         : "Surface GI  |  Original   B stable";
-                                window.SetTitle(title.c_str());
-                            }
-                            if (input.Pressed(Key::I))
-                            {
-                                o.lighting.giDiagnostic = 0;
-                                o.lighting.view = LightingView((unsigned(o.lighting.view) + 1) % 5);
-                                if (o.lighting.indirect == R::IndirectMode::Off)
-                                    o.lighting.indirect = R::IndirectMode::SurfaceCache;
-                                if ((o.lighting.indirect == R::IndirectMode::IrradianceProbes ||
-                                     o.lighting.indirect == R::IndirectMode::DDGI ||
-                                     o.lighting.indirect == R::IndirectMode::SplitRC) &&
-                                    o.lighting.view == LightingView::Patches)
-                                    o.lighting.view = LightingView::Direct;
                                 G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
                                     std::format("GI mode {}", unsigned(o.lighting.view)));
-                                o.overlay = 0;
-                                renderer.SetLighting(o.lighting);
                                 const char* names[]{"Ambient", IndirectName(o.lighting), "Indirect", "Patches", "Direct"};
                                 const char* sceneName = !o.probeRoom.empty() ? "GI room" : o.sponza ? "Sponza"
                                                            : o.stream.chapel ? "Chapel" : o.worldName.c_str();
@@ -1576,15 +1525,15 @@ namespace Meadow
                                         "  |  I lighting   J/K sun   R reset";
                                 window.SetTitle(title.c_str());
                             }
-                            o.weather.azimuth += float(dt) * 27 * (int(input.Down(Key::K)) - int(input.Down(Key::J)));
-                            if ((o.stream.chapel || o.lighting.sphereEmitters || !o.probeRoom.empty()) && input.Pressed(Key::L))
+                            else if (changes.provider || changes.contact || changes.filter)
                             {
-                                o.lighting.emission = o.lighting.emission > 0 ? 0 : 1;
-                                G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
-                                    std::format("Emission {}", o.lighting.emission));
-                                if (o.stream.chapel)
-                                    o.lighting.lamps = o.lighting.emission;
-                                renderer.SetLighting(o.lighting);
+                                if (o.sponza) title = indoorTitle();
+                                else if (changes.filter)
+                                    title = o.weather.surfaceFilter == Weather::SurfaceFilter::Stable
+                                        ? "Surface GI  |  Stable   B original" : "Surface GI  |  Original   B stable";
+                                else title = std::string(IndirectName(o.lighting)) + "  |  P switch GI   I lighting" +
+                                             (o.Demo() ? "   H hybrid   B filter" : "");
+                                window.SetTitle(title.c_str());
                             }
                             if (o.probeRoom == "divider" && input.Pressed(Key::O))
                             {
@@ -1600,56 +1549,19 @@ namespace Meadow
                         if (input.Pressed(Key::R))
                         {
                             seconds = o.time;
-                            pose = o.Camera(o.progress);
-                            manual = o.shot != "flight";
-                            walking = false;
+                            navigation = {o.Camera(o.progress), o.shot != "flight"};
                             if (effects)
                                 effects->Reset();
                         }
-                        if (input.Pressed(Key::G))
-                        {
-                            stride = 0;
-                            walking = !walking;
-                            manual = true;
-                        }
-                        auto axis = [&](Key a, Key b) { return float(input.Down(a)) - float(input.Down(b)); };
-                        const float x = axis(Key::D, Key::A), z = axis(Key::W, Key::S), y = axis(Key::E, Key::Q);
-                        const float turn = axis(Key::Right, Key::Left), tilt = axis(Key::Up, Key::Down);
-                        if (x || y || z || turn || tilt || input.Down(Key::MouseRight))
-                            manual = true;
-                        if (manual)
-                        {
-                            const float speed = float(dt) * (input.Down(Key::Shift) ? (o.world ? 120.f : 32.f)
-                                                             : walking              ? 3.4f
-                                                                                    : 8.f);
-                            const float mouse = input.Down(Key::MouseRight) ? .0028f : 0.f;
-                            pose.yaw += input.deltaX * mouse + turn * float(dt) * 1.3f;
-                            pose.pitch =
-                                std::clamp(pose.pitch - input.deltaY * mouse + tilt * float(dt), -1.54f, 1.54f);
-                            const auto before = pose;
-                            pose.x = std::clamp(pose.x + speed * (x * std::cos(pose.yaw) + z * std::sin(pose.yaw)),
-                                                -o.LimitX(), o.LimitX());
-                            pose.z = std::clamp(pose.z + speed * (x * std::sin(pose.yaw) - z * std::cos(pose.yaw)),
-                                                -o.LimitZ(), o.LimitZ());
-                            if (effects && walking)
-                            {
-                                stride += std::hypot(pose.x - before.x, pose.z - before.z);
-                                if (stride >= 1.65f)
-                                {
-                                    stride = std::fmod(stride, 1.65f);
-                                    effects->Impact(seconds, pose.x, pose.z);
-                                }
-                            }
-                            const float ground = o.Floor(pose.x, pose.z);
-                            pose.y = walking ? ground + 1.62f
-                                             : std::clamp(pose.y + y * speed, ground + .32f, o.world ? 550.f : 215.f);
-                        }
+                        navigation.Move(input, float(dt), o.world, o.LimitX(), o.LimitZ(),
+                                        [&](float x, float z) { return o.Floor(x, z); }, effects, seconds);
                     }
                 }
                 auto frame = game ? Follow(*game, pack, float(seconds) * scene.wind)
                                   : Shot(o, objects, pack, scene, progress, float(seconds),
-                                         manual && !o.benchmark ? &pose : nullptr);
+                                         navigation.manual && !o.benchmark ? &navigation.pose : nullptr);
                 frame.weather = o.weather;
+                if (o.stream.chapel && !o.lighting.lamps) frame.weather.localMode = R::LocalMode::Off;
                 if (!o.benchmark && !o.replay)
                 {
                     if (effects && input.Pressed(Key::Space))
