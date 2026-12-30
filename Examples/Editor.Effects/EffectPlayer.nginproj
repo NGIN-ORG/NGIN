@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="EffectPlayer" Version="1.0.0">
+  <Build>
+    <Source Include="Player.cpp" />
+  </Build>
+</Executable>

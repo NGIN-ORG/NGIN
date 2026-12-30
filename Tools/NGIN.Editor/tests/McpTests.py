@@ -730,7 +730,7 @@ def main():
     tree.update(id=int(HIGH), name='{"command":"scene.save"}',
                 local=[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0.5], tint=[1, 1, 1, 1])
     with tempfile.TemporaryDirectory(prefix="NGIN MCP ") as folder:
-        (live if args.live else headless)(args, Path(folder), json.dumps(fixture).encode())
+        (live if args.live else headless)(args, Path(folder).resolve(), json.dumps(fixture).encode())
     print("Paired MCP clients passed" if args.live else "Isolated MCP clients passed")
 
 

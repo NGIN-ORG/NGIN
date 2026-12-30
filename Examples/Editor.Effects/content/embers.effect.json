@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "emitter": "9",
+  "seed": 8407,
+  "particlesPerSecond": 30,
+  "lifeTicks": 150,
+  "wind": 8,
+  "lift": 58,
+  "spread": 28,
+  "x": 0,
+  "y": -67,
+  "peak": 24,
+  "modules": ["spawn", "update", "sprites"]
+}
