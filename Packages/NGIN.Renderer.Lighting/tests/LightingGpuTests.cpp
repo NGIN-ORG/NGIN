@@ -9,6 +9,7 @@ namespace Driver = NGIN::Graphics::D3D12;
 #include <NGIN/Renderer/Transparency.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -172,6 +173,42 @@ namespace
             Check(clustered == render(0, 0, true), "clustered and exhaustive lighting differ");
         }
         Check(render(0, 0)[center][0] > 0, "all candidates lost");
+
+        // Only the last light has visible radiance. Its -Z face is the
+        // final entry of the largest shadow table, beyond the old 8 slots.
+        for (auto& light : lights)
+        {
+            light.position = {};
+            light.range = 5;
+            light.shadow = true;
+            light.color = {};
+        }
+        lights.back().color = {1, 1, 1};
+        lighting.SetGeometry(wall);
+        const auto dense = render(0, 512);
+        Check(stats.shadowed == 512 && stats.faces == 3072 && !stats.unshadowed &&
+              stats.atlasBytes <= (96u << 20) && stats.draws <= stats.faces,
+              "dense point shadow allocation failed");
+        Check(dense[center] == Image{}[0] && dense[0][1] > 0, "last shadow tile missing");
+        Check(render(0, 512, true) == dense && !stats.redrawn, "dense atlas cache missed");
+        lights.front().enabled = false;
+        Check(render(0, 512) == dense && !stats.redrawn, "circuit switch displaced other cubes");
+        lights.front().enabled = true;
+        Check(render(0, 512) == dense && stats.redrawn == 6, "returning light displaced other cubes");
+        std::ranges::reverse(lights);
+        Check(render(0, 512) == dense && !stats.redrawn, "input order invalidated shadow residency");
+        lights[3].position[0] += .2f;
+        Check(render(0, 512) == dense && stats.redrawn == 6, "moving one light invalidated the atlas");
+        for (auto& light : lights)
+        {
+            light.spot = true;
+            light.direction = {0, 0, -1};
+        }
+        const auto spots = render(0, 512);
+        Check(stats.shadowed == 512 && stats.faces == 512 && stats.atlasBytes <= (96u << 20) &&
+              spots[center] == Image{}[0] && spots[center - 48][1] > 0, "dense spot shadow allocation failed");
+        Check(render(0, 512, true) == spots && !stats.redrawn, "dense spot cache missed");
+
         const auto depth = Checked(gpu.CreateTexture({16, 16, Format::D32Float, "Opaque depth"}));
         auto cmd = Checked(gpu.Record());
         Checked(cmd.Barrier(target, Access::CopySource, Access::ColorAttachment));

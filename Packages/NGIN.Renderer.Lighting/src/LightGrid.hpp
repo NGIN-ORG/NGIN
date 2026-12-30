@@ -8,10 +8,11 @@ namespace NGIN::Renderer::Detail
     using Point = std::array<float, 3>;
     using Row = std::array<float, 4>;
     inline constexpr unsigned TilesX = 16, TilesY = 9, Slices = 16, Cells = TilesX * TilesY * Slices;
-    inline constexpr unsigned TileSide = 512, ShadowLimit = 8, MaxFaces = 6 * ShadowLimit;
+    inline constexpr unsigned TileSide = 512, ShadowLimit = Scene::MaxLights, MaxFaces = 6 * ShadowLimit;
+    inline constexpr unsigned AtlasPixels = 96 * 1024 * 1024 / sizeof(float);
     inline constexpr unsigned Width = 128, Records = 256, Masks = Records + 4 * Scene::MaxLights;
-    inline constexpr unsigned Height = (Masks + Cells * (Scene::MaxLights / 64)) / Width;
-    static_assert(Scene::MaxLights == 512 && Height == 162);
+    inline constexpr unsigned Height = (Masks + Cells * (Scene::MaxLights / 64) + 3 * MaxFaces + Width - 1) / Width;
+    static_assert(Scene::MaxLights == 512 && Height == 234);
 
     struct Translation
     {
@@ -42,6 +43,8 @@ namespace NGIN::Renderer::Detail
     {
         std::vector<Row> data;
         std::vector<Face> faces;
+        // Physical atlas slots survive input reordering and circuit toggles.
+        std::vector<unsigned> faceSlots, residentIds;
         LightStats stats{};
         unsigned atlasWidth{}, atlasHeight{};
         void Build(std::span<const Scene::Light> lights, const LightView& view, unsigned shadowBudget,

@@ -12,8 +12,8 @@ namespace NGIN::Renderer
     {
         std::array<float, 3> eye{}, forward{0, 0, -1}, right{1, 0, 0}, up{0, 1, 0};
         float tanHalfFov{1}, aspect{1};
-        // 512 retains the standard cube/spot layout. Higher requests share
-        // a 96 MiB ceiling and can fall back to smaller tiles.
+        // All quality levels share a 96 MiB ceiling. Dense views shrink
+        // face resolution, independently of the shadowed-light budget.
         unsigned shadowResolution{512};
         bool contactHardening{};
     };
@@ -47,7 +47,7 @@ namespace NGIN::Renderer
         void SetGeometry(std::span<const std::array<float, 3>> worldTriangles, unsigned firstShutterVertex = ~0u,
                          unsigned firstTranslatedVertex = ~0u);
         [[nodiscard]] auto Prepare(Graphics::CommandRecorder& cmd, std::span<const Scene::Light> lights,
-                                   const LightView& view, unsigned slot, unsigned shadowBudget = 4,
+                                   const LightView& view, unsigned slot, unsigned shadowBudget = Scene::MaxLights,
                                    float shutterYOffset = 0, bool bruteForce = false,
                                    std::array<float, 3> translation = {}) -> LightBindings;
 

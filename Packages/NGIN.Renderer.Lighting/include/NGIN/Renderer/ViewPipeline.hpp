@@ -1,5 +1,6 @@
 #pragma once
 
+#include <NGIN/Scene/Light.hpp>
 #include <stdexcept>
 #include <string_view>
 
@@ -66,13 +67,13 @@ namespace NGIN::Renderer
 
     // Only the clustered path consumes the local depth atlas. A view can
     // require ray geometry even with diffuse GI disabled, e.g. glossy probes.
-    struct Pipeline
+    struct ViewPipeline
     {
         IndirectMode indirect{IndirectMode::Off};
         LocalMode local{LocalMode::Off};
         Traversal traversal{Traversal::Automatic};
         Antialias aa{Antialias::Spatial};
-        unsigned shadowResolution{1024}, shadowBudget{8};
+        unsigned shadowResolution{1024}, shadowBudget{Scene::MaxLights};
         bool softShadows{true}, traceReflections{};
 
         [[nodiscard]] constexpr auto NeedsRays() const -> bool
@@ -81,8 +82,8 @@ namespace NGIN::Renderer
         }
         [[nodiscard]] constexpr auto ShadowSlots() const -> unsigned
         {
-            if (shadowBudget > 8 || (shadowResolution != 512 && shadowResolution != 1024 && shadowResolution != 2048))
-                throw std::invalid_argument("Choose 0-8 shadow slots and a 512, 1024 or 2048 face size");
+            if (shadowBudget > Scene::MaxLights || (shadowResolution != 512 && shadowResolution != 1024 && shadowResolution != 2048))
+                throw std::invalid_argument("Choose 0-512 shadow slots and a 512, 1024 or 2048 face size");
             return local == LocalMode::Clustered ? shadowBudget : 0;
         }
     };

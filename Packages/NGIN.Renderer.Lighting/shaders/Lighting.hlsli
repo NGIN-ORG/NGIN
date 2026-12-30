@@ -40,10 +40,12 @@ uint NgCubeFace(float3 d)
 float NgShadow(float3 fromLight, float3 geometricNormal, float3 toLight, uint face, uint mode, float radius, bool volume)
 {
     if (!mode) return 1;
-    if (mode == 2) face += NgCubeFace(fromLight);
-    float4 r = NgLightRow(8 + face * 3);
-    float4 u = NgLightRow(9 + face * 3);
-    float4 f = NgLightRow(10 + face * 3);
+    // The light supplies the absolute start of its face rows. Faces follow
+    // this frame's cluster masks, so small views pay for active faces only.
+    if (mode == 2) face += NgCubeFace(fromLight) * 3;
+    float4 r = NgLightRow(face);
+    float4 u = NgLightRow(face + 1);
+    float4 f = NgLightRow(face + 2);
     const float nearPlane = .003;
     float z = dot(fromLight, f.xyz);
     if (z <= nearPlane) return 1;
@@ -59,7 +61,8 @@ float NgShadow(float3 fromLight, float3 geometricNormal, float3 toLight, uint fa
     z = max(nearPlane, dot(fromLight, f.xyz));
     float2 pixel = float2(r.w, u.w) + (.5 + (.5 / z) * float2(dot(r.xyz, fromLight), -dot(u.xyz, fromLight))) * f.w;
     // Keep every tap in its tile, including the overscan around a cube seam.
-    pixel = clamp(pixel, float2(r.w, u.w) + 1.5, float2(r.w, u.w) + (f.w - 1.501));
+    float border = radius > 0 ? 3.5 : 1.5;
+    pixel = clamp(pixel, float2(r.w, u.w) + border, float2(r.w, u.w) + (f.w - border - .001));
     float depth = nearPlane / z;
     int2 center = int2(pixel);
     if (volume)

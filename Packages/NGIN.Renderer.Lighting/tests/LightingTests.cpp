@@ -1,5 +1,5 @@
 #include "LightGrid.hpp"
-#include <NGIN/Renderer/Pipeline.hpp>
+#include <NGIN/Renderer/ViewPipeline.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -25,10 +25,10 @@ namespace
 
     void TestPipeline()
     {
-        Pipeline p;
+        ViewPipeline p;
         Check(!p.NeedsRays() && !p.ShadowSlots(), "disabled transport must be idle");
         p.local = ParseLocal("clustered");
-        Check(!p.NeedsRays() && p.ShadowSlots() == 8, "clustered lights need no ray geometry");
+        Check(!p.NeedsRays() && p.ShadowSlots() == NGIN::Scene::MaxLights, "clustered lights need no ray geometry");
         p.local = ParseLocal("traced");
         Check(p.NeedsRays() && !p.ShadowSlots(), "traced light visibility");
         p.local = ParseLocal("off");
@@ -57,8 +57,8 @@ namespace
         reject([] { (void)ParseAntialias("invalid"); });
         reject([] { (void)ParseLocal("ambient"); });
         reject([] { (void)ParseTraversal("probes"); });
-        reject([] { (void)Pipeline{.shadowResolution = 768}.ShadowSlots(); });
-        reject([] { (void)Pipeline{.shadowBudget = 9}.ShadowSlots(); });
+        reject([] { (void)ViewPipeline{.shadowResolution = 768}.ShadowSlots(); });
+        reject([] { (void)ViewPipeline{.shadowBudget = NGIN::Scene::MaxLights + 1}.ShadowSlots(); });
     }
 
     void TestSelection(unsigned count)
@@ -199,12 +199,73 @@ namespace
             catch (const std::invalid_argument&) { return; }
             throw std::runtime_error("invalid input accepted");
         };
-        reject({}, 9);
+        reject({}, NGIN::Scene::MaxLights + 1);
         reject({.shadowResolution = 768}, 2);
         reject({.up = {1, 0, 0}}, 1);
         lights.resize(NGIN::Scene::MaxLights + 1);
         for (unsigned i = 0; i < lights.size(); ++i) lights[i].id = i + 1;
         reject({}, 1);
+    }
+
+    void TestAtlas()
+    {
+        std::vector<Light> lights(NGIN::Scene::MaxLights);
+        for (unsigned i = 0; i < lights.size(); ++i)
+        {
+            lights[i].id = i + 1;
+            lights[i].shadow = true;
+        }
+        for (unsigned mode : {0u, 1u, 2u})
+        {
+            for (auto& light : lights) light.spot = mode == 1 || (mode == 2 && light.id % 2);
+            LightGrid grid;
+            for (unsigned count : {1u, 6u, 9u, 16u, 17u, 24u, 32u, 64u, 128u, 256u, 512u})
+            {
+                grid.Build(std::span(lights).first(count), {.shadowResolution = 2048}, ShadowLimit, false);
+                Check(grid.stats.shadowed == count && !grid.stats.unshadowed, "lost shadow requests");
+                Check(grid.atlasWidth * grid.atlasHeight <= AtlasPixels, "depth atlas exceeded its budget");
+                Check(grid.data.size() % Width == 0 && grid.data.size() <= Width * Height, "light table overflow");
+                Check(grid.stats.shadowResolution >= 64, "shadow face too small");
+                unsigned cursor = Masks + Cells * ((count + 63) / 64);
+                for (unsigned i = 0; i < count; ++i)
+                {
+                    Check(grid.data[Records + 4 * i + 3][1] == cursor, "bad face table address");
+                    cursor += lights[i].spot ? 3 : 18;
+                }
+                Check(cursor <= grid.data.size(), "shadow rows past table end");
+                std::vector<bool> used(MaxFaces);
+                for (unsigned i = 0; i < grid.faces.size(); ++i)
+                {
+                    const auto r = grid.faces[i].Rect();
+                    Check(r.x + r.width <= grid.atlasWidth && r.y + r.height <= grid.atlasHeight,
+                          "atlas bounds exceeded");
+                    Check(grid.faceSlots[i] < MaxFaces && !used[grid.faceSlots[i]], "cache alias");
+                    used[grid.faceSlots[i]] = true;
+                    for (unsigned j = 0; j < i; ++j)
+                    {
+                        const auto t = grid.faces[j].Rect();
+                        Check(r.x + r.width <= t.x || t.x + t.width <= r.x ||
+                              r.y + r.height <= t.y || t.y + t.height <= r.y, "tiles overlap");
+                    }
+                }
+            }
+        }
+
+        LightGrid grid;
+        auto pair = std::span(lights).first(2);
+        pair[0].position = {0, 0, -5};
+        pair[1].position = {0, 0, -20};
+        grid.Build(pair, {}, 1, false);
+        Check(grid.residentIds.front() == 1, "distant light outranked nearby light");
+        pair[1].position[2] = -4.9f;
+        grid.Build(pair, {}, 1, false);
+        Check(grid.residentIds.front() == 1, "tiny rank change evicted resident shadow");
+        pair[1].position[2] = -1;
+        grid.Build(pair, {}, 1, false);
+        Check(grid.residentIds.front() == 2, "large priority change failed to evict a shadow");
+        pair[1].enabled = false;
+        grid.Build(pair, {}, 1, false);
+        Check(grid.residentIds.front() == 1, "inactive light consumed a shadow slot");
     }
 }
 
@@ -217,6 +278,7 @@ int main()
         TestSelection(128);
         TestSelection(512);
         TestLimits();
+        TestAtlas();
         return 0;
     }
     catch (const std::exception& error)

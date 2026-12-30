@@ -2,6 +2,8 @@
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 
 #include <algorithm>
+#include <bit>
+#include <bitset>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -29,12 +31,21 @@ namespace NGIN::Renderer
             return std::move(result).value();
         }
 
-        auto Batches(std::span<const Point> vertices, unsigned first, unsigned end) -> std::vector<Detail::Bounds>
+        constexpr unsigned VerticesPerInstance = 3 * 32;
+        struct DrawFace
+        {
+            Face face;
+            unsigned firstBatch, instancesPerBatch, instances, padding{};
+        };
+        static_assert(sizeof(DrawFace) == 128);
+
+        auto Batches(std::span<const Point> vertices, unsigned first, unsigned end,
+                     unsigned size) -> std::vector<Detail::Bounds>
         {
             std::vector<Detail::Bounds> batches;
             while (first < end)
             {
-                const auto count = std::min(end - first, 3u * 384);
+                const auto count = std::min(end - first, size);
                 Point lo = vertices[first], hi = lo;
                 for (const auto& p : vertices.subspan(first, count))
                     for (unsigned k = 0; k < 3; ++k)
@@ -62,19 +73,29 @@ namespace NGIN::Renderer
         G::Texture table{}, atlas{};
         G::Buffer vertices{}, indices{};
         G::Pipeline draw{}, clear{};
-        std::array<G::Buffer, Detail::MaxFaces> faceBuffers{};
+        struct Storage
+        {
+            G::Buffer handle{};
+            std::size_t size{};
+        };
+        Storage faceBuffer, batchBuffer;
+        std::array<Storage, 3> shadowUploads{};
+        unsigned instancesPerBatch{};
         std::array<G::Buffer, 3> uploads{};
         std::vector<Detail::Bounds> fixed;
         std::array<std::vector<Detail::Bounds>, 2> moving;
         unsigned atlasWidth{}, atlasHeight{};
         bool tableReady{}, atlasReady{};
         Detail::LightGrid grid;
-        std::vector<Face> previous;
+        std::array<Face, Detail::MaxFaces> previous{};
+        std::bitset<Detail::MaxFaces> valid;
 
         explicit Impl(G::Device& device) : gpu(device) {}
         ~Impl()
         {
-            for (auto buffer : faceBuffers) Release(buffer);
+            Release(faceBuffer.handle);
+            Release(batchBuffer.handle);
+            for (auto upload : shadowUploads) Release(upload.handle);
             for (auto buffer : uploads) Release(buffer);
             Release(clear);
             Release(draw);
@@ -99,13 +120,18 @@ namespace NGIN::Renderer
                 firstShutter % 3 || firstTranslated % 3)
                 throw std::invalid_argument("Expected complete triangles in ordered local shadow ranges");
 
-            auto stationary = Batches(positions, 0, firstShutter);
-            std::array ranges{Batches(positions, firstShutter, firstTranslated),
-                              Batches(positions, firstTranslated, unsigned(positions.size()))};
+            // Bound visibility storage even for large scenes with many
+            // intersecting lights. Each of the three ranges may end early.
+            constexpr unsigned target = VerticesPerInstance * 2048;
+            const auto instances = std::max(12u, unsigned((positions.size() + target - 1) / target));
+            const auto size = instances * VerticesPerInstance;
+            auto stationary = Batches(positions, 0, firstShutter, size);
+            std::array ranges{Batches(positions, firstShutter, firstTranslated, size),
+                              Batches(positions, firstTranslated, unsigned(positions.size()), size)};
             G::Buffer points{}, sequential{}, upload{};
             if (!positions.empty())
             {
-                std::vector<unsigned> linear(positions.size());
+                std::vector<unsigned> linear(VerticesPerInstance * Detail::MaxFaces);
                 std::iota(linear.begin(), linear.end(), 0u);
                 const auto bytes = std::as_bytes(positions);
                 const auto ids = std::as_bytes(std::span(linear));
@@ -138,14 +164,16 @@ namespace NGIN::Renderer
             Release(std::exchange(indices, sequential));
             fixed = std::move(stationary);
             moving = std::move(ranges);
-            previous.clear();
+            instancesPerBatch = instances;
+            valid.reset();
         }
 
         auto Pipeline(bool reset) -> G::Pipeline
         {
             constexpr std::array layout{
                 G::BindingLayout{0, G::BindingType::ReadBuffer, sizeof(float)},
-                G::BindingLayout{1, G::BindingType::ReadBuffer, sizeof(Face)}};
+                G::BindingLayout{1, G::BindingType::ReadBuffer, sizeof(DrawFace)},
+                G::BindingLayout{2, G::BindingType::ReadBuffer, sizeof(Batch)}};
             const auto code = SC::FormatFor(gpu.Info().api);
             const auto shaders = SC::LightShaders();
             G::PipelineDesc desc{.vertex = SC::FindShader(reset ? "LocalClear.vs" : "LocalShadow.vs", code, shaders),
@@ -157,44 +185,66 @@ namespace NGIN::Renderer
             return Checked(gpu.CreatePipeline(desc));
         }
 
-        void DrawFace(G::CommandRecorder& cmd, unsigned i)
+        struct Batch
         {
-            const auto& face = grid.faces[i];
-            Checked(cmd.Bind(draw, std::array{G::Binding{vertices}, G::Binding{faceBuffers[i]}}));
-            Checked(cmd.SetIndexBuffer(indices));
-            Checked(cmd.Scissor(face.Rect()));
-            // Submit runs of intersecting batches. A mesh can span batches
-            // without turning every 384 triangles into a separate draw.
-            unsigned start = 0, count = 0;
-            const auto flush = [&] {
-                if (!count) return;
-                Checked(cmd.DrawIndexed({count, 1, start, 0, 0}));
-                ++grid.stats.draws;
-                grid.stats.triangles += count / 3;
-                count = 0;
-            };
+            unsigned start, count;
+        };
+
+        // One list of visible caster batches and one face table per update.
+        // No per-face resources, descriptor binds or copy commands.
+        std::vector<DrawFace> commands;
+        std::vector<Batch> visible;
+
+        void Append(const Face& face)
+        {
+            const auto first = unsigned(visible.size());
             const auto submit = [&](const auto& batches, Point offset) {
                 for (const auto& batch : batches)
-                {
-                    if (!batch.Visible(face, offset))
+                    if (batch.Visible(face, offset))
                     {
-                        flush();
-                        continue;
+                        visible.push_back({batch.start, batch.count});
+                        grid.stats.triangles += batch.count / 3;
                     }
-                    if (!count) start = batch.start;
-                    count += batch.count;
-                }
             };
             submit(fixed, {});
             for (unsigned j = 0; j < moving.size(); ++j)
                 if (face.motion[j].first != ~0u)
                     submit(moving[j], face.motion[j].offset);
-                else if (!moving[j].empty())
-                    flush();
-            flush();
+            if (first == visible.size()) return;
+            const unsigned last = (visible.back().count + VerticesPerInstance - 1) / VerticesPerInstance;
+            const unsigned count = (unsigned(visible.size()) - first - 1) * instancesPerBatch + last;
+            commands.push_back({face, first, instancesPerBatch, count});
         }
 
-        void Shadows(G::CommandRecorder& cmd, G::Buffer upload, float shutterY, Point translation)
+        void UploadDraws(G::CommandRecorder& cmd, unsigned slot)
+        {
+            const auto faces = std::as_bytes(std::span(commands));
+            const auto batches = std::as_bytes(std::span(visible));
+            const auto ensure = [&](Storage& storage, std::size_t required, G::Memory memory) {
+                if (storage.size >= required) return A::VertexRead;
+                const auto size = std::bit_ceil(required);
+                auto fresh = Checked(gpu.CreateBuffer({size, memory, "Local shadow work"}));
+                Release(std::exchange(storage.handle, fresh));
+                storage.size = size;
+                return A::Undefined;
+            };
+            auto& upload = shadowUploads[slot];
+            ensure(upload, faces.size() + batches.size(), G::Memory::Upload);
+            // Recording the first copy pins the whole upload allocation.
+            Checked(gpu.Write(upload.handle, 0, faces));
+            Checked(gpu.Write(upload.handle, faces.size(), batches));
+            const auto copy = [&](Storage& target, std::size_t offset, std::span<const std::byte> bytes) {
+                const auto before = ensure(target, bytes.size(), G::Memory::Device);
+                Checked(cmd.Barrier(target.handle, before, A::CopyDest));
+                Checked(cmd.CopyBuffer(upload.handle, offset, target.handle, 0, bytes.size()));
+                Checked(cmd.Barrier(target.handle, A::CopyDest, A::VertexRead));
+                grid.stats.bytes += unsigned(bytes.size());
+            };
+            copy(faceBuffer, 0, faces);
+            copy(batchBuffer, faces.size(), batches);
+        }
+
+        void Shadows(G::CommandRecorder& cmd, unsigned slot, float shutterY, Point translation)
         {
             const unsigned width = grid.atlasWidth, height = grid.atlasHeight;
             grid.stats.atlasBytes = width * height * 4;
@@ -205,11 +255,12 @@ namespace NGIN::Renderer
                 atlasWidth = width;
                 atlasHeight = height;
                 atlasReady = false;
-                previous.clear();
+                valid.reset();
             }
 
             const std::array offsets{Point{0, shutterY, 0}, translation};
             std::vector<unsigned> dirty;
+            std::bitset<Detail::MaxFaces> occupied;
             for (unsigned i = 0; i < grid.faces.size(); ++i)
             {
                 auto& face = grid.faces[i];
@@ -221,32 +272,28 @@ namespace NGIN::Renderer
                     if (std::ranges::any_of(moving[j], visible))
                         face.motion[j] = {offsets[j], moving[j].front().start};
                 }
-                if (i < previous.size() && face == previous[i]) continue;
+                const auto physical = grid.faceSlots[i];
+                occupied.set(physical);
+                if (valid[physical] && face == previous[physical]) continue;
                 dirty.push_back(i);
             }
             grid.stats.redrawn = unsigned(dirty.size());
             if (atlasReady && dirty.empty())
             {
-                previous = grid.faces;
+                valid = occupied;
                 return;
             }
 
             const bool partial = atlasReady && dirty.size() < grid.faces.size();
-            if (!dirty.empty())
-                Checked(gpu.Write(upload, grid.data.size() * sizeof(Detail::Row), std::as_bytes(std::span(grid.faces))));
-            if (!dirty.empty() && !draw.device) draw = Pipeline(false);
-            if (partial && !clear.device) clear = Pipeline(true);
-            for (const auto i : dirty)
+            visible.clear();
+            commands.clear();
+            for (const auto i : dirty) Append(grid.faces[i]);
+            if (!commands.empty())
             {
-                auto& buffer = faceBuffers[i];
-                const auto before = buffer.device ? A::VertexRead : A::Undefined;
-                if (!buffer.device)
-                    buffer = Checked(gpu.CreateBuffer({sizeof(Face), G::Memory::Device, "Local shadow face"}));
-                const auto at = grid.data.size() * sizeof(Detail::Row) + i * sizeof(Face);
-                Checked(cmd.Barrier(buffer, before, A::CopyDest));
-                Checked(cmd.CopyBuffer(upload, at, buffer, 0, sizeof(Face)));
-                Checked(cmd.Barrier(buffer, A::CopyDest, A::VertexRead));
+                if (!draw.device) draw = Pipeline(false);
+                UploadDraws(cmd, slot);
             }
+            if (partial && !clear.device) clear = Pipeline(true);
 
             Checked(cmd.Barrier(atlas, atlasReady ? A::FragmentRead : A::Undefined, A::DepthWrite));
             Checked(cmd.BeginAttachments({}, G::DepthAttachment{.target = atlas, .clearDepth = 0, .preserve = partial}));
@@ -260,10 +307,22 @@ namespace NGIN::Renderer
                     Checked(cmd.DrawIndexed({3, 1, 0, 0, 0}));
                 }
             }
-            for (const auto i : dirty) DrawFace(cmd, i);
+            if (!commands.empty())
+            {
+                Checked(cmd.Bind(draw, std::array{G::Binding{vertices}, G::Binding{faceBuffer.handle},
+                                                 G::Binding{batchBuffer.handle}}));
+                Checked(cmd.SetIndexBuffer(indices));
+                for (unsigned i = 0; i < commands.size(); ++i)
+                {
+                    Checked(cmd.Scissor(commands[i].face.Rect()));
+                    Checked(cmd.DrawIndexed({VerticesPerInstance, commands[i].instances, i * VerticesPerInstance, 0, 0}));
+                    ++grid.stats.draws;
+                }
+            }
             Checked(cmd.EndRendering());
             Checked(cmd.Barrier(atlas, A::DepthWrite, A::FragmentRead));
-            previous = grid.faces;
+            for (const auto i : dirty) previous[grid.faceSlots[i]] = grid.faces[i];
+            valid = occupied;
             atlasReady = true;
         }
 
@@ -275,7 +334,7 @@ namespace NGIN::Renderer
                 throw std::invalid_argument("Invalid lighting slot, shadow budget or caster offset");
             grid.Build(lights, view, vertices.device ? budget : 0, brute);
             constexpr auto pitch = Detail::Width * sizeof(Detail::Row);
-            constexpr auto capacity = pitch * Detail::Height + Detail::MaxFaces * sizeof(Face);
+            constexpr auto capacity = pitch * Detail::Height;
             auto& upload = uploads[slot];
             if (!upload.device) upload = Checked(gpu.CreateBuffer({capacity, G::Memory::Upload, "Lighting upload"}));
             if (!table.device)
@@ -286,13 +345,13 @@ namespace NGIN::Renderer
             if (!tableReady) grid.data.resize(Detail::Width * Detail::Height);
             const auto data = std::as_bytes(std::span(grid.data));
             Checked(gpu.Write(upload, 0, data));
-            Shadows(cmd, upload, offset, translation);
+            Shadows(cmd, slot, offset, translation);
             const G::Rect region{0, 0, Detail::Width, unsigned(data.size() / pitch)};
             Checked(cmd.Barrier(table, tableReady ? A::FragmentRead : A::Undefined, A::CopyDest));
             Checked(cmd.CopyTexture(table, upload, pitch, true, region));
             Checked(cmd.Barrier(table, A::CopyDest, A::FragmentRead));
             tableReady = true;
-            grid.stats.bytes = unsigned(data.size() + grid.stats.redrawn * sizeof(Face));
+            grid.stats.bytes += unsigned(data.size());
             return {table, atlas, grid.stats};
         }
     };

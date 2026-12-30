@@ -81,11 +81,74 @@ namespace NGIN::Renderer::Detail
             return unsigned(std::clamp(std::floor(2 * std::log2(std::max(z, .125f))) + 5.f, 0.f, 15.f));
         }
 
+        auto Cube(const Scene::Light& light) -> bool
+        {
+            return !light.spot || light.outer > 60;
+        }
+
+        auto Active(const Scene::Light& light) -> bool
+        {
+            return light.enabled && light.intensity > 0;
+        }
+
+        // Stable ID ties, plus a small retention bonus to avoid oscillation
+        // near a cutoff. Never reorder the light records used by materials.
+        auto Select(std::span<const Scene::Light> lights, const LightView& view, unsigned budget,
+                    std::vector<unsigned>& residents) -> std::vector<unsigned>
+        {
+            struct Candidate
+            {
+                unsigned index, id, previous;
+                bool active;
+                float score;
+            };
+            std::vector<Candidate> requests;
+            requests.reserve(lights.size());
+            for (unsigned i = 0; i < lights.size() && budget; ++i)
+            {
+                const auto& light = lights[i];
+                if (!light.shadow) continue;
+                const auto previous = unsigned(std::ranges::find(residents, light.id) - residents.begin());
+                const auto delta = Difference(light.position, view.eye);
+                const auto range2 = light.range * light.range;
+                const float size = range2 / (range2 + Dot(delta, delta));
+                const float front = Dot(delta, view.forward) + light.range > 0 ? 1.f : .125f;
+                const float energy = light.intensity * std::ranges::max(light.color);
+                const float retention = previous < residents.size() ? 1.2f : 1.f;
+                requests.push_back({i, light.id, previous, Active(light), size * front * energy * retention});
+            }
+            if (requests.size() > budget)
+            {
+                std::ranges::partial_sort(requests, requests.begin() + budget, [](const auto& a, const auto& b) {
+                    if (a.active != b.active) return a.active;
+                    if (a.score != b.score) return a.score > b.score;
+                    return a.id < b.id;
+                });
+                requests.resize(budget);
+            }
+            std::ranges::sort(requests, {}, &Candidate::id);
+            std::vector<unsigned> slots(requests.size(), ~0u);
+            for (const auto& request : requests)
+                if (request.previous < slots.size() && request.previous < residents.size())
+                    slots[request.previous] = request.index;
+            unsigned vacancy = 0;
+            for (const auto& request : requests)
+            {
+                if (request.previous < slots.size() && request.previous < residents.size()) continue;
+                while (slots[vacancy] != ~0u) ++vacancy;
+                slots[vacancy] = request.index;
+            }
+            residents.clear();
+            for (const auto i : slots) residents.push_back(lights[i].id);
+            return slots;
+        }
+
         // Size against all requested casters, even when a circuit is off.
         // Toggling a light must not change the resolution of the others.
         struct Layout
         {
             unsigned side, columns, rows;
+            bool packed;
         };
 
         auto Plan(std::span<const Scene::Light> lights, unsigned budget, unsigned requested) -> Layout
@@ -94,23 +157,27 @@ namespace NGIN::Renderer::Detail
                 throw std::invalid_argument("Invalid shadow resolution");
             unsigned cubes = 0, spots = 0;
             for (const auto& light : lights)
-            {
-                if (!light.shadow) continue;
-                if (!light.spot || light.outer > 60)
-                    ++cubes;
-                else
-                    ++spots;
-            }
+                if (light.shadow) ++(Cube(light) ? cubes : spots);
             cubes = std::min(cubes, budget);
-            const unsigned faces = cubes * 6 + std::min(spots, budget - cubes);
-            if (requested > TileSide && faces && faces <= 24)
+            spots = std::min(spots, budget - cubes);
+            const unsigned faces = cubes * 6 + spots, slots = cubes + spots;
+            if (!faces) return {1, 1, 1, false};
+            if (requested > TileSide && faces <= 24)
             {
                 const unsigned side = faces <= 6 ? requested : 1024;
                 // At most six 2048 tiles or twenty-four 1024 tiles.
                 const unsigned columns = std::min(faces, faces <= 6 ? 3u : faces <= 16 ? 4u : 6u);
-                return {side, columns, (faces + columns - 1) / columns};
+                return {side, columns, (faces + columns - 1) / columns, true};
             }
-            return {TileSide, 6, (budget + 1) / 2 * 2};
+            // One 3x2 footprint per slot. The footprint can accommodate a
+            // cube or a single double-width spot without moving neighbours.
+            // Spot-only scenes can pack without the unused third column.
+            const auto across = unsigned(std::ceil(std::sqrt(slots * (cubes ? 2.f / 3.f : 1.f))));
+            const auto columns = cubes ? 3 * (slots <= 16 ? 2u : across) : across;
+            const auto rows = cubes ? 2 * ((slots + columns / 3 - 1) / (columns / 3)) : (slots + across - 1) / across;
+            const unsigned maximum = cubes ? TileSide : TileSide * 2;
+            const auto side = std::min(maximum, unsigned(std::sqrt(AtlasPixels / (columns * rows))) / 8 * 8);
+            return {side, columns, rows, !cubes};
         }
 
         void AddFaces(std::vector<Face>& faces, const Scene::Light& light, Point direction, unsigned slot,
@@ -118,10 +185,10 @@ namespace NGIN::Renderer::Detail
         {
             constexpr std::array<Point, 6> axes{{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0},
                                                  {0, 0, 1}, {0, 0, -1}}};
-            const bool packed = layout.side > TileSide;
+            const bool packed = layout.packed;
             const float guard = 1 - 8.f / layout.side;
             const float scale = cube ? guard : guard / std::max(.01f, std::tan(light.outer * Radians));
-            const float side = cube || packed ? layout.side : 2 * TileSide;
+            const float side = cube || packed ? layout.side : 2 * layout.side;
             const float width = float(layout.columns * layout.side);
             const float height = float(layout.rows * layout.side);
             for (unsigned i = 0; i < (cube ? 6u : 1u); ++i)
@@ -130,9 +197,8 @@ namespace NGIN::Renderer::Detail
                 const auto axis = std::abs(f[1]) < .99f ? Point{0, 1, 0} : Point{0, 0, 1};
                 const auto right = Unit(Cross(axis, f));
                 const auto up = Cross(f, right);
-                const auto index = unsigned(faces.size());
-                const auto x = packed ? index % layout.columns : slot % 2 * 3 + i % 3;
-                const auto y = packed ? index / layout.columns : slot / 2 * 2 + i / 3;
+                const auto x = packed ? (slot + i) % layout.columns : slot % (layout.columns / 3) * 3 + i % 3;
+                const auto y = packed ? (slot + i) / layout.columns : slot / (layout.columns / 3) * 2 + i / 3;
                 const float left = float(x * layout.side), top = float(y * layout.side);
                 const Row projection{(2 * left + side) / width - 1, 1 - (2 * top + side) / height,
                                      side / width, side / height};
@@ -172,15 +238,25 @@ namespace NGIN::Renderer::Detail
     {
         if (shadowBudget > ShadowLimit || !Valid(view) || !Scene::ValidLights(lights))
             throw std::invalid_argument("Invalid clustered lighting inputs");
-        const auto active = [](const Scene::Light& light) { return light.enabled && light.intensity > 0; };
         stats = {};
         faces.clear();
-        const auto count = unsigned(std::ranges::count_if(lights, active));
+        faceSlots.clear();
+        const auto count = unsigned(std::ranges::count_if(lights, Active));
         const auto groups = (count + 63) / 64;
         const auto layout = Plan(lights, shadowBudget, view.shadowResolution);
         atlasWidth = layout.columns * layout.side;
         atlasHeight = layout.rows * layout.side;
-        data.assign(Masks + Cells * groups, Row{});
+        const auto slots = Select(lights, view, shadowBudget, residentIds);
+        std::array<unsigned, Scene::MaxLights> allocation;
+        allocation.fill(~0u);
+        unsigned cursor = 0;
+        for (unsigned i = 0; i < slots.size(); ++i)
+        {
+            allocation[slots[i]] = layout.packed ? cursor : i;
+            cursor += Cube(lights[slots[i]]) ? 6 : 1;
+        }
+        const unsigned faceBase = Masks + Cells * groups;
+        data.assign(faceBase, Row{});
         data[0] = Pack(view.eye, float(count));
         data[1] = Pack(view.forward, float(groups));
         data[2] = Pack(view.right, 1 / (view.tanHalfFov * view.aspect));
@@ -190,9 +266,10 @@ namespace NGIN::Renderer::Detail
         const Planes<TilesY> vertical(view.up, view.forward, view.tanHalfFov);
         const auto depthScale = std::sqrt(Dot(view.forward, view.forward));
         std::array<unsigned short, Cells> occupancy{};
-        for (const auto& light : lights)
+        for (unsigned iLight = 0; iLight < lights.size(); ++iLight)
         {
-            if (!active(light)) continue;
+            const auto& light = lights[iLight];
+            if (!Active(light)) continue;
             const auto index = stats.lights++;
             const auto start = Records + 4 * index;
             const auto direction = light.spot ? Unit(light.direction) : Point{0, -1, 0};
@@ -202,13 +279,16 @@ namespace NGIN::Renderer::Detail
             data[start + 2] = Pack(direction, cosine);
             data[start + 3] = {std::cos(light.inner * Radians), 0, 0, 0};
 
-            if (light.shadow && stats.shadowed < shadowBudget)
+            if (const auto slot = allocation[iLight]; slot != ~0u)
             {
-                const bool cube = !light.spot || light.outer > 60;
-                data[start + 3][1] = float(faces.size());
+                const bool cube = Cube(light);
+                ++stats.shadowed;
+                data[start + 3][1] = float(faceBase + 3 * faces.size());
                 data[start + 3][2] = cube ? 2.f : 1.f;
                 data[start + 3][3] = view.contactHardening ? light.radius : 0;
-                AddFaces(faces, light, direction, stats.shadowed++, cube, layout);
+                AddFaces(faces, light, direction, slot, cube, layout);
+                for (unsigned j = 0; j < (cube ? 6u : 1u); ++j)
+                    faceSlots.push_back((layout.packed ? slot : 6 * slot) + j);
             }
             else if (light.shadow)
                 ++stats.unshadowed;
@@ -240,11 +320,12 @@ namespace NGIN::Renderer::Detail
             atlasWidth = atlasHeight = 1;
         else
             stats.shadowResolution = layout.side;
+        data.resize((faceBase + 3 * stats.faces + Width - 1) / Width * Width);
         for (unsigned i = 0; i < stats.faces; ++i)
         {
-            data[8 + 3 * i] = faces[i].right;
-            data[9 + 3 * i] = faces[i].up;
-            data[10 + 3 * i] = faces[i].forward;
+            data[faceBase + 3 * i] = faces[i].right;
+            data[faceBase + 3 * i + 1] = faces[i].up;
+            data[faceBase + 3 * i + 2] = faces[i].forward;
         }
     }
 }
