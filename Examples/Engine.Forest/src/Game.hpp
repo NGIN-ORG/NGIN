@@ -23,6 +23,9 @@ namespace Forest
         auto Extract(unsigned width, unsigned height) -> Frame;
         auto Camera(unsigned width, unsigned height, double tick) -> Frame;
         auto FirstCameraCut() const -> std::optional<Vec3>;
+        auto Eye() const -> Vec3 { return m_eye; }
+        auto Forward() const -> Vec3;
+        auto TanHalfFov() const -> float { return m_zoom; }
         auto World() const -> const Grove & { return m_world; }
         auto Landmarks() const -> const Route* { return m_route; }
         auto Voxel() const -> bool { return m_voxel; }
@@ -46,7 +49,6 @@ namespace Forest
         NGIN::Containers::Vector<Sprite> m_sprites;
         NGIN::Containers::Vector<Glyph> m_glyphs;
 
-        auto Forward() const -> Vec3;
         auto Floor(float x, float z) const -> float;
         void Restart();
         void Overlay(unsigned width, unsigned height);

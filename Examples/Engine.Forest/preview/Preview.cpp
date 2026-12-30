@@ -1,15 +1,49 @@
 #include <NGIN/Editor/Preview.hpp>
+#include "../src/Ambience.hpp"
+#include "../src/Game.hpp"
 #include "../src/Mesh.hpp"
 #include "../src/Renderer.hpp"
 #include "../src/Selection.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <memory>
+#include <string>
 
 namespace
 {
     namespace G = NGIN::Graphics;
     using namespace Forest;
     using NGIN::Editor::PreviewFrame;
+    using NGIN::Editor::PreviewStep;
+
+    struct Session
+    {
+        Route route;
+        Game game;
+        Ambience ambience;
+        bool muted{}, listen{}, reload{};
+        std::string status;
+
+        explicit Session(const PreviewStep& call)
+            : route(call.snapshot, call.document->landscape), game(false, &route), ambience(route) {}
+
+        void Step(PreviewStep& call)
+        {
+            reload |= game.Update(call.input, call.elapsed);
+            if (call.input.Pressed(P::Key::M)) muted = !muted;
+            // Headless verification and scripted input have no client extent.
+            listen = !muted && call.input.focused && call.input.width && call.input.height &&
+                     !game.Paused() && !game.Voxel() && !call.paused;
+            if (!listen) ambience.Silence();
+            const auto eye = game.Eye(), forward = game.Forward();
+            call.eye = {eye.x, eye.y, eye.z};
+            call.forward = {forward.x, forward.y, forward.z};
+            call.fov = 2.f * std::atan(game.TanHalfFov());
+            status = "Briar   Amber " + std::to_string(game.Collected()) + "/5   Tab guide   M sound";
+            call.status = status.c_str();
+        }
+    };
 
     struct Preview
     {
@@ -20,6 +54,26 @@ namespace
         NGIN::Scene::Landscape landscape;
         Lanterns lights{};
         NGIN::Memory::Scoped<Grove> grove;
+        std::unique_ptr<Session> play;
+
+        void Play(PreviewStep& call)
+        {
+            if (call.begin)
+            {
+                if (!call.document) throw std::runtime_error("Missing Briar play document");
+                play = std::make_unique<Session>(call);
+            }
+            if (!play) throw std::runtime_error("Missing Briar player");
+            play->Step(call);
+        }
+
+        void Stop() noexcept
+        {
+            // Voxel edits belong to the game. Reload the authored forest if
+            // the game switched away from the editor's landmark mesh.
+            if (play && (play->game.Voxel() || play->reload)) grove.Reset();
+            play.reset();
+        }
 
         Preview(G::Device& device, G::Format output) : renderer(device, 2048), gpu(device), format(output) {}
 
@@ -62,6 +116,17 @@ namespace
             Frame frame{Vector(source.eye), Vector(source.forward), float(source.seconds),
                         1.f, source.landscape.wind, float(source.tanHalfFov), true, {}, {}, {}};
             frame.lamps = lights;
+            if (source.playing && play)
+            {
+                auto& game = play->game;
+                if (play->reload)
+                {
+                    renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()), !game.Voxel());
+                    play->reload = false;
+                }
+                frame = game.Extract(source.viewWidth, source.viewHeight);
+                if (play->listen) play->ambience.Listen(frame);
+            }
             frame.debug = unsigned(source.view);
             const bool timed = source.diagnostics && gpu.Info().gpuTimestamps && bool(gpu.SetGpuTiming(true));
             struct TimingScope
@@ -128,6 +193,16 @@ namespace
         catch (...) { return false; }
     }
 
+    auto Play(void* context, PreviewStep& call) noexcept -> const char*
+    {
+        return Guard([&] { static_cast<Preview*>(context)->Play(call); });
+    }
+
+    void Stop(void* context) noexcept
+    {
+        static_cast<Preview*>(context)->Stop();
+    }
+
     void Destroy(void* context) noexcept
     {
         auto* preview = static_cast<Preview*>(context);
@@ -144,6 +219,8 @@ extern "C" __attribute__((visibility("default")))
 const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
 {
     using Provider = NGIN::Editor::PreviewProvider;
-    static constexpr Provider provider{Provider::Version, Create, Draw, Destroy, Forest::Height, Pick};
+    static constexpr Provider provider{
+        .version = Provider::Version, .create = Create, .draw = Draw, .destroy = Destroy,
+        .groundHeight = Forest::Height, .pick = Pick, .play = Play, .stop = Stop};
     return &provider;
 }
