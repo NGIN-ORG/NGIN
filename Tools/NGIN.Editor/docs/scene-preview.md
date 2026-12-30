@@ -17,7 +17,7 @@ linear 16 × 16 swatch of Rob Tuytel's Metal Plate scan, averaged from the
 2048 × 2048 base color. Select an object in the lit view to edit its transform. **F8** or
 `-Lightweight` shows the cooked fallback and grid. Press **F5** for the
 player, **O** for the shutter, **Tab** to select a lamp, **Space** to
-toggle it and **1�5** to switch circuits. **B** and **M** toggle blackout
+toggle it and **1** through **5** to switch circuits. **B** and **M** toggle blackout
 and emergency power. Stop to discard these play-only changes. Use
 `-Scene Bench` for the welding bench or `-Scene Bleed` for the color lab.
 
