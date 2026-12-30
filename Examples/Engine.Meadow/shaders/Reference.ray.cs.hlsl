@@ -22,15 +22,16 @@ void main(uint2 pixel : SV_DispatchThreadID)
     uint seed=MixBits(pixel.x+pixel.y*Extent().x);
     float phase=6.283185*Random01(seed);
     float offset=Random01(seed);
+    uint scramble=seed;
     float3 sum=0;
     [loop] for(uint i=0;i<128;i++)
     {
         float3 d=Direction(s.shading,sqrt((i+offset)/128),phase+2.399963*i);
-        bool back=s.crown && (i%4)==0;
+        bool back=s.crown && ThroughLeaf(i+scramble,settings[0].cascade[7].w);
         float3 light=0;
         if(!s.stone || dot(d,s.n)>0)
             light=Incident(back?s.pos-s.n*OriginBias(s):pos,back?-d:d,seed);
-        sum+=back?light*float3(.82,1,.49):light;
+        sum+=back?light*LeafTint:light;
     }
     float share=IndirectShare(normalMap.Load(int3(pixel,0)).w);
     float3 direct=(settings[0].tuning.w&64u)?0:LocalLight(pos,s.shading);

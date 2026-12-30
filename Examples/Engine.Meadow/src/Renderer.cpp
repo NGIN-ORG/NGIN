@@ -1239,6 +1239,8 @@ namespace Meadow
             throw std::invalid_argument("Expected probe density 1, or 2 for an indoor field");
         if (settings.probeRays < 16 || settings.probeRays > 512)
             throw std::invalid_argument("Expected 16 to 512 rays per irradiance probe");
+        if (!(settings.leafTransmission >= 0 && settings.leafTransmission <= 1))
+            throw std::invalid_argument("Expected leaf transmission from 0 to 1");
         if (settings.indirect == IndirectMode::Hybrid &&
             ((r.tiles && !r.tiles->settings.chapel) || settings.view == LightingView::Reference || settings.repair ||
              !(settings.hybridDetail >= 0 && settings.hybridDetail <= 1)))
@@ -1261,6 +1263,7 @@ namespace Meadow
         if (r.tiles &&
             (settings.view != r.lighting.view || settings.indirect != r.lighting.indirect ||
              settings.probeDensity != r.lighting.probeDensity || settings.hybridDetail != r.lighting.hybridDetail ||
+             settings.leafTransmission != r.lighting.leafTransmission ||
              settings.probeLevels != r.lighting.probeLevels || settings.probeScroll != r.lighting.probeScroll ||
              settings.probeRelocate != r.lighting.probeRelocate || settings.probeClassify != r.lighting.probeClassify ||
              settings.probeDirectional != r.lighting.probeDirectional || settings.probeRefine != r.lighting.probeRefine ||

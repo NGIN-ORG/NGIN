@@ -11,7 +11,8 @@ float4 main(uint id : SV_VertexID,out nointerpolation float4 info : TEXCOORD0,
             out nointerpolation float4 roomOrigin : TEXCOORD9,
             out nointerpolation float4 roomStep : TEXCOORD10,
             out nointerpolation float4 outerOrigin : TEXCOORD11,
-            out nointerpolation float4 probeCounts : TEXCOORD12) : SV_Position
+            out nointerpolation float4 probeCounts : TEXCOORD12,
+            out nointerpolation float leafTransmission : TEXCOORD13) : SV_Position
 #else
             out nointerpolation float4 displacement : TEXCOORD9,
             out nointerpolation float4 oldF : TEXCOORD10,
@@ -39,6 +40,7 @@ float4 main(uint id : SV_VertexID,out nointerpolation float4 info : TEXCOORD0,
     roomStep=settings[0].roomStep;
     outerOrigin=settings[0].outerOrigin;
     probeCounts=settings[0].probeCounts;
+    leafTransmission=settings[0].cascade[7].w;
     // Use the same jitter correction as ReadSurface for terrain receivers.
     roomOrigin.w=settings[0].jitter.x;
     roomStep.w=settings[0].jitter.y;

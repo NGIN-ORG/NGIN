@@ -67,6 +67,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
             nointerpolation float4 roomStep : TEXCOORD10,
             nointerpolation float4 outerOrigin : TEXCOORD11,
             nointerpolation float4 probeCounts : TEXCOORD12
+            ,nointerpolation float leafTransmission : TEXCOORD13
 #endif
 #ifdef ROOM_HISTORY
             ,nointerpolation float4 displacement : TEXCOORD9,
@@ -204,7 +205,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
         if(IsCrown(normal.w))
         {
             float3 back=ProbeIrradiance(irradiance,p,-shading,m.origin,m.spacing,m.count-1,m.column,true,0);
-            light=lerp(light,back*float3(.82,1,.49),.25);
+            light=lerp(light,back*LeafTint,leafTransmission);
         }
     }
 #else

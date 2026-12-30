@@ -15,7 +15,7 @@ struct Settings
     uint4 tuning;       // adaptive rays, history limit, variance filter, flags (1 guiding, 2 detail, 4 reset, 8 interleave, 16 quarter, 32 local, 64 skip traced direct)
     float4 displacement, oldForward, oldRight, oldUp;
     float4 roomOrigin, roomStep, outerOrigin, probeCounts; // W of origin/step holds hybrid detail/probe rays
-    float4 cascade[8]; // Per-view provider settings, [7].xy hold geometry invalidation and diagnostic ID
+    float4 cascade[8]; // [7] holds geometry invalidation, diagnostic ID, field age and leaf transmission
 };
 struct Patch
 {

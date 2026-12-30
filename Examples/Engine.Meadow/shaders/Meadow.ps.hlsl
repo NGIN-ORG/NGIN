@@ -97,6 +97,11 @@ float4 main(Pixel p) : SV_Target0
 
     uint model = uint(p.surface.x);
     bool leaf = model == 102 || model == 104 || model == 118;
+#ifdef WORLD_TILE
+    bool crown = leaf || model == 114;
+#else
+    const bool crown = false;
+#endif
     bool grass = model == 106 || model == 107;
     bool foliage = leaf || grass || model == 114;
     bool wood = model == 101 || model == 103 || model == 111 || model==119;
@@ -128,8 +133,11 @@ float4 main(Pixel p) : SV_Target0
     normal = normalize(normal);
     // At a crest the smooth normal can face away within a visible triangle.
     // Keep terrain and stone normals outward for both lighting and shadow bias.
-    if ((!ground || fallback) && dot(eye, normal) < 0) normal = -normal;
+    // Crown normals describe a volume. Turning them toward the camera
+    // swaps the sky and ground hemispheres and changes the patch key.
+    if (!crown && (!ground || fallback) && dot(eye, normal) < 0) normal = -normal;
     float3 surfaceNormal = normal;
+    float underside = crown ? smoothstep(-.4,.4,-dot(surfaceNormal,eye)) : 0;
 #ifndef WORLD_TILE
     bump.xy *= p.surface.z;
 #endif
@@ -252,14 +260,16 @@ float4 main(Pixel p) : SV_Target0
     float vis = visibility * cloud;
     float facing = dot(normal, Sun);
     float viewSun = dot(eye, Sun);
-    float3 hemi = lerp(AmbientSky()*float3(.39,.33,.16), AmbientSky(), saturate(0.5 + 0.5 * normal.y));
+    // Blend the response of the two faces, never the opposing normals.
+    float skyFacing = normal.y * (1 - 2*underside);
+    float3 hemi = lerp(AmbientSky()*float3(.39,.33,.16), AmbientSky(), saturate(0.5 + 0.5 * skyFacing));
     hemi *= ao * lerp(0.70, 1, vis);
 #ifdef WORLD_TILE
     // Approximate light returned by vegetation below the crown. Tie the
     // fill to incoming sky radiance so a change of exposure or sun power
     // affects both sides of a branch together.
     if (leaf || wood || model==120)
-        hemi+=ao*AmbientSky()*float3(.24,.23,.09)*(1-.66*vis)*saturate(.91-.48*normal.y);
+        hemi+=ao*AmbientSky()*float3(.24,.23,.09)*(1-.66*vis)*saturate(.91-.48*skyFacing);
 #endif
     if (model >= 109 && model <= 113)
         hemi += AmbientSky() * .28 * lerp(1,0.42,vis);
@@ -270,6 +280,8 @@ float4 main(Pixel p) : SV_Target0
         // Thin leaf blades transmit a green-yellow lobe in backlight.
         float forward = pow(saturate(-viewSun), 4);
         float through = saturate(0.25 - 0.75 * facing);
+        diffuse = lerp(diffuse,saturate(-facing),underside);
+        through = lerp(through,saturate(0.25 + 0.75 * facing),underside);
         transmission = through * (0.43 + 0.48 * forward) * float3(0.98, 1, 0.57);
 #ifdef WORLD_TILE
         if (model==118)
@@ -299,11 +311,12 @@ float4 main(Pixel p) : SV_Target0
     // Shade the inside of a crown even beyond the tracing range. Preserve
     // the sky-facing fringe and the sunlit bark at the edge of a clearing.
     if(leaf || wood || model==114)
-        hemi*=lerp(.63,1,saturate(.58*vis+.42*saturate(normal.y)));
+        hemi*=lerp(.63,1,saturate(.58*vis+.42*saturate(skyFacing)));
 #endif
     float3 direct = vis * SunlightColor();
     float3 halfVector = normalize(Sun + eye + float3(0,0.0001,0));
-    float noH = saturate(dot(normal,halfVector));
+    float nh = dot(normal,halfVector);
+    float noH = saturate(crown ? abs(nh) : nh);
     rough = clamp(rough,0.26,1);
     float wet=skyView.weather.z * lerp(.35,1,saturate(normal.y)) * saturate(1.3-Noise(local.xz*.87));
     if (model==114) wet=0;
@@ -315,7 +328,10 @@ float4 main(Pixel p) : SV_Target0
     float metal = emissionMetal.a;
     float3 fresnel = lerp(0.035,base,metal);
     fresnel += (1 - fresnel) * pow(1 - saturate(dot(eye,halfVector)), 5);
-    float3 specular = fresnel * distribution * saturate(facing) * (foliage ? 0.18 : 0.30);
+    float specularSun = saturate(facing);
+    if(crown)
+        specularSun = nh<0 ? underside*saturate(-facing) : (1-underside)*specularSun;
+    float3 specular = fresnel * distribution * specularSun * (foliage ? 0.18 : 0.30);
     // The projected crown describes a volume, not a planar glossy surface.
     if (model==114) specular=0;
     if (model==401)
@@ -333,11 +349,13 @@ float4 main(Pixel p) : SV_Target0
     receiverPlane=dot(plane,plane)>1e-22 ? normalize(plane) : surfaceNormal;
     if(dot(receiverPlane,eye)<0) receiverPlane=-receiverPlane;
 #endif
-    float weight=Receiver(normal,base*(1-metal)*ao,distance,foliage);
+    // Material detail stays in the forward pass. Use the unperturbed
+    // crown normal for patch identity, probe lookup and the reference.
+    float weight=Receiver(crown ? surfaceNormal : normal,base*(1-metal)*ao,distance,foliage);
 #ifdef WORLD_TILE
     // Retain broad sky and ground fill at every distance. The traced
     // component replaces only the remaining fraction in the near field.
-    if(leaf || model==114) receiverNormal.w=CrownReceiver;
+    if(crown) receiverNormal.w=CrownReceiver;
     if(wood) receiverNormal.w=BarkReceiver;
     // Keep the full receiver weight for local lamps and contact shadows.
     if(!(uint(p.surface.z)&1u)) weight*=IndirectShare(receiverNormal.w);

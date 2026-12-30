@@ -65,6 +65,7 @@ $game = '.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe'
 | `--shadow-size 512`, `1024`, `2048` | Local map request. Use `--shadow-budget 0..8` and `--fixed-shadows` to control the shared atlas. The sun uses its own settings below. |
 | `--traversal auto`, `hardware`, `compute` | Ray traversal, also accepted as `--tracer`. |
 | `--aa off`, `spatial`, `quality`, `ssaa` | Native, shared edge filter, 150% and 200% internal resolution. Existing Meadow modes remain available. |
+| `--leaf-transmission 0..1` | Fraction of indirect light sampled from the back of a tree crown. Surface cache, reference and irradiance probes share a default of 0.5. Zero uses the authored side only. One uses only the tinted reverse side. The setting preserves the ray budget and leaves direct sunlight, grass and bark alone. |
 
 With indirect and traced local light both disabled the forward path uses
 its sky fill without a ray scene. For a strict direct control use
@@ -280,9 +281,11 @@ held fixed. This preserves sampling variation, jitter and history.
 Use `--advance 0.4` to animate 0.4 seconds of wind over the sequence.
 `--sequence-path reverse` turns the motion back at the midpoint and
 `--sequence-path cut` applies it all at once there. The default is linear.
-`--switch-door` toggles both chapel doors at the midpoint. The
-optional `--slide` specifies total lateral travel in metres, from −10 to
-10. Use `--turn` for camera yaw and `--sun-sweep` for sun azimuth. Both
+`--switch-door` toggles both chapel doors at the midpoint.
+Use `--slide` for lateral travel and `--rise` for vertical travel, each
+from −10 to 10 metres. A negative rise moves the camera down. Both
+offsets follow the same sequence path and can be combined.
+Use `--turn` for camera yaw and `--sun-sweep` for sun azimuth. Both
 take a total change from −360 to 360 degrees. `--switch-emission` toggles
 the Sponza globes in `emission` or `shadows`, or the chapel's lanterns halfway through.
 Output is a stream of 2–600 concatenated P6 images. A 64-frame
@@ -294,6 +297,7 @@ separately from `--film`, `--verify`, `--cold` and the still-only reference.
 & $game --d3d12 --demo sponza --at -10 3.9 1.53 80 -2 --width 640 --height 360 --sequence 64 --slide 0.6 --capture build/aisle.ppm
 & $game --d3d12 --demo sponza --shot emission --width 640 --height 360 --sequence 64 --switch-emission --capture build/lights.ppm
 & $game --d3d12 --world reach --shot trail --gi surface --width 640 --height 360 --sequence 64 --turn 12 --capture build/canopy.ppm
+& $game --d3d12 --world reach --at -72 87 2.75 -24 6 --gi indirect --indirect surface --width 1024 --height 640 --sequence 81 --rise 4.4 --sequence-path reverse --capture build/crown.ppm
 ```
 
 See the [original stability tests](../../docs/journal/m86-stability.md)

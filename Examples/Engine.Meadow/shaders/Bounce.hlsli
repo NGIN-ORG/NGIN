@@ -331,11 +331,11 @@ void main(uint id : SV_DispatchThreadID)
         float density=hemisphere*pdf;
         if(cone.w>0 && (i==hemisphere || dot(d,cone.xyz)>=1-cone.w))
             density+=rcp(cone.w);
-        // Fold a quarter of the primary samples through the leaf. Keep
+        // Fold part of the primary sequence through the leaf. Keep
         // the fit in receiver coordinates and preserve the path budget.
-        bool back=s.crown && ((i+frame+scramble)&3u)==0;
+        bool back=s.crown && ThroughLeaf(i+frame+scramble,settings[0].cascade[7].w);
         float3 light=Incident(back?s.pos-s.n*OriginBias(s):p,back?-d:d,seed);
-        if(back) light*=float3(.82,1,.49);
+        if(back) light*=LeafTint;
         // Anchor the linear directional fit to 2*cos(theta) at the sampled
         // normal. Reusing the fit for adjacent normals remains approximate.
         float4 basis=float4(guide?z:.5,d)/density;

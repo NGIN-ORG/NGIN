@@ -42,6 +42,7 @@ namespace Meadow
         NGIN::Renderer::IndirectMode indirect{NGIN::Renderer::IndirectMode::SurfaceCache};
         unsigned probeRays{64}, probeDensity{1};
         float hybridDetail{.80f};
+        float leafTransmission{.5f}; // Fraction of crown irradiance from the opposite hemisphere.
         unsigned giDiagnostic{};
         unsigned splitRays{8};
         bool splitMerge{true}, splitContact{};

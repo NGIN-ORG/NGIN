@@ -499,6 +499,7 @@ namespace
                          config.rays == prior.rays && config.AdaptivePaths(hardware) == prior.AdaptivePaths(hardware) &&
                          config.history == prior.history && config.adaptiveFilter == prior.adaptiveFilter &&
                          config.guiding == prior.guiding && config.adaptiveDetail == prior.adaptiveDetail &&
+                         (!patches || config.leafTransmission == prior.leafTransmission) &&
                          config.bounces == prior.bounces && config.lights == prior.lights && config.view == prior.view;
             for (unsigned i = 0; i < 3; i++)
                 valid &= std::abs(camera.eye[i] - previous.eye[i]) < 6 &&
@@ -567,7 +568,7 @@ namespace
                 {displacement, oldCamera.forward, oldCamera.right, oldCamera.up}, field};
             if (probes)
                 fieldAge = refresh ? 0u : std::min(fieldAge + 1, 96u);
-            data.cascade[7] = {float(regionChanged), float(config.giDiagnostic), float(fieldAge), 0};
+            data.cascade[7] = {float(regionChanged), float(config.giDiagnostic), float(fieldAge), config.leafTransmission};
             if (ddgi)
                 ddgi->Prepare(camera, config, data, lightingChanged, still);
             if (splitRC)

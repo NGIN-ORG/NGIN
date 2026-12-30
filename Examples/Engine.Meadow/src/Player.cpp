@@ -72,7 +72,7 @@ namespace Meadow
             std::string_view shot, probeRoom;
             unsigned width{1600}, height{900}, frames{}, benchmark{}, shadow{2048}, filmRate{};
             unsigned sequence{};
-            float slide{}, turn{}, sunSweep{};
+            float slide{}, rise{}, turn{}, sunSweep{};
             bool switchEmission{}, switchDoor{};
             std::string_view sequencePath{"linear"};
             float advance{};
@@ -360,6 +360,8 @@ namespace Meadow
                     o.lighting.adaptiveDetail = choice("adaptive", "fixed");
                 else if (flag == "--guiding")
                     o.lighting.guiding = choice("on", "off");
+                else if (flag == "--leaf-transmission")
+                    o.lighting.leafTransmission = Number(next(), 0.f, 1.f);
                 else if (flag == "--gi-repair")
                     o.lighting.repair = choice("on", "off");
                 else if (flag == "--local-sampling")
@@ -445,6 +447,8 @@ namespace Meadow
                     o.stream.reactive = false;
                 else if (flag == "--slide")
                     o.slide = Number(next(), -10.f, 10.f);
+                else if (flag == "--rise")
+                    o.rise = Number(next(), -10.f, 10.f);
                 else if (flag == "--turn")
                     o.turn = Number(next(), -360.f, 360.f);
                 else if (flag == "--sun-sweep")
@@ -863,7 +867,7 @@ namespace Meadow
                 (!o.world || !o.stream.temporal || o.stream.authored || !o.weather.quality || o.overlay ||
                  (!o.capture.empty() && !o.sequence && !o.filmRate) || o.verify))
                 throw std::runtime_error("History inspection requires a live landscape, film or sequence with temporal enabled");
-            if (((o.slide || o.turn || o.sunSweep || o.switchEmission || o.switchDoor || o.advance ||
+            if (((o.slide || o.rise || o.turn || o.sunSweep || o.switchEmission || o.switchDoor || o.advance ||
                   o.sequencePath != "linear") && !o.sequence) ||
                 (o.sequence && (o.capture.empty() || o.filmRate || o.verify || o.replay || o.stream.cold ||
                                 !(o.world || o.sponza) || o.lighting.view == LightingView::Reference)))
@@ -1045,6 +1049,7 @@ namespace Meadow
                         }
                         const auto shift = o.slide * t;
                         frame.eye[0] += shift * std::cos(yaw);
+                        frame.eye[1] += o.rise * t;
                         frame.eye[2] += shift * std::sin(yaw);
                         if (o.turn)
                         {
