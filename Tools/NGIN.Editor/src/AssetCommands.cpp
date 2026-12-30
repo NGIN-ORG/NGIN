@@ -274,11 +274,7 @@ namespace NGIN::Editor
              .run=[](Controller& app, const Arguments& args) {
                  const auto id = Target(app,args);
                  auto r = app.Scene().recipes.Get(id);
-                 const auto name = std::string(Arg(args,"field"));
-                 if (name == "all") { r.values.clear(); r.shading.reset(); r.graph = {}; r.maps.clear(); }
-                 else if (name == "template") r.shading.reset();
-                 else if (name == "graph") r.graph = {};
-                 else if (!r.values.erase(name) && !r.maps.erase(name)) throw Error("No such parameter override");
+                 Assets::Authoring::ResetMaterial(r, Arg(args,"field"));
                  app.EditAsset(id,std::move(r));
                  return MaterialState(app,args);
              }});

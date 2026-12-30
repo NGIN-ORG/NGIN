@@ -17,7 +17,7 @@ if(CMAKE_CROSSCOMPILING OR
    (NOT PROJECT_IS_TOP_LEVEL AND (NOT TARGET NGIN::Base::IO OR NOT TARGET NGIN::Base::Serialization)))
     return()
 endif()
-add_library(NGIN.Assets.Cooking STATIC EXCLUDE_FROM_ALL src/Cook.cpp)
+add_library(NGIN.Assets.Cooking STATIC EXCLUDE_FROM_ALL src/Cook.cpp src/Recipes.cpp src/SurfaceGraph.cpp)
 add_library(NGIN::Assets::Cooking ALIAS NGIN.Assets.Cooking)
 target_link_libraries(NGIN.Assets.Cooking PUBLIC NGIN::Assets NGIN::Base::IO PRIVATE NGIN::Base::Serialization)
 add_executable(ngin_asset_cooker src/CookCommand.cpp)

@@ -1,4 +1,4 @@
-#include "AssetRecipes.hpp"
+#include <NGIN/Assets/Recipes.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <set>
 #include <stdexcept>
 
-namespace NGIN::Editor
+namespace NGIN::Assets::Authoring
 {
     namespace
     {

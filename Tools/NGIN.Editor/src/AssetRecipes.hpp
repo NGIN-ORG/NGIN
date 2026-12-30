@@ -1,57 +1,35 @@
 #pragma once
 
 #include "Commands.hpp"
-#include <NGIN/Assets/Collision.hpp>
-#include <NGIN/Assets/Cook.hpp>
+#include <NGIN/Assets/Recipes.hpp>
 #include <deque>
 #include <filesystem>
-#include <map>
-#include <optional>
 
 namespace NGIN::Editor
 {
-    // Recipe graphs are folded before the ordinary NGAP cook. Graph nodes,
-    // undo history and the inspector's active selection never enter the pack.
-    struct SurfaceValue
-    {
-        std::array<F32, 3> data{};
-        bool rgb{};
-        explicit SurfaceValue(F32 n = 0) : data{n, n, n} {}
-        explicit SurfaceValue(std::array<F32, 3> color) : data(color), rgb(true) {}
-    };
-
-    using Values = std::map<std::string, SurfaceValue, std::less<>>;
-    struct SurfaceNode
-    {
-        std::string id, op;
-        SurfaceValue value;
-        std::vector<std::string> inputs;
-    };
-    struct SurfaceGraph
-    {
-        std::vector<SurfaceNode> nodes;
-        std::map<std::string, std::string> outputs;
-    };
-
-    struct ProxyRecipe
-    {
-        Assets::CollisionKind kind{Assets::CollisionKind::Box};
-        bool moving{}, trigger{};
-        UInt32 layer{1}, maxHulls{16}, maxVertices{64};
-        std::vector<Assets::CollisionShape> parts;
-        [[nodiscard]] auto Options() const -> Assets::CollisionOptions;
-    };
-
-    struct AssetRecipe
-    {
-        Values values;
-        std::map<std::string, UInt64> maps;
-        std::optional<Assets::MaterialTemplate> shading;
-        SurfaceGraph graph;
-        std::array<F32, 3> pivot{};
-        std::optional<ProxyRecipe> proxy;
-        [[nodiscard]] auto SurfaceChanged() const -> bool;
-    };
+    using Assets::Authoring::AssetRecipe;
+    using Assets::Authoring::BakedAssets;
+    using Assets::Authoring::DescribeGraph;
+    using Assets::Authoring::DescribeInstance;
+    using Assets::Authoring::DescribeProxy;
+    using Assets::Authoring::DescribeValues;
+    using Assets::Authoring::EvaluateGraph;
+    using Assets::Authoring::ProxyRecipe;
+    using Assets::Authoring::ReadGraph;
+    using Assets::Authoring::ReadInstance;
+    using Assets::Authoring::ReadProxy;
+    using Assets::Authoring::Recipes;
+    using Assets::Authoring::ResolveSurface;
+    using Assets::Authoring::ShaderName;
+    using Assets::Authoring::ShapeName;
+    using Assets::Authoring::SurfaceGraph;
+    using Assets::Authoring::SurfaceNode;
+    using Assets::Authoring::SurfaceParameters;
+    using Assets::Authoring::SurfaceValue;
+    using Assets::Authoring::ValidatePack;
+    using Assets::Authoring::Values;
+    using Assets::Authoring::VectorArgs;
+    using Assets::Authoring::VectorText;
 
     struct MeshReport
     {
@@ -61,8 +39,6 @@ namespace NGIN::Editor
         UInt32 meshlets{};
         std::string lodError;
     };
-
-    using Recipes = std::map<UInt64, AssetRecipe>;
 
     enum class AssetPage { Object, Material, Graph, Mesh };
     enum class AssetField
@@ -94,12 +70,6 @@ namespace NGIN::Editor
         void Refresh(const Controller& app);
         void Adjust(Controller& app, UInt64 id);
     };
-    struct BakedAssets
-    {
-        std::vector<Byte> bytes;
-        std::map<UInt64, Assets::Collision> proxies;
-    };
-
     class AssetRecipes
     {
     public:
@@ -131,20 +101,5 @@ namespace NGIN::Editor
         mutable UInt64 m_mesh{}, m_revision{};
     };
 
-    auto SurfaceParameters(const Assets::MeshView& mesh) -> Values;
-    auto EvaluateGraph(const SurfaceGraph&, const Values& inherited) -> Values;
-    auto ResolveSurface(UInt64 id, const Assets::MeshView& source, const AssetRecipe&) -> Assets::MeshOverride;
-    auto ReadGraph(const Arguments&) -> SurfaceGraph;
-    auto DescribeGraph(const SurfaceGraph&) -> std::string;
-    auto ReadInstance(const Arguments&, AssetRecipe&) -> void;
-    auto DescribeInstance(const AssetRecipe&) -> std::string;
-    auto ReadProxy(const Arguments&) -> ProxyRecipe;
-    auto DescribeProxy(const ProxyRecipe&) -> std::string;
-    auto DescribeValues(const Values&) -> std::string;
-    auto VectorArgs(const Arguments&, std::string_view key) -> std::array<F32, 3>;
-    auto VectorText(Math::Vector3F v) -> std::string;
-    auto ShapeName(Assets::CollisionKind) -> std::string_view;
-    auto ShaderName(Assets::MaterialTemplate) -> std::string_view;
-    auto ValidatePack(std::span<const Byte> bytes) -> Assets::PackView;
     void RegisterAssetCommands(CommandRegistry&);
 }
