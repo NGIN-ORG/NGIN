@@ -116,7 +116,7 @@ namespace AfterHours
 
         auto Bench() const -> S::CameraKey
         {
-            return {0, -2.27f, 1.28f, -1.54f, -.47f, -.105f, .76f};
+            return scene.landscape.CameraAt(0);
         }
 
         auto End() const -> double
