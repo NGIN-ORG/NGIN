@@ -16,7 +16,7 @@ namespace
         Game draft{Level{}};
         std::unique_ptr<Game> game;
         std::array<UInt64, 11> revisions{};
-        UInt64 tick{};
+        UInt64 tick{}, serial{};
         Screen screen;
         bool jump{}, restart{};
 
@@ -92,7 +92,11 @@ namespace
                                  float((Rows - frame.eye[1]) * Tile),
                                  float(frame.viewHeight / (2 * Tile * frame.tanHalfFov)));
             }
-            if (frame.diagnostics) frame.diagnostics->provider = "Mosslight";
+            if (frame.diagnostics)
+            {
+                frame.diagnostics->provider = "Mosslight";
+                frame.diagnostics->frame = ++serial;
+            }
         }
     };
 

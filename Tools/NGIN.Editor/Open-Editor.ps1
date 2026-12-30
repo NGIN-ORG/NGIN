@@ -1,8 +1,8 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel',
-                 'Bench', 'Bleed', 'Rowan', 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower', 'Quay')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar', 'Kingfisher', 'Review', 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel',
+                 'Bench', 'Bleed', 'Rowan', 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower', 'Quay', 'Mixed', 'Woodland')] [string] $Scene = '3D',
     [ValidatePattern('^[a-zA-Z][a-zA-Z0-9_-]{0,47}$')] [string] $World,
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
@@ -51,8 +51,10 @@ try {
     }
     if ($cli) { $flags += @('--project-tools', $cli, (Get-Location).Path) }
     $grove = Join-Path $output 'briar'
-    $route = Join-Path (Get-Location).Path 'Examples/Engine.Forest/content/briar.scene.json'
-    if ($Scene -eq 'Briar' -and !$NoBuild) {
+    $forestRoute = $Scene -in 'Briar', 'Kingfisher', 'Review'
+    $routeName = if ($forestRoute) { $Scene.ToLowerInvariant() } else { 'briar' }
+    $route = Join-Path (Get-Location).Path "Examples/Engine.Forest/content/$routeName.scene.json"
+    if ($forestRoute -and !$NoBuild) {
         cmake -S Examples/Engine.Forest -B $grove -G Ninja -DCMAKE_BUILD_TYPE=Release
         if ($LASTEXITCODE) { throw 'Cannot configure the Briar preview cooker' }
         cmake --build $grove --target ForestRoutePack
@@ -64,19 +66,21 @@ try {
     }
     $effects = $Scene -in 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower'
     $interior = $Scene -in 'AfterHours', 'Bench', 'Bleed'
-    if ($effects -or $interior -or $Scene -in 'Quay', 'Meadow', 'Basin', 'Mere', 'Rowan', 'Blank', 'Sponza', 'Chapel') {
-        $demo = if ($Scene -eq 'Quay') { 'Quay' } elseif ($effects) { 'EffectsLab' } elseif ($interior) { 'AfterHours' } else { 'Meadow' }
-        if (!$NoBuild -and $Scene -ne 'Quay' -and ($effects -or $Scene -in 'Bench', 'Rowan' -or !(Test-Path 'build/m10/programs/weld.fx'))) {
+    if ($effects -or $interior -or $Scene -in 'Quay', 'Mixed', 'Woodland', 'Meadow', 'Basin', 'Mere', 'Rowan', 'Blank', 'Sponza', 'Chapel') {
+        $demo = if ($Scene -in 'Quay', 'Mixed', 'Woodland') { $Scene } elseif ($effects) { 'EffectsLab' } elseif ($interior) { 'AfterHours' } else { 'Meadow' }
+        if (!$NoBuild -and $Scene -notin 'Quay', 'Mixed', 'Woodland' -and ($effects -or $Scene -in 'Bench', 'Rowan' -or !(Test-Path 'build/m10/programs/weld.fx'))) {
             & ./Examples/Engine.EffectsLab/Stage.ps1 -Cli $cli -CookOnly
         }
         $products = Join-Path (Get-Location).Path 'build/players'
         $player = Join-Path $products "Engine.$demo"
         $pack = Join-Path $player 'actions/generated/content.ngap'
         $preview = Join-Path $products "$demo.Preview"
-        $manifest = "Examples/Engine.$demo/Engine.$demo.nginproj"
+        $manifest = if ($demo -eq 'Mixed') { 'Examples/Engine.Mixed.nginproj' } else { "Examples/Engine.$demo/Engine.$demo.nginproj" }
         $document = switch ($Scene) {
             'AfterHours' { 'after-hours' }
             'Quay'       { 'quay' }
+            'Mixed'      { 'island' }
+            'Woodland'   { 'glen' }
             'Bench'      { 'bench' }
             'Bleed'      { 'bleed' }
             'Rowan'      { 'kit/rowan' }
@@ -121,7 +125,8 @@ try {
             } finally { $stream.Dispose() }
         }
         if ($Scene -in 'Blank', 'Mere', 'Rowan' -and !$Verify) { $flags += '--terrain-layout' }
-        $flags += @('--extra-3d', $course, $pack)
+        $dimension = if ($Scene -eq 'Woodland') { '--extra-2d' } else { '--extra-3d' }
+        $flags += @($dimension, $course, $pack)
         # A newly authored world is a loose document beside the kit. It can
         # use the pack without claiming to be a registered Stage input.
         if ($Scene -ne 'Blank' -and (Test-Path -LiteralPath $snapshot -PathType Leaf)) {
@@ -145,7 +150,7 @@ try {
         if (Test-Path -LiteralPath $forest -PathType Leaf) {
             $flags += @('--extra-project', $forest, (Join-Path (Get-Location).Path 'build/players/Engine.Forest'))
         }
-        if ($Scene -eq 'Briar') {
+        if ($forestRoute) {
             $flags += '--open-extra'
             if (!$Lightweight) {
                 $plugins = Join-Path $output 'provider/stage/plugins'
@@ -156,7 +161,7 @@ try {
                 $flags += @('--preview-library', $module)
             }
         }
-    } elseif ($Scene -eq 'Briar') {
+    } elseif ($forestRoute) {
         throw 'Run Open-Editor.ps1 -Scene Briar to cook the route first.'
     }
     foreach ($name in 'Engine.3D', 'Engine.2D') {

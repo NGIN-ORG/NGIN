@@ -13,10 +13,10 @@ owns the final SDR render pass and any dithering. The vertex shader passes
 the output of `ReadDisplay` from Display.hlsli to the pixel shader.
 Color.hlsli expects a linear clamp sampler named `linearClamp`.
 
-[Meadow](../../Examples/Engine.Meadow/shaders/Finish.ps.hlsl) and
-[Quay](../../Examples/Engine.Quay/shaders/Display.ps.hlsl) combine the
+[Meadow](../NGIN.Renderer.Terrain/shaders/Finish.ps.hlsl) and
+[Quay](../NGIN.Renderer.Waterfront/shaders/Display.ps.hlsl) combine the
 transform with their existing resolve. The
-[example adapter](../NGIN.ExampleShaders/) builds the two separate shader
+[shader compiler](../NGIN.ShaderCompiler/) builds the two separate shader
 bundles with depfiles for includes outside the local project. Neither
 renderer requires an editor or an OpenColorIO installation.
 

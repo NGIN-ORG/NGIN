@@ -62,7 +62,7 @@ uploads an array of 80-byte records and reads all four components of
 each shader result back. It checks finite and infinite perspective,
 orthographic projection and a mirrored, sheared model at a large origin.
 
-The [Briar](../../Examples/Engine.Forest/shaders/Camera.hlsli) and
+The [Briar](../../Packages/NGIN.Renderer.Woodland/shaders/Camera.hlsli) and
 [Harbor](../../Examples/Graphics.Harbor/shaders/Camera.hlsli) prototypes
 compute the same infinite projection from explicit camera axes. Their
 small scenes still supply float world coordinates to the shader.

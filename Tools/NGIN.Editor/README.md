@@ -55,13 +55,14 @@ editor movement without the project's native module.
 | Scene | What opens |
 |---|---|
 | `3D`, `2D` | The built-in project examples with generic editor movement |
-| `Briar` | [Bell Crossing](../../Examples/Engine.Forest/README.md) with the trail game and voxel play |
+| `Briar`, `Kingfisher`, `Review` | [Bell Crossing](../../Examples/Engine.Forest/README.md) with the trail game and voxel play |
 | `Meadow`, `Basin`, `Mere`, `Rowan` | Alder Reach, streamed terrain and the Rowan Mere effects variant |
 | `Blank -World Northwater` | A named terrain document, created on first use |
 | `Sponza`, `Chapel` | Architectural lighting scenes from [Meadow](../../Examples/Engine.Meadow/README.md) |
 | `AfterHours`, `Bench`, `Bleed` | The workshop, welding bench and colour lab. [Prepare the assets first](../../Examples/Engine.AfterHours/tools/README.md). |
 | `Weld`, `Spillway`, `Seeds`, `Dust`, `Burst`, `Shower` | [Effects Lab](../../Examples/Engine.EffectsLab/README.md) clips |
 | `Quay` | [Pier 07](../../Examples/Engine.Quay/README.md) |
+| `Mixed` | [Mosslight Island](../../Examples/Engine.Mixed/README.md), split renderer comparison during Play |
 | `Woodland` | [Mosslight](../../Examples/Engine.Woodland/README.md), the 2D platformer |
 | `Mixed` | [Mosslight Island](../../Examples/Engine.Mixed/README.md), a dual-view render comparison |
 
