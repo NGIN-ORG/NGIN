@@ -63,6 +63,12 @@ geometry and reflection resources. Only the selected provider runs.
 The editor enables switching automatically. With a fixed selection the
 player skips the other provider's shaders, atlas and patch setup.
 
+The workshop uses short-range GTAO with both GI providers. It attenuates
+diffuse bounce within about 22 cm of nearby surfaces. Direct illumination,
+emission and specular reflections keep their own visibility. The colour lab
+and GI-off views skip this correction. Compare a fixed shot with `--no-gtao`
+or see the [window and lighting comparisons](../../docs/journal/after-hours-optics.md).
+
 ## Walk through the shop
 
 In the Windows kit, extract everything to a writable folder and run
@@ -162,7 +168,7 @@ the player and plugin.
 | `--bench`, `--effects DIR` | Inspect the vice at a fixed camera or load DIR/weld.fx, independently. Both require the workshop without stress lights. The bench startup conflicts with a tour. |
 | `--door`, `--lamp X`, `--off N`, `--emergency`, `--blackout` | Set initial shutter, cart X coordinate, disabled circuit or power state |
 | `--shadow-budget 0..8` or `--shadows 0..8`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Defaults are 8 and 512 |
-| `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 12 shop faces into 48 MiB. Higher requests share a 96 MiB cap. F3 reports the chosen base size |
+| `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 18 shop faces into 72 MiB. Higher requests share a 96 MiB cap. F3 reports the chosen base size |
 | `--fixed-shadows` | Replace distance-dependent softening with the fixed 3 × 3 filter |
 | `--linear-probes` | Use cheaper trilinear weights instead of smoothing across cell boundaries |
 | `--reflection-size 128` or `256` | Directional reflection tile side. The default 128 costs less when lights move |
@@ -170,6 +176,7 @@ the player and plugin.
 | `--traversal auto`, `compute`, `hardware` | Automatic selection, force compute, or require inline ray queries |
 | `--lab`, `--neutral-ball`, `--ball X` | Load the colour lab, optionally switch to neutral paint or position the ball between −1.37 and 1.37 metres |
 | `--gi off`, `--gi cached`, `--gi reference` | Disable diffuse bounce or use 64 / 512 directions per sample. Reference shares the same spatial approximation |
+| `--no-gtao` | Skip the workshop's screen-space contact correction. The diffuse target remains allocated |
 | `--no-glass`, `--no-fog`, `--no-reflections` | Isolate transparency, scattering, or the planar, screen and probe reflections. Direct highlights remain |
 | `--stress 32`, `--stress 128`, `--stress 512` | Replace room lights with a camera-relative test grid. Add `--overlap` for maximum overlap or `--brute` for exhaustive shading |
 | `--width W --height H` | Output size in pixels |
@@ -185,6 +192,7 @@ for GPU and startup resources.
 
 ```powershell
 python -B Examples/Engine.AfterHours/tools/TestLighting.py --backend d3d12 --stress
+python -B Examples/Engine.AfterHours/tools/TestOptics.py --backend d3d12
 python -I Examples/Engine.AfterHours/tools/TestWeld.py --backend d3d12
 python -B Examples/Engine.AfterHours/tools/TestAA.py --backend vulkan
 python -B Examples/Engine.AfterHours/tools/TestContact.py --backend d3d12
@@ -201,7 +209,7 @@ The lab and workshop use shadow maps on both traversal paths.
 
 The [shared lighting package](../../Packages/NGIN.Renderer.Lighting/README.md)
 documents light limits, shadow resolution and standalone tests. This room
-requests seven shadows and uses an eight-slot atlas by default. Extra shadow
+requests eight shadows and uses an eight-slot atlas by default. Extra shadow
 requests retain unshadowed direct lighting. Atlas overflow still follows
 document order. The probe solve considers all 15 active sources through
 world-space cells. Lowering `--bounce` favours nearby, bright lights per
@@ -219,8 +227,15 @@ The cart and the lab sphere each belong to a translated group in their
 respective scenes. Their shadows, reflections and diffuse transport move
 with them. Only translation is supported. Emissive fixtures do not cast
 shadow-map silhouettes. The shutter has a matching analytic
-opening for transport. Glass uses one shared reflected view for two panes,
-with a wet normal distortion. It does not refract the street or cast caustics.
+opening for transport. The room-facing pane samples a mirrored camera
+through a wet normal map. Both panes attenuate transmitted light. Glass
+does not refract the street or cast caustics.
 Crossing or interpenetrating translucent objects need splitting for correct
 sorting. The screen-space reflection march and nine box-projected captures
 can still show misses or transitions on polished surfaces.
+
+Fog uses 24 angular intervals per intersected light for up to 32 lights.
+Larger stress grids use 32 distance steps with clustered lighting. A
+quarter-width, quarter-height pass handles most pixels. The composite
+integrates the ray again at full resolution where the nearby depth samples
+poorly match the visible surface. Thin silhouettes can increase that cost.
