@@ -1,11 +1,13 @@
 #include "Chapel.hpp"
-#include "Geometry.hpp"
+#include "Architecture.hpp"
 
 #include <NGIN/Math/Vector.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -56,6 +58,8 @@ namespace Meadow
         {
             Geometry geometry;
             unsigned seed = 0x645AB123;
+            std::optional<std::span<const ArchitecturePose>> poses;
+            ArchitectureRanges* ranges{};
 
             explicit Workshop(const std::filesystem::path& directory)
             {
@@ -80,6 +84,61 @@ namespace Meadow
                 }
                 if (input.peek() != EOF)
                     throw std::runtime_error("Unexpected chapel material data");
+            }
+
+            // Generate every source part exactly once, even when deleted or duplicated.
+            // This preserves the random sequence for all subsequent details in the ruin.
+            using Offsets = std::array<std::pair<std::size_t, std::size_t>, Count>;
+            auto BeginPart() const -> Offsets
+            {
+                Offsets offsets{};
+                for (unsigned i = 0; i < Count; ++i)
+                    offsets[i] = {geometry.models[i].vertices.size(), geometry.models[i].indices.size()};
+                return offsets;
+            }
+
+            void EndPart(const Offsets& offsets, unsigned key, std::array<double, 3> pivot)
+            {
+                if (!poses)
+                    return;
+                const auto copies = std::ranges::count(*poses, key, &ArchitecturePose::key);
+                for (unsigned i = 0; i < Count; ++i)
+                {
+                    auto& model = geometry.models[i];
+                    auto [firstVertex, firstIndex] = offsets[i];
+                    const auto indexCount = model.indices.size() - firstIndex;
+                    if (!indexCount)
+                        continue;
+                    if (!copies)
+                    {
+                        model.vertices.resize(firstVertex);
+                        model.indices.resize(firstIndex);
+                        continue;
+                    }
+                    std::vector<Vertex> source;
+                    std::vector<unsigned> indices;
+                    if (copies > 1)
+                    {
+                        source.assign(model.vertices.begin() + firstVertex, model.vertices.end());
+                        indices.assign(model.indices.begin() + firstIndex, model.indices.end());
+                    }
+                    for (const auto& pose : *poses)
+                    {
+                        if (pose.key != key)
+                            continue;
+                        if (firstIndex != offsets[i].second)
+                        {
+                            model.vertices.insert(model.vertices.end(), source.begin(), source.end());
+                            for (auto index : indices)
+                                model.indices.push_back(index + unsigned(firstVertex - offsets[i].first));
+                        }
+                        pose.Apply(model, firstVertex, firstIndex, pivot);
+                        if (ranges)
+                            ranges->push_back({model.id, pose.object, firstIndex, indexCount});
+                        firstVertex = model.vertices.size();
+                        firstIndex = model.indices.size();
+                    }
+                }
             }
 
             auto Roll(float lo, float hi) -> float
@@ -316,6 +375,7 @@ namespace Meadow
             {
                 for (float sign : {-1.f, 1.f})
                 {
+                    const auto start = BeginPart();
                     const float a = opening * 1.58f;
                     const Plane hinge{V{sign * 1.264f, 0, 8.26f}, V{-sign * std::cos(a), 0, -std::sin(a)},
                                       V{-sign * std::sin(a), 0, std::cos(a)}};
@@ -338,6 +398,7 @@ namespace Meadow
                         Box(hinge.Shift(1.08f, 1.31f, side * .086f), Paint, Iron, .16f, .26f, .066f);
                         Ring(hinge.Shift(1.08f, 1.19f, side * .13f), Paint, Brass * .68f, .098f, .028f, .038f, 12);
                     }
+                    EndPart(start, sign < 0 ? 1 : 2, {sign < 0 ? 261.736 : 264.264, 68.82, 264.26});
                 }
             }
 
@@ -501,6 +562,7 @@ namespace Meadow
 
             void Sanctuary()
             {
+                const auto start = BeginPart();
                 const Plane altar{V{0, .461f, -6.31f}};
                 Box(altar.Shift(0, .098f), Stone, Damp, 2.39f, .2f, 1.06f);
                 Box(altar.Shift(0, .526f), Ashlar, Limestone, 2.09f, .69f, .75f);
@@ -522,6 +584,7 @@ namespace Meadow
                 Box(cross.Shift(0, 1.19f, .081f), Paint, Brass, .055f, 2.28f, .019f);
                 Box(cross.Shift(0, 1.715f, .082f), Paint, Brass, 1.27f, .055f, .019f);
                 Ring(cross.Shift(0, 1.715f), Paint, Brass, .343f, .039f, .081f, 24);
+                EndPart(start, 3, {263, 69.281, 249.69});
 
                 for (float side : {-1.f, 1.f})
                 {
@@ -540,11 +603,14 @@ namespace Meadow
 
             void Pews()
             {
+                constexpr std::array<double, 6> rows{253.46, 254.8, 256.14, 257.48, 258.82, 260.16};
+                unsigned key = 4;
                 for (float sign : {-1.f, 1.f})
                     for (int row = 0; row < 6; ++row)
                     {
                         if (sign > 0 && row == 3)
                             continue;
+                        const auto start = BeginPart();
                         const float a = (row == 4 && sign > 0) ? -.32f : Roll(-.065f, .065f);
                         const Plane p{V{sign * Roll(2.24f, 2.44f), 0, -2.54f + row * 1.34f + Roll(-.11f, .11f)},
                                       V{std::cos(a), 0, std::sin(a)}, V{-std::sin(a), 0, std::cos(a)}};
@@ -559,10 +625,12 @@ namespace Meadow
                             Rod(Timber, tint, p.At(end * 1.114f, .35f, .179f), p.At(end * 1.114f, .889f, .294f), .096f,
                                 .105f);
                         }
-                        if (row == 2 && sign > 0)
-                            continue;
-                        Box(p.Shift(0, .707f, .252f), Timber, tint, 2.32f, .265f, .063f);
-                        Box(p.Shift(0, .865f, .295f), Timber, Oak * .81f, 2.35f, .067f, .108f);
+                        if (row != 2 || sign < 0)
+                        {
+                            Box(p.Shift(0, .707f, .252f), Timber, tint, 2.32f, .265f, .063f);
+                            Box(p.Shift(0, .865f, .295f), Timber, Oak * .81f, 2.35f, .067f, .108f);
+                        }
+                        EndPart(start, key++, {sign < 0 ? 260.66 : 265.34, 68.82, rows[row]});
                     }
             }
 
@@ -635,22 +703,44 @@ namespace Meadow
                          at + dir * .63f + Y * .013f, at - wing);
                 }
             }
+
+            auto Build(float door) -> Geometry
+            {
+                Paving();
+                Nave();
+                Vault();
+                Facade();
+                Doors(door);
+                Sanctuary();
+                Pews();
+                Ruin();
+                return std::move(geometry);
+            }
         };
+
+        void CheckDoor(float door)
+        {
+            if (!std::isfinite(door) || door < 0 || door > 1)
+                throw std::invalid_argument("Chapel door fraction must be in [0,1]");
+        }
     } // namespace
 
     auto BuildChapel(const std::filesystem::path& directory, float door) -> Geometry
     {
-        if (!std::isfinite(door) || door < 0 || door > 1)
-            throw std::invalid_argument("Chapel door fraction must be in [0,1]");
+        CheckDoor(door);
+        return Workshop{directory}.Build(door);
+    }
+
+    auto BuildChapel(const std::filesystem::path& directory, float door, std::span<const ArchitecturePose> poses,
+                     ArchitectureRanges* ranges) -> Geometry
+    {
+        CheckDoor(door);
+        for (const auto& pose : poses)
+            if (!pose.key || pose.key > 14)
+                throw std::invalid_argument("Unknown chapelPart key");
         Workshop chapel{directory};
-        chapel.Paving();
-        chapel.Nave();
-        chapel.Vault();
-        chapel.Facade();
-        chapel.Doors(door);
-        chapel.Sanctuary();
-        chapel.Pews();
-        chapel.Ruin();
-        return std::move(chapel.geometry);
+        chapel.poses = poses;
+        chapel.ranges = ranges;
+        return chapel.Build(door);
     }
 } // namespace Meadow

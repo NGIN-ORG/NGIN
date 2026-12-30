@@ -2,7 +2,9 @@
 
 #include <NGIN/Scene/Landscape.hpp>
 #include <filesystem>
+#include <span>
 #include <string_view>
+#include <vector>
 
 #include <NGIN/Renderer/Terrain/Tiles.hpp>
 
@@ -28,4 +30,10 @@ namespace Meadow
     }
 
     [[nodiscard]] auto BuildChapel(const std::filesystem::path& directory, float door) -> Geometry;
+    struct ArchitecturePose;
+    struct ArchitectureRange;
+    // In authored scenes an empty list means the user removed every movable part.
+    [[nodiscard]] auto BuildChapel(const std::filesystem::path& directory, float door,
+                                   std::span<const ArchitecturePose> poses,
+                                   std::vector<ArchitectureRange>* ranges = nullptr) -> Geometry;
 } // namespace Meadow

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Meadow.ChapelTests" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.Renderer.Terrain" Version="0.1" />
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+    </Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Chapel.cpp" />
+    <Source Include="tests/ChapelTests.cpp" />
+  </Build>
+  <Stage>
+    <File From="content/chapel.scene.json" To="chapel.scene.json" />
+    <File From="content/chapel.bin" To="chapel.bin" />
+    <File From="content/chapel-NOTICE.txt" To="chapel-NOTICE.txt" />
+  </Stage>
+  <Test Name="placements" Timeout="30" />
+</Executable>

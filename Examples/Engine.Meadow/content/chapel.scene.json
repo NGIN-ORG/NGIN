@@ -2,13 +2,29 @@
   "version": 1,
   "name": "Woodland chapel",
   "meadowChapel": true,
+  "chapelParts": true,
   "landscape": {
     "camera": [
       {"tick": 0, "x": 262.55, "y": 70.54, "z": 262.8, "yaw": 0.042, "pitch": 0.135, "fov": 1.08},
       {"tick": 360, "x": 263.8, "y": 70.42, "z": 258, "yaw": -3.015, "pitch": 0.066, "fov": 1.06}
     ]
   },
-  "objects": [],
+  "objects": [
+    {"id": 10001, "name": "West oak door", "local": [1, 0, 0, 261.736, 0, 1, 0, 68.82, 0, 0, 1, 264.26], "chapelPart": 1},
+    {"id": 10002, "name": "East oak door", "local": [1, 0, 0, 264.264, 0, 1, 0, 68.82, 0, 0, 1, 264.26], "chapelPart": 2},
+    {"id": 10003, "name": "Altar and cross", "local": [1, 0, 0, 263, 0, 1, 0, 69.281, 0, 0, 1, 249.69], "chapelPart": 3},
+    {"id": 10004, "name": "West pew 1", "local": [1, 0, 0, 260.66, 0, 1, 0, 68.82, 0, 0, 1, 253.46], "chapelPart": 4},
+    {"id": 10005, "name": "West pew 2", "local": [1, 0, 0, 260.66, 0, 1, 0, 68.82, 0, 0, 1, 254.8], "chapelPart": 5},
+    {"id": 10006, "name": "West pew 3", "local": [1, 0, 0, 260.66, 0, 1, 0, 68.82, 0, 0, 1, 256.14], "chapelPart": 6},
+    {"id": 10007, "name": "West pew 4", "local": [1, 0, 0, 260.66, 0, 1, 0, 68.82, 0, 0, 1, 257.48], "chapelPart": 7},
+    {"id": 10008, "name": "West pew 5", "local": [1, 0, 0, 260.66, 0, 1, 0, 68.82, 0, 0, 1, 258.82], "chapelPart": 8},
+    {"id": 10009, "name": "West pew 6", "local": [1, 0, 0, 260.66, 0, 1, 0, 68.82, 0, 0, 1, 260.16], "chapelPart": 9},
+    {"id": 10010, "name": "East pew 1", "local": [1, 0, 0, 265.34, 0, 1, 0, 68.82, 0, 0, 1, 253.46], "chapelPart": 10},
+    {"id": 10011, "name": "East pew 2", "local": [1, 0, 0, 265.34, 0, 1, 0, 68.82, 0, 0, 1, 254.8], "chapelPart": 11},
+    {"id": 10012, "name": "East pew 3 (broken)", "local": [1, 0, 0, 265.34, 0, 1, 0, 68.82, 0, 0, 1, 256.14], "chapelPart": 12},
+    {"id": 10013, "name": "East pew 5", "local": [1, 0, 0, 265.34, 0, 1, 0, 68.82, 0, 0, 1, 258.82], "chapelPart": 13},
+    {"id": 10014, "name": "East pew 6", "local": [1, 0, 0, 265.34, 0, 1, 0, 68.82, 0, 0, 1, 260.16], "chapelPart": 14}
+  ],
   "lights": [
     {"id": 1, "circuit": 1, "position": [261.55, 70.24, 250.2], "color": [1, 0.371, 0.089], "intensity": 8.8, "radius": 0.32, "range": 6, "shadow": true},
     {"id": 2, "circuit": 1, "position": [264.45, 70.24, 250.2], "color": [1, 0.371, 0.089], "intensity": 8.8, "radius": 0.32, "range": 6, "shadow": true},
