@@ -1,12 +1,21 @@
-# Sponza, the woodland chapel and Alder Basin
+# Rowan Mere, Sponza, the woodland chapel and Alder Basin
 
 Start with the [indoor lighting demos](#surface-cache-lighting) to open the
 chapel doors or explore Sponza. Choose [Alder Basin](#alder-basin) for the M8.5 large-world flight or
 [River Tarn](#river-tarn) for the M7 lighting flight. Launch without a
 shot for the playable M6 course.
 
-For the M9 directed landscape, follow [Cook and play Rowan Mere](../../docs/guides/ngin-world-cook.md).
-The same scene supports live generation and validated baked pages.
+For M9, [edit Rowan Mere](../../docs/guides/ngin-editor-world.md) or
+[cook and export it](../../docs/guides/ngin-world-cook.md). With the
+Windows player staged, run this from the checkout for the live 80 s tour.
+
+```powershell
+.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe --d3d12 --world reach --scene Examples/Engine.Meadow/content/kit/mere.scene.json --gi surface --shot flight
+```
+
+Omit `--shot flight` to explore from the first camera key. **G** follows
+the ground. The [journal](../../docs/journal/m9.md) includes native
+editor screenshots, independent replay checks and the held-out ridge.
 
 Try [AgX, ACES 2 or Neutral](../../docs/guides/ngin-post-processing.md)
 with `--demo sponza --shot arcade --tone agx --auto-exposure on`.

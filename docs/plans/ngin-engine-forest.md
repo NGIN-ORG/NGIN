@@ -1,11 +1,10 @@
 # NGIN engine roadmap
 
-**[M9.0 world authoring is ready for design review](m90/README.md).**
-Try the [interactive bend study](m90/landscape-study.html) from a checkout
-or see the [journal screenshots](../journal/m90.md#trying-the-interaction).
-Review the [research](m90/research.md), [architecture](m90/architecture.md),
-[editor workflow](m90/editor.md) and [proposed budgets](measurements/m90-review.md).
-M9.1 implementation awaits a decision.
+**[M9.9 is ready for review in Rowan Mere](../journal/m9.md).**
+Try [the crossing in the native editor](../guides/ngin-editor-world.md),
+[export a playable world](../guides/ngin-world-cook.md#export-a-world-for-review)
+or inspect the [Windows measurements](measurements/m99-review.md).
+The [M9.0 design study](m90/README.md) records the original decisions.
 
 Renderer work pauses after [M8.11.5](../journal/m8115.md). Keep the
 current provider defaults. The [GI plan](m811-gi-review.md) retains
@@ -384,8 +383,10 @@ provider selection separate from world authoring.
 least as large as Alder Basin, arranges a playable route, and packages
 the result without editing engine or game C++. The second landscape
 must have its own layout, habitat transitions and landmarks. A clean
-checkout must reproduce the approved result. The stages below are
-proposals except for the M9.0 review package.
+checkout must reproduce the approved result. The stages below retain the
+original review goals. The [implementation record](../journal/m9.md)
+and [test results](measurements/m99-review.md) distinguish demonstrated
+behavior from the remaining targets.
 
 | Stage | What the creator can review | Gate |
 | --- | --- | --- |
@@ -400,10 +401,10 @@ proposals except for the M9.0 review package.
 | M9.8 · Cook and package | Rebuild changed content and stream validated pages. | Identical clean and incremental bytes for pinned inputs, bounded disk use, cancellation recovery and a player without authoring tools. |
 | M9.9 · Independent landscape | Make and explore a second world from a blank recipe. | Native and command workflows, independent replay, held-out views, on-foot and aerial captures, package and performance review. |
 
-Use the [fixture, metrics and negative tests](measurements/m90-review.md)
-at each stage. The first editing tools must already support keyboard,
-pointer, commands and an optional MCP client. Introduce preset operations
-before the graph UI. Prove locality before adding a production cooker.
+The [fixture and proposed budgets](measurements/m90-review.md) remain the
+comparison point. M9.9 stops for review. In particular, repeat the paired
+D3D12 timing on an idle desktop and review shoreline fit, graph reuse and
+the release packaging workflow before committing to further work.
 
 ### After M9
 
