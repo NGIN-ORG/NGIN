@@ -4,6 +4,7 @@
 #include <NGIN/Scene/Landscape.hpp>
 #include <NGIN/Scene/Light.hpp>
 #include <NGIN/Scene/PostProcessing.hpp>
+#include <NGIN/Scene/SurfaceQuality.hpp>
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Math/AffineMatrix.hpp>
 #include <NGIN/Text/String.hpp>
@@ -63,6 +64,11 @@ namespace NGIN::Scene
         std::string indirect, aa;
         bool fixedResolution{};
         unsigned shadowSize{1024}, shadowBudget{MaxLights};
+        SurfaceQuality surface{};
+        [[nodiscard]] auto ValidSurface() const -> bool
+        {
+            return surface.Valid() && (surface.model == SurfaceModel::Default || indirect == "surface");
+        }
         [[nodiscard]] auto ValidShadows() const -> bool
         {
             return (shadowSize == 512 || shadowSize == 1024 || shadowSize == 2048) && shadowBudget <= MaxLights;

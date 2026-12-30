@@ -1,5 +1,6 @@
 #include "LightGrid.hpp"
 #include <NGIN/Renderer/ViewPipeline.hpp>
+#include <NGIN/Renderer/IndirectProviders.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -54,6 +55,18 @@ namespace
         };
         reject([] { (void)UseRayQueries(ParseTraversal("hardware"), false); });
         reject([] { (void)ParseIndirect("direct"); });
+        constexpr auto volume = SelectIndirectProviders({.receivers=true, .architecture=true, .boundedVolume=true, .probes=true});
+        constexpr auto open = SelectIndirectProviders({.receivers=true, .architecture=true, .probes=true});
+        constexpr auto atlas = SelectIndirectProviders({.atlas=true, .probes=true});
+        Check(volume.Supports(IndirectMode::DDGI) && volume.Supports(IndirectMode::SplitRC) &&
+              open.Supports(IndirectMode::Hybrid) && !open.Supports(IndirectMode::SplitRC) &&
+              !atlas.Supports(IndirectMode::Hybrid) && atlas.Supports(IndirectMode::SurfaceCache), "Receiver capabilities");
+        Check(open.Resolve({}).filter == NGIN::Scene::SurfaceFilter::Stable, "Indoor filter default");
+        reject([&] { (void)atlas.Resolve(volume.surface); });
+        StationaryHistory history;
+        for (unsigned i = 0; i < 8; ++i) Check(!history.Advance(true, 32), "Warmup contaminated history");
+        for (unsigned i = 1; i <= 40; ++i) Check(history.Advance(true, 32) == std::min(i,32u), "Integration count");
+        Check(!history.Advance(false, 32) && !history.Advance(true, 32), "Reused stationary history on motion");
         reject([] { (void)ParseAntialias("invalid"); });
         reject([] { (void)ParseLocal("ambient"); });
         reject([] { (void)ParseTraversal("probes"); });

@@ -412,13 +412,52 @@ namespace NGIN::Scene
         const auto parsed = JSON::Parse(bytes);
         if (!parsed) return {};
         const auto obj = parsed->Root().TryObject();
-        if (!obj || (obj->Size() != 2 && obj->Size() != 5)) return {};
+        if (!obj) return {};
+        const auto quality = obj->Find("surface");
+        const auto fields = obj->Size() - unsigned(bool(quality));
+        if (fields != 2 && fields != 5) return {};
         auto read = [&](std::string_view key) {
             const auto v = obj->Find(key);
             return v ? std::string(v->TryString().value_or(std::string_view{})) : std::string{};
         };
         RenderProfile profile{read("indirect"), read("aa")};
-        if (obj->Size() == 5)
+        if (quality)
+        {
+            const auto surface = quality->TryObject();
+            if (!surface) return {};
+            const auto number = [&](std::string_view name) {
+                const auto v = surface->Find(name);
+                const auto n = v ? v->TryUInt64().value_or(0) : 0;
+                return n > UINT32_MAX ? 0u : unsigned(n);
+            };
+            const auto word = [&](std::string_view name) {
+                const auto v = surface->Find(name);
+                return v ? v->TryString().value_or(std::string_view{}) : std::string_view{};
+            };
+            auto& q = profile.surface;
+            if (word("model") == "patches" && surface->Size() == 5)
+            {
+                q.model = SurfaceModel::Patches;
+                const auto filter = word("filter");
+                if (filter == "original") q.filter = SurfaceFilter::Original;
+                else if (filter == "spatial") q.filter = SurfaceFilter::Spatial;
+                else if (filter != "stable") return {};
+                q.rays = number("rays");
+                q.history = number("history");
+                const auto accumulation = word("accumulation");
+                if (accumulation != "live" && accumulation != "settle") return {};
+                q.settle = accumulation == "settle";
+            }
+            else if (word("model") == "atlas" && surface->Size() == 3)
+            {
+                q.model = SurfaceModel::Atlas;
+                q.batches = number("batches");
+                q.slices = number("slices");
+            }
+            else return {};
+            if (!profile.ValidSurface()) return {};
+        }
+        if (fields == 5)
         {
             const auto size = obj->Find("shadowSize"), budget = obj->Find("shadowBudget");
             const auto policy = read("shadowPolicy");
@@ -437,15 +476,20 @@ namespace NGIN::Scene
     auto Document::SetRendering(const std::optional<RenderProfile>& profile) -> Utilities::Expected<void, String>
     {
         if (!profile) return authoring.Replace("renderProfile", {});
+        if (!profile->ValidSurface()) return Error("Invalid surface GI settings");
         if (!profile->ValidShadows() || !ValidTechnique(profile->indirect) || !ValidTechnique(profile->aa))
             return Error("Invalid rendering technique ID");
+        auto json = std::format(R"({{"indirect":"{}","aa":"{}")", profile->indirect, profile->aa);
         if (profile->fixedResolution || profile->shadowSize != 1024 || profile->shadowBudget != MaxLights)
-            return authoring.Replace("renderProfile", std::format(
-                R"({{"indirect":"{}","aa":"{}","shadowPolicy":"{}","shadowSize":{},"shadowBudget":{}}})",
-                profile->indirect, profile->aa, profile->fixedResolution ? "resolution" : "coverage",
-                profile->shadowSize, profile->shadowBudget));
-        return authoring.Replace("renderProfile",
-            std::format(R"({{"indirect":"{}","aa":"{}"}})", profile->indirect, profile->aa));
+            json += std::format(R"(,"shadowPolicy":"{}","shadowSize":{},"shadowBudget":{})",
+                profile->fixedResolution ? "resolution" : "coverage", profile->shadowSize, profile->shadowBudget);
+        const auto& q = profile->surface;
+        if (q.model == SurfaceModel::Patches)
+            json += std::format(R"(,"surface":{{"model":"patches","filter":"{}","rays":{},"history":{},"accumulation":"{}"}})",
+                SurfaceFilters[unsigned(q.filter)], q.rays, q.history, q.settle ? "settle" : "live");
+        if (q.model == SurfaceModel::Atlas)
+            json += std::format(R"(,"surface":{{"model":"atlas","batches":{},"slices":{}}})", q.batches, q.slices);
+        return authoring.Replace("renderProfile", json + '}');
     }
 
     auto Parse(std::string_view bytes) -> Utilities::Expected<Document, String>
@@ -492,7 +536,7 @@ namespace NGIN::Scene
                 DocumentCodec::Preserve(result.authoring, bytes, member);
         }
         if (!result.authoring.Annotation("renderProfile").empty() && !result.Rendering())
-            return Error("Invalid renderProfile technique IDs or local shadow settings");
+            return Error("Invalid renderProfile technique IDs, surface quality or local shadow settings");
         if (sceneVersion == 2 && !result.landscape.world.id) return Error("Scene v2 requires a directed world");
         const auto array = *objects->TryArray();
         result.objects.Reserve(array.Size());

@@ -38,6 +38,30 @@ namespace
         }
     }
 
+    void Rendering()
+    {
+        using namespace Scene;
+        auto scene = Read(R"({"version":1,"objects":[],"renderProfile":{"indirect":"surface","aa":"spatial"}})");
+        Check(scene.Rendering() == RenderProfile{"surface", "spatial"}, "Legacy rendering profile changed");
+        RenderProfile profile{"surface", "quality", true, 512, 7};
+        profile.surface = {SurfaceModel::Patches, SurfaceFilter::Spatial, 8, 64, true};
+        Check(scene.SetRendering(profile).has_value() && scene.Rendering() == profile, "Patch settings lost");
+        profile.surface.history = 0;
+        Check(!scene.SetRendering(profile), "Invalid patch history");
+        profile.surface = {.model=SurfaceModel::Atlas, .batches=12, .slices=4};
+        Check(scene.SetRendering(profile).has_value() && scene.Rendering() == profile, "Atlas settings lost");
+        profile.indirect = "probes";
+        Check(!scene.SetRendering(profile), "Surface settings on unrelated method");
+        for (const auto* invalid : {
+                 R"({"model":"atlas","batches":8,"slices":3})",
+                 R"({"model":"atlas","batches":4294967297,"slices":2})",
+                 R"({"model":"patches","filter":"stable","history":96,"rays":0,"accumulation":"live"})",
+                 R"({"model":"patches","filter":"bad","history":96,"rays":2,"accumulation":"live"})",
+                 R"({"model":"atlas","batches":8,"slices":2,"extra":1})"})
+            Check(!Parse(std::string(R"({"version":1,"objects":[],"renderProfile":{"indirect":"surface","aa":"spatial","surface":)") +
+                         invalid + "}}"), "Invalid surface options parsed");
+    }
+
     void RoundTrip()
     {
         auto scene = Read(R"({
@@ -466,6 +490,7 @@ try
     Fixture(argv[2], *pack, 101);
     Fixture(argv[3], *pack, 102);
     RoundTrip();
+    Rendering();
     Lights();
     PostProcessing();
     Landscape();
