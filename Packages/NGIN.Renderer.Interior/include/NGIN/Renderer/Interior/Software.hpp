@@ -4,7 +4,7 @@
 #include <span>
 #include <vector>
 
-namespace AfterHours
+namespace NGIN::Renderer::Interior
 {
     // One read-only uint4 buffer for Software.hlsli. Hit indices address
     // the original triangle order, with the translating mesh after the room.

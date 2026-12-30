@@ -1,7 +1,7 @@
 #include "Frame.hlsli"
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
 #include "Partition.hlsli"
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Lighting.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Lighting.hlsli"
 Texture2D<float4> paint : register(t2);
 Texture2D<float4> bumps : register(t3);
 Texture2D<float4> packed : register(t4);
@@ -29,10 +29,10 @@ float3 Bump(Surface p,float3 n,float scale)
 // filter tap inside its own octahedral tile.
 float3 Environment(float3 p,float3 r,float rough,bool lab)
 {
-    if(p.z< -3.45 || p.x>4.8) return 0;
+    if(partitionPlane.z>0 && p.z<partitionPlane.x) return 0;
     uint tile=uint(clamp(round(p.x/3)+1,0,2))+3*uint(clamp(round((p.z+2.25)/3),0,2));
     if(lab) tile=uint(clamp(round(p.x)+1,0,2))+3*uint(clamp(round(p.z)+1,0,2));
-    float3 boxLo=lab?float3(-2,0,-2):float3(-4.5,0,-3.45);
+    float3 boxLo=lab?float3(-2,0,-2):float3(-4.5,0,partitionPlane.z>0?partitionPlane.x:-7);
     float3 boxHi=lab?float3(2,3.5,2):float3(4.5,3.65,4.8);
     return NgEnvironment(captures,linearClamp,p,r,rough,boxLo,boxHi,ProbeCenter(tile,lab),tile,9);
 }

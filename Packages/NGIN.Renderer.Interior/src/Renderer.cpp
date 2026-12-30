@@ -1,8 +1,13 @@
-#include "Shop.hpp"
+#include "Geometry.hpp"
 #include <NGIN/Renderer/SurfacePatches.hpp>
 #include "ProbeGrid.hpp"
 #include "Software.hpp"
 #include <NGIN/ShaderCompiler/Graphics.hpp>
+
+namespace NGIN::ShaderCompiler
+{
+    auto InteriorShaders() noexcept -> std::span<const Shader>;
+}
 #include <NGIN/Renderer/Transparency.hpp>
 #include <NGIN/Renderer/Reflection.hpp>
 #include <algorithm>
@@ -12,7 +17,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace AfterHours
+namespace NGIN::Renderer::Interior
 {
     namespace
     {
@@ -54,7 +59,7 @@ namespace AfterHours
         {
             Row eyeTime, forwardTan, rightAspect, upDoor, region, features, options, quality;
             std::array<Row, 16> bulb;
-            Row target;
+            Row target, partition;
 
             auto SameCache(const Camera& c) const -> bool
             {
@@ -62,7 +67,7 @@ namespace AfterHours
                        upDoor[3] == c.upDoor[3] && bulb == c.bulb && options == c.options && quality[2] == c.quality[2];
             }
         };
-        static_assert(sizeof(Camera) == 400 && sizeof(Vertex) == 48 && sizeof(Hit) == 32);
+        static_assert(sizeof(Camera) == 416 && sizeof(Vertex) == 48 && sizeof(Hit) == 32);
 
         auto MakeCamera(const Frame& f, unsigned w, unsigned h, G::Rect r, bool lab, unsigned fixedCount,
                         unsigned active) -> Camera
@@ -238,13 +243,14 @@ namespace AfterHours
         const bool smoothProbes;
         G::AccelerationStructure room;
         G::Texture captures, raw;
+        Row partition{};
         Camera last{};
         bool ready{};
         Stats stats{};
 
         auto Create(G::PipelineDesc desc) -> G::Pipeline
         {
-            Check(SC::ValidatePipeline(desc, gpu.Info().api));
+            Check(SC::ValidatePipeline(desc, gpu.Info().api, SC::InteriorShaders()));
             return heap.Keep(gpu.CreatePipeline(desc));
         }
         void Upload(Material& material)
@@ -287,7 +293,7 @@ namespace AfterHours
             Check(gpu.Collect());
             material = {};
         }
-        Impl(G::Device& device, Format format, const std::filesystem::path& directory, Settings settings)
+        Impl(G::Device& device, Format format, const std::filesystem::path& directory, Settings settings, Geometry&& geometry)
             : gpu(device), hardware(gpu.Info().rayQueries && !settings.compute), lab(settings.lab),
               reflections(settings.reflections),
               traceEnabled(settings.NeedsRays()),
@@ -297,14 +303,14 @@ namespace AfterHours
                 throw std::invalid_argument("Invalid reflection resolution");
             if (settings.indirect == IndirectMode::Hybrid || settings.indirect == IndirectMode::DDGI ||
                 settings.indirect == IndirectMode::SplitRC)
-                throw std::invalid_argument("This indirect mode requires the Meadow renderer");
+                throw std::invalid_argument("This indirect mode requires a different rendering provider");
             if (settings.switchable && settings.indirect == IndirectMode::Off)
                 throw std::invalid_argument("Live GI selection requires an initial diffuse provider");
             if (settings.patchSize && (settings.indirect != IndirectMode::SurfaceCache ||
                                        !(settings.patchSize >= .08f && settings.patchSize <= .5f)))
                 throw std::invalid_argument("Surface patch size must be 0.08 to 0.5 m");
             post.SetDirectory(directory);
-            const auto code = [&](const char* name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
+            const auto code = [&](const char* name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api), SC::InteriorShaders()); };
             constexpr auto hdr = Format::RGBA16Float;
             pane = Create({.vertex = code("Workshop.vs"),
                            .fragment = code("Glass.ps"),
@@ -345,7 +351,8 @@ namespace AfterHours
             }
             if (traceEnabled)
                 grid = heap.Keep(gpu.CreateBuffer({sizeof(ProbeGrid::Packet), Memory::Device, "Probe lights"}));
-            Shop shop(directory, settings);
+            auto& shop = geometry;
+            partition = geometry.partition;
             stats.triangles = unsigned(shop.indices.size() / 3);
             opaque = std::move(shop.opaque);
             glass = std::move(shop.glass);
@@ -492,6 +499,8 @@ namespace AfterHours
             const bool changed = traceEnabled && assignment.Update(f.lights, rays || glossy ? f.bounceLights : 0u);
             Camera c = MakeCamera(f, width, height, r, lab, fixedCount, unsigned(assignment.active.size()));
             // Fixed for the renderer lifetime, like the reflection atlas.
+            c.partition = partition;
+            stats.motion = XYZ(c.options);
             c.quality[3] = float(smoothProbes);
             c.features[1] = float(rays);
             c.features[3] = float(glossy);
@@ -712,8 +721,8 @@ namespace AfterHours
             return stats;
         }
     };
-    Renderer::Renderer(G::Device& gpu, G::Format format, const std::filesystem::path& directory, Settings settings)
-        : m_impl(std::make_unique<Impl>(gpu, format, directory, settings))
+    Renderer::Renderer(G::Device& gpu, G::Format format, const std::filesystem::path& directory, Settings settings, Geometry&& geometry)
+        : m_impl(std::make_unique<Impl>(gpu, format, directory, settings, std::move(geometry)))
     {
     }
     Renderer::~Renderer() = default;
@@ -736,4 +745,4 @@ namespace AfterHours
                 Check(m_impl->gpu.Wait(s.last));
         Check(m_impl->gpu.Collect());
     }
-} // namespace AfterHours
+} // namespace NGIN::Renderer::Interior

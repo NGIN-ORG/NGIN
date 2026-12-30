@@ -1,5 +1,5 @@
 #include "Partition.hlsli"
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Lighting.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Lighting.hlsli"
 
 // Integrate one finite light in ray distance. With u=atan((t-foot)/width),
 // dt/(distance^2+radius^2) becomes du/width. The bins stay attached to
@@ -56,7 +56,7 @@ float4 IntegrateMist(float3 eye,float3 d,float end,float lift)
     // Roller slats sit on both sides of the partition. Clamp the view
     // segment as well as each light segment to the analytic opening.
     if(!ClearPath(eye,eye+d*end,opening))
-        end=max(0,(-3.45-eye.z)/d.z-.0005);
+        end=max(0,(partitionPlane.x-eye.z)/d.z-.0005);
     float3 light=0;
     uint count=uint(NgLightRow(0).w);
     if(count<=32)

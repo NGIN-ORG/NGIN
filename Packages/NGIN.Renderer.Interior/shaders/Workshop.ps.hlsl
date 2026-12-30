@@ -2,7 +2,7 @@
 #ifdef SURFACE_GI
 #define NGIN_PATCH_SLOT t11
 #define NGIN_PATCH_VISIBLE(a,b,d) ClearPath(a,b,d)
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceAtlas.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/SurfaceAtlas.hlsli"
 #endif
 struct Result
 {
@@ -27,12 +27,13 @@ Result main(Surface p)
     float grain=clamp(dot(ddx(n),ddx(n))+dot(ddy(n),ddy(n)),0,.12);
     float rough=sqrt(saturate(pow(max(.115,lerp(arm.g,.11+.14*arm.g,wet)),2)+.54*grain));
     base*=1-.44*wet;
+    partitionPlane=p.partition;
     opening=p.eye.w;
     float3 receiver=p.pos;
     // Shading points interpolated on the partition can lie a few ulps
     // either side of it. Sample on the visible side of the solid surface.
-    if(abs(p.pos.z+3.45)<.0002) receiver.z=p.eye.z>-3.45?-3.449:-3.451;
-    if(p.light.w==3) receiver.z=p.eye.z>-3.45?-3.41:-3.49;
+    if(partitionPlane.z>0 && abs(p.pos.z-partitionPlane.x)<.0002) receiver.z=partitionPlane.x+sign(p.eye.z-partitionPlane.x)*.001;
+    if(partitionPlane.z>0 && p.light.w==3) receiver.z=partitionPlane.x+sign(p.eye.z-partitionPlane.x)*.04;
     float3 direct=LocalLighting(receiver,n,geom,p.eye.xyz,base,rough,arm.b);
     float3 irradiance=0;
     [branch] if(p.smoothProbes!=2)

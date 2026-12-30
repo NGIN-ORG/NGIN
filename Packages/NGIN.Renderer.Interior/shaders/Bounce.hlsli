@@ -1,5 +1,5 @@
 #define NGIN_PROBE_VISIBLE(p,q,state) ClearPath(p,q,state)
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
 #undef NGIN_PROBE_VISIBLE
 
 float3 Bounce(float3 p,float3 n,float door,bool lab,bool smoothProbes)

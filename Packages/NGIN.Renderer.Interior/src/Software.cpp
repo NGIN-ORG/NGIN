@@ -6,7 +6,7 @@
 #include <numeric>
 #include <stdexcept>
 
-namespace AfterHours
+namespace NGIN::Renderer::Interior
 {
     namespace
     {
@@ -197,4 +197,4 @@ namespace AfterHours
         words.front() = {roomEnd, cartEnd, 0, 0};
         return words;
     }
-} // namespace AfterHours
+} // namespace NGIN::Renderer::Interior

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Shop.hpp"
+#include "Geometry.hpp"
 
-namespace AfterHours
+namespace NGIN::Renderer::Interior
 {
     // One world-space, conservative range mask per 1.5 m cell. Unlike
     // forward shading the receiver can be outside the camera frustum.
@@ -21,4 +21,4 @@ namespace AfterHours
 
         auto Update(std::span<const NGIN::Scene::Light> lights, unsigned budget) -> bool;
     };
-} // namespace AfterHours
+} // namespace NGIN::Renderer::Interior

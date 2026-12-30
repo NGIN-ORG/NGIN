@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer.hpp"
+#include <NGIN/Renderer/Interior/Renderer.hpp>
 #include <NGIN/Effects/Runtime.hpp>
 #include <NGIN/Renderer/ParticleLayer.hpp>
 #include <algorithm>
@@ -10,6 +10,7 @@
 
 namespace AfterHours
 {
+    using namespace NGIN::Renderer::Interior;
     namespace Fx = NGIN::Effects;
     namespace Particles = NGIN::Renderer::Particles;
 

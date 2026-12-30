@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Library Name="AfterHours.Preview" Kind="Plugin" Version="0.1.0">
   <Uses>
+    <Package Name="NGIN.Platform" Version="0.1">
+      <Library Name="Input" />
+    </Package>
+    <Package Name="NGIN.Renderer.Effects" Version="0.1" />
+    <Package Name="NGIN.Effects" Version="0.1" />
+    <Package Name="NGIN.Renderer.Interior" Version="0.1" />
     <Package Name="NGIN.Renderer.Lighting" Version="0.1" />
     <Package Name="NGIN.Scene" Version="0.1" />
-    <Package Name="NGIN.ExampleShaders" Version="0.1">
-      <Library Name="AfterHours" />
-    </Package>
     <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Foundation" />
+      <Library Name="Serialization" />
     </Package>
     <Package Name="NGIN.World" Version="0.1" />
     <Package Name="NGIN.Assets" Version="0.1" />
@@ -20,12 +24,11 @@
   </Uses>
   <Build Conventions="false">
     <Source Include="src/Shop.cpp" />
-    <Source Include="src/Renderer.cpp" />
-    <Source Include="src/Software.cpp" />
-    <Source Include="src/ProbeGrid.cpp" />
     <Source Include="preview/Preview.cpp" />
   </Build>
   <Stage>
+    <File From="content/bench.scene.json" To="bench.scene.json" />
+    <Directory From="../../build/m10/programs" To="programs" />
     <Directory From="../../build/m89/assets" To="assets" />
     <Directory From="content/signs" To="signs" />
     <File From="content/source/NOTICE.txt" To="NOTICE.txt" />

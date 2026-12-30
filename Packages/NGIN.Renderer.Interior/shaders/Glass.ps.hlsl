@@ -2,6 +2,7 @@
 Texture2D<float4> mirror:register(t6);
 float4 main(Surface p) : SV_Target0
 {
+    partitionPlane=p.partition;
     opening=p.eye.w;
     float3 v=normalize(p.eye.xyz-p.pos);
     float3 geom=float3(v.x>0?1:-1,0,0);

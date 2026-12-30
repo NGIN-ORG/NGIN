@@ -4,14 +4,15 @@
 #include <NGIN/Renderer/Lighting.hpp>
 #include <NGIN/Renderer/Pipeline.hpp>
 
-namespace AfterHours
+namespace NGIN::Renderer::Interior
 {
     namespace G = NGIN::Graphics;
     using Vec = std::array<float, 3>;
     using NGIN::Renderer::Antialias;
+    struct Geometry;
     struct Settings
     {
-        bool compute{}, lab{}, neutralBall{}, weldingRig{};
+        bool compute{}, lab{}, neutralBall{};
         bool smoothProbes{true};
         unsigned reflectionSize{128};
         NGIN::Renderer::IndirectMode indirect{NGIN::Renderer::IndirectMode::IrradianceProbes};
@@ -52,13 +53,14 @@ namespace AfterHours
         NGIN::Renderer::LightStats local;
         unsigned triangles{}, draws{}, bounced{}, rays{}, peakBounce{}, clippedCells{};
         std::uint64_t textureBytes{};
+        Vec motion{};
         bool rebuilt{};
         unsigned patches{};
     };
     class Renderer
     {
       public:
-        Renderer(G::Device& gpu, G::Format format, const std::filesystem::path& directory, Settings settings = {});
+        Renderer(G::Device& gpu, G::Format format, const std::filesystem::path& directory, Settings settings, Geometry&& geometry);
         ~Renderer();
         auto Draw(const Frame& frame, G::Texture target, unsigned width, unsigned height, G::Rect viewport,
                   G::Access before = G::Access::ColorAttachment, G::Buffer readback = {}, unsigned pitch = 0,
@@ -70,4 +72,4 @@ namespace AfterHours
         struct Impl;
         std::unique_ptr<Impl> m_impl;
     };
-} // namespace AfterHours
+} // namespace NGIN::Renderer::Interior

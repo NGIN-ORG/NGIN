@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Executable Name="Engine.AfterHours" Version="0.1.0">
   <Uses>
+    <Package Name="NGIN.Renderer.Interior" Version="0.1" />
     <Package Name="NGIN.Renderer.Lighting" Version="0.1" />
     <Package Name="NGIN.Scene" Version="0.1" />
-    <Package Name="NGIN.ExampleShaders" Version="0.1">
-      <Library Name="AfterHours" />
-    </Package>
     <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Foundation" />
+      <Library Name="Serialization" />
     </Package>
     <Package Name="NGIN.Platform" Version="0.1" />
     <Package Name="NGIN.Effects" Version="0.1" />
@@ -27,15 +26,14 @@
   </When>
   <Build Conventions="false">
     <Source Include="src/Shop.cpp" />
-    <Source Include="src/Renderer.cpp" />
-    <Source Include="src/Software.cpp" />
-    <Source Include="src/ProbeGrid.cpp" />
     <Source Include="src/main.cpp" />
   </Build>
   <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
     <File Include="content/kit/*.asset.json" />
   </Generate>
   <Stage>
+    <File From="content/bench.scene.json" To="bench.scene.json" />
+    <Directory From="../../build/m10/programs" To="programs" />
     <File From="../../build/players/Engine.AfterHours/actions/generated/content.ngap" To="content.ngap" />
     <Directory From="../../build/m89/assets" To="assets" />
     <Directory From="content/signs" To="signs" />

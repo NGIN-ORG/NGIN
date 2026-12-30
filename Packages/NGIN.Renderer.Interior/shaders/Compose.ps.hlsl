@@ -1,12 +1,12 @@
 #include "Mist.hlsli"
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
 Texture2D<float> depthMap : register(t1);
 Texture2D<float4> scene : register(t2);
 Texture2D<float4> normals : register(t3);
 Texture2D<float4> haze : register(t4);
 SamplerState linearClamp : register(s5);
 Texture2D<float4> indirect : register(t6);
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
 
 // Haze alpha stores the maximum integrated distance, in metres. Reject
 // low-resolution samples behind a nearer occluder at the full pixel.
@@ -41,8 +41,9 @@ float3 ReconstructMist(float2 uv,float distance,float3 eye,float3 ray,float lift
 float4 main(float4 screen:SV_Position,float2 uv:TEXCOORD0,float3 ray:TEXCOORD1,
             nointerpolation float4 eye:TEXCOORD2,nointerpolation float4 fwd:TEXCOORD3,
             nointerpolation float4 right:TEXCOORD4,nointerpolation float4 up:TEXCOORD5,
-            nointerpolation float lift:TEXCOORD6,nointerpolation float gtao:TEXCOORD7) : SV_Target0
+            nointerpolation float lift:TEXCOORD6,nointerpolation float gtao:TEXCOORD7,nointerpolation float4 divider:TEXCOORD8) : SV_Target0
 {
+    partitionPlane=divider;
     uint w,h;
     depthMap.GetDimensions(w,h);
     int2 dim=int2(w,h),ij=int2(screen.xy);

@@ -12,12 +12,10 @@
   </Uses>
   <Library Name="Meadow" />
   <Library Name="Quay" />
-  <Library Name="AfterHours" />
   <Adapters>
     <cmake:AddSubdirectory Source=".">
       <cmake:Target Export="Meadow" Name="NGIN::ExampleShaders::Meadow" />
       <cmake:Target Export="Quay" Name="NGIN::ExampleShaders::Quay" />
-      <cmake:Target Export="AfterHours" Name="NGIN::ExampleShaders::AfterHours" />
     </cmake:AddSubdirectory>
   </Adapters>
 </Package>

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace AfterHours
+namespace NGIN::Renderer::Interior
 {
     auto ProbeGrid::Update(std::span<const NGIN::Scene::Light> lights, unsigned budget) -> bool
     {
@@ -92,4 +92,4 @@ namespace AfterHours
         }
         return true;
     }
-} // namespace AfterHours
+} // namespace NGIN::Renderer::Interior

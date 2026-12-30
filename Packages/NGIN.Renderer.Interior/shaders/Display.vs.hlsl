@@ -1,6 +1,6 @@
 #include "Frame.hlsli"
 #define POST_VERTEX
-#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Display.hlsli"
+#include "../../NGIN.Renderer.PostProcessing/shaders/Display.hlsli"
 StructuredBuffer<Camera> view : register(t0);
 float4 main(uint id: SV_VertexID,out float2 uv:TEXCOORD0,out nointerpolation float aa:TEXCOORD1,
             out DisplayVaryings post): SV_Position

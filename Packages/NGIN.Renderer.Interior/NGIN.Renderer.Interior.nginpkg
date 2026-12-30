@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Interior" Version="0.1.0">
+  <Metadata>
+    <Description>Interior rendering with an independently linked shader bundle.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Renderer.Lighting" Version="0.1" Public="true" />
+    <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="Interior" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Interior" Name="NGIN::Renderer::Interior" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

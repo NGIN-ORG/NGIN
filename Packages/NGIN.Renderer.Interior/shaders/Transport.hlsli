@@ -6,8 +6,8 @@ RaytracingAccelerationStructure room : register(t0);
 #define SOFTWARE_SLOT t6
 #define NGIN_INLINE_QUERY
 #endif
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Trace.hlsli"
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Trace.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
 #include "Software.hlsli"
 struct Hit { float4 normalAndFixture, albedoAndEmission; };
 StructuredBuffer<Hit> hits : register(t1);
@@ -23,7 +23,7 @@ Texture2D<float4> field : register(t5);
 #ifdef SURFACE_GI
 #define NGIN_PATCH_SLOT t8
 #define NGIN_PATCH_VISIBLE(a,b,d) ClearPath(a,b,d)
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceAtlas.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/SurfaceAtlas.hlsli"
 #endif
 StructuredBuffer<float4> grid : register(t7);
 
@@ -61,7 +61,7 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
     if(!Intersect(p,d,false,len,primitive)) return 0;
     if(!ClearPath(p,p+d*max(0,len-.001),c.upDoor.w))
     {
-        len=(-3.45-p.z)/d.z;
+        len=(partitionPlane.x-p.z)/d.z;
         return 0;
     }
     Hit h=hits[primitive];
@@ -75,7 +75,7 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
     }
     float3 at=p+d*len+n*.004;
     // Classify near-coplanar hits on the probe side, as in the raster pass.
-    if(abs(at.z+3.45)<.0002) at.z=p.z>-3.45?-3.449:-3.451;
+    if(partitionPlane.z>0 && abs(at.z-partitionPlane.x)<.0002) at.z=partitionPlane.x+sign(p.z-partitionPlane.x)*.001;
     if(!ClearPath(p,at,c.upDoor.w)) return 0;
     float3 sum=0;
     int3 coord=clamp(int3(floor((at-float3(-4.5,0,-7))/1.5)),0,int3(8,2,7));
@@ -120,18 +120,19 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
 }
 
 #ifdef SURFACE_GI
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfaceSolve.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/SurfaceSolve.hlsli"
 #else
 float3 TraceProbe(float3 p,float3 d,uint sampleIndex,out float distance,out float inside)
 {
     return Trace(p,d,distance,false,inside);
 }
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeIntegrate.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/ProbeIntegrate.hlsli"
 #endif
 
 [numthreads(64,1,1)]
 void main(uint3 group : SV_GroupID,uint lane : SV_GroupIndex)
 {
+    partitionPlane=view[0].partition;
 #ifdef SURFACE_GI
     uint width,rows;
     cache.GetDimensions(width,rows);

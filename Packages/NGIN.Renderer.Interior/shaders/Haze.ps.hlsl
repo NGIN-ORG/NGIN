@@ -3,8 +3,9 @@ Texture2D<float> depth : register(t1);
 
 float4 main(float4 screen:SV_Position,float2 uv:TEXCOORD0,float3 ray:TEXCOORD1,
             nointerpolation float4 eye:TEXCOORD2,nointerpolation float4 fwd:TEXCOORD3,
-            nointerpolation float4 right:TEXCOORD4,nointerpolation float4 up:TEXCOORD5,nointerpolation float lift:TEXCOORD6) : SV_Target0
+            nointerpolation float4 right:TEXCOORD4,nointerpolation float4 up:TEXCOORD5,nointerpolation float lift:TEXCOORD6,nointerpolation float4 divider:TEXCOORD8) : SV_Target0
 {
+    partitionPlane=divider;
     if(!eye.w) return 0;
     uint w,h;
     depth.GetDimensions(w,h);

@@ -80,7 +80,6 @@ namespace
             options.effects = bench ? directory / "programs" : std::filesystem::path{};
             auto& settings = options.settings;
             settings.lab = lab;
-            settings.weldingRig = bench;
             settings.switchable = true;
             settings.indirect = mode;
             options.frame.aa = AfterHours::Antialias(source.rendering.aa);
