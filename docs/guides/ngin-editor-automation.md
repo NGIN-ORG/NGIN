@@ -84,8 +84,11 @@ For [Alder Reach](../../Examples/Engine.Meadow/README.md), pair with the
 live Meadow editor and wait for `editor.state` to report `projectPlay`
 as true. Send `play.simulate` with `{"ticks":120,"keys":"W"}` using the
 write envelope below. The first call starts play. Use any combination
-of uppercase WASDEJ or an empty string to release the keys. These inputs
-stay inside the simulation. Inspect the returned tick and use a fresh
+of uppercase A through Z and digits 0 through 9. A literal space sends
+the Space key. Use an empty string to release all keys. For example,
+`{"ticks":1,"keys":" "}` toggles the selected After Hours lamp.
+The first tick sees key presses and the remaining ticks see held input.
+These inputs stay inside the simulation. Inspect the returned tick and use a fresh
 revision on each call. See [the full route](../../Examples/Engine.Meadow/tests/Parity.py).
 Without a loaded provider, including in the standalone command host,
 this command runs the generic play world.

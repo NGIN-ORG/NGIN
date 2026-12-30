@@ -88,7 +88,7 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the host for version 12.
+creating the context. Rebuild all providers with the editor for preview ABI 13.
 The host sends `PreviewFrame::weather` by value on each draw. A provider
 that implements those controls sets `PreviewProvider::supportsWeather`.
 The [weather commands](../../../docs/guides/ngin-editor-automation.md)
@@ -112,6 +112,16 @@ that supports a direct-only comparison sets `supportsSurfaceGI` and
 honors `PreviewLighting::Surface` and `PreviewLighting::Direct`. See the
 [After Hours provider](../../../Examples/Engine.AfterHours/preview/Preview.cpp).
 
+For selectable GI and antialiasing set `supportsRendering` and provide
+`defaults`. Declare available indirect methods with the `indirectMask`
+bitset using `PreviewBit`. A provider with surface GI support starts
+with surface cache and probes enabled. For example, the Chapel provider
+also sets the hybrid bit. When the document cannot use a requested
+method the host reports it. Each draw receives `PreviewFrame::rendering`.
+Use `view.rendering` for inspection. Preview changes stay local until
+`scene.applyRendering` writes both choices as one undoable edit.
+`scene.resetRendering` restores the provider defaults.
+
 The host supplies a borrowed device, a color target and a rectangle in
 physical pixels with a top-left origin. Submit work on the graphics queue.
 The target starts and must finish in `ColorAttachment` access. The editor
@@ -133,7 +143,6 @@ ID zero on a miss. Return false to defer to the cooked mesh. Keep IDs and
 positions needed to answer picks in provider-owned storage. Picking can
 occur between draws, when the borrowed frame is no longer valid.
 
-Rebuild the editor and all preview providers together for preview ABI 12.
 Streamed scenes and local scenes use the same Play contract.
 The optional [play callback](../../../Packages/NGIN.Editor/include/NGIN/Editor/PreviewQuery.hpp)
 starts with `begin` and tick zero. Copy the necessary simulation state
