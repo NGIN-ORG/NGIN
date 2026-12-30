@@ -41,6 +41,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M8.11.4a · The wall changed in one step](m8114a.md) | Separate a probe grid jump from seams and patch transitions on close masonry. |
 | [M8.11.5 · Looking through a crown](m8115.md) | Follow the same branch through a vertical pass and separate lighting reversals from striped sun shadows. |
 | [M9.0 · The bend and the maple](m90.md) | Can an artist redirect a road without losing the tree that made the bend worth keeping? |
+| [M9 · A world from a recipe](m9.md) | Follow the same bend from a CPU test through the editor, the cooker and a second landscape. |
 
 ## How to keep the record
 
