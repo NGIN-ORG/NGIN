@@ -1,0 +1,110 @@
+{
+  "date": "2026-12-30",
+  "checkout": "b0f88014feb471afce1137375081cc9131f04329",
+  "platform": "Windows 11 Pro x64",
+  "cpu": "Intel Core i7-13700KF",
+  "playerSha256": "73699C02F3CA25034C47BFC7975A73F7A92F9005AAE65DCAB8CF2A6124684F6C",
+  "runs": [
+    {
+      "variant": "original",
+      "sourceSha256": "CF1028E66BB82068FF2F968DC8615479F0F373C91BAC13C8E2653B0A26356AD4",
+      "programSha256": "783EB7E51239E207E457A5CB14E5DB2B35DDE97F10342E57AB578D061D0B1DEA",
+      "snapshots": [
+        {
+          "tick": 0,
+          "count": 0,
+          "dropped": 0,
+          "digest": "f7bc597e8674eb72"
+        },
+        {
+          "tick": 60,
+          "count": 30,
+          "dropped": 0,
+          "digest": "63816b3f91765625"
+        },
+        {
+          "tick": 240,
+          "count": 63,
+          "dropped": 0,
+          "digest": "8a7831d57262d707"
+        }
+      ]
+    },
+    {
+      "variant": "peak",
+      "sourceSha256": "CFB1EEE79B07BA613AA295A1896DA03098BDF764ECDE166D65E36D8465AE02F6",
+      "programSha256": "7A0EEF0C5FF5E61C03020D3B2B06F8687540EBF7A973A0C8CFE687845A37257F",
+      "snapshots": [
+        {
+          "tick": 0,
+          "count": 0,
+          "dropped": 0,
+          "digest": "f7bc597e8674eb72"
+        },
+        {
+          "tick": 60,
+          "count": 30,
+          "dropped": 0,
+          "digest": "63816b3f91765625"
+        },
+        {
+          "tick": 240,
+          "count": 63,
+          "dropped": 0,
+          "digest": "8a7831d57262d707"
+        }
+      ]
+    },
+    {
+      "variant": "pressure",
+      "sourceSha256": "D49B52A4BC0B0ACC4D416A6ABFE7891F9DB63985F07E6BE943F917621B3DBDF3",
+      "programSha256": "F4A6A51875E2DC0D7C74D785501B8107FD9D98B50297C9D33073A7EDEDD35842",
+      "snapshots": [
+        {
+          "tick": 0,
+          "count": 0,
+          "dropped": 0,
+          "digest": "f7bc597e8674eb72"
+        },
+        {
+          "tick": 60,
+          "count": 120,
+          "dropped": 0,
+          "digest": "9228c33ad83bf829"
+        },
+        {
+          "tick": 240,
+          "count": 189,
+          "dropped": 228,
+          "digest": "40156c49cd921794"
+        }
+      ]
+    },
+    {
+      "variant": "pressure-repeat",
+      "sourceSha256": "D49B52A4BC0B0ACC4D416A6ABFE7891F9DB63985F07E6BE943F917621B3DBDF3",
+      "programSha256": "F4A6A51875E2DC0D7C74D785501B8107FD9D98B50297C9D33073A7EDEDD35842",
+      "snapshots": [
+        {
+          "tick": 0,
+          "count": 0,
+          "dropped": 0,
+          "digest": "f7bc597e8674eb72"
+        },
+        {
+          "tick": 60,
+          "count": 120,
+          "dropped": 0,
+          "digest": "9228c33ad83bf829"
+        },
+        {
+          "tick": 240,
+          "count": 189,
+          "dropped": 228,
+          "digest": "40156c49cd921794"
+        }
+      ]
+    }
+  ],
+  "invalidRate121ProducedFile": false
+}

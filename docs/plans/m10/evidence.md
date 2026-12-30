@@ -9,6 +9,8 @@ without a window. Every case used a fresh program path. We kept the original
 [source](../../../Examples/Editor.Effects/content/embers.effect.json) untouched.
 The executable SHA256 starts with `73699c02f3ca2503`. These are native CPU
 observations. The design prototype has its own illustration.
+The [retained run record](../../journal/m100/embers-windows.json) includes
+all three snapshots per successful run and full program and input hashes.
 
 | Run | Cook SHA256 prefix | Alive at tick 60 | Alive at 240 | Dropped by 240 | State digest at 240 |
 | --- | --- | ---: | ---: | ---: | --- |
