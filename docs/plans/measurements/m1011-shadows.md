@@ -73,6 +73,25 @@ the six launches ranged from 1.41 to 24.52 ms under contention. Use these
 as functional and work-count evidence. A stable GPU timing comparison
 needs an idle machine.
 
+## Keep coverage or keep resolution
+
+On both D3D12 and Vulkan the final implementation produced these values
+at 640 × 360 for 512 shadow requests, 512 slots and a 1024 px target.
+The third frame had zero redraws in both modes. The image retains all
+512 direct lights, even when some have no map. Repeat the command above
+with `--shadow-size 1024` and each `--shadow-policy` value.
+
+| Policy | Point lights with maps | Faces | Actual side | Depth bytes |
+| --- | ---: | ---: | ---: | ---: |
+| `coverage` | 512 | 3,072 | 88 | 95,344,128 |
+| `resolution` | 4 | 24 | 1,024 | 100,663,296 |
+
+The [optical stress check](../../../Examples/Engine.AfterHours/tools/TestLighting.py)
+asserts these counts, reuse and the memory ceiling. A spot light uses one
+face. For large worlds the optional [light selector](../../../Packages/NGIN.Renderer.Lighting/LightStream.md)
+bounds work before the renderer sees the view. Its 100,000-source test
+measures CPU selection only.
+
 ## Limits
 
 The cap is 512 scene lights and 96 MiB of depth per view. A large number

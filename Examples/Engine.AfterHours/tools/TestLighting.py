@@ -158,6 +158,15 @@ def main():
         check(np.mean(abs(glass - capture('noGlass', '--shot 1100 --no-glass'))) > .001,
               'Glass did not affect the view')
         if args.stress:
+            large = '--stress 512 --no-reflections --gi off --shadow-budget 512 --shadow-size 1024'
+            for policy, lit, side in (('coverage', 512, 88), ('resolution', 4, 1024)):
+                capture(policy, large + ' --shadow-policy ' + policy)
+                stats = report['cases'][policy]['stats']
+                check(f'| {lit} shadowed, {512-lit} unshadowed, {lit*6} faces, 0 redrawn,' in stats,
+                      'Stationary point-light cache or residency changed')
+                atlas = re.search(r'(\d+) atlas bytes, (\d+) cube size', stats)
+                check(atlas and int(atlas[1]) <= 96*1024*1024 and int(atlas[2]) == side,
+                      'Point-light atlas violated its allocation policy')
             capture('indirect512', '--stress 512 --overlap --no-reflections --shadows 0 --bounces 1')
             check('512 peak per cell, 0 clipped cells' in report['cases']['indirect512']['stats'],
                   'Indirect light capacity')

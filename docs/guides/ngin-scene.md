@@ -74,6 +74,30 @@ All numbers must be finite. The loader rejects unknown light fields.
 Switching a light to point mode preserves the direction and angles,
 which must remain valid. Saving omits an empty light list.
 
+## Optional render profile
+
+The `renderProfile` annotation records a provider's indirect lighting and
+anti-aliasing choices. The two technique IDs use 1–64 ASCII letters, digits,
+dots, underscores or hyphens. The supporting renderer validates the methods.
+The optional shadow fields must appear together. The policy is `coverage`
+or `resolution`, face size is 512, 1024 or 2048 pixels and the light budget
+is an integer from 0 to 512. Omitting all three selects coverage, 1024 px
+and 512 lights. Omitting the profile leaves the project defaults intact.
+
+```json
+{
+  "version": 1,
+  "objects": [],
+  "renderProfile": {
+    "indirect": "surface", "aa": "spatial",
+    "shadowPolicy": "resolution", "shadowSize": 1024, "shadowBudget": 16
+  }
+}
+```
+
+See [view configuration](ngin-render-pipeline.md#editor-and-persistence)
+for supported methods, editor commands and standalone overrides.
+
 ## Optional post processing
 
 A top-level `postProcessing` object stores a scene-wide grade and exposure
