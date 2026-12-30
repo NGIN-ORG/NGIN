@@ -2,15 +2,19 @@
 
 M9.10.0 · Source audit at `4e6187f` and proposed delivery decisions
 
-## What works today
+The [plugin delivery test](../../../Tools/NGIN.CLI/tests/test_plugin_delivery.py)
+now covers the named export gap identified here. The following trace
+preserves the original M9.9 evidence.
+
+## What worked at M9.9
 
 One [Meadow preview product](../../../Examples/Engine.Meadow/Meadow.Preview.nginproj)
-is a `Library Kind="Plugin"`. The [stage planner](../../../Tools/NGIN.CLI/src/DeploymentPlans.cpp#L160)
-places that product in `plugins/`. The [editor launcher](../../../Tools/NGIN.Editor/Open-Editor.ps1#L89)
-stages the provider separately and [passes a specific library](../../../Tools/NGIN.Editor/Open-Editor.ps1#L123)
+is a `Library Kind="Plugin"`. The [stage planner](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/DeploymentPlans.cpp#L160)
+places that product in `plugins/`. The [editor launcher](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.Editor/Open-Editor.ps1#L89)
+stages the provider separately and [passes a specific library](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.Editor/Open-Editor.ps1#L123)
 to the application. This is a useful **delivery precedent**. Its
-[private v11 preview table](../../../Packages/NGIN.Editor/include/NGIN/Editor/Preview.hpp#L43)
-serves the scene viewport, picking and play. The [loader](../../../Tools/NGIN.Editor/src/ScenePreview.cpp#L10)
+[private v11 preview table](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Editor/include/NGIN/Editor/Preview.hpp#L43)
+serves the scene viewport, picking and play. The [loader](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.Editor/src/ScenePreview.cpp#L10)
 opens the native library before it can query the version. An ABI check
 therefore cannot establish trust.
 
@@ -25,20 +29,20 @@ The [package reference](../../reference/package-manifest.md#typed-exports) says
 selecting a Plugin stages its artifact and contributions. The CLI source
 shows a gap between selecting the export and locating its binary.
 
-1. The [grammar](../../../Tools/NGIN.CLI/src/ManifestSpec.cpp#L405) accepts
-   `Product` on a Plugin. The [semantic export](../../../Tools/NGIN.CLI/src/PackageModel.hpp#L140)
-   and [parser](../../../Tools/NGIN.CLI/src/PackageModel.cpp#L835) omit that
-   product mapping. [CPS input](../../../Tools/NGIN.CLI/src/PackageModel.cpp#L430)
+1. The [grammar](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/ManifestSpec.cpp#L405) accepts
+   `Product` on a Plugin. The [semantic export](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/PackageModel.hpp#L140)
+   and [parser](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/PackageModel.cpp#L835) omit that
+   product mapping. [CPS input](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/PackageModel.cpp#L430)
    has a separate path for component locations.
-2. The [resolver](../../../Tools/NGIN.CLI/src/SemanticResolver.cpp#L962)
-   records a graph plugin. The [CLI staging call](../../../Tools/NGIN.CLI/src/ManifestCli.cpp#L1591)
-   supplies product paths. The [plugin plan](../../../Tools/NGIN.CLI/src/DeploymentPlans.cpp#L281)
+2. The [resolver](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/SemanticResolver.cpp#L962)
+   records a graph plugin. The [CLI staging call](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/ManifestCli.cpp#L1591)
+   supplies product paths. The [plugin plan](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/DeploymentPlans.cpp#L281)
    needs a separate binding by plugin identity and otherwise records a
-   symbolic source. [Execution](../../../Tools/NGIN.CLI/src/DeploymentPlans.cpp#L925)
-   rejects unresolved sources. The [unit fixture](../../../Tools/NGIN.CLI/tests/DeploymentPlanTests.cpp#L175)
+   symbolic source. [Execution](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/DeploymentPlans.cpp#L925)
+   rejects unresolved sources. The [unit fixture](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/tests/DeploymentPlanTests.cpp#L175)
    supplies that binding itself.
-3. [Linked project dependencies](../../../Tools/NGIN.CLI/src/ManifestCli.cpp#L832)
-   explicitly exclude Plugin libraries. [Context resolution](../../../Tools/NGIN.CLI/src/SemanticResolver.cpp#L170)
+3. [Linked project dependencies](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/ManifestCli.cpp#L832)
+   explicitly exclude Plugin libraries. [Context resolution](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/SemanticResolver.cpp#L170)
    only forces Tool and Action exports into the host context. An editor
    plugin selected as part of a cross-compiled player could target the
    wrong machine.
@@ -84,8 +88,8 @@ and [ADR 0005](../../architecture/decisions/0005-package-instance-export-activat
 
 ## Trust and failure cases
 
-The [workspace grant](../../../Tools/NGIN.CLI/src/ManifestSpec.cpp#L593)
-covers Actions. The [local provider](../../../Tools/NGIN.CLI/src/ManifestCli.cpp#L565)
+The [workspace grant](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/ManifestSpec.cpp#L593)
+covers Actions. The [local provider](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.CLI/src/ManifestCli.cpp#L565)
 fingerprints manifest text. Neither operation authorizes running a DLL.
 [ADR 0008](../../architecture/decisions/0008-reproducibility-identities.md)
 separates the identities involved.

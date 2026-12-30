@@ -1,7 +1,7 @@
 # Three tests for a genuinely replaceable editor
 
 M9.10.0 · Proposed acceptance cases for the [architecture](architecture.md).
-The studies below describe future work. Only the linked M9.9 controls exist.
+The controls link to the M9.9 snapshot. See the [implementation results](../measurements/m910-review.md) for coverage through M9.10.9.
 
 ## Give the outside team a clean environment
 
@@ -27,15 +27,15 @@ example that happens to live in a different folder is insufficient.
 
 ## 1. Material editor from another vendor
 
-**Control.** The current [commands](../../../Tools/NGIN.Editor/src/AssetCommands.cpp#L249)
-address a cooked mesh. The [graph evaluator](../../../Tools/NGIN.Editor/src/SurfaceGraph.cpp#L82)
+**Control.** The current [commands](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.Editor/src/AssetCommands.cpp#L249)
+address a cooked mesh. The [graph evaluator](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.Editor/src/SurfaceGraph.cpp#L82)
 folds up to 64 scalar or RGB nodes into parameters on the CPU. The
-[recipe book](../../../Tools/NGIN.Editor/src/AssetRecipes.cpp#L380) lives
-beside the scene. The [bake](../../../Tools/NGIN.Editor/src/AssetRecipes.cpp#L456)
-produces a separate pack. [NGAP v1](../../../Packages/NGIN.Assets/src/Format.hpp#L10)
-embeds material data in a mesh. [Stock 3D](../../../Packages/NGIN.Renderer.3D/src/ThreeD.cpp#L17)
+[recipe book](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.Editor/src/AssetRecipes.cpp#L380) lives
+beside the scene. The [bake](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Tools/NGIN.Editor/src/AssetRecipes.cpp#L456)
+produces a separate pack. [NGAP v1](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Assets/src/Format.hpp#L10)
+embeds material data in a mesh. [Stock 3D](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Renderer.3D/src/ThreeD.cpp#L17)
 selects a fragment program for a mesh set with a defined
-[binding layout](../../../Packages/NGIN.Renderer/include/NGIN/Renderer/Detail/Cooked.hpp#L14).
+[binding layout](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Renderer/include/NGIN/Renderer/Detail/Cooked.hpp#L14).
 The graph currently cannot author arbitrary shader programs.
 
 **First proof using existing semantics.**
@@ -76,13 +76,13 @@ An editor swap alone should never require a new shader or runtime.
 
 ## 2. A new particle editor with its own timeline
 
-**Control.** [Engine particles](../../../Packages/NGIN.Engine/include/NGIN/Engine/Engine.hpp#L58)
+**Control.** [Engine particles](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Engine/include/NGIN/Engine/Engine.hpp#L58)
 have a capacity of 256 with 112 fireflies and room for 144 sparks.
 [Simulation](../../../Packages/NGIN.Engine/src/Particles.cpp) is specific
-to those effects. [World](../../../Packages/NGIN.World/src/World.cpp#L242)
-extracts mesh poses and tint. The [scene reader](../../../Packages/NGIN.Scene/src/Document.cpp#L402)
+to those effects. [World](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.World/src/World.cpp#L242)
+extracts mesh poses and tint. The [scene reader](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Scene/src/Document.cpp#L402)
 accepts v1 and v2, rejects required extensions and ties v2 to a directed
-world. Optional [annotations](../../../Packages/NGIN.Scene/include/NGIN/Scene/Document.hpp#L13)
+world. Optional [annotations](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Scene/include/NGIN/Scene/Document.hpp#L13)
 can preserve metadata. Hiding required playback data in those annotations
 would let an old reader silently omit an effect.
 
@@ -121,13 +121,13 @@ built once, then frozen before swapping UI extensions.
   Scrub by replaying from reset or a validated checkpoint. Compare counts
   and a state digest at ticks 0, 60 and 240 in the editor, headless runner
   and packaged sample on a pinned build. Verify rewinding after an edit
-  drops invalid checkpoints. [World](../../../Packages/NGIN.World/include/NGIN/World/World.hpp#L31)
-  uses 60 Hz and [Engine Runtime](../../../Packages/NGIN.Engine/include/NGIN/Engine/Runtime.hpp#L42)
+  drops invalid checkpoints. [World](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.World/include/NGIN/World/World.hpp#L31)
+  uses 60 Hz and [Engine Runtime](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Engine/include/NGIN/Engine/Runtime.hpp#L42)
   uses 120 Hz. Start the example at 60 Hz. For a World integration use
   its tick and a declared integer substep count.
 - Test an optional sprite preview with declared blend, depth and ordering.
-  [Sorted transparency](../../../Packages/NGIN.Renderer.Lighting/include/NGIN/Renderer/Transparency.hpp#L9)
-  and its [After Hours use](../../../Examples/Engine.AfterHours/src/Renderer.cpp#L641)
+  [Sorted transparency](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Packages/NGIN.Renderer.Lighting/include/NGIN/Renderer/Transparency.hpp#L9)
+  and its [After Hours use](https://github.com/NGIN-ORG/NGIN/blob/4e6187faef29599907c2bccda3d138ed435b8a51/Examples/Engine.AfterHours/src/Renderer.cpp#L641)
   offer a control for separable layers. Intersecting smoke, GPU simulation
   and full production effects need separate quality and cost studies.
 

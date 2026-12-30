@@ -1,8 +1,8 @@
 # NGIN engine roadmap
 
-**[M9.10.0 is ready for architecture review](m910/README.md).**
-Read the [editor extension study](../journal/m9100.md) and review the
-[material, particle and terrain tests](m910/third-party.md) before M9.10.1.
+**[M9.10.9 is ready for hands-on review](../journal/m910.md).**
+Try [the six Windows workspaces](../guides/ngin-editor-extensions.md#try-the-samples)
+and check [what we verified](measurements/m910-review.md). Work stops here for review.
 
 [M9.9 in Rowan Mere](../journal/m9.md) remains the native baseline.
 Try [the crossing in the native editor](../guides/ngin-editor-world.md),
@@ -43,7 +43,7 @@ Briar and Mosslight remain independent stylized examples.
 | --- | --- |
 | What can I test today? | [M8.10 shared 3D rendering](../journal/m810.md), [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review [M9.10.0](m910/README.md), then prove that an independently built extension can register in an unchanged host if approved. |
+| What comes next? | Review [the extension SDK](../guides/ngin-editor-extensions.md) and try the same particle document with either vendor view removed. |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -412,18 +412,19 @@ and the release packaging workflow.
 
 ### M9.10 Third-party editor extensions
 
-**Review stop at M9.10.0.** The [research and proposed sequence](m910/README.md)
-and [journal](../journal/m9100.md) cover the current host, other editor
-architectures and the separation between data, UI, cooking and playback.
-The [deployment audit](m910/delivery.md) flags a package staging gap.
-Implementation and public API adoption are pending review.
+**Review stop at M9.10.9.** The [original study](m910/README.md) proposed
+separating documents and commands from the tools that edit them. A trusted
+DLL can now add menus, shortcuts, dynamic docks, inspectors, scene overlays,
+preview images, versioned JSON documents and semantic commands. Agent
+access is an explicit host choice. The CLI stages selected physical plugin
+products for named package exports.
 
-**Exit test for the proposed series.** Freeze the host and adapter. Build
-an external tool using only published interfaces. Replace the Landscape
-workspace, open the same material in two vendors' views and author a small
-particle effect with a standalone preview and headless cook. Confirm that
-the player runs without editor packages and that removing an editor
-preserves the files. See the [acceptance cases](m910/third-party.md).
+We built the sample tools outside the checkout against one public header.
+The material inspector shares the stock recipe history, the spline tool
+works with Landscape compiled out and two particle views share a document
+that cooks and replays without the editor. See the [journal](../journal/m910.md),
+[SDK guide](../guides/ngin-editor-extensions.md) and
+[Windows checks and remaining limits](measurements/m910-review.md).
 
 ### After M9
 

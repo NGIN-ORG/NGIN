@@ -222,14 +222,19 @@ operation outcomes without private argument payloads and cannot restore a file.
 
 ## Add an extension
 
-Follow [BoundsExtension.cpp](../../Tools/NGIN.Editor/src/BoundsExtension.cpp)
-and [Commands.hpp](../../Tools/NGIN.Editor/src/Commands.hpp). Register on the
-editor thread with a unique, namespaced ID. Declare permissions, descriptions
-and argument types, validate before mutation and return a JSON object.
-Ordinary commands and extensions use the same registry. Re-query discovery
-after changing registrations. The palette checks the ID again at invocation.
-The example is linked into the editor at build time. There is no binary plugin
-ABI or arbitrary code-loading tool.
+Use the [public SDK and examples](ngin-editor-extensions.md) for a
+separately built tool. [Survey](../../Examples/Editor.Bounds/Survey.cpp)
+implements the same query as the [linked example](../../Tools/NGIN.Editor/src/BoundsExtension.cpp).
+Both use the host command registry. A private MCP server accepts repeatable
+`--extension ABSOLUTE_DLL SHA256` pairs and one `--document TYPE ABSOLUTE_FILE`
+at launch. Extension discovery and execution also require
+`--expose-extensions`. Select write grants separately. Code loading stays
+outside the tool catalog.
+
+The native `editor.commands` reply can include `nextOffset`. Continue with
+that value as `offset` and the page's `generation`. A stale generation
+requires fresh discovery. The bridge handles paging and uses the advertised
+`previewCancel` command for custom previews.
 
 The [coverage test](../../Tools/NGIN.Editor/tests/CommandTests.cpp) requires
 a binding for every native action. Keep input sampling in the controller,

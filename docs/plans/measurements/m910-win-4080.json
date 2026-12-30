@@ -1,0 +1,156 @@
+{
+  "editor": "0D89252790F868A2BFCFCCE340470B77032088B5D842AFC1346ACEFA858529E9",
+  "scene": "03BE1D9A253635937BBE4DA183160021780C0FBDB69BA5F2F1B3EEABA5E8AD0D",
+  "runs": [
+    {
+      "run": 1,
+      "variant": "Base",
+      "headless": {
+        "readyMs": 40.128,
+        "exitMs": 6.5,
+        "privateBytes": 2072576,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 5.9,
+        "p95Ms": 6.977
+      }
+    },
+    {
+      "run": 1,
+      "variant": "Idle",
+      "headless": {
+        "readyMs": 46.608,
+        "exitMs": 4.185,
+        "privateBytes": 2334720,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 5.83,
+        "p95Ms": 6.846,
+        "uploads": 0
+      }
+    },
+    {
+      "run": 1,
+      "variant": "Canvas",
+      "headless": {
+        "readyMs": 39.378,
+        "exitMs": 3.864,
+        "privateBytes": 2187264,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 5.596,
+        "p95Ms": 6.986,
+        "uploads": 111
+      }
+    },
+    {
+      "run": 2,
+      "variant": "Canvas",
+      "headless": {
+        "readyMs": 32.005,
+        "exitMs": 3.633,
+        "privateBytes": 2318336,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 5.727,
+        "p95Ms": 7.028,
+        "uploads": 111
+      }
+    },
+    {
+      "run": 2,
+      "variant": "Idle",
+      "headless": {
+        "readyMs": 34.618,
+        "exitMs": 3.584,
+        "privateBytes": 2187264,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 6.091,
+        "p95Ms": 7.417,
+        "uploads": 0
+      }
+    },
+    {
+      "run": 2,
+      "variant": "Base",
+      "headless": {
+        "readyMs": 32.527,
+        "exitMs": 3.945,
+        "privateBytes": 2015232,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 6.739,
+        "p95Ms": 7.539
+      }
+    },
+    {
+      "run": 3,
+      "variant": "Base",
+      "headless": {
+        "readyMs": 34.583,
+        "exitMs": 3.865,
+        "privateBytes": 2023424,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 5.809,
+        "p95Ms": 6.921
+      }
+    },
+    {
+      "run": 3,
+      "variant": "Idle",
+      "headless": {
+        "readyMs": 37.434,
+        "exitMs": 3.866,
+        "privateBytes": 2326528,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 5.803,
+        "p95Ms": 6.975,
+        "uploads": 0
+      }
+    },
+    {
+      "run": 3,
+      "variant": "Canvas",
+      "headless": {
+        "readyMs": 33.779,
+        "exitMs": 4.378,
+        "privateBytes": 2326528,
+        "readCommands": 31,
+        "replyBytes": 12168
+      },
+      "window": {
+        "samples": 100,
+        "p50Ms": 6.033,
+        "p95Ms": 7.151,
+        "uploads": 111
+      }
+    }
+  ]
+}

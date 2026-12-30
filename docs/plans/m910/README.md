@@ -1,10 +1,12 @@
 # M9.10.0 · Can someone else build the editor?
 
-**Research and design review. Implementation is paused before M9.10.1.**
+**Historical design review at M9.10.0.** Implementation has reached
+[M9.10.9](../../journal/m910.md). See the [public SDK guide](../../guides/ngin-editor-extensions.md)
+and [Windows evidence and open checks](../measurements/m910-review.md).
 
-The answer today is **partly**. An extension compiled into the editor can
-add a command to the palette and MCP. A project can supply a trusted scene
-preview. Shipping a complete workspace still requires changes to the editor.
+At M9.9 a linked command could appear in the palette and MCP, and a
+project could supply a trusted scene preview. An independent workspace
+still required changes to the editor. This study set the acceptance tests.
 
 **Proposed acceptance rule** — freeze the editor binary. Install a material
 editor, a particle editor and a replacement terrain tool from outside the
