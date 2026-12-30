@@ -12,6 +12,19 @@ Each active set still holds at most 512 lights.
 
 ## View configuration
 
+[ProviderRegistry](include/NGIN/Renderer/Providers.hpp) is an opt-in list
+of factories for opaque world-space triangles. The
+[neutral client](../../Examples/Renderer.Providers/README.md) shows how
+to install Terrain, Interior or an application factory, check a device and
+request a compatible view. Products using a package's richer geometry
+format can still construct its renderer directly.
+
+`ShadowPolicy::Coverage` is the default. The atlas reduces resolution as
+pressure rises. `ShadowPolicy::Resolution` retains the requested face size
+and prioritizes lights within the same 96 MiB. It reserves for the most
+expensive possible selected mix of cubes and spotlights. Either policy
+honours the caller's independent limit on the number of shadowed lights.
+
 [ViewPipeline.hpp](include/NGIN/Renderer/ViewPipeline.hpp) defines the independent
 choices for direct lighting, indirect transport, ray traversal, local
 shadow quality and antialiasing. A default-constructed policy needs no

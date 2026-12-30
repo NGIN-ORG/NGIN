@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="Renderer.Providers" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Renderer.Interior" Version="0.1" />
+    <Package Name="NGIN.Renderer.Terrain" Version="0.1" />
+    <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
+  </Uses>
+  <When OS="windows">
+    <Uses>
+      <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
+    </Uses>
+  </When>
+  <Build Conventions="false">
+    <Source Include="src/main.cpp" />
+  </Build>
+  <Stage>
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/aces2.rgba16f" To="aces2.rgba16f" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="NOTICE.md" />
+  </Stage>
+</Executable>
