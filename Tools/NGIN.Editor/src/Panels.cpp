@@ -238,7 +238,9 @@ namespace NGIN::Editor
                     case Panel::Inspector: Inspector(p); break;
                     case Panel::Projects: ProjectTools(p); break;
                     case Panel::Details: Details(p, api); break;
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
                     case Panel::Landscape: Landscape(p); break;
+#endif
                     case Panel::Assets:
                         if (!app.Scene().visibleMeshes.Size())
                             Label(p.x + 14, p.y + 53, p.w - 28,
@@ -425,6 +427,7 @@ namespace NGIN::Editor
                 }
             }
 
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
             void Landscape(Editor::Rect p)
             {
                 const auto x = p.x + 12, w = p.w - 24;
@@ -701,6 +704,7 @@ namespace NGIN::Editor
                 }
             }
 
+#endif
             void Details(Editor::Rect p, std::string_view api)
             {
                 const auto top = p.y + (app.previewLit && !app.supportsSunViews ? 80.f : 111.f);
@@ -1129,6 +1133,7 @@ namespace NGIN::Editor
                     caption(c.id == 5 && chosen ? "Unfreeze" : names[c.id], chosen ? accent : ink, 12);
                     break;
                 }
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
                 case Action::WorldTool:
                 {
                     using enum WorldTools::Button;
@@ -1172,6 +1177,7 @@ namespace NGIN::Editor
                 case Action::AddKey: caption(c.id ? "Replace" : "Set key", accent, 12); break;
                 case Action::RemoveKey: caption("Delete", ink, 12); break;
                 case Action::Route: caption(app.land.running ? "Pause" : "Preview", ink, 12); break;
+#endif
                 case Action::Tab:
                 {
                     const auto panel = Editor::Panel(c.id);

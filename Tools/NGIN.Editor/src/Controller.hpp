@@ -100,7 +100,15 @@ namespace NGIN::Editor
         explicit Controller(Containers::Vector<Source> projects);
         CommandRegistry commands;
         ExtensionHost extensions;
-        bool landscapeTools{true};
+        // The conventional ngin product includes the workspace. Minimal hosts
+        // can omit it at composition time, keeping world services and picking.
+#if defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
+        static constexpr bool HasLandscapeWorkspace = false;
+#else
+        static constexpr bool HasLandscapeWorkspace = true;
+#endif
+        bool landscapeTools{HasLandscapeWorkspace};
+        void EnableLandscape(bool enabled);
         Palette palette;
         AssetInspector studio;
         LightTools lighting;
@@ -325,6 +333,7 @@ namespace NGIN::Editor
         void PostInput(Control hit, bool held, bool reset);
         void PostSlide(bool finish, bool cancel, bool reset = false);
         void LandscapeCommand(Action action, UInt64 id);
+        void CameraCommand(Action action, UInt64 id);
         void Stamp(Math::Vector2D point);
         void StampTree(Math::Vector2D point);
         void PaintLandscape(bool finish, bool cancel);

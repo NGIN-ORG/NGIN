@@ -131,6 +131,11 @@ namespace NGIN::Editor
     void RegisterHostCommands(CommandRegistry& registry)
     {
         const auto add = [&](Command c) {
+            if (c.id.starts_with("terrain.") || c.id == "window.terrain" || c.id == "window.show.landscape")
+            {
+                if constexpr (!Controller::HasLandscapeWorkspace) return;
+                c.owner = "@landscape";
+            }
             if (!registry.Add(std::move(c))) throw Error("Duplicate host command");
         };
         // Input bindings and programmatic invocations share the original editor operations.
@@ -231,6 +236,7 @@ namespace NGIN::Editor
         button(A::RecallLayout, "window.restore", "Restore saved layout");
         button(A::ResetLayout, "window.reset", "Reset window layout", "Ctrl 0");
         button(A::TerrainMode, "terrain.toggle", "Paint terrain in viewport", "B");
+        if constexpr (Controller::HasLandscapeWorkspace)
         for (UInt64 i = 0; i < std::size(WorldTools::Tools); ++i)
         {
             const auto& item = WorldTools::Tools[i];

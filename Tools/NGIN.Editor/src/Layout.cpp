@@ -68,7 +68,7 @@ namespace NGIN::Editor
         {
             desktop.Hide(Panel::Landscape);
             if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) m_drag = {};
-            if (land.plan.draft || land.running || land.paintScene) land = {};
+            if (land.plan.draft || land.paintScene) land = {};
         }
         if (UIntSize(host) >= desktop.windows.size()) host = 0;
         ui.buttons.clear();
@@ -153,7 +153,8 @@ namespace NGIN::Editor
             add(Action::Frame, v.x + v.w - 42, v.y + 4, 34, 30);
         }
         ListControls();
-        if (landscapeTools) LandscapeControls();
+        if constexpr (HasLandscapeWorkspace)
+            if (landscapeTools) LandscapeControls();
         if (const auto p = Area(Panel::Details); p.w && p.h >= 80)
         {
             const auto* obj = doc.Find(doc.Selected());

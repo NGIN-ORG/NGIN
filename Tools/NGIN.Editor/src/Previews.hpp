@@ -20,7 +20,9 @@ namespace NGIN::Editor
         void End();
         auto Get(const Assets::PackView&, UInt64 id, bool flat, bool sphere = false,
                  std::array<F32,2> uv = {1,1}) -> UI::TextureHandle;
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
         auto Relief(const Controller& app) -> UI::TextureHandle;
+#endif
         auto Upload(UInt32 width, UInt32 height, std::span<const unsigned char> rgba) -> UI::TextureHandle;
 
     private:
@@ -32,8 +34,10 @@ namespace NGIN::Editor
         };
 
         UI::IRenderBackend& m_backend;
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
         struct Map;
         std::unique_ptr<Map> m_map;
+#endif
         Containers::Vector<Entry> m_items;
         struct Target
         {

@@ -487,7 +487,7 @@ namespace NGIN::Editor
             }
             if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline)
             {
-                PaintLandscape(!held, cancel);
+                if constexpr (HasLandscapeWorkspace) PaintLandscape(!held, cancel);
                 return true;
             }
             m_moved = m_moved || Math::Distance(mouse, m_grab) > 5;
@@ -626,6 +626,7 @@ namespace NGIN::Editor
                 return true;
             }
         }
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
         if (hit.action == Action::Surface && !Playing())
         {
             if (input.Down(Key::MouseMiddle) || input.wheel)
@@ -656,6 +657,7 @@ namespace NGIN::Editor
             PaintLandscape(!held, false);
             return true;
         }
+#endif
         if (input.wheel && !viewport.Contains(mouse))
         {
             if (Area(Panel::Tree).Contains(x,y)) scroll = Offset(scroll, input.wheel, m_scene->visibleRows.Size(), HierarchyCapacity());
@@ -705,7 +707,7 @@ namespace NGIN::Editor
             m_drag = hit;
             if (hit.action == Action::Surface) land.preview = PlanPreview();
             m_moved = m_continuousStroke = false;
-            PaintLandscape(!held, false);
+            if constexpr (HasLandscapeWorkspace) PaintLandscape(!held, false);
             return true;
         }
         if (hit.action == Action::Tab || hit.action == Action::DividerDrag ||

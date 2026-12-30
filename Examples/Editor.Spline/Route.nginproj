@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="Route" Kind="Plugin" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Editor" Version="0.1">
+      <Library Name="SDK" />
+    </Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="Route.cpp" />
+  </Build>
+</Library>

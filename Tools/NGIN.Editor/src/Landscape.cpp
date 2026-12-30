@@ -2,84 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace NGIN::Editor
 {
-    auto Controller::PlanPreview(bool validOnly) const -> const Scene::Landscape&
-    {
-        const auto& plan = land.plan;
-        return plan.draft && !plan.before && plan.revision == Document().Revision() && (!validOnly || !plan.blocked)
-            ? *plan.draft : Document().Document().landscape;
-    }
-
-    auto Controller::SurfacePreview() const -> const Scene::Landscape&
-    {
-        return m_drag.action == Action::Surface ? land.preview : PlanPreview();
-    }
-
     auto Controller::MapPoint(Viewport box, Math::Vector2D pixel) const -> Math::Vector2D
     {
         return land.center + Math::Vector2D{((pixel.X() - box.x) / box.width - .5) * land.extent,
                                            ((pixel.Y() - box.y) / box.height - .5) * land.extent};
-    }
-
-    auto Controller::PaintInScene() const -> bool
-    {
-        if (!landscapeTools || !landscapeSupported || !land.paintScene || Playing() || camera.orthographic || InspectMesh()) return false;
-        return Showing(Panel::Landscape);
-    }
-
-    auto Controller::Ground(F32 x, F32 z) const -> F32
-    {
-        const auto& surface = SurfacePreview();
-        if (groundHeight) return groundHeight(x, z, surface);
-        float height{};
-        WorldTools::Sample(*this,surface,x,z,&height);
-        return height;
-    }
-
-    auto Controller::TerrainHit(Math::Vector2D pixel) const -> Utilities::Optional<Math::Vector2D>
-    {
-        if (!viewport.Contains(pixel) || camera.orthographic) return {};
-        const auto eye = camera.Origin();
-        const auto ray = camera.Direction(viewport, pixel);
-        // Keep the ray on the original surface during a stroke. Repeating the
-        // hit against the preview would move the next sample under a still pen.
-        const auto& surface = PlanPreview(true);
-        const auto above = [&](F64 t) {
-            const auto p = eye + ray * t;
-            const auto x = F32(p.X()), z = F32(p.Z());
-            if (std::abs(x) > 1e6f || std::abs(z) > 1e6f) return 1.;
-            if (groundHeight) return p.Y() - groundHeight(x,z,surface);
-            float elevation{};
-            WorldTools::Sample(*this,surface,x,z,&elevation);
-            return p.Y() - elevation;
-        };
-        auto low = camera.distance * .0001;
-        if (above(low) < 0) return {};
-        for (auto high = low + .05; high <= 2048.; high += std::clamp(high * .05, .1, 4.))
-        {
-            if (above(high) <= 0)
-            {
-                for (int i = 0; i < 16; ++i)
-                {
-                    const auto mid = (low + high) * .5;
-                    if (above(mid) > 0) low = mid;
-                    else high = mid;
-                }
-                const auto p = eye + ray * high;
-                return Math::Vector2D{p.X(), p.Z()};
-            }
-            low = high;
-        }
-        return {};
-    }
-
-    auto Controller::TrackLength() const -> F64
-    {
-        const auto& keys = Document().Document().landscape.camera;
-        return keys.Size() ? std::max(600., std::min(5184000., keys[keys.Size() - 1].tick + 120.)) : 600.;
     }
 
     void Controller::LandscapeControls()
@@ -119,20 +48,6 @@ namespace NGIN::Editor
         add(Action::Route, w * .67f, row + 184, w * .33f, 28, 0, keys.Size() >= 2);
     }
 
-    void Controller::Seek(F64 tick)
-    {
-        land.tick = std::clamp(tick, 0., TrackLength());
-        const auto& landscape = Document().Document().landscape;
-        if (!landscape.camera.Size()) return;
-        const auto key = landscape.CameraAt(land.tick);
-        camera.distance = 6;
-        camera.yaw = -key.yaw;
-        camera.pitch = -key.pitch;
-        camera.fov = key.fov;
-        camera.focus = {};
-        camera.focus = Math::Vector3D{key.x, key.y, key.z} - camera.Origin();
-    }
-
     void Controller::LandscapeCommand(Action action, UInt64 id)
     {
         if (camera.orthographic || Playing()) return;
@@ -142,7 +57,6 @@ namespace NGIN::Editor
             message = "Terrain painting is unavailable in this preview";
             return;
         }
-        const bool running = land.running;
         land.running = false;
         if (action == Action::TerrainMode)
         {
@@ -161,12 +75,6 @@ namespace NGIN::Editor
             land.center = Math::Vector2D{eye.X(), eye.Z()};
             return;
         }
-        if (action == Action::Angle)
-        {
-            constexpr auto step = 5 * std::numbers::pi / 180;
-            camera.fov = std::clamp(camera.fov + (id ? step : -step), .1, 3.);
-            return;
-        }
         if (action == Action::Strength)
         {
             if (land.brush == 4) land.biome = Scene::Biome(1 + (int(land.biome) + (id ? 0 : 2)) % 4);
@@ -181,32 +89,12 @@ namespace NGIN::Editor
             else land.radius = std::clamp(land.radius * (id ? 2 : .5f), .375f, 192.f);
             return;
         }
-        auto next = Document().Document().landscape;
-        auto& keys = next.camera;
-        if (action == Action::Route)
+        if (action == Action::Wind)
         {
-            if (!running && keys.Size() >= 2)
-            {
-                if (land.tick >= keys[keys.Size() - 1].tick) Seek(keys[0].tick);
-                land.running = true;
-            }
-            return;
+            auto next = Document().Document().landscape;
+            next.wind = std::clamp(next.wind + (id ? .25f : -.25f), 0.f, 2.f);
+            Apply(m_scene->session.SetLandscape(std::move(next)));
         }
-        if (action == Action::Wind) next.wind = std::clamp(next.wind + (id ? .25f : -.25f), 0.f, 2.f);
-        else
-        {
-            const auto tick = UInt64(std::round(land.tick));
-            const auto at = std::ranges::lower_bound(keys, tick, {}, &Scene::CameraKey::tick);
-            if (at != keys.end() && at->tick == tick) keys.Erase(UIntSize(at - keys.begin()));
-            if (action == Action::AddKey)
-            {
-                const auto eye = camera.Origin();
-                keys.PushBack({tick, F32(eye.X()), F32(eye.Y()), F32(eye.Z()), F32(-camera.yaw),
-                               F32(std::clamp(-camera.pitch, -1.52, 1.52)), F32(camera.fov)});
-                std::ranges::sort(keys, {}, &Scene::CameraKey::tick);
-            }
-        }
-        if (Apply(m_scene->session.SetLandscape(std::move(next)))) land.tick = std::min(land.tick, TrackLength());
     }
 
     void Controller::StampTree(Math::Vector2D point)

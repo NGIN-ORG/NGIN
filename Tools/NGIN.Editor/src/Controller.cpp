@@ -206,6 +206,16 @@ namespace NGIN::Editor
         Open(0);
     }
 
+    void Controller::EnableLandscape(bool enabled)
+    {
+        if (enabled && HasLandscapeWorkspace) return;
+        // Startup policy. Do this before installing third-party contributions.
+        landscapeTools = false;
+        commands.Retire("@landscape");
+        land = {};
+        Reflow();
+    }
+
     auto Controller::Title() const -> std::string
     {
         const auto name = Document().Document().Name();
@@ -365,7 +375,7 @@ namespace NGIN::Editor
         tip = {};
         speedHint = 0;
         land = {};
-        land.plan.open = Document().Document().landscape.world.id != 0;
+        land.plan.open = landscapeTools && Document().Document().landscape.world.id != 0;
         tileBrush = erasing = false;
         capture = {};
         detailsOffset = detailsLimit = 0;
@@ -407,7 +417,8 @@ namespace NGIN::Editor
         selection.Clear();
         if (Document().Selected()) selection.PushBack(Document().Selected());
         camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD, .yaw = .18, .pitch = .38};
-        if (land.plan.open) PlanCommand(WorldTools::Button::Road);
+        if constexpr (HasLandscapeWorkspace)
+            if (land.plan.open) PlanCommand(WorldTools::Button::Road);
         camera.Frame(m_sceneViewport, Snapshot(), m_scene->pack);
         if (m_recovery) EnableRecovery();
         Reflow();
@@ -715,10 +726,18 @@ namespace NGIN::Editor
                 break;
             case Action::Reset: Apply(doc.SetLocal({})); break;
             case Action::Field: StartDrag(Axis::None, int(id)); break;
-            case Action::WorldTool: if (landscapeTools) PlanCommand(WorldTools::Button(id)); break;
-            case Action::TerrainMode: case Action::MapOrigin: case Action::MapCamera: case Action::Strength: case Action::Angle:
-            case Action::Brush: case Action::Radius: case Action::Wind: case Action::AddKey:
-            case Action::RemoveKey: case Action::Route: if (landscapeTools) LandscapeCommand(action, id); break;
+            case Action::WorldTool:
+                if constexpr (HasLandscapeWorkspace)
+                    if (landscapeTools) PlanCommand(WorldTools::Button(id));
+                break;
+            case Action::TerrainMode: case Action::MapOrigin: case Action::MapCamera: case Action::Strength:
+            case Action::Brush: case Action::Radius: case Action::Wind:
+                if constexpr (HasLandscapeWorkspace)
+                    if (landscapeTools) LandscapeCommand(action, id);
+                break;
+            case Action::Angle: case Action::AddKey: case Action::RemoveKey: case Action::Route:
+                CameraCommand(action, id);
+                break;
             default: EditCommand(action, id); break;
             }
         }
@@ -1005,7 +1024,8 @@ namespace NGIN::Editor
         if (input.quit && Recovering()) Invoke(Action::Cancel);
         if (input.quit && !Prompt())
         {
-            if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) PaintLandscape(false, true);
+            if constexpr (HasLandscapeWorkspace)
+                if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) PaintLandscape(false, true);
             if (m_drag.action == Action::TileBrush) PaintTiles(false, true);
             if (m_drag.action == Action::PostControl) PostSlide(false, true);
             if (m_drag.action == Action::LightControl) LightSlide(false, true);

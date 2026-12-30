@@ -257,8 +257,8 @@ try
     bool inspect{}, terrain{};
     Tools tools;
     NGIN::Editor::Controller app(Sources(argc, argv, options, inspect, terrain, tools));
-    app.landscapeTools = !tools.noLandscape;
-    if (terrain && tools.noLandscape) throw std::runtime_error("Terrain layout requires the Landscape workspace");
+    app.EnableLandscape(!tools.noLandscape);
+    if (terrain && !app.landscapeTools) throw std::runtime_error("Terrain layout requires the Landscape workspace");
     app.commands.windowed = !options.commands.stdio;
     app.extensions.Attach(app, tools.extensions, {}, tools.expose);
     if (!tools.type.empty()) app.extensions.Open(tools.type, tools.document);

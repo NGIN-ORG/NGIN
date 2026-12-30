@@ -228,6 +228,16 @@ namespace NGIN::Editor
     void CommandRegistry::Retire(std::string_view owner)
     {
         if (owner.empty() || m_executing) return;
+        // The retiring provider drops its own draft. Release only the matching
+        // lease, without invoking handlers on a controller during destruction.
+        if (const auto* cancel = Find(m_cancel); cancel && cancel->owner == owner)
+        {
+            m_owner.clear();
+            m_diff.clear();
+            m_cancel.clear();
+            m_commit.clear();
+            ++m_revision;
+        }
         if (std::erase_if(m_commands,[&](const Command& c) { return c.owner == owner; }))
         {
             ++m_catalogGeneration;

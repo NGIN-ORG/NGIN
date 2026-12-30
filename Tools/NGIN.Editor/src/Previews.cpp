@@ -149,6 +149,7 @@ namespace NGIN::Editor
         }
     }
 
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
     struct Previews::Map
     {
         static constexpr int Side = 160;
@@ -231,8 +232,6 @@ namespace NGIN::Editor
         }
     };
 
-    Previews::Previews(UI::IRenderBackend& backend) : m_backend(backend) {}
-
     auto Previews::Relief(const Controller& app) -> UI::TextureHandle
     {
         constexpr auto side = Map::Side;
@@ -252,10 +251,15 @@ namespace NGIN::Editor
         }
         return m_map->image;
     }
+#endif
+
+    Previews::Previews(UI::IRenderBackend& backend) : m_backend(backend) {}
 
     Previews::~Previews()
     {
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
         if (m_map) (void)m_backend.DestroyTexture(m_map->image);
+#endif
         for (auto& item : m_items) (void)m_backend.DestroyTexture(item.image);
         for (auto& item : m_targets) (void)m_backend.DestroyTexture(item.image);
     }

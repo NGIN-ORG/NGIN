@@ -191,6 +191,10 @@ namespace NGIN::Editor
         auto& state = *m_data;
         m_views.clear();
         m_placements.clear();
+        if (state.app) state.app->commands.Retire("@document");
+        // Drop the draft and borrowed codec pointer before stopping its owner.
+        // Committed, unsaved work keeps its recovery file on disk.
+        state.document = {};
         state.codecs.clear();
         while (!state.active.empty())
         {
@@ -199,8 +203,8 @@ namespace NGIN::Editor
             if (owner->stop) owner->stop();
             state.active.pop_back();
         }
-        if (state.app) state.app->commands.Retire("@document");
         state.app = nullptr;
+        state.libraries.clear();
     }
 
     bool ExtensionHost::Has(std::string_view owner) const
@@ -230,10 +234,13 @@ namespace NGIN::Editor
         auto& state = *m_data;
         if (state.app || DocumentOpen()) throw Error("Restart to change the extension set");
         if (sources.size() + linked.size() > 64) throw Error("Too many extensions");
+        // Retain pins only after the whole set has started. Failed loads and
+        // dependency checks unwind the temporary libraries as well.
+        std::vector<std::unique_ptr<Library>> libraries;
         std::vector<const SDK::Extension*> selected(linked.begin(), linked.end());
         for (const auto& source : sources)
         {
-            auto& lib = state.libraries.emplace_back(std::make_unique<Library>());
+            auto& lib = libraries.emplace_back(std::make_unique<Library>());
             selected.push_back(lib->Load(source));
         }
         auto sorted = Sorted(selected);
@@ -364,6 +371,7 @@ namespace NGIN::Editor
                 for (auto& command : Entries(e->commands,e->commandCount))
                     if (command.mode == SDK::Mode::Preview)
                         app.commands.Lifecycle(command.id,"document.commit","document.cancel");
+            state.libraries = std::move(libraries);
         }
         catch (...)
         {

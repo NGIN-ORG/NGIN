@@ -288,6 +288,7 @@ namespace
         Check(!app.flying && !app.NeedsContinuousFrames() && !doc.Dirty(), "Flying persisted when focus was lost");
         input.focused = true;
         app.camera = initialCamera;
+#if !defined(NGIN_EDITOR_WITHOUT_LANDSCAPE)
         app.Invoke(Action::Show, UInt64(Panel::Landscape));
         click(Action::Brush, 3);
         const auto center = Button(app, Action::Surface);
@@ -452,6 +453,7 @@ namespace
         Check(!doc.Dirty() && !doc.Document().landscape.camera.Size(), "Wind and track undo");
         app.camera = initialCamera;
         app.Invoke(Action::Hide, UInt64(Panel::Landscape));
+#endif
         app.sources.PushBack({"Fifth", {edited, pack}, Pipeline::ThreeD});
         app.sources.PushBack({"Sixth", {edited, pack}, Pipeline::ThreeD});
         move(Button(app, Action::Project, 1));
@@ -877,7 +879,8 @@ namespace
         Check(app.bookmarkAvailable && fs::is_regular_file(app.layoutBookmark), "Layout bookmark save");
         input.Set(Key::Control, true);
         key(Key::Digit8);
-        Check(app.Area(Panel::Landscape).w && app.Area(Panel::View).w, "Terrain layout shortcut");
+        Check(bool(app.Area(Panel::Landscape).w) == app.landscapeTools && app.Area(Panel::View).w,
+              "Terrain shortcut did not match available workspace");
         key(Key::Digit9);
         input.Set(Key::Control, false);
         Check(app.Area(Panel::Details).w && app.Area(Panel::Assets).w, "Render layout shortcut");

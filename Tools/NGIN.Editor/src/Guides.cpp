@@ -431,7 +431,7 @@ namespace NGIN::Editor
             if (const auto cell = app.HoverTile()) box(*cell, 3.f);
             return;
         }
-        if (app.PaintInScene())
+        if (app.HasLandscapeWorkspace && app.PaintInScene())
         {
             if (app.host != app.inputHost) return;
             const auto center = app.TerrainHit(app.mouse);
