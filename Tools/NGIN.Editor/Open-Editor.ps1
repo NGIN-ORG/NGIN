@@ -1,7 +1,8 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel',
+                 'Bench', 'Bleed', 'Rowan', 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower', 'Quay')] [string] $Scene = '3D',
     [ValidatePattern('^[a-zA-Z][a-zA-Z0-9_-]{0,47}$')] [string] $World,
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
@@ -61,8 +62,13 @@ try {
             if ($LASTEXITCODE) { throw 'Cannot build the lit Briar preview. Use -Lightweight for the cooked editing mesh.' }
         }
     }
-    if ($Scene -in 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel') {
-        $demo = if ($Scene -eq 'AfterHours') { 'AfterHours' } else { 'Meadow' }
+    $effects = $Scene -in 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower'
+    $interior = $Scene -in 'AfterHours', 'Bench', 'Bleed'
+    if ($effects -or $interior -or $Scene -in 'Quay', 'Meadow', 'Basin', 'Mere', 'Rowan', 'Blank', 'Sponza', 'Chapel') {
+        $demo = if ($Scene -eq 'Quay') { 'Quay' } elseif ($effects) { 'EffectsLab' } elseif ($interior) { 'AfterHours' } else { 'Meadow' }
+        if (!$NoBuild -and $Scene -ne 'Quay' -and ($effects -or $Scene -in 'Bench', 'Rowan' -or !(Test-Path 'build/m10/programs/weld.fx'))) {
+            & ./Examples/Engine.EffectsLab/Stage.ps1 -Cli $cli -CookOnly
+        }
         $products = Join-Path (Get-Location).Path 'build/players'
         $player = Join-Path $products "Engine.$demo"
         $pack = Join-Path $player 'actions/generated/content.ngap'
@@ -70,6 +76,11 @@ try {
         $manifest = "Examples/Engine.$demo/Engine.$demo.nginproj"
         $document = switch ($Scene) {
             'AfterHours' { 'after-hours' }
+            'Quay'       { 'quay' }
+            'Bench'      { 'bench' }
+            'Bleed'      { 'bleed' }
+            'Rowan'      { 'kit/rowan' }
+            { $effects } { $Scene.ToLowerInvariant() }
             'Basin'      { 'kit/basin' }
             'Mere'       { 'kit/mere' }
             'Blank'      { "kit/world-$World" }
@@ -109,7 +120,7 @@ try {
                 $stream.Write($bytes, 0, $bytes.Length)
             } finally { $stream.Dispose() }
         }
-        if ($Scene -in 'Blank', 'Mere' -and !$Verify) { $flags += '--terrain-layout' }
+        if ($Scene -in 'Blank', 'Mere', 'Rowan' -and !$Verify) { $flags += '--terrain-layout' }
         $flags += @('--extra-3d', $course, $pack)
         # A newly authored world is a loose document beside the kit. It can
         # use the pack without claiming to be a registered Stage input.
@@ -118,7 +129,7 @@ try {
         }
         # Verification also exercises the ordinary mesh editor after unloading
         # the provider. Keep Grove as that fallback for a transform-only scene.
-        if (!$Verify -or $Scene -notin 'AfterHours', 'Sponza', 'Chapel', 'Mere', 'Blank') { $flags += '--open-extra' }
+        if (!$Verify -or $Scene -in 'Meadow', 'Basin') { $flags += '--open-extra' }
         if (!$Lightweight) {
             $module = if ($IsWindows) { "$demo.Preview.dll" } else { "$demo.Preview.so" }
             $flags += @('--preview-library', (Join-Path $preview "stage/plugins/$module"))

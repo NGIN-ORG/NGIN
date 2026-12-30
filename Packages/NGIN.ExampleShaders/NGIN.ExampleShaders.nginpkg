@@ -10,11 +10,9 @@
     </Package>
     <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
   </Uses>
-  <Library Name="Meadow" />
   <Library Name="Quay" />
   <Adapters>
     <cmake:AddSubdirectory Source=".">
-      <cmake:Target Export="Meadow" Name="NGIN::ExampleShaders::Meadow" />
       <cmake:Target Export="Quay" Name="NGIN::ExampleShaders::Quay" />
     </cmake:AddSubdirectory>
   </Adapters>
