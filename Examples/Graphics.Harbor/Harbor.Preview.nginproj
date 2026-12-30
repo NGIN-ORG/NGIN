@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="Harbor.Preview" Kind="Plugin" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1"><Library Name="Serialization" /></Package>
+    <Package Name="NGIN.Renderer.Harbor" Version="0.1" />
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1"><Library Name="Input" /></Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Scene.cpp" />
+    <Source Include="src/Streaming.cpp" />
+    <Source Include="preview/Preview.cpp" />
+  </Build>
+</Library>
