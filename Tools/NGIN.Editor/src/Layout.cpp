@@ -380,6 +380,11 @@ namespace NGIN::Editor
                 if (indirectMask & PreviewBit(PreviewIndirect::DDGI)) row({Hybrid, DDGI, SplitRC});
                 else if (indirectMask & PreviewBit(PreviewIndirect::Hybrid)) row({Hybrid});
                 row({NoAA, Spatial, Quality, SSAA});
+                if (supportsLights)
+                {
+                    row({Coverage, Resolution});
+                    row({SmallMap, MediumMap, LargeMap});
+                }
                 row({ApplyRendering});
             }
             else if (supportsSurfaceGI && previewLit) row({Surface, Direct});

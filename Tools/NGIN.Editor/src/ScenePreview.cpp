@@ -142,6 +142,9 @@ namespace NGIN::Editor
                     };
                     selected.indirect = PreviewIndirect(parse(PreviewIndirectNames, saved->indirect));
                     selected.aa = PreviewSampling(parse(PreviewSamplingNames, saved->aa));
+                    selected.fixedResolution = saved->fixedResolution;
+                    selected.shadowSize = saved->shadowSize;
+                    selected.shadowBudget = saved->shadowBudget;
                     if (!(m_app.indirectMask & PreviewBit(selected.indirect)))
                         throw std::runtime_error("This preview cannot render " + saved->indirect);
                 }

@@ -405,7 +405,9 @@ namespace NGIN::Editor
             if (!reset)
                 profile = Scene::RenderProfile{
                     std::string(PreviewIndirectNames[unsigned(app.previewRendering.indirect)]),
-                    std::string(PreviewSamplingNames[unsigned(app.previewRendering.aa)])};
+                    std::string(PreviewSamplingNames[unsigned(app.previewRendering.aa)]),
+                    app.previewRendering.fixedResolution, app.previewRendering.shadowSize,
+                    app.previewRendering.shadowBudget};
             return Publish(app, app.m_scene->session.SetRendering(profile));
         }
 
@@ -680,7 +682,7 @@ namespace NGIN::Editor
         for (bool reset : {false, true})
             add({.id=reset ? "scene.resetRendering" : "scene.applyRendering",
                  .label=reset ? "Restore project rendering defaults" : "Apply rendering to scene",
-                 .description="Change this scene's indirect lighting and antialiasing in one undo step.",
+                 .description="Change this scene's indirect lighting, shadows and antialiasing in one undo step.",
                  .access=Access::Edit,
                  .run=[=](Controller& app, const Arguments&) { return SceneCommands::ApplyRendering(app, reset); },
                  .disabled=[](const Controller& app) -> std::string {

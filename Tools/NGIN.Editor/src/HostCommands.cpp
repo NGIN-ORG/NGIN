@@ -480,6 +480,37 @@ namespace NGIN::Editor
                      app.previewRendering.aa = PreviewSampling(i);
                      return renderingState(app);
                  }, .disabled=renderDisabled});
+        const auto shadowState = [](const Controller& app) {
+            const auto& r = app.previewRendering;
+            return std::format(R"({{"policy":"{}","size":{},"budget":{}}})",
+                               r.fixedResolution ? "resolution" : "coverage", r.shadowSize, r.shadowBudget);
+        };
+        const auto shadowDisabled = [=](const Controller& app) -> std::string {
+            if (!app.supportsLights) return "Select a project with local lighting";
+            return renderDisabled(app);
+        };
+        add({.id="view.shadows", .label="Inspect local shadow settings",
+             .run=[=](Controller& app,const Arguments&) { return shadowState(app); }, .disabled=shadowDisabled});
+        for (const bool fixed : {false,true})
+            add({.id=fixed ? "view.shadow.resolution" : "view.shadow.coverage",
+                 .label=fixed ? "Shadows / Preserve resolution" : "Shadows / Preserve coverage", .access=Access::Edit,
+                 .run=[=](Controller& app,const Arguments&) {
+                     app.previewRendering.fixedResolution = fixed;
+                     return shadowState(app);
+                 }, .disabled=shadowDisabled});
+        for (const unsigned size : {512u,1024u,2048u})
+            add({.id="view.shadow." + std::to_string(size), .label="Shadows / " + std::to_string(size) + " px",
+                 .access=Access::Edit,
+                 .run=[=](Controller& app,const Arguments&) {
+                     app.previewRendering.shadowSize = size;
+                     return shadowState(app);
+                 }, .disabled=shadowDisabled});
+        add({.id="view.shadow.budget", .label="Limit shadowed local lights", .access=Access::Edit,
+             .parameters={{"lights",Kind::Integer,"Number of local lights to shadow, 0 to 512",true}},
+             .run=[=](Controller& app,const Arguments& args) {
+                 app.previewRendering.shadowBudget = unsigned(Index(args,"lights",Scene::MaxLights+1));
+                 return shadowState(app);
+             }, .disabled=shadowDisabled});
         const auto pinnedDisabled = [=](const Controller& app) -> std::string {
             if (const auto reason = streamDisabled(app); !reason.empty()) return reason;
             return app.pinnedView ? "" : "Pin a view first";

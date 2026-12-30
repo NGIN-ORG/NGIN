@@ -13,7 +13,10 @@ Both submit scene geometry to [NGIN.Renderer.Interior](../../Packages/NGIN.Rende
 
 Stage the workshop as below. The optional weld also needs
 [the cooked effects](../../docs/guides/ngin-effects.md#cook-a-program).
-The workshop and colour lab run without any effect programs. The welding
+The workshop and colour lab do not simulate effects. Staging the project
+also stages the bench programs. Before using `ngin stage` directly, run
+`./Examples/Engine.EffectsLab/Stage.ps1 -CookOnly`. The editor launcher
+handles that step on first use. The welding
 bench in Play expects the staged weld program.
 
 ```powershell

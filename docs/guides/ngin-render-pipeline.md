@@ -32,6 +32,7 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 | `--indirect` | `off`, `surface`, `probes` | Select diffuse bounce. Disabling it leaves direct light and independently enabled reflections. |
 | `--local` | `off`, `clustered` | Clustered forward shading supports 512 point or spot lights. Meadow also accepts the existing four-source `traced` path. |
 | `--shadow-budget` | 0 to 512 | Clustered local shadows. When oversubscribed, active lights take priority. Range, camera position, brightness and recent residency affect the ranking. Unselected lights still shade receivers. |
+| `--shadow-policy` | `coverage`, `resolution` | Preserve as many shadowed lights as possible, or keep the requested size and prioritize the lights that fit. |
 | `--shadow-size` | 512, 1024, 2048 | The 96 MiB cap may lower the actual resolution. Use `--fixed-shadows` to replace contact hardening with fixed PCF. |
 | `--traversal` | `auto`, `compute`, `hardware` | Automatic chooses inline ray queries when available. Compute traverses a software BVH on the GPU. An explicit unsupported hardware request fails. |
 | `--aa` | `off`, `spatial`, `quality`, `ssaa` | Native, edge filter, 150% and 200% per axis. The larger sizes shade about 2.25× and 4× the pixels. No temporal image history for AA. |
@@ -101,10 +102,16 @@ the chapel. Sponza also offers `view.indirect.ddgi` and
 `view.indirect.splitrc`. Unsupported commands expose a disabled reason.
 
 Changing a view leaves the document alone. Use **Apply to scene**
-in the Lights panel or `scene.applyRendering` to store the selected indirect method
-and AA in one undoable edit. `scene.resetRendering` removes the saved
+in the Lights panel or `scene.applyRendering` to store the selected indirect method,
+AA and local shadow settings in one undoable edit. Choose **More shadows**
+for coverage or **Fixed size** for resolution, then pick the requested
+face size. From automation, use `view.shadows` to inspect the preview,
+`view.shadow.coverage` or `view.shadow.resolution` to select the policy,
+`view.shadow.1024` to change size and `view.shadow.budget` with
+`{"lights":32}` to cap the number of shadowed lights. `scene.resetRendering` removes the saved
 override. Save the document for the player to pick up the profile.
-Explicit `--indirect` and `--aa` arguments override individual fields.
+Explicit `--indirect`, `--aa`, `--shadow-policy`, `--shadow-size` and
+`--shadow-budget` arguments override individual fields.
 Direct-only inspection stays local to the viewport. The scene selector
 chooses a known variant inside a trusted module.
 
@@ -119,11 +126,17 @@ loaded with `--scene`. Use one of those two entry points at a time.
 & $meadow --d3d12 --scene Examples/Engine.Meadow/content/sponza.scene.json --aa quality
 ```
 
-Rebuild the editor and provider together for private preview ABI 13.
+Rebuild the editor and provider together for private preview ABI 14.
 On first use let the script refresh the project snapshot so it includes
 the new staged scene files. Afterwards `-NoBuild` reuses it.
 
 ## Ownership and extension points
+
+For an example that links both shader bundles and selects a renderer
+without any game code, see [Renderer.Providers](../../Examples/Renderer.Providers/README.md).
+The [progressive GI comparison](../plans/measurements/m1011-reference.md)
+and [shadow budgets](../plans/measurements/m1011-shadows.md) include controls
+for reproducing the M10.11 tests.
 
 [ViewPipeline.hpp](../../Packages/NGIN.Renderer.Lighting/include/NGIN/Renderer/ViewPipeline.hpp)
 holds per-view policy and size calculation. The optional

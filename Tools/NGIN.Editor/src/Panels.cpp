@@ -1052,6 +1052,10 @@ namespace NGIN::Editor
                                   unsigned(item) - unsigned(Cache) + 1 == unsigned(app.previewRendering.indirect)) ||
                                  (item >= NoAA && item <= SSAA &&
                                   unsigned(item) - unsigned(NoAA) == unsigned(app.previewRendering.aa)) ||
+                                 (item == Coverage && !app.previewRendering.fixedResolution) ||
+                                 (item == Resolution && app.previewRendering.fixedResolution) ||
+                                 (item >= SmallMap && item <= LargeMap &&
+                                  (512u << (unsigned(item) - unsigned(SmallMap))) == app.previewRendering.shadowSize) ||
                                  (item == Direct && app.previewLighting == PreviewLighting::Direct) ||
                                  (light && ((item == Enabled && light->enabled) || (item == Spot && light->spot) ||
                                             (item == Shadow && light->shadow)));

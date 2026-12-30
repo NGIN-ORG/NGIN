@@ -50,6 +50,18 @@ def exercise(client):
         print(api, "Workshop", gi, aa, "command to preview", round(time.monotonic() - start_change, 3), "s")
     check(not client.state()["result"]["dirty"], "Preview commands changed the scene")
 
+    client.write("view.shadow.budget", {"lights": 513}, fail=True)
+    client.write("view.shadow.budget", {"lights": 2})
+    client.write("view.shadow.resolution")
+    client.write("view.shadow.512")
+    expected = {"policy": "resolution", "size": 512, "budget": 2}
+    check(client.call("view.shadows")["result"] == expected, "Shadow preview ignored settings")
+    client.write("view.indirect.surface")
+    client.write("view.aa.off")
+    check(not client.state()["result"]["dirty"], "Temporary settings leaked into scene")
+    client.write("scene.applyRendering")
+    check(client.state()["result"]["dirty"], "Rendering profile was not recorded")
+
     def lamps():
         return {light["id"]: light for light in client.call("scene.lights", {"limit": 100})["result"]["lights"]}
 
@@ -99,6 +111,22 @@ with tempfile.TemporaryDirectory(prefix="NGIN After Hours ") as folder:
     check(abs(shutter["local"][7] - shutter["doorLift"]) < .0001, "Shutter motion lost")
     check(all(not light["enabled"] for light in saved["lights"] if light["circuit"] == 1),
           "Circuit changes lost")
+
+    check(saved["renderProfile"] == {"indirect": "surface", "aa": "off", "shadowPolicy": "resolution",
+                                      "shadowSize": 512, "shadowBudget": 2}, "Missing view settings")
+    player = pack.parent / "bin/Engine.AfterHours.exe"
+
+    def report(*flags):
+        return subprocess.run([player, "--scene", source, "--backend", api, "--width", "416", "--height", "234",
+                               "--capture", scratch / "player.ppm", *flags], cwd=scratch, check=True, text=True,
+                              capture_output=True, timeout=90).stdout
+
+    active = report()
+    check("| surface | AA OFF" in active and "2 shadowed," in active, active)
+    override = report("--indirect", "probes", "--aa", "spatial", "--shadow-budget", "0")
+    check("| probes | AA SPATIAL" in override and "0 shadowed," in override, override)
+    check(json.loads(source.read_text()) == saved,
+          "Overrides mutated the saved document")
 
     # Compare a fixed crop of the 3D viewport, excluding the lights inspector.
     def reopen():

@@ -31,7 +31,11 @@ one tick and **F5** or **Esc** stops play. Scenes using generic editor
 movement retain **Space** as an additional pause shortcut.
 The same project also provides `-Scene Basin`, `-Scene Mere`, `-Scene Rowan`,
 `-Scene Sponza` and `-Scene Chapel`. The last two need the staged architectural
-assets. Rowan adds the cooked effects to Mere. Press **Space** for an impact.
+assets. Sponza exposes 25 material groups. Moving Red curtains moves all
+curtains in that group. Chapel exposes 14 movable furnishings and doors.
+Its structural shell stays fixed. Changes to group transforms take effect
+in the lit geometry on commit. Rowan adds the cooked effects to Mere.
+Press **Space** for an impact.
 
 Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Briar` in a developer
 shell to build the player-independent `Briar.Preview` plugin, stage it
@@ -55,9 +59,9 @@ built with the same C++ ABI, package versions and configuration as the
 editor. This loads executable code in the editor process. Scene files and
 workspace snapshots cannot supply that path.
 
-For a direct 3D document, the provider belongs to the `--scene` file. In
+For a direct document, the provider belongs to the `--scene` file. In
 workspace mode it belongs only to the explicitly supplied `--extra-3d`
-scene. Add `--open-extra` to select that source immediately. For example,
+or `--extra-2d` scene. Add `--open-extra` to select that source immediately. For example,
 with the editor, document, cooked pack and module paths in PowerShell
 variables, run these commands separately.
 
@@ -88,7 +92,7 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the editor for preview ABI 13.
+creating the context. Rebuild all providers with the editor for preview ABI 14.
 The host sends `PreviewFrame::weather` by value on each draw. A provider
 that implements those controls sets `PreviewProvider::supportsWeather`.
 The [weather commands](../../../docs/guides/ngin-editor-automation.md)
@@ -119,7 +123,9 @@ with surface cache and probes enabled. For example, the Chapel provider
 also sets the hybrid bit. When the document cannot use a requested
 method the host reports it. Each draw receives `PreviewFrame::rendering`.
 Use `view.rendering` for inspection. Preview changes stay local until
-`scene.applyRendering` writes both choices as one undoable edit.
+`scene.applyRendering` writes the indirect method, AA, shadow policy,
+face size and light budget as one undoable edit. See the
+[profile controls](../../../docs/guides/ngin-render-pipeline.md#editor-and-persistence).
 `scene.resetRendering` restores the provider defaults.
 
 The host supplies a borrowed device, a color target and a rectangle in

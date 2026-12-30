@@ -9,7 +9,8 @@ namespace NGIN::Editor
 {
     enum class LightItem : unsigned
     {
-        Previous, Next, Add, Remove, Enabled, Spot, Shadow, Door, Surface, Direct, Cache, Probes, Hybrid, DDGI, SplitRC, NoAA, Spatial, Quality, SSAA, ApplyRendering,
+        Previous, Next, Add, Remove, Enabled, Spot, Shadow, Door, Surface, Direct, Cache, Probes, Hybrid, DDGI, SplitRC, NoAA, Spatial, Quality, SSAA,
+        Coverage, Resolution, SmallMap, MediumMap, LargeMap, ApplyRendering,
         Intensity, Range, Radius, Circuit, X, Y, Z, Red, Green, Blue,
         AimX, AimY, AimZ, Inner, Outer,
         // Circuit switch controls carry the 16-bit circuit ID in their low bits.
@@ -26,6 +27,11 @@ namespace NGIN::Editor
         if (item == LightItem::Hybrid) return "view.indirect.hybrid";
         if (item == LightItem::DDGI) return "view.indirect.ddgi";
         if (item == LightItem::SplitRC) return "view.indirect.splitrc";
+        if (item == LightItem::Coverage) return "view.shadow.coverage";
+        if (item == LightItem::Resolution) return "view.shadow.resolution";
+        if (item == LightItem::SmallMap) return "view.shadow.512";
+        if (item == LightItem::MediumMap) return "view.shadow.1024";
+        if (item == LightItem::LargeMap) return "view.shadow.2048";
         if (item == LightItem::ApplyRendering) return "scene.applyRendering";
         if (item == LightItem::NoAA) return "view.aa.off";
         if (item == LightItem::Spatial) return "view.aa.spatial";
@@ -44,7 +50,8 @@ namespace NGIN::Editor
 
     inline constexpr std::string_view LightLabels[]{
         "Previous", "Next", "Add", "Remove", "Enabled", "Spot", "Shadow", "Door", "Cached GI", "Direct",
-        "Surface", "Probes", "Hybrid", "DDGI", "Split RC", "AA off", "Spatial", "150%", "200%", "Apply to scene",
+        "Surface", "Probes", "Hybrid", "DDGI", "Split RC", "AA off", "Spatial", "150%", "200%",
+        "More shadows", "Fixed size", "512 px", "1024 px", "2048 px", "Apply to scene",
         "Intensity", "Range (m)", "Radius (m)", "Circuit", "World X", "World Y", "World Z",
         "Red", "Green", "Blue", "Aim X", "Aim Y", "Aim Z", "Inner (deg)", "Outer (deg)"
     };
