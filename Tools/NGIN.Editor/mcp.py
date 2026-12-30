@@ -24,6 +24,9 @@ GRANTS = ("edit", "save", "destructive", "jobs")
 LIMIT = 64 * 1024
 REPLY = 1024 * 1024
 PAGE = 16
+CATALOG_PAGES = 64
+CATALOG_BYTES = 8 * REPLY
+CATALOG_COMMANDS = 8192
 RESOURCE = "ngin://editor/"
 DECIMAL = "^(0|[1-9][0-9]{0,19})$"
 CONTEXT = {
@@ -70,6 +73,8 @@ def read_reply(stream):
         if not block:
             raise BrokenPipeError()
         data.extend(block)
+        if len(data) > REPLY:
+            raise BrokenPipeError()
     return bytes(data)
 
 
@@ -91,20 +96,26 @@ def decode(data):
     return value
 
 
-def options():
+def options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--editor", type=Path, help="Trusted NGIN.Editor executable")
     mode.add_argument("--connect", help="Pair with a live Windows editor using its private session token")
     parser.add_argument("--scene", type=Path)
     parser.add_argument("--pack", type=Path)
+    parser.add_argument("--extension", nargs=2, action="append", default=[], metavar=("ABSOLUTE_DLL", "SHA256"),
+                        help="Load a trusted Windows extension in the private editor (repeatable)")
+    parser.add_argument("--document", nargs=2, metavar=("TYPE", "ABSOLUTE_PATH"),
+                        help="Open a typed extension document in the private editor")
+    parser.add_argument("--expose-extensions", action="store_true", help="Expose extension commands with the selected grants")
     for grant in GRANTS:
         parser.add_argument("--allow-" + grant, action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     args.grants = {name for name in GRANTS if getattr(args, "allow_" + name)}
     if args.connect is not None:
-        if os.name != "nt" or not re.fullmatch("[0-9a-fA-F]{32}", args.connect) or args.scene or args.pack:
-            parser.error("--connect needs a Windows session token only, without scene or pack")
+        if (os.name != "nt" or not re.fullmatch("[0-9a-fA-F]{32}", args.connect) or args.scene or args.pack
+                or args.extension or args.document or args.expose_extensions):
+            parser.error("--connect accepts a Windows session token and optional grants only")
     else:
         for name in ("editor", "scene", "pack"):
             path = getattr(args, name)
@@ -113,6 +124,23 @@ def options():
             setattr(args, name, path.resolve(strict=True))
         if os.name == "nt" and args.editor.suffix.lower() != ".exe":
             parser.error("--editor must point to a native executable")
+        if (args.document or args.expose_extensions) and not args.extension:
+            parser.error("--document and --expose-extensions require --extension")
+        if len(args.extension) > 64 or (args.extension and os.name != "nt"):
+            parser.error("Use up to 64 trusted extension DLLs on Windows")
+        seen = set()
+        for dll, digest in args.extension:
+            path = Path(dll)
+            if (not path.is_absolute() or path.suffix != ".dll" or not path.is_file() or path.is_symlink()
+                    or path.resolve(strict=True) != path or path in seen or not re.fullmatch("[a-fA-F0-9]{64}", digest)):
+                parser.error("--extension requires a distinct canonical absolute DLL path and 64 hex SHA256 digits")
+            seen.add(path)
+        if args.document:
+            kind, filename = args.document
+            path = Path(filename)
+            if (not re.fullmatch(r"[a-zA-Z0-9._-]{1,96}", kind) or ".." in kind or kind.strip(".") != kind
+                    or not path.is_absolute() or not path.is_file() or path.is_symlink()):
+                parser.error("--document requires a document type and an absolute regular file path")
     return args
 
 
@@ -135,6 +163,12 @@ class Native:
                     time.sleep(.05)
         else:
             command = [args.editor, "--commands", "--scene", args.scene, "--pack", args.pack]
+            for dll, digest in args.extension:
+                command += ["--extension", dll, digest]
+            if args.document:
+                command += ["--document", *args.document]
+            if args.expose_extensions:
+                command.append("--expose-extensions")
             command += ["--allow-" + grant for grant in sorted(self.grants)]
             self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                             stderr=subprocess.DEVNULL, bufsize=0, shell=False)
@@ -231,8 +265,8 @@ def validate(value, schema, field="arguments", depth=0):
             invalid(f"{field} is outside its allowed range")
 
 
-def page(items, cursor):
-    fingerprint = hashlib.sha256(encode(items)).hexdigest()[:16]
+def page(items, cursor, scope):
+    fingerprint = hashlib.sha256(encode([scope, items])).hexdigest()[:16]
     offset = 0
     if cursor is not None:
         if not isinstance(cursor, str) or not re.fullmatch(fingerprint + ":[0-9]{1,6}", cursor):
@@ -267,15 +301,51 @@ DESCRIBE = description("ngin.describe", "Inspect a command's arguments, access a
     "additionalProperties": False, "required": ["name"]})
 
 
+def discover(native, cancelled):
+    """Assemble one bounded native snapshot. Offsets include commands omitted by the host."""
+    snapshot, commands, arguments = None, [], {}
+    size = 0
+    for _ in range(CATALOG_PAGES):
+        if cancelled and cancelled.is_set():
+            raise Fault(-32603, "Command discovery cancelled")
+        response = native.call({"command": "editor.commands", "arguments": arguments})
+        if not response["ok"]:
+            if arguments:
+                invalid("Stale native catalog. Refresh discovery.")
+            raise Fault(-32603, "Editor command discovery failed")
+        result = response["result"]
+        generation = result.get("generation")
+        batch = result.get("commands")
+        if (not isinstance(generation, str) or not re.fullmatch(DECIMAL, generation) or int(generation) >= 1 << 64
+                or not isinstance(batch, list)):
+            raise Fault(-32603, "Invalid native catalog page")
+        if snapshot is None:
+            snapshot = response
+        elif (generation != arguments["generation"] or response["document"] != snapshot["document"]
+              or response["revision"] != snapshot["revision"]):
+            invalid("Stale native catalog. Refresh discovery.")
+        size += len(encode(response))
+        if len(commands) + len(batch) > CATALOG_COMMANDS or size > CATALOG_BYTES:
+            raise Fault(-32603, "Editor command catalog exceeds discovery limits")
+        commands.extend(batch)
+        if "nextOffset" not in result:
+            return snapshot, commands
+        offset = result["nextOffset"]
+        if (type(offset) is not int or not batch or offset < arguments.get("offset", 0) + len(batch)
+                or offset >= 1 << 31):
+            raise Fault(-32603, "Invalid native catalog continuation")
+        arguments = {"offset": offset, "generation": generation}
+    raise Fault(-32603, "Too many native catalog pages")
+
+
 class Registry:
     """Refresh on every discovery and invocation. A catalog never conveys authority."""
 
-    def __init__(self, native):
+    def __init__(self, native, cancelled=None):
         self.native = native
-        self.snapshot = native.call({"command": "editor.commands", "arguments": {}})
-        commands = self.snapshot.get("result", {}).get("commands")
-        if not isinstance(commands, list) or len(commands) > 1024:
-            raise Fault(-32603, "Editor command discovery failed")
+        self.snapshot, commands = discover(native, cancelled)
+        self.scope = (self.snapshot["document"], self.snapshot["revision"], self.snapshot["result"]["generation"],
+                      sorted(native.grants))
         self.tools = {tool["name"]: tool for tool in (FIND, DESCRIBE)}
         self.details = {}
         self.resources = {}
@@ -303,12 +373,25 @@ class Registry:
             self.tools[name] = description(name, label + ". " + command["description"], schema, access)
             self.details[name] = {"name": name, "label": label[:128], "access": access,
                                   "available": command["available"], "reason": command.get("reason", "")[:256]}
+            target = command["previewCancel"]
+            if not isinstance(target, str):
+                raise Fault(-32603, "Invalid preview cancellation metadata")
+            if target:
+                self.details[name]["previewCancel"] = target
+        # A preview and its completion may be on different native pages.
+        for info in self.details.values():
+            if target := info.get("previewCancel"):
+                end = self.details.get(target)
+                if (info["access"] != "edit" or not end or end["access"] != "edit" or "previewCancel" in end
+                        or set(self.tools[target]["inputSchema"]["required"]) != CONTEXT.keys()
+                        or self.tools[target]["inputSchema"].get("minProperties", 0) > len(CONTEXT)):
+                    raise Fault(-32603, "Invalid or ungranted preview cancellation command")
 
     def handle(self, method, params, modern, cancelled):
         if method in ("tools/list", "resources/list"):
             key = method.split("/")[0]
             choices = self.tools if key == "tools" else self.resources
-            items, more = page([choices[k] for k in sorted(choices)], params.get("cursor"))
+            items, more = page([choices[k] for k in sorted(choices)], params.get("cursor"), (self.scope, key))
             return {key: items, **more}
         if method == "resources/read":
             uri = params.get("uri")
@@ -331,7 +414,7 @@ class Registry:
             if name == FIND["name"]:
                 query = arguments.get("query", "").casefold()
                 matches = [c for key, c in sorted(self.details.items()) if query in (key + " " + c["label"]).casefold()]
-                items, more = page(matches, arguments.get("cursor"))
+                items, more = page(matches, arguments.get("cursor"), (self.scope, "search", query))
                 result = {"matches": items, **more}
             else:
                 target = arguments["name"]
@@ -368,6 +451,7 @@ class Server:
             write_all(sys.stdout.buffer, line + b"\n")
 
     def dispatch(self, method, params, cancelled):
+        preview_cancel = None
         if method == "initialize":
             client = params.get("clientInfo")
             if (self.legacy or not isinstance(params.get("protocolVersion"), str)
@@ -376,7 +460,7 @@ class Server:
                     or not isinstance(params.get("capabilities"), dict)):
                 invalid("Expected one initialization with version, client info and capabilities")
             self.legacy = True
-            return {"protocolVersion": LEGACY, "capabilities": CAPABILITIES, "serverInfo": INFO}
+            return {"protocolVersion": LEGACY, "capabilities": CAPABILITIES, "serverInfo": INFO}, None
         meta = params.get("_meta", {})
         if not isinstance(meta, dict):
             invalid("Expected metadata object")
@@ -397,19 +481,25 @@ class Server:
         elif method == "resources/templates/list":
             result = {"resourceTemplates": []}
         elif method in ("tools/list", "tools/call", "resources/list", "resources/read"):
-            registry = Registry(self.native)
+            registry = Registry(self.native, cancelled)
             result = registry.handle(method, params, modern, cancelled) if not cancelled.is_set() else {}
+            if method == "tools/call" and result.get("structuredContent", {}).get("ok"):
+                preview_cancel = registry.details.get(params["name"], {}).get("previewCancel")
         else:
             raise Fault(-32601, "Method not found")
         if modern:
             result.update(resultType="complete", _meta={PREFIX + "serverInfo": INFO})
-        return result
+        return result, preview_cancel
 
     def process(self):
         while (item := self.work.get()) is not None:
             ident, method, params, cancelled = item
+            preview_cancel = None
             try:
-                payload = {} if cancelled.is_set() else {"result": self.dispatch(method, params, cancelled)}
+                payload = {}
+                if not cancelled.is_set():
+                    result, preview_cancel = self.dispatch(method, params, cancelled)
+                    payload = {"result": result}
             except Fault as error:
                 payload = {"error": error.body}
             except (TypeError, KeyError, ValueError, AttributeError, RecursionError):
@@ -422,17 +512,16 @@ class Server:
                     self.send(ident, **payload)
                 except BrokenPipeError:
                     return
-            elif method == "tools/call" and params.get("name") in ("scene.edit.preview", "scene.landscape.preview"):
+            elif preview_cancel:
                 # The native preview may have succeeded while the client was cancelling.
                 # Acknowledge it or cancel that exact revision before processing more work.
-                preview = payload.get("result", {}).get("structuredContent", {})
-                if preview.get("ok"):
-                    try:
-                        self.native.call({"command": params["name"].removesuffix("preview") + "cancel", "arguments": {},
-                                          "requestId": uuid.uuid4().hex, "document": preview["document"],
-                                          "revision": preview["revision"]})
-                    except Fault:
-                        pass  # The editor releases the preview when its connection is closed.
+                preview = result["structuredContent"]
+                try:
+                    self.native.call({"command": preview_cancel, "arguments": {},
+                                      "requestId": uuid.uuid4().hex, "document": preview["document"],
+                                      "revision": preview["revision"]})
+                except Fault:
+                    pass  # The editor releases the preview when its connection is closed.
 
     def accept(self, message):
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):

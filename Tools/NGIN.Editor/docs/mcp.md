@@ -33,6 +33,44 @@ the open scene for writing. Other headless hosts can inspect the on-disk
 snapshot without a save grant. Pair with the active editor to see unsaved
 changes.
 
+## Enable a trusted native extension
+
+On Windows, add the following arguments to the private editor launch.
+Replace the digest placeholder with the 64 hexadecimal digits of the
+specific build you reviewed. Keep the approved digest in trusted local
+configuration outside the project. Changing or rebuilding the DLL requires
+a fresh review.
+
+```json
+[
+  "--extension", "F:/NGIN/build/m910-sdk/StudioDomain.dll", "<approved SHA256>",
+  "--document", "studio.effect", "F:/NGIN/build/review/embers.effect.json",
+  "--expose-extensions", "--allow-edit"
+]
+```
+
+Each `--extension` selects one canonical absolute DLL path and digest.
+Repeat it for additional trusted libraries, up to 64. Native code runs
+with the editor's privileges. Only load code you trust, even in a read-only
+session. The editor verifies the file before loading and checks the SDK
+entry point. Use `--document` to open an existing absolute file with a
+registered document type. Keep the scene and pack arguments.
+
+The editor hides extension commands, including reads, until the operator
+adds `--expose-extensions`. Access grants still apply independently.
+For a paired session, set these three extension options on the live editor
+itself. The `--connect` adapter accepts the token and optional access grants
+only. A tool call cannot authorize a DLL, open a path or change exposure.
+
+With the [Studio domain](../../../Examples/Editor.Effects/Domain.cpp)
+loaded and exposed, inspect `document.state` and use `ngin.describe` for
+`studio.effect.rate.preview`. With edit access, supply `"emitter":"9"`,
+`"particlesPerSecond":47` and the current write context described below.
+Review the returned before and after values. The owner can then use
+`document.commit` or `document.cancel`. Use a fresh request ID and the
+latest editor revision for each step. `document.undo` and `document.redo`
+operate on that document. `document.save` requires a separate save grant.
+
 ## Pair with a live editor on Windows
 
 Generate a fresh 128-bit capability for one editing session. In PowerShell
@@ -89,8 +127,14 @@ or `ngin.search` with an optional `query`. Pass `nextCursor` back as `cursor`
 for another page. Each page contains at most 16 entries. Use `ngin.describe`
 with `{"name":"scene.edit.preview"}` for current availability and input schema.
 The adapter reads the granted registry again for every list, lookup and call.
-Refresh from the first page if a cursor becomes stale. Extensions such as
-`example.bounds` participate automatically.
+The native `editor.commands` reply includes a decimal string `generation`
+and may contain a numeric `nextOffset`. The adapter passes the offset back
+with the same generation until the catalog is complete. It accepts up to
+64 native pages, 8 MiB of compact JSON and 8,192 commands per discovery.
+Native offsets may skip entries hidden by grants. A changed document,
+revision or generation invalidates a partial catalog. MCP cursors also
+bind the result set, adapter grants and search query. On a stale cursor
+or stale native page, restart discovery from the first page.
 
 [Resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources)
 expose read commands with no required parameters at `ngin://editor/<command>`,
@@ -135,8 +179,10 @@ and limits incoming lines to 64 KiB and native replies to 1 MiB. A native
 round trip times out after 15 seconds. A timeout makes that connection
 unusable. [Cancellation](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/cancellation)
 skips a queued operation and suppresses a cancelled response. When a preview
-finishes during cancellation, the adapter requests cancellation of that
-preview. Disconnect releases the client's pending preview. Already committed
+finishes during cancellation, the adapter uses the registry's
+`previewCancel` command with the returned document and revision. A preview
+requires an available grant for its cancellation command. The command can
+be disabled until a draft exists. Disconnect releases the client's pending preview. Already committed
 edits and external effects persist. Check a running job separately.
 
 The [asset inspector](../../../docs/guides/ngin-editor-assets.md) has its own
@@ -160,4 +206,20 @@ $inputs = @('--editor','build/editor-win/NGIN.Editor.exe',
             '--pack','build/editor-win/content.ngap')
 python -I Tools/NGIN.Editor/tests/McpTests.py @inputs --native build/editor-win/EditorCommandTests.exe
 python -I Tools/NGIN.Editor/tests/McpTests.py @inputs --live
+```
+
+To exercise the extension workflow, append
+`--studio-domain build/m910-sdk/StudioDomain.dll` to either test invocation.
+The fixture treats that build as trusted, computes its digest for the test,
+and edits a temporary copy of [Embers](../../../Examples/Editor.Effects/content/embers.effect.json).
+The paired run also checks preview ownership and cleanup on disconnect.
+
+For native paging coverage, use a Visual Studio developer shell with
+`clang-cl` and a matching Release editor. The headless test compiles a
+temporary SDK-only DLL with 512 read commands and over 1 MiB of command
+metadata. It checks missing and stale native generations, collects every
+MCP tool page and invokes a command from the final native page.
+
+```powershell
+python -I Tools/NGIN.Editor/tests/McpTests.py @inputs --catalog-stress
 ```

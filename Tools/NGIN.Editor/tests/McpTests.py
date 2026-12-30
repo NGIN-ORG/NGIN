@@ -1,6 +1,8 @@
 """Black-box protocol checks. Every document and live editor belongs to this test."""
 
 import argparse
+import contextlib
+import hashlib
 import io
 import json
 import math
@@ -40,11 +42,123 @@ def fragmented_streams():
     adapter["write_all"](stream, packet)
     stream.seek(0)
     check(adapter["read_reply"](stream) == packet, "Lost a fragmented response above 64 KiB")
-    try:
-        adapter["read_reply"](Partial(b"x" * (1024 * 1024 + 1) + b"\n"))
-    except BrokenPipeError:
-        return
-    raise AssertionError("Oversized response accepted")
+    for extra in (0, 1):
+        try:
+            adapter["read_reply"](Partial(b"x" * (adapter["REPLY"] + extra) + b"\n"))
+        except BrokenPipeError:
+            continue
+        raise AssertionError("Oversized response accepted")
+
+
+def launch_options():
+    options = runpy.run_path(ADAPTER)["options"]
+
+    def reject(arguments):
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                options(arguments)
+            except SystemExit as exc:
+                check(exc.code == 2, "Unexpected argument parser exit")
+                return
+        raise AssertionError("Invalid editor launch allowed")
+
+    with tempfile.TemporaryDirectory() as folder:
+        first, second = [Path(folder).resolve() / name for name in ("first.dll", "second.dll")]
+        first.touch()
+        second.touch()
+        base = ["--editor", sys.executable, "--scene", str(ADAPTER), "--pack", str(ADAPTER)]
+        digest = "f" * 64
+        extension = ["--extension", str(first), digest]
+        document = ["--document", "studio.effect", str(ADAPTER)]
+        reject(["--connect", "0" * 32, *extension])
+        reject(["--connect", "0" * 32, "--expose-extensions"])
+        reject(base + ["--expose-extensions"])
+        reject(base + document)
+        reject(base + ["--extension", str(first), "xyz"])
+        reject(base + ["--extension", first.name, digest])
+        reject(base + extension + extension)
+        reject(base + extension + ["--document", "studio.effect", ADAPTER.name])
+        if sys.platform == "win32":
+            parsed = options(base + extension + ["--extension", str(second), digest] + document)
+            check(len(parsed.extension) == 2 and not parsed.expose_extensions and not parsed.grants,
+                  "Approving a library granted remote access")
+        else:
+            reject(base + extension)
+
+
+def command(name, access="read", cancel=""):
+    return {"id": name, "label": name, "description": name, "access": access, "available": True,
+            "previewCancel": cancel, "inputSchema": {"type": "object", "additionalProperties": False}}
+
+
+def catalog_pages():
+    adapter = runpy.run_path(ADAPTER)
+    registry = adapter["Registry"]
+    cancelled = threading.Event()
+
+    def rejected(operation, code=-32603):
+        try:
+            operation()
+        except adapter["Fault"] as error:
+            check(error.body["code"] == code, error.body)
+            return
+        raise AssertionError("Invalid catalog accepted")
+
+    class Host:
+        grants = {"edit"}
+        generation = HIGH
+        pages = {}
+
+        def call(self, request):
+            check(request["command"] == "editor.commands", "Unexpected invocation during discovery")
+            args = request["arguments"]
+            check(not args or args["generation"] == self.generation, "Missing continuation generation")
+            page = self.pages[args.get("offset", 0)]
+            if page is None:
+                return {"ok": False, "error": {"code": "invalid", "message": "Stale catalog page"}}
+            return {"ok": True, "document": "active", "revision": "41",
+                    "result": {"generation": self.generation, **page}}
+
+    host = Host()
+    host.pages = {0: {"commands": [command("tool.draft", "edit", "end.abort")], "nextOffset": 7},
+                  7: {"commands": [command(f"tool.item{i}") for i in range(1100)], "nextOffset": 1200},
+                  1200: {"commands": [command("end.abort", "edit")]}}
+    granted = registry(host)
+    check(len(granted.details) == 1102, "Native pages lost commands")
+    host.grants = set()
+    revoked = registry(host)
+    rejected(lambda: revoked.handle("tools/call", {"name": "tool.draft"}, True, cancelled), -32602)
+    check("end.abort" not in revoked.details, "Revoked preview completion surfaced")
+
+    for method in ("tools/list", "resources/list", "tools/call"):
+        params = {"name": "ngin.search", "arguments": {"query": "tool."}} if method == "tools/call" else {}
+        first = registry(host).handle(method, params, True, cancelled)
+        if method == "tools/call":
+            first = first["structuredContent"]["result"]
+        params.get("arguments", params)["cursor"] = first["nextCursor"]
+        registry(host).handle(method, params, True, cancelled)
+        host.generation = str(int(host.generation) + 1)
+        rejected(lambda: registry(host).handle(method, params, True, cancelled), -32602)
+
+    host.pages[7]["generation"] = "1"
+    rejected(lambda: registry(host), -32602)
+    host.pages[7] = None
+    rejected(lambda: registry(host), -32602)
+    host.grants = {"edit"}
+    for bad in (False, -1, 0, "1", 1 << 64):
+        host.pages = {0: {"commands": [command("x")], "nextOffset": bad}}
+        rejected(lambda: registry(host))
+    for batch in ([command("tool.draft", "edit", "save"), command("save", "save")],
+                  [command("tool.draft", "edit", "missing")], [command("x"), command("x")],
+                  [command("x")] * (adapter["CATALOG_COMMANDS"] + 1)):
+        host.pages = {0: {"commands": batch}}
+        rejected(lambda: registry(host))
+    host.pages = {i: {"commands": [command(f"x{i}")], "nextOffset": i + 1}
+                  for i in range(adapter["CATALOG_PAGES"])}
+    rejected(lambda: registry(host))
+    host.pages = {i: {"commands": [{**command(f"x{i}"), "description": "x" * 500000}], "nextOffset": i + 1}
+                  for i in range(20)}
+    rejected(lambda: registry(host))
 
 
 def cancel_during_dispatch():
@@ -61,14 +175,12 @@ def cancel_during_dispatch():
             name = request["command"]
             result = {}
             if name == "editor.commands":
-                result["commands"] = [
-                    {"id": tool, "label": tool, "description": tool, "access": "edit", "available": True,
-                     "inputSchema": {"type": "object", "additionalProperties": False}}
-                    for tool in ("scene.edit.preview", "scene.edit.apply", "scene.edit.cancel")
-                ]
+                result["generation"] = HIGH
+                result["commands"] = [command("plugin.try", "edit", "document.cancel"),
+                                      command("scene.edit.apply", "edit"), command("document.cancel", "edit")]
             else:
                 writes.append(request)
-                if name != "scene.edit.cancel":
+                if name != "document.cancel":
                     received.set()
                     check(release.wait(5), "Dispatch test timed out")
             return {"ok": True, "document": "active", "revision": "42", "result": result}
@@ -77,7 +189,7 @@ def cancel_during_dispatch():
     server.send = lambda ident, **payload: replies.put((ident, payload))
     meta = {KEY + "protocolVersion": VERSION, KEY + "clientCapabilities": {}}
     try:
-        for name in ("scene.edit.preview", "scene.edit.apply"):
+        for name in ("plugin.try", "scene.edit.apply"):
             received.clear()
             release.clear()
             server.accept({"jsonrpc": "2.0", "id": name, "method": "tools/call",
@@ -90,7 +202,7 @@ def cancel_during_dispatch():
             server.accept({"jsonrpc": "2.0", "method": "ping", "id": ping, "params": {"_meta": meta}})
             ident, message = replies.get(timeout=5)
             check(ident == ping and "result" in message, "Cancelled response leaked or worker stalled")
-        check([w["command"] for w in writes] == ["scene.edit.preview", "scene.edit.cancel", "scene.edit.apply"],
+        check([w["command"] for w in writes] == ["plugin.try", "document.cancel", "scene.edit.apply"],
               "Incorrect cancellation side effects")
         check(writes[1]["document"] == "active" and writes[1]["revision"] == "42"
               and writes[1]["requestId"] != writes[0]["requestId"], "Preview cancellation targeted wrong state")
@@ -358,6 +470,91 @@ def cancel(client):
     check(client.state()["revision"] == state["revision"], "Cancelled request changed the scene")
 
 
+def studio_inputs(args, path):
+    source = ADAPTER.parents[2] / "Examples/Editor.Effects/content/embers.effect.json"
+    document = path / source.name
+    document.write_bytes(source.read_bytes())
+    # This fixture is explicitly trusted by its operator. Clients must pin a reviewed digest.
+    digest = hashlib.sha256(args.studio_domain.read_bytes()).hexdigest()
+    return ["--extension", args.studio_domain, digest, "--document", "studio.effect", document]
+
+
+def catalog_stress(args, path, scene):
+    """Build a throwaway SDK-only library whose command metadata exceeds one native reply."""
+    header = ADAPTER.parents[2] / "Packages/NGIN.Editor/include"
+    module = path / "CatalogFixture.dll"
+    source = path / "CatalogFixture.cpp"
+    commands = [f"fixture.item{i:03}" for i in range(512)]
+    entries = ",\n".join(f'{{"{name}", "{name}", Inspect, Mode::Read, nullptr, 0, nullptr, Text}}'
+                          for name in commands)
+    source.write_text(
+        '#include <NGIN/Editor/Extension.hpp>\n'
+        'using namespace NGIN::Editor::SDK;\n'
+        'bool Inspect(const Call&, Writer out) noexcept { out.Set("{}"); return true; }\n'
+        f'constexpr char Text[] = "{"x" * 2048}";\n'
+        'constexpr Command Items[]{\n' + entries + '\n};\n'
+        'constexpr Extension Fixture{.id="fixture", .version="1.0", .commands=Items, .commandCount=512};\n'
+        'NGIN_EDITOR_EXTENSION(Fixture)\n')
+    subprocess.run(["clang-cl", "/nologo", "/MD", "/std:c++latest", "/EHsc", "/LD", "/I" + str(header),
+                    source.name, "/Fe:" + module.name], cwd=path, check=True, timeout=60)
+    target = ["--editor", str(args.editor), "--scene", str(scene), "--pack", str(args.pack),
+              "--extension", str(module), hashlib.sha256(module.read_bytes()).hexdigest(), "--expose-extensions"]
+    adapter = runpy.run_path(ADAPTER)
+    native = adapter["Native"](adapter["options"](target))
+    try:
+        def catalog(arguments):
+            return native.call({"command": "editor.commands", "arguments": arguments})
+
+        first = catalog({})["result"]
+        offset = first["nextOffset"]
+        check(not catalog({"offset": offset})["ok"], "Generation omitted on a continuation")
+        stale = str(int(first["generation"]) + 1)
+        check(not catalog({"offset": offset, "generation": stale})["ok"], "Stale native continuation accepted")
+        projected = adapter["Registry"](native)
+        check(set(commands) <= projected.details.keys(), "Native catalog missing commands")
+    finally:
+        native.close()
+    with Client(path, *target) as client:
+        check(set(commands) <= client.catalog().keys(), "MCP pages lost native commands")
+        check(client.call(commands[-1])["ok"], "Last native command could not be invoked")
+        client.rpc("resources/read", {"uri": "ngin://editor/" + commands[-1]})
+
+
+RATE = "studio.effect.rate.preview"
+VALUE = {"emitter": "9", "particlesPerSecond": 47}
+
+
+def studio(args, path, scene):
+    target = ["--editor", args.editor, "--scene", scene, "--pack", args.pack]
+    ext = studio_inputs(args, path)
+    with Client(path, *target, *ext, "--allow-edit") as hidden:
+        hidden.rpc("tools/call", {"name": "document.state"}, error=-32602)
+        hidden.rpc("tools/call", {"name": RATE}, error=-32602)
+    target.append("--expose-extensions")
+    with Client(path, *target, *ext) as viewer:
+        state = viewer.call("document.state")["result"]
+        check(state["type"] == "studio.effect", "Extension document missing")
+        viewer.rpc("tools/call", {"name": RATE}, error=-32602)
+        viewer.rpc("tools/call", {"name": "document.save"}, error=-32602)
+    with Client(path, *target, *ext, "--allow-edit") as writer:
+        info = writer.call("ngin.describe", {"name": RATE})["result"]
+        check(info["previewCancel"] == "document.cancel", "Missing extension lifecycle")
+        writer.write(RATE, {**VALUE, "particlesPerSecond": 999}, fail=True)
+        draft = writer.write(RATE, VALUE)
+        check(draft["result"]["after"]["particlesPerSecond"] == 47, "Wrong preview")
+        writer.write("document.cancel")
+        check(writer.call("document.state")["result"] == state, "Cancel changed document")
+        writer.write(RATE, VALUE)
+        writer.write("document.commit")
+        writer.rpc("tools/call", {"name": "document.save"}, error=-32602)
+        writer.write("document.undo")
+    with Client(path, *target, *ext, "--allow-edit", "--allow-save", legacy=True) as writer:
+        writer.write(RATE, VALUE)
+        writer.write("document.commit")
+        writer.write("document.save")
+        check(json.loads(ext[-1].read_bytes())["particlesPerSecond"] == 47, "Document not saved")
+
+
 def headless(args, path, source):
     outputs = []
     for legacy in (False, True):
@@ -402,6 +599,10 @@ def headless(args, path, source):
             check("scene.save" not in tools and "scene.edit.apply" not in tools, "Read grants escalated")
             reader.rpc("tools/call", {"name": "scene.save", "arguments": {}}, error=-32602)
     check(outputs[0] == outputs[1], "Protocol clients saved different bytes")
+    if args.studio_domain:
+        studio(args, path, scene)
+    if args.catalog_stress:
+        catalog_stress(args, path, scene)
     if args.native:
         scene = path / "native.scene.json"
         scene.write_bytes(source)
@@ -467,10 +668,20 @@ def live(args, path, source):
     token = secrets.token_hex(16)
     command = [args.editor, "--d3d12", "--scene", scene, "--pack", args.pack, "--commands-live", token,
                "--allow-edit", "--allow-save"]
+    if args.studio_domain:
+        command.extend([*studio_inputs(args, path), "--expose-extensions"])
     editor = subprocess.Popen(command, cwd=path, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     try:
         pair = ["--connect", token, "--allow-edit", "--allow-save"]
         with Client(path, *pair) as first, Client(path, *pair, legacy=True) as second:
+            if args.studio_domain:
+                with Client(path, *pair) as owner:
+                    owner.write(RATE, VALUE)
+                    check(second.call("document.state")["result"]["preview"], "Peer cannot see extension preview")
+                    second.write("document.commit", fail=True)
+                deadline = time.monotonic() + 5
+                while first.call("document.state")["result"]["preview"]:
+                    check(time.monotonic() < deadline, "Disconnected extension draft retained")
             cancel(first)
             before = first.inspect()
             after = edit(first, second)
@@ -503,8 +714,16 @@ def main():
         parser.add_argument("--" + name, type=lambda s: Path(s).resolve(strict=True), required=True)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--native", type=lambda s: Path(s).resolve(strict=True))
+    parser.add_argument("--studio-domain", type=lambda s: Path(s).resolve(strict=True),
+                        help="Trusted local StudioDomain.dll to exercise extension commands on a temporary document")
+    parser.add_argument("--catalog-stress", action="store_true",
+                        help="Build and load a temporary Windows SDK fixture with clang-cl in a developer shell")
     args = parser.parse_args()
+    if args.catalog_stress and (args.live or sys.platform != "win32"):
+        parser.error("--catalog-stress requires the Windows headless fixture")
     fragmented_streams()
+    launch_options()
+    catalog_pages()
     cancel_during_dispatch()
     fixture = json.loads(args.scene.read_bytes())
     tree = next(item for item in fixture["objects"] if item.get("mesh") == 102 and item["parent"] == 1)
