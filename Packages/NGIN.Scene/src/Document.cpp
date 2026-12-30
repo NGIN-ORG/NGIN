@@ -412,12 +412,24 @@ namespace NGIN::Scene
         const auto parsed = JSON::Parse(bytes);
         if (!parsed) return {};
         const auto obj = parsed->Root().TryObject();
-        if (!obj || obj->Size() != 2) return {};
+        if (!obj || (obj->Size() != 2 && obj->Size() != 5)) return {};
         auto read = [&](std::string_view key) {
             const auto v = obj->Find(key);
             return v ? std::string(v->TryString().value_or(std::string_view{})) : std::string{};
         };
         RenderProfile profile{read("indirect"), read("aa")};
+        if (obj->Size() == 5)
+        {
+            const auto size = obj->Find("shadowSize"), budget = obj->Find("shadowBudget");
+            const auto policy = read("shadowPolicy");
+            if (!size || !budget || (policy != "coverage" && policy != "resolution")) return {};
+            profile.fixedResolution = policy == "resolution";
+            const auto n = size->TryUInt64().value_or(UINT64_MAX), b = budget->TryUInt64().value_or(UINT64_MAX);
+            if (n > 2048 || b > MaxLights) return {};
+            profile.shadowSize = unsigned(n);
+            profile.shadowBudget = unsigned(b);
+            if (!profile.ValidShadows()) return {};
+        }
         if (!ValidTechnique(profile.indirect) || !ValidTechnique(profile.aa)) return {};
         return profile;
     }
@@ -425,8 +437,13 @@ namespace NGIN::Scene
     auto Document::SetRendering(const std::optional<RenderProfile>& profile) -> Utilities::Expected<void, String>
     {
         if (!profile) return authoring.Replace("renderProfile", {});
-        if (!ValidTechnique(profile->indirect) || !ValidTechnique(profile->aa))
+        if (!profile->ValidShadows() || !ValidTechnique(profile->indirect) || !ValidTechnique(profile->aa))
             return Error("Invalid rendering technique ID");
+        if (profile->fixedResolution || profile->shadowSize != 1024 || profile->shadowBudget != MaxLights)
+            return authoring.Replace("renderProfile", std::format(
+                R"({{"indirect":"{}","aa":"{}","shadowPolicy":"{}","shadowSize":{},"shadowBudget":{}}})",
+                profile->indirect, profile->aa, profile->fixedResolution ? "resolution" : "coverage",
+                profile->shadowSize, profile->shadowBudget));
         return authoring.Replace("renderProfile",
             std::format(R"({{"indirect":"{}","aa":"{}"}})", profile->indirect, profile->aa));
     }
@@ -475,7 +492,7 @@ namespace NGIN::Scene
                 DocumentCodec::Preserve(result.authoring, bytes, member);
         }
         if (!result.authoring.Annotation("renderProfile").empty() && !result.Rendering())
-            return Error("Invalid renderProfile, expected indirect and aa technique IDs");
+            return Error("Invalid renderProfile technique IDs or local shadow settings");
         if (sceneVersion == 2 && !result.landscape.world.id) return Error("Scene v2 requires a directed world");
         const auto array = *objects->TryArray();
         result.objects.Reserve(array.Size());

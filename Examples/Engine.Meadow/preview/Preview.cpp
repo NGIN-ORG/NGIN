@@ -198,6 +198,9 @@ namespace
             frame.weather.ravine = room || source.streamed;
             frame.weather.reflections = !room;
             frame.weather.localLights = source.lights;
+            frame.weather.localShadowSize = source.rendering.shadowSize;
+            frame.weather.localShadowBudget = source.rendering.shadowBudget;
+            frame.weather.shadowPolicy = source.rendering.fixedResolution ? R::ShadowPolicy::Resolution : R::ShadowPolicy::Coverage;
             frame.weather.localMode = R::LocalMode::Clustered;
             if (source.playing && (room || streamed))
             {

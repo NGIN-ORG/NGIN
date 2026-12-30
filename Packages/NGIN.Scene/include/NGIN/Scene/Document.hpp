@@ -61,6 +61,12 @@ namespace NGIN::Scene
     struct RenderProfile
     {
         std::string indirect, aa;
+        bool fixedResolution{};
+        unsigned shadowSize{1024}, shadowBudget{MaxLights};
+        [[nodiscard]] auto ValidShadows() const -> bool
+        {
+            return (shadowSize == 512 || shadowSize == 1024 || shadowSize == 2048) && shadowBudget <= MaxLights;
+        }
         auto operator==(const RenderProfile&) const -> bool = default;
     };
 

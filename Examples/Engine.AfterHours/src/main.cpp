@@ -74,7 +74,7 @@ namespace AfterHours
         auto Parse(int argc, char** argv, const Path& directory, S::Document& scene) -> Options
         {
             Options o;
-            bool explicitAA{}, explicitGI{}, explicitSlices{};
+            bool explicitAA{}, explicitGI{}, explicitSlices{}, explicitSize{}, explicitBudget{}, explicitPolicy{};
 
             std::vector<std::pair<std::string_view, std::string_view>> overrides;
             for (int i = 1; i < argc; ++i)
@@ -87,6 +87,9 @@ namespace AfterHours
                 };
                 explicitAA |= flag == "--aa" || flag == "--supersample";
                 explicitGI |= flag == "--indirect";
+                explicitSize |= flag == "--shadow-size";
+                explicitBudget |= flag == "--shadow-budget" || flag == "--shadows";
+                explicitPolicy |= flag == "--shadow-policy";
                 if (flag == "--backend")
                 {
                     const auto name = next();
@@ -260,6 +263,9 @@ namespace AfterHours
             {
                 if (!explicitGI) o.pipeline.indirect = ParseIndirect(profile->indirect);
                 if (!explicitAA) o.frame.aa = ParseAntialias(profile->aa);
+                if (!explicitSize) o.pipeline.shadowResolution = profile->shadowSize;
+                if (!explicitBudget) o.pipeline.shadowBudget = profile->shadowBudget;
+                if (!explicitPolicy) o.pipeline.shadowPolicy = profile->fixedResolution ? ShadowPolicy::Resolution : ShadowPolicy::Coverage;
             }
             if (o.pipeline.indirect == NGIN::Renderer::IndirectMode::Hybrid ||
                 o.pipeline.indirect == NGIN::Renderer::IndirectMode::DDGI ||

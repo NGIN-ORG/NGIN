@@ -225,6 +225,12 @@ namespace Meadow
             bool explicitDetail{}, explicitDoor{}, ddgiOptions{}, splitOptions{};
             R::ViewPipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
                                                ? R::LocalMode::Clustered : R::LocalMode::Traced};
+            if (const auto profile = doc.Rendering())
+            {
+                pipeline.shadowResolution = profile->shadowSize;
+                pipeline.shadowBudget = profile->shadowBudget;
+                pipeline.shadowPolicy = profile->fixedResolution ? R::ShadowPolicy::Resolution : R::ShadowPolicy::Coverage;
+            }
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
             o.scene = directory / "alder.scene.json";

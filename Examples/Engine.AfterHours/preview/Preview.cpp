@@ -113,6 +113,10 @@ namespace
                 frame.motion = AfterHours::Motion(lab, options.ballX, frame.lights);
                 frame.shutter = lab ? 0.f : Lift(source.objects);
             }
+            frame.shadowResolution = source.rendering.shadowSize;
+            frame.shadows = source.rendering.shadowBudget;
+            frame.shadowPolicy = source.rendering.fixedResolution ? NGIN::Renderer::ShadowPolicy::Resolution
+                                                                  : NGIN::Renderer::ShadowPolicy::Coverage;
             if (source.lighting == PreviewLighting::Direct) frame.rays = 0;
             frame.display.post = source.postProcessing;
             frame.display.freeze = source.freezeExposure;

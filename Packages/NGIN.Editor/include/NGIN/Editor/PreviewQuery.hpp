@@ -25,6 +25,8 @@ namespace NGIN::Editor
     {
         PreviewIndirect indirect{PreviewIndirect::Surface};
         PreviewSampling aa{PreviewSampling::Spatial};
+        bool fixedResolution{};
+        unsigned shadowSize{1024}, shadowBudget{512};
         bool operator==(const PreviewRendering&) const = default;
     };
 
