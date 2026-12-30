@@ -65,6 +65,8 @@ namespace NGIN::Scene
     };
 
     [[nodiscard]] auto Parse(std::string_view bytes) -> Utilities::Expected<Document, Text::String>;
+    [[nodiscard]] auto ParseWorld(std::string_view bytes) -> Utilities::Expected<DirectedWorld, Text::String>;
+    [[nodiscard]] auto SerializeWorld(const DirectedWorld& world) -> Utilities::Expected<Text::String, Text::String>;
     [[nodiscard]] auto Validate(const Document& document, const Assets::PackView* pack = nullptr)
         -> Utilities::Expected<void, Text::String>;
     [[nodiscard]] auto Serialize(const Document& document) -> Utilities::Expected<Text::String, Text::String>;

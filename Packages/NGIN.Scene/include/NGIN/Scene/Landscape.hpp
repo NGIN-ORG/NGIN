@@ -1,6 +1,6 @@
 #pragma once
 
-#include <NGIN/Containers/Vector.hpp>
+#include <NGIN/Scene/DirectedWorld.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,7 +8,6 @@
 
 namespace NGIN::Scene
 {
-    enum class Biome : UInt8 { Natural, Meadow, Spruce, Birch, Autumn };
     enum class Tree : UInt8 { Spruce, Birch, Maple };
 
     struct TreePlacement
@@ -17,6 +16,7 @@ namespace NGIN::Scene
         F32 x{}, z{};
         Tree species{};
         F32 scale{1};
+        UInt32 appearance{};
         auto operator==(const TreePlacement&) const -> bool = default;
     };
 
@@ -28,14 +28,6 @@ namespace NGIN::Scene
         bool exclude{};
         Biome biome{};
         auto operator==(const Stroke&) const -> bool = default;
-    };
-
-    struct Surface
-    {
-        F32 raise{}, cover{1};
-        bool exclude{};
-        Biome biome{};
-        F32 biomeWeight{};
     };
 
     // 60 Hz. Y up, yaw zero toward -Z, positive yaw toward +X. Radians.
@@ -52,10 +44,11 @@ namespace NGIN::Scene
         Containers::Vector<Stroke> strokes;
         Containers::Vector<CameraKey> camera;
         Containers::Vector<TreePlacement> trees;
+        DirectedWorld world;
 
         [[nodiscard]] auto Valid() const -> bool
         {
-            if (!(wind >= 0 && wind <= 2) || strokes.Size() > 4096 || camera.Size() > 4096 ||
+            if (!world.Valid() || !(wind >= 0 && wind <= 2) || strokes.Size() > 4096 || camera.Size() > 4096 ||
                 trees.Size() > 4096) return false;
             for (const auto& s : strokes)
                 if (!(std::abs(s.x) <= 1e6f && std::abs(s.z) <= 1e6f && s.radius >= .05f && s.radius <= 4096 &&
@@ -64,18 +57,30 @@ namespace NGIN::Scene
             {
                 Containers::Vector<UInt64> ids;
                 ids.Reserve(trees.Size());
-                std::array<UInt8, 64*64> cells{};
+                Containers::Vector<UInt32> cells;
+                cells.Reserve(trees.Size());
+                const F32 extentX = world.id ? 1536.f : 512.f, extentZ = world.id ? 2560.f : 512.f;
                 for (const auto& t : trees)
                 {
-                    if (!(t.id && t.x >= -512 && t.x < 512 && t.z >= -512 && t.z < 512 &&
+                    if (!(t.id && (world.id || !t.appearance) && t.x >= -extentX && t.x < extentX &&
+                          t.z >= -extentZ && t.z < extentZ &&
                           t.species <= Tree::Maple && t.scale >= .25f && t.scale <= 2.5f)) return false;
-                    const auto cell = [](double x) { return UIntSize((x + 512.) / 16.); };
-                    if (++cells[cell(t.z)*64 + cell(t.x)] > 8) return false;
+                    cells.PushBack(UInt32(HomeCell(t.z, 16) + 160) * 192 + UInt32(HomeCell(t.x, 16) + 96));
                     ids.PushBack(t.id);
                 }
                 std::ranges::sort(ids);
                 if (std::ranges::adjacent_find(ids) != ids.end()) return false;
+                std::ranges::sort(cells);
+                for (UIntSize i = 8; i < cells.Size(); ++i) if (cells[i] == cells[i - 8]) return false;
             }
+            for (const auto& p : world.protections)
+                if (!p.fixed)
+                {
+                    const auto tree = std::ranges::find(trees, p.id, &TreePlacement::id);
+                    if (tree == trees.end() || tree->x != p.x || tree->z != p.z) return false;
+                }
+            for (const auto& s : world.suppressions)
+                if (s.tree && std::ranges::find(trees, s.tree, &TreePlacement::id) == trees.end()) return false;
             for (UIntSize i = 0; i < camera.Size(); ++i)
             {
                 const auto& k = camera[i];
@@ -87,7 +92,8 @@ namespace NGIN::Scene
             return true;
         }
 
-        [[nodiscard]] auto Sample(F32 x, F32 z) const -> Surface
+        [[nodiscard]] auto Sample(F32 x, F32 z, F32 baseHeight = 0,
+                                  F32 smoothHeight = std::numeric_limits<F32>::quiet_NaN()) const -> Surface
         {
             Surface sample;
             for (const auto& s : strokes)
@@ -110,6 +116,7 @@ namespace NGIN::Scene
                     }
                 }
             }
+            if (world.id) world.Apply(sample, x, z, baseHeight, smoothHeight);
             return sample;
         }
 

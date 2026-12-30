@@ -10,13 +10,19 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <type_traits>
 
 namespace NGIN::Scene
 {
     namespace JSON = Serialization::JSON;
     using Text::String;
     using Error = Utilities::Unexpected<String>;
+}
 
+#include "WorldCodec.inl"
+
+namespace NGIN::Scene
+{
     auto Light::Valid() const -> bool
     {
         const auto coordinate = [](float v) { return std::abs(v) <= 1e6f; };
@@ -112,7 +118,12 @@ namespace NGIN::Scene
 
     auto Validate(const Document& document, const Assets::PackView* pack) -> Utilities::Expected<void, String>
     {
-        if (!document.landscape.Valid()) return Error("Invalid landscape stroke, tree, wind or camera track");
+        if (!document.landscape.Valid())
+        {
+            if (const auto problem = document.landscape.world.Diagnostic(); !problem.empty())
+                return Error(String(problem));
+            return Error("Invalid landscape, tree, landmark, wind or camera track");
+        }
         if (!document.postProcessing.Valid()) return Error("Invalid post-processing settings");
         if (!ValidLights({document.lights.data(), document.lights.Size()}))
             return Error("Expected up to 512 valid lights with unique IDs");
@@ -138,6 +149,9 @@ namespace NGIN::Scene
                 return Error(std::format("Object {} requires mesh {} absent from pack", object.id, object.mesh.value).c_str());
         }
 
+        for (const auto& protection : document.landscape.world.protections)
+            if (protection.fixed && !nodes.Contains(protection.id))
+                return Error("Protected scene object is missing");
         // All insertions precede traversal. Each chain stops at the first finished ancestor.
         Containers::Vector<Node*> path;
         for (const auto& object : document.objects)
@@ -197,7 +211,7 @@ namespace NGIN::Scene
             return out.Valid();
         }
 
-        auto ReadLandscape(JSON::ValueView value, Landscape& out) -> bool
+        auto ReadLandscape(JSON::ValueView value, Landscape& out, bool directed) -> bool
         {
             const auto group = value.TryObject();
             if (!group) return false;
@@ -213,6 +227,11 @@ namespace NGIN::Scene
             };
             for (const auto member : *group)
             {
+                if (member.Key() == "world")
+                {
+                    if (!directed || !ReadWorld(member.Value(), out.world)) return false;
+                    continue;
+                }
                 if (member.Key() == "wind")
                 {
                     if (!number(member.Value(), out.wind)) return false;
@@ -248,8 +267,15 @@ namespace NGIN::Scene
                     {
                         const auto row = v.TryObject();
                         TreePlacement t;
-                        if (!row || row->Size() != 5 || !field(*row, "x", t.x) || !field(*row, "z", t.z) ||
+                        if (!row || row->Size() != (directed && row->Find("appearance") ? 6 : 5) ||
+                            !field(*row, "x", t.x) || !field(*row, "z", t.z) ||
                             !field(*row, "scale", t.scale)) return false;
+                        if (const auto appearance = row->Find("appearance"))
+                        {
+                            const auto key = appearance->TryUInt64();
+                            if (!directed || !key || *key > UINT32_MAX) return false;
+                            t.appearance = UInt32(*key);
+                        }
                         const auto id = row->Find("id"), species = row->Find("species");
                         if (!id || !id->TryUInt64() || !species) return false;
                         const auto s = std::ranges::find(Species, species->TryString().value_or(std::string_view{}));
@@ -276,7 +302,7 @@ namespace NGIN::Scene
                 }
                 else return false;
             }
-            return out.Valid();
+            return true; // Validate once after reading the containing document.
         }
     }
 
@@ -373,17 +399,18 @@ namespace NGIN::Scene
         const auto root = json->Root().TryObject();
         if (!root) return Error("Expected a scene object");
         const auto version = root->Find("version");
-        if (!version || version->TryUInt64() != 1) return Error("Expected scene version 1");
+        const auto sceneVersion = version ? version->TryUInt64().value_or(0) : 0;
+        if (sceneVersion != 1 && sceneVersion != 2) return Error("Expected scene version 1 or 2");
         const auto objects = root->Find("objects");
         if (!objects || !objects->IsArray()) return Error("Scene requires an objects array");
 
         Document result;
         for (const auto member : *root)
         {
-            if (member.Key() == "requires") return Error("Scene v1 does not support required extensions");
+            if (member.Key() == "requires") return Error("Scene does not support required extensions");
             if (member.Key() == "landscape")
             {
-                if (!ReadLandscape(member.Value(), result.landscape)) return Error("Invalid landscape data");
+                if (!ReadLandscape(member.Value(), result.landscape, sceneVersion == 2)) return Error("Invalid landscape data");
             }
             else if (member.Key() == "postProcessing")
             {
@@ -406,6 +433,7 @@ namespace NGIN::Scene
             else if (member.Key() != "version" && member.Key() != "objects")
                 DocumentCodec::Preserve(result.authoring, bytes, member);
         }
+        if (sceneVersion == 2 && !result.landscape.world.id) return Error("Scene v2 requires a directed world");
         const auto array = *objects->TryArray();
         result.objects.Reserve(array.Size());
         for (const auto value : array)
@@ -475,7 +503,8 @@ namespace NGIN::Scene
     auto Serialize(const Document& document) -> Utilities::Expected<String, String>
     {
         if (auto valid = Validate(document); !valid) return Error(std::move(valid.error()));
-        String output("{\n  \"version\": 1,\n  \"objects\": [");
+        String output(document.landscape.world.id ? "{\n  \"version\": 2,\n  \"objects\": [" :
+                                                    "{\n  \"version\": 1,\n  \"objects\": [");
         // Known fields have fixed keys and numeric values. Use shortest round-trip
         // decimals independent of locale, retaining integer IDs at their full width.
         auto number = [&](auto value)
@@ -543,10 +572,17 @@ namespace NGIN::Scene
             output += *settings;
         }
         const auto& land = document.landscape;
-        if (land.wind != 1 || land.strokes.Size() || land.camera.Size() || land.trees.Size())
+        if (land.wind != 1 || land.strokes.Size() || land.camera.Size() || land.trees.Size() || land.world.id)
         {
             output += ",\n  \"landscape\": {\"wind\": ";
             number(land.wind);
+            if (land.world.id)
+            {
+                auto world = SerializeWorld(land.world);
+                if (!world) return Error(std::move(world.error()));
+                output += ",\n    \"world\": ";
+                output += *world;
+            }
             output += ", \"strokes\": [";
             first = true;
             for (const auto& s : land.strokes)
@@ -577,6 +613,10 @@ namespace NGIN::Scene
                     output += ",\"z\":"; number(t.z);
                     output += ",\"species\":\""; output += Species[UIntSize(t.species)]; output += '"';
                     output += ",\"scale\":"; number(t.scale);
+                    if (t.appearance)
+                    {
+                        output += ",\"appearance\":"; number(t.appearance);
+                    }
                     output += '}';
                 }
             }

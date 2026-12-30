@@ -109,7 +109,8 @@ The last non-neutral biome at a point chooses `meadow`, `spruce`, `birch` or
 `autumn`. Overlapping strokes of the same biome retain the strongest weight.
 Omitting `biome` or specifying `natural` leaves the previous choice intact.
 Tree placements have their own distinct nonzero IDs, species `spruce`, `birch`
-or `maple`, and scale 0.25–2.5. Both coordinates are in [−512, 512) metres.
+or `maple`, and scale 0.25–2.5. In version 1 both coordinates are in
+[−512, 512) metres.
 At most eight placements occupy each 16 × 16 m cell on the grid aligned to
 the origin. Procedural exclusions leave individual placements intact.
 
@@ -118,6 +119,112 @@ taking the shorter yaw arc. Keys increase strictly at 60 ticks per second
 through at most 5,184,000 ticks. Y is up. Positive yaw turns from −Z toward
 +X. Pitch is limited to ±1.52 radians, vertical FOV to 0.1–3 radians. All
 positions and yaw are finite with magnitude at most one million.
+
+## Version 2 directed worlds
+
+Version 2 requires a `landscape.world` recipe. Version 1 rejects it.
+The serializer chooses version 2 when `landscape.world.id` is nonzero.
+An unchanged v1 scene stays v1. The object hierarchy, lighting, post
+processing, strokes and camera keys keep their previous meaning.
+
+This road passes south of a protected maple. Try changing the middle
+anchor's Z to 0 to see a clearance error, or to 9 to move the bend through
+the fern patch. The road clears procedural vegetation along its shoulders.
+
+```json
+{
+  "version": 2,
+  "objects": [],
+  "landscape": {
+    "trees": [{"id":9821,"species":"maple","x":0.25,"z":0.25,"scale":1}],
+    "world": {
+      "id": 42, "seed": 19, "base": "hills", "relief": 0.83,
+      "routes": [{"id":120, "kind":"road", "points":[
+        {"id":1,"x":-32,"z":-13}, {"id":2,"x":-14,"z":-8},
+        {"id":3,"x":0,"z":-9}, {"id":4,"x":14,"z":-7}, {"id":5,"x":32,"z":-13}
+      ]}],
+      "zones": [{"id":22,"x":7,"z":11,"radius":12,"falloff":3,
+                 "moisture":0.8,"density":0.75,"fern":true}],
+      "protections": [{"id":9821,"x":0.25,"z":0.25,"radius":1.5}]
+    }
+  }
+}
+```
+
+The recipe stores decisions in world metres. Use a nonzero unsigned 64-bit
+world ID. `seed` is unsigned 32-bit and defaults to 0. `base` selects
+`basin` (default), `hills` or `level`. `relief` ranges from 0 to 8 and
+defaults to 1. Layer and anchor IDs are unique within each list. Unknown
+recipe fields are errors. X and Z can reach ±1536 and ±2560 respectively.
+For planted trees the positive endpoints are excluded. The 16 m cell quota
+still applies. Each tree can store a 32-bit unsigned `appearance` seed.
+
+### Terrain, paths and water
+
+`Landscape::Sample(x, z, baseHeight, smoothHeight)` applies legacy strokes,
+ordered sculpts, habitats, routes and protections. It returns height change
+relative to the supplied base, surface weights, exclusion and the winning
+layer IDs. A caller sampling only occupancy may omit both heights.
+
+- `sculpts` holds up to 1024 disks. Each requires `id`, `x`, `z` and
+  `mode`. Radius defaults to 8 m and ranges from 0.05 to 4096 m. Strength
+  defaults to 1 and ranges from 0 to 1. `raise` adds a signed `value` in
+  metres, `flatten` targets an absolute height. `smooth` blends toward
+  the supplied neighbourhood height and `erode` lowers terrain above it
+  by the excess over the absolute value. Both skip when that height is
+  unavailable. `value` defaults to 1 and is bounded to ±4096. `soil`,
+  `rock` and `grass` blend the three material weights.
+- `routes` holds up to 128 profiles. Each requires `id` and ordered
+  `points` with `id`, `x`, `z` and optional `y` (default 0, ±4096 m).
+  Use 2–128 points per route, at least 3 for lakes, and at most 1024
+  points in total. Keep successive points at least 0.05 m apart.
+  `width` is 0.25–256 m (default 4) and `shoulder` 0–128 m (default 1).
+- `kind` defaults to `road`. Roads follow terrain unless `conform` is false,
+  in which case anchor heights set the profile. `grade` limits rise per
+  horizontal metre between anchors to 0–2 (default 0.15). `crossfall`
+  specifies drop per lateral metre, from −0.5 to 0.5 (default 0).
+  Roads need `crossing: true` to intersect a watercourse.
+- A `river` follows a nonascending polyline. A `lake` closes the last
+  point to the first at constant Y. Width controls bank extent and bed
+  depth. Optional `outlet` identifies another water route at or below
+  the last point. Disconnected outlets and drainage cycles are rejected.
+
+### Habitats and overrides
+
+Each of up to 128 `zones` requires `id`, `x` and `z`. The higher `priority`
+(−4096 to 4096, default 0) wins. Later entries win ties. A `fern: true`
+zone controls understory independently of the forest zone.
+
+| Field | Default | Range and meaning |
+| --- | --- | --- |
+| `biome` | `natural` | Also `meadow`, `spruce`, `birch` or `autumn` |
+| `radius`, `falloff` | 12, 0 | Radius 0.05–4096 m, fade width 0 through radius |
+| `density`, `moisture` | 1, 1 | Each 0–1, multiplied by the fade weight by default |
+| `age` | 1 | 0.25–2.5, scales mature trees |
+| `spacing` | 0 | 0–3 m, compares eligible neighbours by stable priority |
+
+Optional `rules` replace the default score with the last result of at
+most 32 nodes. Each has a unique positive unsigned 32-bit `id` and an
+`op`. Sources are `density`, `moisture`, `falloff` and `constant`.
+`multiply`, `minimum` and `maximum` read earlier node IDs `a` and `b`.
+`invert` and `threshold` read only `a`. Constants and thresholds use
+`value` from 0 to 1. Use `Zone::Evaluate` with a 32-float scratch array
+to inspect each result in order.
+
+`protections` holds up to 256 disks. Each has a planted tree ID and its
+matching XZ, or `fixed: true` and a scene object ID with explicit pad XZ.
+The default radius is 1.5 m. Both exclude procedural plants and reject
+overlapping routes. Fixed pads also preserve base height.
+
+`suppressions` holds up to 4096 signed 4 m canopy cell addresses
+(`x`, `z`, optional unsigned `slot`, default 0). A promotion adds the
+replacement tree's ID as `tree` and keeps its appearance on the placement.
+Use `Scene::EvaluateSite` from `<NGIN/Scene/Placement.hpp>` to inspect a
+canopy candidate and the reason it was accepted or rejected.
+
+`Scene::ParseWorld` and `Scene::SerializeWorld` operate on the inner
+recipe alone. Validate the containing scene to check the referenced trees
+and objects before saving or publishing.
 
 ## Load, validate and save
 

@@ -1,4 +1,5 @@
 #include <NGIN/Scene/Document.hpp>
+#include <NGIN/Scene/Placement.hpp>
 #include <NGIN/IO/FileView.hpp>
 
 #include <cmath>
@@ -170,6 +171,217 @@ namespace
               "Unknown species");
     }
 
+    void WorldRoundTrip()
+    {
+        auto scene = Read(R"({
+            "version":2,"objects":[{"id":8002,"name":"Cabin"}],"survey":{"revision":4},
+            "landscape":{
+                "trees":[{"id":9821,"species":"maple","x":0.25,"z":0.25,"scale":1,"appearance":4294967295}],
+                "world":{
+                    "id":18446744073709551615,"seed":4294967295,"base":"hills","relief":0.83,
+                    "sculpts":[{"id":12,"x":17,"z":3,"mode":"raise","radius":8,"value":3,"strength":0.75}],
+                    "routes":[{"id":120,"kind":"road","points":[{"id":1,"x":-32,"z":-13},{"id":2,"x":-14,"z":-8},
+                              {"id":3,"x":0,"z":-9},{"id":4,"x":14,"z":-7},{"id":5,"x":32,"z":-13}]}],
+                    "zones":[{"id":22,"x":7,"z":11,"radius":12,"falloff":3,"moisture":0.8,"density":0.75,
+                              "fern":true,"priority":-2,"rules":[{"id":5,"op":"density"},{"id":7,"op":"moisture"},
+                              {"id":8,"op":"multiply","a":5,"b":7}]}],
+                    "protections":[{"id":9821,"x":0.25,"z":0.25},{"id":8002,"fixed":true,"x":17,"z":3,"radius":2}],
+                    "suppressions":[{"x":-1,"z":-2,"tree":9821}]
+                }
+            }
+        })");
+        auto& land = scene.landscape;
+        auto& world = land.world;
+        const auto recipe = Scene::SerializeWorld(world);
+        Check(recipe && Scene::ParseWorld(recipe->View()).value() == world && world.id == UINT64_MAX &&
+              world.seed == UINT32_MAX && world.base == Scene::BaseTerrain::Hills, "Directed recipe did not round trip");
+        const auto saved = Scene::Serialize(scene);
+        Check(saved && saved->View().contains(R"("survey":{"revision":4})"), "Lost scene annotation in v2");
+        const auto copy = Read(saved->View());
+        Check(copy.landscape.world == world && copy.landscape.trees[0].appearance == UINT32_MAX &&
+              Scene::Serialize(copy)->View() == saved->View(), "Scene v2 canonical round trip");
+        Check(land.Sample(17, 3).raise == 0 && land.Sample(17, 6).raise > 0, "Fixed landmark did not protect pad");
+        Check(land.Sample(2, -8).road == 1 && land.Sample(2, 8).fern == .6f, "Original bend and habitat");
+        auto& bend = world.routes[0].points[2];
+        bend.z = 0;
+        Check(!world.Valid() && !Scene::Serialize(scene) && world.Clearance(world.routes[0], world.protections[0]) < 0,
+              "Road intersected protected maple");
+        bend.z = 9;
+        Check(world.Valid() && land.Sample(2, 8).road == 1 && land.Sample(2, 8).fern == 0 &&
+              land.Sample(2, -8).road == 0, "Moved road failed to clear fern field");
+        scene.objects[0].id = 8003;
+        Check(!Scene::Validate(scene), "Orphaned landmark");
+        scene.objects[0].id = 8002;
+        land.trees[0].x += 1;
+        Check(!land.Valid(), "Orphaned protected tree");
+        land.trees[0].x -= 1;
+        world.suppressions[0].tree = 888;
+        Check(!land.Valid(), "Missing promoted tree");
+        world.suppressions[0].tree = 9821;
+        land.trees.PushBack({77, -1536, 2559, Scene::Tree::Birch, .6f, 100});
+        Check(land.Valid(), "Clipped authored tree to legacy extent");
+        land.trees[1].z = 2560;
+        Check(!land.Valid(), "World ownership must be half open");
+    }
+
+    void WorldFields()
+    {
+        using namespace Scene;
+        Scene::Landscape land;
+        auto& w = land.world;
+        w.id = 42;
+        w.base = BaseTerrain::Level;
+        w.sculpts.PushBack({1, SculptMode::Raise, 0, 0, 8, 4});
+        w.sculpts.PushBack({2, SculptMode::Flatten, 0, 0, 8, 12, .5f});
+        Check(land.Sample(0, 0, 10).raise == 3 && land.Sample(8, 0, 10).raise == 0, "Layer order or footprint");
+        w.sculpts.PushBack({3, SculptMode::Erode, 0, 0, 8, .5f});
+        Check(land.Sample(0, 0, 10, 11).raise == 1.5f && land.Sample(0, 0, 10, 20).raise == 3, "Erosion talus");
+        w.sculpts.PushBack({4, SculptMode::Smooth});
+        w.sculpts.PushBack({5, SculptMode::Rock});
+        w.sculpts.PushBack({6, SculptMode::Grass, 0, 0, 8, 1, .25f});
+        const auto paint = land.Sample(0, 0, 10, 11);
+        Check(paint.raise == 1 && paint.rock == .75f && paint.grass == .25f && paint.soil == 0, "Smooth and paint");
+        w.zones.PushBack({.id = 101, .biome = Biome::Birch, .priority = -1});
+        w.zones.PushBack({.id = 102, .biome = Biome::Spruce, .falloff = 4, .density = .75f, .moisture = .8f,
+                          .age = .65f, .spacing = 2.75f});
+        w.zones.PushBack({.id = 103, .density = .4f, .fern = true});
+        auto& zone = w.zones[1];
+        auto& graph = zone.rules;
+        graph.PushBack({11, RuleOp::Density});
+        graph.PushBack({12, RuleOp::Moisture});
+        graph.PushBack({13, RuleOp::Multiply, 11, 12});
+        graph.PushBack({14, RuleOp::Falloff});
+        graph.PushBack({15, RuleOp::Minimum, 13, 14});
+        float trace[32]{};
+        const auto s = land.Sample(10, 0);
+        Check(w.Valid() && s.forestZone == 102 && s.fernZone == 103 && s.fern == .4f && s.score == .5f &&
+              s.spacing == 2.75f && s.biome == Biome::Spruce && zone.Evaluate(10, 0, trace) == .5f &&
+              trace[2] == .6f && zone.Evaluate(12, 0) == 0, "Field graph, priority or falloff");
+        graph[0] = {11, RuleOp::Invert, 15};
+        Check(!w.Valid(), "Accepted cyclic graph");
+        graph[0] = {11, RuleOp::Constant, 0, 0, .6f};
+        for (UInt32 i = 16; i <= 42; ++i) graph.PushBack({i, RuleOp::Invert, i - 1});
+        Check(w.Valid(), "Rejected 32-node graph");
+        graph.PushBack({43, RuleOp::Threshold, 42, 0, .8f});
+        Check(!w.Valid(), "Unbounded graph");
+    }
+
+    void WaterAndRoads()
+    {
+        using namespace Scene;
+        Scene::Landscape land;
+        auto& w = land.world;
+        w.id = 7;
+        Route road{.id = 1, .crossfall = .1f, .conform = false};
+        road.points.PushBack({1, -8, 0, 2});
+        road.points.PushBack({2, 8, 0, 3});
+        w.routes.PushBack(road);
+        Check(w.Valid() && land.Sample(0, 1, 1).raise == 1.4f && land.Sample(0, 2.5f).road == .5f &&
+              !land.Sample(0, 3).exclude, "Road profile or shoulder");
+        w.routes[0].grade = .05f;
+        Check(!w.Valid(), "Ignored grade limit");
+        w.routes[0].grade = .15f;
+        Route stream{.id = 2, .kind = RouteKind::River, .outlet = 3};
+        stream.points.PushBack({1, 0, -16, 5});
+        stream.points.PushBack({2, 0, 16, 1});
+        w.routes.PushBack(stream);
+        w.routes[0].crossing = true;
+        Check(!w.Valid(), "Dangling outlet");
+        Route pond{.id = 3, .kind = RouteKind::Lake};
+        pond.points.PushBack({1, -8, 12, 1});
+        pond.points.PushBack({2, 8, 12, 1});
+        pond.points.PushBack({3, 0, 32, 1});
+        w.routes.PushBack(pond);
+        const auto bank = land.Sample(0, 22, 10);
+        Check(w.Valid() && bank.exclude && bank.water == 1 && bank.waterHeight == 1 && bank.raise < -9 &&
+              land.Sample(0, -8).waterHeight == 4, "Joined stream and lake interior");
+        w.routes[0].crossing = false;
+        Check(!w.Valid(), "Missed crossing between anchors");
+        w.routes[0].crossing = true;
+        w.routes[1].points[0].y = 0;
+        Check(!w.Valid(), "Uphill river");
+        w.routes[1].points[0].y = 5;
+        w.routes[2].points[0].y = 2;
+        Check(!w.Valid(), "Tilted lake");
+        w.routes[2].points[0].y = 1;
+        w.routes[2].outlet = 3;
+        Check(!w.Valid(), "Drainage cycle");
+    }
+
+    void SiteDecisions()
+    {
+        using namespace Scene;
+        Scene::Landscape land;
+        auto& world = land.world;
+        world.id = 9;
+        world.seed = 13;
+        world.zones.PushBack({.id = 1, .biome = Biome::Autumn, .radius = 150, .age = 1.5f});
+        const auto tree = EvaluateSite(land, -2, 1);
+        Check(tree.accepted && tree.species == Tree::Maple && tree.scale == 1.5f && tree.probability == 1 &&
+              tree.site == CanopySite(SiteAddress::Canopy(9, -2, 1), 13), "Wrong stable canopy decision");
+        world.suppressions.PushBack({-2, 1});
+        Check(EvaluateSite(land, -2, 1).reason == "suppressed" && EvaluateSite(land, -1, 1).accepted,
+              "Suppression affected other home cells");
+        world.suppressions.PushBack({-2, 1});
+        Check(!world.Valid(), "Duplicate suppression");
+        world.suppressions.Clear();
+        world.zones[0].biome = Biome::Meadow;
+        Check(EvaluateSite(land, -2, 1).reason == "clearing", "Meadow admitted tree");
+        world.zones[0].biome = Biome::Spruce;
+        world.zones[0].spacing = 3;
+        int kept{}, rejected{};
+        for (int j = -6; j <= 6; ++j)
+            for (int i = -6; i <= 6; ++i)
+            {
+                const auto decision = EvaluateSite(land, i, j);
+                if (!decision.accepted)
+                {
+                    Check(decision.reason == "spacing", "Unexpected spacing rejection");
+                    ++rejected;
+                    continue;
+                }
+                ++kept;
+                for (int dz = -1; dz <= 1; ++dz)
+                    for (int dx = -1; dx <= 1; ++dx)
+                    {
+                        if (!dx && !dz) continue;
+                        const auto near = EvaluateSite(land, i + dx, j + dz);
+                        Check(!near.accepted || std::hypot(near.site.x - decision.site.x, near.site.z - decision.site.z) >= 3,
+                              "Accepted adjacent stems closer than their spacing");
+                    }
+            }
+        Check(kept && rejected && !EvaluateSite(land, 384, 640).accepted, "Unbounded or empty canopy");
+        Route road{.id = 2};
+        road.points.PushBack({1, tree.site.x, tree.site.z});
+        road.points.PushBack({2, 10, tree.site.z});
+        world.routes.PushBack(road);
+        Check(EvaluateSite(land, -2, 1).reason == "road", "Road admitted tree");
+    }
+
+    void RejectWorld()
+    {
+        for (auto scene : {
+            R"({"version":1,"objects":[],"landscape":{"world":{"id":1}}})",
+            R"({"version":2,"objects":[]})",
+            R"({"version":2,"objects":[],"landscape":{"world":{"id":0}}})",
+            R"({"version":1,"objects":[],"landscape":{"trees":[{"id":1,"x":1,"z":1,"scale":1,"species":"birch","appearance":1}]}})"})
+            Check(!Scene::Parse(scene), scene);
+        for (auto recipe : {
+            R"({"id":1,"base":"unknown"})",
+            R"({"id":1,"seed":4294967296})",
+            R"({"id":1,"id":2})",
+            R"({"id":1,"sculpts":[{"id":1,"mode":"raise","x":0}]})",
+            R"({"id":1,"zones":[{"id":1,"x":1,"z":1,"unknown":0}]})",
+            R"({"id":1,"zones":[{"id":1,"x":1,"z":1,"rules":[{"id":1,"op":"minimum","a":2}]}]})",
+            R"({"id":1,"zones":[{"id":1,"x":1,"z":1,"spacing":3.1}]})",
+            R"({"id":1,"routes":[{"id":1,"points":[{"id":1,"x":1,"z":1},{"id":1,"x":2,"z":3}]}]})",
+            R"({"id":1,"suppressions":[{"x":384,"z":0}]})"})
+            Check(!Scene::ParseWorld(recipe), recipe);
+        Scene::Document dormant;
+        dormant.landscape.world.seed = 23;
+        Check(!Scene::Serialize(dormant), "Dropped directed edits on v1 save");
+    }
+
     void Reject()
     {
         for (auto input : {
@@ -216,6 +428,11 @@ try
     Lights();
     PostProcessing();
     Landscape();
+    WorldRoundTrip();
+    WorldFields();
+    WaterAndRoads();
+    SiteDecisions();
+    RejectWorld();
     Reject();
     return 0;
 }
