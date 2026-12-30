@@ -63,3 +63,68 @@ temporary sibling. The source and output must name different files.
 This format stays separate from scene files and asset packs.
 [Embers v1](../../Examples/Editor.Effects/README.md) retains its own
 integer clock, coordinate conventions and replay semantics.
+
+## Replay a cooked program
+
+```powershell
+build/m10/effects/Release/EffectReplay.exe build/m10/programs/weld.fx 112
+```
+
+At tick 112 the spatter emitter reports 492 requests, 255 alive, 237 retired
+and zero lost. The interaction study used a different generator. Keep its
+counts separate from the native control.
+
+```cpp
+auto program = NGIN::Effects::LoadProgram(cookedBytes);
+NGIN::Effects::Instance instance(program);
+instance.Seek(112);
+auto checkpoint = instance.Capture();
+auto view = instance.Publish();
+instance.Step();
+instance.Restore(checkpoint);
+```
+
+The instance owns a copy of the validated program. `State()` borrows
+storage until the next mutation. `Publish()` copies a frame to give a
+reader independent lifetime. Read once and share that immutable snapshot
+across cameras. `Capture()` copies live records and pending events into
+an in-memory checkpoint. Keep the number of copies bounded. A checkpoint
+requires a matching simulation fingerprint and field revision. Curve and
+output edits preserve simulation. Changes to schedule, forces or seed
+invalidate it. No checkpoint is persisted in the gameplay save.
+
+The CPU reference retires before admitting births. Overflow drops new
+requests. The emitter still advances its ordinal for each lost request.
+A counter-based random sample chooses launch coordinates, velocity and
+lifetime in the range 74–100% of the authored value, rounded to the closest
+tick with minimum one. Inspect requested, retired and rejected separately.
+`EvaluateBallistic` computes a closed-form position from a birth snapshot
+for motion with constant acceleration only.
+
+## Bridge a completed World tick
+
+Consumers already linking `NGIN.World` can include
+`<NGIN/Effects/WorldAdapter.hpp>` and call
+`NGIN::Effects::AdvanceWorld(instance, world, events, fields)` once per
+completed tick. Start both clocks together. Use `World::Step()` to access
+each intermediate state if catching up. Missing and duplicate ticks fail
+before mutation. A game can omit the effects package entirely. Emissions
+never feed events back into gameplay.
+
+To reproduce the test with the real World implementation, start in an
+x64 Visual Studio developer PowerShell with LLVM and Ninja available.
+
+```powershell
+cmake -S Examples/Engine.Effects -B build/m10/fxworld -G Ninja -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DNGIN_EFFECTS_WORLD_REPLAY=ON
+cmake --build build/m10/fxworld --parallel 3
+ctest --test-dir build/m10/fxworld --output-on-failure
+```
+
+The [route](../../Examples/Engine.Effects/tests/Route.hpp) uses an owned
+scene and the same velocity schedule as Engine.Replay. The control builds
+without the effects package. Its 600 World ticks and 23 event records
+are compared with a linked but disabled run and two active runs at
+different densities, including simultaneous events, owner removal and
+producer generation changes. The test compares canonical transforms,
+game state and ordered events on each tick within the active binary and
+compares cumulative hashes against the independent control.

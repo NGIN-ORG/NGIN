@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Executable Name="EffectReplay">
+  <Uses>
+    <Package Name="NGIN.Effects" Version="0.1" />
+  </Uses>
+  <Build>
+    <Source Include="Replay.cpp" />
+  </Build>
+</Executable>
