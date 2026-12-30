@@ -173,7 +173,10 @@ namespace NGIN::Renderer::Interior
                 result.push_back({6, BindingType::ReadBuffer, sizeof(SoftwareWord)});
             result.push_back({7, BindingType::ReadBuffer, sizeof(Row)});
             if (patches)
+            {
                 result.push_back(Tex(8));
+                result.push_back(Tex(9)); // Previous complete estimate, never the current UAV.
+            }
             return result;
         }
         constexpr Binding Linear{.filter = G::Filter::Linear};
@@ -228,7 +231,8 @@ namespace NGIN::Renderer::Interior
         {
             IndirectMode mode{IndirectMode::Off};
             G::Pipeline shade, mirror, probes, rebound;
-            G::Texture field, first, anchors;
+            G::Texture field, first, anchors, history;
+            unsigned batches{};
             unsigned columns{18 * 24}, rows{8}, count{};
             bool ready{}, scratchReady{};
         };
@@ -424,6 +428,7 @@ namespace NGIN::Renderer::Interior
                     const auto h = t.mode == IndirectMode::Off ? 1u : patches ? t.rows : 96u;
                     return heap.Keep(gpu.CreateTexture({w, h, Format::RGBA32Float, label, true}));
                 };
+                if (patches) t.history = createField("Previous surface estimate");
                 t.field = createField(patches ? "Surface irradiance" : "Irradiance and moments");
                 if (t.mode != IndirectMode::Off)
                     t.first = createField("First diffuse bounce");
@@ -505,13 +510,19 @@ namespace NGIN::Renderer::Interior
             c.features[1] = float(rays);
             c.features[3] = float(glossy);
             c.target = {1.f / w, 1.f / h, float(f.gtao && rays && !lab), 0};
+            if (!f.surfaceBatches || f.surfaceBatches > 256)
+                throw std::invalid_argument("Surface batches must be in [1, 256]");
+            stats.rebuilt = traceEnabled && (changed || !ready || lastMode != active.mode || !last.SameCache(c));
+            if (stats.rebuilt) active.batches = 0;
+            stats.refined = patches && rays && !stats.rebuilt && active.batches < f.surfaceBatches;
+            const bool update = stats.rebuilt || stats.refined;
+            c.target[3] = float(active.batches);
             const auto submit = [&](G::CommandRecorder& cmd) { return Check(gpu.Submit(Check(cmd.Close()))); };
             auto record = [&](const char* name) { return Check(gpu.Record(G::Queue::Graphics, name)); };
             auto shadows = record("Local shadows");
             Check(gpu.Write(s.upload, 0, std::as_bytes(std::span(&c, 1))));
             Check(shadows.Barrier(s.packet, s.last.value ? Access::VertexRead : Access::Undefined, Access::CopyDest));
             Check(shadows.CopyBuffer(s.upload, 0, s.packet, 0, sizeof(c)));
-            stats.rebuilt = traceEnabled && (changed || !ready || lastMode != active.mode || !last.SameCache(c));
             if (traceEnabled && (!ready || changed))
             {
                 auto bytes = std::as_bytes(std::span(&assignment.packet, 1));
@@ -521,7 +532,7 @@ namespace NGIN::Renderer::Interior
                 Check(shadows.Barrier(grid, Access::CopyDest, Access::ComputeRead));
             }
             Check(
-                shadows.Barrier(s.packet, Access::CopyDest, stats.rebuilt ? Access::ComputeRead : Access::VertexRead));
+                shadows.Barrier(s.packet, Access::CopyDest, update ? Access::ComputeRead : Access::VertexRead));
             auto b = lighting.Prepare(shadows, f.lights,
                                       {f.eye, f.forward, XYZ(c.rightAspect), XYZ(c.upDoor), f.tanHalfFov,
                                        c.rightAspect[3], f.shadowResolution, f.softShadows},
@@ -532,12 +543,19 @@ namespace NGIN::Renderer::Interior
             stats.clippedCells = assignment.clipped;
             stats.rays = unsigned(c.features[1]);
             submit(shadows);
-            if (stats.rebuilt)
+            if (update)
             {
                 auto trace = record(patches ? "Surface refresh" : "Probe refresh");
                 if (patches && active.ready)
                     Check(trace.Barrier(active.anchors, Access::FragmentRead, Access::ComputeRead));
-                Check(trace.Barrier(active.field, active.ready ? Access::FragmentRead : Access::Undefined, Access::ComputeWrite));
+                if (patches)
+                {
+                    std::swap(active.field, active.history);
+                    Check(trace.Barrier(active.history, active.ready ? Access::FragmentRead : Access::Undefined,
+                                        Access::ComputeRead));
+                }
+                const auto beforeField = patches ? Access::ComputeRead : Access::FragmentRead;
+                Check(trace.Barrier(active.field, active.ready ? beforeField : Access::Undefined, Access::ComputeWrite));
                 Check(trace.Barrier(raw, ready ? Access::ComputeRead : Access::Undefined, Access::ComputeWrite));
                 const auto solve = [&](G::Texture output, bool second, bool withCapture) {
                     std::vector<Binding> inputs{hardware ? Binding{room} : Binding{software}, Binding{hits},
@@ -548,7 +566,10 @@ namespace NGIN::Renderer::Interior
                         inputs.push_back(Binding{software});
                     inputs.push_back(Binding{grid});
                     if (patches)
+                    {
                         inputs.push_back(Binding{active.anchors});
+                        inputs.push_back(Binding{active.history});
+                    }
                     Check(trace.Bind(second ? active.rebound : active.probes, inputs));
                     Check(trace.Dispatch(active.columns, withCapture ? active.rows + (reflectionSize / 8) * 9 : active.rows));
                 };
@@ -561,9 +582,9 @@ namespace NGIN::Renderer::Interior
                     Check(trace.Barrier(active.first, Access::ComputeWrite, Access::ComputeRead));
                     active.scratchReady = true;
                 }
-                solve(active.field, twice, glossy);
+                solve(active.field, twice, glossy && stats.rebuilt);
                 Check(trace.Barrier(raw, Access::ComputeWrite, Access::ComputeRead));
-                if (reflections)
+                if (reflections && stats.rebuilt)
                 {
                     Check(trace.Barrier(captures, ready ? Access::FragmentRead : Access::Undefined, Access::ComputeWrite));
                     if (glossy)
@@ -578,12 +599,14 @@ namespace NGIN::Renderer::Interior
                 Check(trace.Barrier(active.field, Access::ComputeWrite, Access::FragmentRead));
                 Check(trace.Barrier(s.packet, Access::ComputeRead, Access::VertexRead));
                 submit(trace);
+                if (patches && rays) ++active.batches;
                 active.ready = true;
                 lastMode = active.mode;
                 last = c;
                 ready = true;
             }
 
+            stats.accumulatedBatches = active.batches;
             auto lit = record("Workshop opaque");
             Check(lit.Barrier(rt.depth, rt.initial, Access::DepthWrite));
             for (auto tex : {rt.scene, rt.normals, rt.indirect})

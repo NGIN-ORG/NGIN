@@ -16,12 +16,15 @@ void IntegrateSurface(uint2 group,uint lane,uint count,float3 translation)
     float3 bitangent=cross(n,tangent);
     float signZ=lane<32?1:-1;
     float3 startPoint=origin+n*(signZ*.004);
+    // Camera motion never enters the sequence. Keep batch zero identical to the fixed control.
+    uint batch=uint(view[0].target.w);
+    float2 shift=frac(batch*float2(.754877666,.569840296));
     float4 accum=0;
     [loop] for(uint i=lane;i<count;i+=64)
     {
         uint j=(i>>6)*32+(i&31);
-        float r2=(j+.5)*2/count;
-        float angle=2.39996323*j;
+        float r2=frac((j+.5)*2/count+shift.x);
+        float angle=2.39996323*j+6.283185307*shift.y;
         float3 d=n*(signZ*sqrt(saturate(1-r2)))+sqrt(r2)*(cos(angle)*tangent+sin(angle)*bitangent);
         float distance,inside;
         accum+=float4(min(Trace(startPoint,d,distance,false,inside),4),1);
@@ -34,5 +37,16 @@ void IntegrateSurface(uint2 group,uint lane,uint count,float3 translation)
         GroupMemoryBarrierWithGroupSync();
     }
     if((lane&31)==0)
-        cache[uint2(group.x*2+(lane>>5),group.y)]=float4(sums[lane].rgb/max(1,sums[lane].w),1);
+    {
+        uint2 at=uint2(group.x*2+(lane>>5),group.y);
+        float3 estimate=sums[lane].rgb/max(1,sums[lane].w);
+        // Only average complete estimates. A two-bounce scratch pass must never
+        // feed back the previous second bounce into this frame's first bounce.
+#ifndef REBOUND
+        if(view[0].quality.z>1) batch=0;
+#endif
+        [branch] if(batch>0)
+            estimate=lerp(previousSurface.Load(int3(at,0)).rgb,estimate,rcp(float(batch+1)));
+        cache[at]=float4(estimate,1);
+    }
 }

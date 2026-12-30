@@ -424,7 +424,7 @@
       "intensity": 3,
       "range": 3,
       "radius": 0.14,
-      "shadow": false,
+      "shadow": true,
       "spot": false
     },
     {

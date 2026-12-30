@@ -120,6 +120,7 @@ float3 Trace(float3 p,float3 d,out float len,bool reflection,out float inside)
 }
 
 #ifdef SURFACE_GI
+Texture2D<float4> previousSurface : register(t9);
 #include "../../NGIN.Renderer.Lighting/shaders/SurfaceSolve.hlsli"
 #else
 float3 TraceProbe(float3 p,float3 d,uint sampleIndex,out float distance,out float inside)

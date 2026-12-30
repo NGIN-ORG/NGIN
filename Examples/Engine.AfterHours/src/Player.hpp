@@ -34,7 +34,7 @@ namespace AfterHours
         std::filesystem::path effects;
         Frame frame;
         Settings settings;
-        NGIN::Renderer::Pipeline pipeline{.indirect = NGIN::Renderer::IndirectMode::IrradianceProbes,
+        NGIN::Renderer::ViewPipeline pipeline{.indirect = NGIN::Renderer::IndirectMode::IrradianceProbes,
                                           .local = NGIN::Renderer::LocalMode::Clustered};
     };
 
@@ -83,7 +83,7 @@ namespace AfterHours
             light.color = colors[i % 4];
             light.range = overlap ? 4.5f : 1.2f;
             light.intensity = (overlap ? 3.f : 18.f) / count;
-            light.shadow = i < 8;
+            light.shadow = true;
             const float depth = 1.25f + float((i * 13) % 17) / 8;
             const float x = scale * aspect * ((float(i % (rows * 2)) + .5f) / rows - 1);
             const float y = scale * ((float(i / (rows * 2)) * 2 + 1) / rows - 1);

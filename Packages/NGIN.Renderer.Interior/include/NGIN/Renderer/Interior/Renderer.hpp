@@ -2,7 +2,7 @@
 
 #include <NGIN/Renderer/Display.hpp>
 #include <NGIN/Renderer/Lighting.hpp>
-#include <NGIN/Renderer/Pipeline.hpp>
+#include <NGIN/Renderer/ViewPipeline.hpp>
 
 namespace NGIN::Renderer::Interior
 {
@@ -21,7 +21,7 @@ namespace NGIN::Renderer::Interior
         float patchSize{}; // Metres. Zero selects the scene's default.
         auto NeedsRays() const -> bool
         {
-            return NGIN::Renderer::Pipeline{.indirect = indirect, .traceReflections = reflections}.NeedsRays();
+            return NGIN::Renderer::ViewPipeline{.indirect = indirect, .traceReflections = reflections}.NeedsRays();
         }
     };
     // Optional player-owned HDR pass. Camera axes are shared with opaque shading.
@@ -40,10 +40,12 @@ namespace NGIN::Renderer::Interior
         float tanHalfFov{.55f}, time{}, shutter{};
         std::span<const NGIN::Scene::Light> lights;
         NGIN::Renderer::DisplaySettings display{};
-        unsigned shadows{8}, bounceLights{512}, rays{64}, bounces{2};
+        unsigned shadows{NGIN::Scene::MaxLights}, bounceLights{512}, rays{64}, bounces{2};
         Antialias aa{Antialias::Spatial};
         unsigned shadowResolution{1024};
         bool softShadows{true};
+        // Number of independent angular batches per unchanged lighting state. One freezes the first solve.
+        unsigned surfaceBatches{8};
         float ballX{-.52f};
         bool brute{}, reflections{true}, fog{true}, glass{true}, gtao{true};
         HdrLayer* layer{}; // Borrowed for this draw only.
@@ -55,7 +57,8 @@ namespace NGIN::Renderer::Interior
         std::uint64_t textureBytes{};
         Vec motion{};
         bool rebuilt{};
-        unsigned patches{};
+        unsigned patches{}, accumulatedBatches{};
+        bool refined{};
     };
     class Renderer
     {

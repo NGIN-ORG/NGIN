@@ -152,6 +152,8 @@ namespace AfterHours
                 }
                 else if (flag == "--sequence")
                     o.sequence = true;
+                else if (flag == "--surface-batches")
+                    o.frame.surfaceBatches = Number(next(), 1u, 256u);
                 else if (flag == "--bounces")
                     o.frame.bounces = Number(next(), 1u, 2u);
                 else if (flag == "--profile")
@@ -174,7 +176,7 @@ namespace AfterHours
                     o.settings.reflectionSize = size;
                 }
                 else if (flag == "--shadows" || flag == "--shadow-budget")
-                    o.pipeline.shadowBudget = Number(next(), 0u, 8u);
+                    o.pipeline.shadowBudget = Number(next(), 0u, unsigned(NGIN::Scene::MaxLights));
                 else if (flag == "--bounce")
                     o.frame.bounceLights = Number(next(), 0u, 512u);
                 else if (flag == "--gi")
@@ -310,7 +312,7 @@ namespace AfterHours
                       << " shadow triangles, " << l.atlasBytes << " atlas bytes, " << l.shadowResolution
                       << " cube size | " << s.bounced << " indirect, " << s.rays << " rays, " << s.peakBounce
                       << " peak per cell, " << s.clippedCells << " clipped cells, " << rebuilds << " probe updates";
-            if (s.patches) std::cout << " | " << s.patches << " surface patches";
+            if (s.patches) std::cout << " | " << s.patches << " surface patches | " << s.accumulatedBatches << " batches";
             std::cout << '\n';
         }
 
@@ -563,7 +565,7 @@ namespace AfterHours
                         details.push_back("SHADOWS " + std::to_string(l.shadowed) + "  REDRAW " +
                                           std::to_string(l.redrawn) + "  SIZE " + std::to_string(l.shadowResolution));
                         details.push_back("BOUNCE " + std::to_string(stats.bounced) + "  RAYS " +
-                                          std::to_string(stats.rays));
+                                          std::to_string(stats.rays) + "  BATCH " + std::to_string(stats.accumulatedBatches));
                         details.push_back(std::string("AA ") + AaName(frame.aa) +
                                           (o.settings.compute || !gpu.Info().rayQueries ? "  COMPUTE" : "  HW") +
                                           "  BOUNCES " + std::to_string(frame.bounces));
