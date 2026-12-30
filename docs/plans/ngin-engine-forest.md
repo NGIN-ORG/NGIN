@@ -1,6 +1,10 @@
 # NGIN engine roadmap
 
-**[M9.9 is ready for review in Rowan Mere](../journal/m9.md).**
+**[M9.10.0 is ready for architecture review](m910/README.md).**
+Read the [editor extension study](../journal/m9100.md) and review the
+[material, particle and terrain tests](m910/third-party.md) before M9.10.1.
+
+[M9.9 in Rowan Mere](../journal/m9.md) remains the native baseline.
 Try [the crossing in the native editor](../guides/ngin-editor-world.md),
 [export a playable world](../guides/ngin-world-cook.md#export-a-world-for-review)
 or inspect the [Windows measurements](measurements/m99-review.md).
@@ -39,7 +43,7 @@ Briar and Mosslight remain independent stylized examples.
 | --- | --- |
 | What can I test today? | [M8.10 shared 3D rendering](../journal/m810.md), [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review [M9.0](m90/README.md), then start with a CPU test for ownership, determinism and local regeneration if approved. |
+| What comes next? | Review [M9.10.0](m910/README.md), then prove that an independently built extension can register in an unchanged host if approved. |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -402,9 +406,24 @@ behavior from the remaining targets.
 | M9.9 · Independent landscape | Make and explore a second world from a blank recipe. | Native and command workflows, independent replay, held-out views, on-foot and aerial captures, package and performance review. |
 
 The [fixture and proposed budgets](measurements/m90-review.md) remain the
-comparison point. M9.9 stops for review. In particular, repeat the paired
-D3D12 timing on an idle desktop and review shoreline fit, graph reuse and
-the release packaging workflow before committing to further work.
+comparison point. Outstanding M9.9 checks include repeating the paired
+D3D12 timing on an idle desktop and reviewing shoreline fit, graph reuse
+and the release packaging workflow.
+
+### M9.10 Third-party editor extensions
+
+**Review stop at M9.10.0.** The [research and proposed sequence](m910/README.md)
+and [journal](../journal/m9100.md) cover the current host, other editor
+architectures and the separation between data, UI, cooking and playback.
+The [deployment audit](m910/delivery.md) flags a package staging gap.
+Implementation and public API adoption are pending review.
+
+**Exit test for the proposed series.** Freeze the host and adapter. Build
+an external tool using only published interfaces. Replace the Landscape
+workspace, open the same material in two vendors' views and author a small
+particle effect with a standalone preview and headless cook. Confirm that
+the player runs without editor packages and that removing an editor
+preserves the files. See the [acceptance cases](m910/third-party.md).
 
 ### After M9
 

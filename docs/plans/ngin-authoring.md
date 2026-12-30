@@ -6,6 +6,11 @@ for tested coverage and gaps. The [editor automation guide](../guides/ngin-edito
 [scene session](../guides/ngin-editor-commands.md) and [CLI editor protocol](../reference/editor-protocol.md)
 describe what works today.
 
+The [M9.10.0 extension proposal](m910/README.md) applies these goals to
+independently built workspaces. Its [replacement tests](m910/third-party.md)
+separate the editor a user chooses from the provider that understands the
+file and the runtime that consumes it.
+
 ## One operation for every editor action
 
 A user should be able to ask an agent to move a tree, see the preview in the

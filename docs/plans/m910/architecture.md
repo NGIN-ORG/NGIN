@@ -45,6 +45,31 @@ a view. First-party extensions use the same public contracts. Keep raw
 pointers behind the host. Keep build and deployment in the existing
 [project system](delivery.md). The diagram implies no new product kind.
 
+## How one extension serves another
+
+The host provides a small service directory. Each service has a stable
+namespaced ID, major version, minimum table size and an owner. Request
+services through a registration context limited to declared dependencies.
+Keep the caller's identity and grants when forwarding a request. Vendors
+can publish new service IDs without extending a central C++ enum.
+
+| Proposed service | Typical operations | Lifetime and restrictions |
+| --- | --- | --- |
+| Commands | Describe, query availability, invoke, cancel | Per client and catalog generation. Handlers return structured results or a proposed change. |
+| Documents | Read snapshot, prepare, preview, commit, undo, save | Per open document. Views observe changes through scoped subscriptions. Only the host publishes accepted edits. |
+| Views | Mount, measure, paint, route input, invalidate, close | Per instance on the UI thread. Batch draw operations and borrow the canvas for one frame. |
+| Jobs | Schedule, report progress, request cancellation, publish result | Per owner and input revision. A worker cannot access the live controller. |
+| Viewports | Lease target, request pick, submit overlay, release | Per view and device generation. A missing service disables only rendering-dependent actions. |
+| Vendor domain | Enumerate node types, describe pins, validate links, lower a graph | Per compatible domain version. Other extensions may contribute typed operators under a separate owner. |
+
+For example, the effect domain can publish `studio.effect.operators`.
+The timeline queries it for display names and pins. A third vendor adds
+an operator through that service. The host tracks the registration owner
+and dependency edges. It need not understand a particle, an emitter or
+an operator. Service calls that change authored data must enter the same
+dispatcher as a user edit. Queue change notifications after the transaction
+completes. Observers can invalidate views or schedule later work.
+
 ## Registration and lifetime
 
 Propose a small editor SDK with optional service tables. A static composer
