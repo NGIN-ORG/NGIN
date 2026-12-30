@@ -335,7 +335,8 @@ TEST_CASE("resolved graph includes explicit host Actions Plugins generated items
 </Uses><Generate Using="Meta/Generate"><Header Include="include/**/*.hpp" /></Generate></Executable>)xml");
     const auto extensionsPath = temp.path() / "Extensions.nginpkg";
     WriteFile(extensionsPath, R"xml(<Package Name="Extensions" Version="1.0.0">
-  <Plugin Name="Telemetry"><RuntimeFiles><File From="plugins/telemetry.so" To="plugins" /></RuntimeFiles></Plugin>
+  <Plugin Name="Telemetry" Product="Telemetry.Native"><RuntimeFiles><File From="config.txt" To="plugins" /></RuntimeFiles></Plugin>
+  <Plugin Name="Unused" Product="Unused.Native" />
 </Package>)xml");
     const auto metaPath = temp.path() / "Meta.nginpkg";
     WriteFile(metaPath, R"xml(<Package Name="Meta" Version="1.0.0">
@@ -355,6 +356,9 @@ TEST_CASE("resolved graph includes explicit host Actions Plugins generated items
     REQUIRE(resolved.Succeeded());
     REQUIRE(resolved.graph->Data().actions.size() == 1);
     REQUIRE(resolved.graph->Data().plugins.size() == 1);
+    CHECK(resolved.graph->Data().plugins.front().product == "Telemetry.Native");
+    CHECK(resolved.graph->CanonicalSerialization().contains("Telemetry.Native"));
+    CHECK_FALSE(resolved.graph->CanonicalSerialization().contains("Unused.Native"));
     REQUIRE(std::ranges::any_of(resolved.graph->Data().packages, [](const GraphPackageInstance &package) {
         return package.coordinate.name == "Meta" && package.context == PackageInstanceContext::Host;
     }));

@@ -1,0 +1,6 @@
+<Workspace Name="PluginDelivery">
+  <Discover>
+    <Projects Include="*/*.nginproj" />
+    <Packages Include="Extensions/Extensions.nginpkg" />
+  </Discover>
+</Workspace>

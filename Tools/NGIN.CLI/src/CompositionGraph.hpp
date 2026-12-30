@@ -124,6 +124,7 @@ namespace NGIN::CLI
         std::string identity{};
         std::string packageInstance{};
         std::string exportName{};
+        std::string product{};
         GraphProvenance provenance{};
     };
 

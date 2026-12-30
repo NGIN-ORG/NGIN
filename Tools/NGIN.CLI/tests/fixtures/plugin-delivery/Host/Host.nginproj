@@ -1,0 +1,10 @@
+<Executable Name="Host" Version="1.0.0">
+  <Uses>
+    <Package Name="Extensions" Exact="1.0.0">
+      <Plugin Name="Bounds" />
+    </Package>
+  </Uses>
+  <Publish>
+    <Folder Name="portable" Output="installed" />
+  </Publish>
+</Executable>

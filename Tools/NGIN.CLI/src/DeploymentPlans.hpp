@@ -30,6 +30,7 @@ namespace NGIN::CLI
         std::string source{};
         std::string destination{};
         bool symbolicArtifact{false};
+        std::string pluginProduct{};
         GraphProvenance provenance{};
     };
 

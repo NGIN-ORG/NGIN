@@ -239,10 +239,12 @@ namespace NGIN::CLI
                                                    {"version", value.coordinate.exactVersion}};
                  })},
                 {"plugins", Array(graph.plugins, [](const GraphPlugin &value) {
-                     return CanonicalValue::Object{{"export", value.exportName},
-                                                   {"identity", value.identity},
-                                                   {"packageInstance", value.packageInstance},
-                                                   {"provenance", ProvenanceValue(value.provenance)}};
+                     CanonicalValue::Object plugin{{"export", value.exportName},
+                                                    {"identity", value.identity},
+                                                    {"packageInstance", value.packageInstance},
+                                                    {"provenance", ProvenanceValue(value.provenance)}};
+                     if (!value.product.empty()) plugin.emplace("product", value.product);
+                     return plugin;
                  })},
                 {"product", product},
                 {"publishes", Array(graph.publishes, [](const GraphPublish &value) {

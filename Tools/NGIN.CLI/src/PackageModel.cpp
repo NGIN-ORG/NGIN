@@ -837,6 +837,7 @@ namespace NGIN::CLI
                 ++exportCount;
                 PackageExport exportModel{.kind = ParseExportKind(node),
                                           .name = AttributeValue(node, "Name"),
+                                          .product = AttributeValue(node, "Product"),
                                           .defaultExport = BoolAttributeValue(node, "Default"),
                                           .source = node.source};
                 anyDefault = anyDefault || exportModel.defaultExport;

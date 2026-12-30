@@ -1,0 +1,15 @@
+<Package Name="Extensions" Version="1.0.0">
+  <Plugin Name="Bounds" Product="Studio.Bounds">
+    <RuntimeFiles>
+      <File From="bounds.txt" To="data" />
+    </RuntimeFiles>
+    <Notices>
+      <Notice From="NOTICE.txt" To="licenses" />
+    </Notices>
+  </Plugin>
+  <Plugin Name="Unused" Product="Studio.Unused">
+    <RuntimeFiles>
+      <File From="unused.txt" To="data" />
+    </RuntimeFiles>
+  </Plugin>
+</Package>

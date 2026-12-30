@@ -1,0 +1,1 @@
+Studio.Bounds is a local NGIN CLI test fixture.

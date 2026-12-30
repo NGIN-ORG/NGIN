@@ -88,8 +88,12 @@ preconditions and distinguishable path roles without becoming a second resolver.
 - Capability bindings connect one requirement to exactly one compatible
   provider export.
 - Actions identify their host Tool, deterministic contract, inputs, and outputs.
-- Plugins describe available loadable artifacts only; they never imply runtime
-  registration or lifecycle.
+- Plugins describe available loadable artifacts. A selected local export
+  includes its `product` name and a `PluginProduct` edge to the independently
+  resolved deployment dependency. It adds no consumer link. For imported CPS
+  modules, the physical location is a stage binding keyed by plugin identity
+  and stays outside portable graph identity. The application owns loading
+  and lifetime. See [Plugin delivery](package-manifest.md#plugin-delivery).
 - Contributions and build items preserve typed paths, visibility, ownership,
   and provenance.
 - Runs, Tests, Benchmarks, and Publishes retain backend-neutral execution or

@@ -170,7 +170,7 @@ namespace NGIN::CLI
 
         [[nodiscard]] auto StageItemValue(const StagePlanItem &item) -> CanonicalValue
         {
-            return CanonicalValue::Object{{"destination", item.destination},
+            CanonicalValue::Object value{{"destination", item.destination},
                                           {"identity", item.identity},
                                           {"kind", ItemKindName(item.kind)},
                                           {"owner", item.owner},
@@ -178,6 +178,8 @@ namespace NGIN::CLI
                                           {"reason", item.reason},
                                           {"source", item.source},
                                           {"symbolicArtifact", item.symbolicArtifact}};
+            if (!item.pluginProduct.empty()) value.emplace("pluginProduct", item.pluginProduct);
+            return value;
         }
 
         template <typename Plan, typename Serialize>
@@ -191,7 +193,8 @@ namespace NGIN::CLI
             -> const StagePlanItem *
         {
             const auto found = std::ranges::find_if(stage.items, [&](const StagePlanItem &item) {
-                return item.kind == StagePlanItemKind::ProductArtifact && item.owner == owner;
+                return (item.kind == StagePlanItemKind::ProductArtifact && item.owner == owner) ||
+                       (item.kind == StagePlanItemKind::PluginArtifact && item.pluginProduct == owner);
             });
             return found == stage.items.end() ? nullptr : &*found;
         }
@@ -293,6 +296,7 @@ namespace NGIN::CLI
                                        .source = source,
                                        .destination = "plugins/" + filename,
                                        .symbolicArtifact = symbolic,
+                                       .pluginProduct = plugin.product,
                                        .provenance = plugin.provenance},
                          bindings);
         }

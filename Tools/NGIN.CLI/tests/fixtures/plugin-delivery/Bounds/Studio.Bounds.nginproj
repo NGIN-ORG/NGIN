@@ -1,0 +1,5 @@
+<Library Name="Studio.Bounds" Kind="Plugin" Version="1.0.0">
+  <Stage>
+    <File From="bounds.cfg" To="data/bounds.cfg" />
+  </Stage>
+</Library>

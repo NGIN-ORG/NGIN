@@ -141,6 +141,7 @@ namespace NGIN::CLI
     {
         ExportUseKind kind{ExportUseKind::Library};
         std::string name{};
+        std::string product{};
         bool defaultExport{false};
         std::vector<SemanticRequirement> requirements{};
         std::vector<CapabilityImplementation> capabilities{};

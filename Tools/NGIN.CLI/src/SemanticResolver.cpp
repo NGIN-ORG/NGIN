@@ -960,12 +960,17 @@ namespace NGIN::CLI
                               .provenance = Provenance(exportModel.source, request.workspaceRoot, "ExportActivation",
                                                        name, "selected or required export")});
                 if (exportModel.kind == ExportUseKind::Plugin)
+                {
                     graph.plugins.push_back(
                         GraphPlugin{.identity = identity,
                                     .packageInstance = state.instance.identity,
                                     .exportName = name,
+                                    .product = exportModel.product,
                                     .provenance = Provenance(exportModel.source, request.workspaceRoot, "Plugin", name,
                                                              "deployable plugin artifact")});
+                    if (exportModel.cps && exportModel.cps->location)
+                        result.pluginArtifacts.emplace(identity, *exportModel.cps->location);
+                }
             }
             for (const auto &contribution : state.activation.contributions)
             {

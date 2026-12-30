@@ -49,7 +49,65 @@ requirements are typed children of Uses and public propagation is explicit.
 
 Tool is a consumption role backed by an executable product or component.
 Plugin is a deployable role backed by a Plugin library or CPS module. Selecting
-a Plugin activates and stages its artifact and contributions only.
+a Plugin stages its artifact and associated contributions. The application
+decides whether to load it.
+
+### Plugin delivery
+
+The [source fixture](../../Tools/NGIN.CLI/tests/fixtures/plugin-delivery/NGIN.ngin)
+discovers a [native Plugin product](../../Tools/NGIN.CLI/tests/fixtures/plugin-delivery/Bounds/Studio.Bounds.nginproj)
+and a [package](../../Tools/NGIN.CLI/tests/fixtures/plugin-delivery/Extensions/Extensions.nginpkg)
+that exposes it under a shorter export name.
+
+```xml
+<Package Name="Extensions" Version="1.0.0">
+  <Plugin Name="Bounds" Product="Studio.Bounds">
+    <RuntimeFiles><File From="bounds.txt" To="data" /></RuntimeFiles>
+    <Notices><Notice From="NOTICE.txt" To="licenses" /></Notices>
+  </Plugin>
+  <Plugin Name="Unused" Product="Studio.Unused" />
+</Package>
+```
+
+In the [consumer](../../Tools/NGIN.CLI/tests/fixtures/plugin-delivery/Host/Host.nginproj),
+select just the desired export.
+
+```xml
+<Uses>
+  <Package Name="Extensions" Exact="1.0.0">
+    <Plugin Name="Bounds" />
+  </Package>
+</Uses>
+```
+
+`Product` names exactly one workspace-discovered `Library Kind="Plugin"`.
+NGIN resolves it only for an active export and builds it as a dependency
+without linking it into the consumer. Its own stage files, the selected
+export's runtime files and notices accompany the binary in the stage.
+The binary goes under `plugins/` with its native filename. Normal destination
+collision rules apply. Direct linked `Project` references still reject
+Plugin libraries.
+
+For installed packages, import a CPS `module` with a concrete `location`
+and select its component name as the Plugin. Publishing the fixture above
+creates `Studio.Bounds.nginpkg` and `Studio.Bounds.cps` with a
+`Studio.Bounds` component. A new consumer selects
+`<Package Name="Studio.Bounds"><Plugin Name="Studio.Bounds" /></Package>`.
+Stage any additional package resources explicitly in the installed overlay.
+
+Plugins use the selected consumer target. Build an editor and its plugins
+separately from a cross-compiled player. The native Windows CLI checks
+DLL headers and machine type for x86, x64 and arm64 Windows selections.
+Staging never loads the binary. The host owns trust, SDK compatibility,
+registration and lifetime.
+
+From a developer shell at the repository root, exercise a local launch,
+publication and independent CPS launch with the
+[delivery test](../../Tools/NGIN.CLI/tests/test_plugin_delivery.py).
+
+```powershell
+python Tools/NGIN.CLI/tests/test_plugin_delivery.py build/dev/Tools/NGIN.CLI/ngin.exe
+```
 
 ## Capabilities and options
 

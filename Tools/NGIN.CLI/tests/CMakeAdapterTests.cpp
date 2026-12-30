@@ -170,6 +170,11 @@ TEST_CASE("CPS components become portable CMake imported targets")
     INFO(Diagnostics(resolved));
     REQUIRE(resolved.Succeeded());
     REQUIRE(resolved.cmakeIntegrations.Data().size() == 2);
+    REQUIRE(resolved.graph->Data().plugins.size() == 1);
+    const auto &plugin = resolved.graph->Data().plugins.front();
+    CHECK(plugin.product.empty());
+    CHECK(resolved.pluginArtifacts.at(plugin.identity) == temp.path() / "lib/extension.so");
+    CHECK_FALSE(resolved.graph->CanonicalSerialization().contains(temp.path().generic_string()));
     REQUIRE(std::ranges::all_of(resolved.cmakeIntegrations.Data(),
                                 [](const auto &binding) { return binding.kind == CMakeIntegrationKind::Cps; }));
     const auto plans = DeriveCMakePlans(*resolved.graph, resolved.cmakeIntegrations);

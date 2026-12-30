@@ -38,6 +38,8 @@ namespace NGIN::CLI
     {
         std::optional<ResolvedCompositionGraph> graph{};
         ResolvedCMakeIntegrationBindings cmakeIntegrations{};
+        // Physical CPS locations are deployment bindings, never portable graph identities.
+        std::map<std::string, fs::path, std::less<>> pluginArtifacts{};
         std::map<std::pair<fs::path, std::size_t>, PackageCoordinate> navigation{};
         std::vector<ManifestDiagnostic> diagnostics{};
 

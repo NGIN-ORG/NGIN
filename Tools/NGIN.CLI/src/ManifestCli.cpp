@@ -339,6 +339,7 @@ namespace NGIN::CLI
         {
             std::string name{};
             DependencyContext context{DependencyContext::Target};
+            std::string pluginIdentity{};
             fs::path path{};
             std::shared_ptr<const LoadedComposition> composition{};
         };
@@ -380,6 +381,7 @@ namespace NGIN::CLI
             fs::path projectDirectory{};
             fs::path workspaceRoot{};
             std::map<std::string, fs::path, std::less<>> packageRoots{};
+            std::map<std::string, fs::path, std::less<>> pluginArtifacts{};
             ActionTrustPolicy actionTrustPolicy{};
             WorkspaceStageCollisionPolicy stageCollision{WorkspaceStageCollisionPolicy::Error};
             bool allowSymlinks{false};
@@ -403,6 +405,7 @@ namespace NGIN::CLI
             SemanticResolutionRequest request{};
             std::vector<std::unique_ptr<PackageProvider>> providers{};
             std::map<std::string, fs::path, std::less<>> localRoots{};
+            std::multimap<std::string, fs::path, std::less<>> workspaceProjects{};
             std::vector<std::pair<ProjectDependencyRequest, fs::path>> references{};
         };
 
@@ -439,7 +442,7 @@ namespace NGIN::CLI
             std::map<std::string, std::vector<SourcedVersionConstraint>, std::less<>> central{};
             std::map<std::string, std::string, std::less<>> packageSourceBindings{};
             std::map<std::string, std::string, std::less<>> capabilityPreferences{};
-            std::map<std::string, fs::path, std::less<>> workspaceProjects{};
+            auto &workspaceProjects = input.workspaceProjects;
             bool allowSymlinks = false;
             bool providerIntegrityRequired = false;
             bool allowNonHermeticProviders = true;
@@ -864,19 +867,64 @@ namespace NGIN::CLI
                 resolution.products.pop_back();
                 product.cmake = std::move(resolved.cmakeIntegrations);
                 product.navigation = std::move(resolved.navigation);
+                product.pluginArtifacts = std::move(resolved.pluginArtifacts);
                 for (const auto &package : resolved.graph->Data().packages)
                     if (const auto found = input->localRoots.find(package.coordinate.name + '@' + package.coordinate.exactVersion);
                         found != input->localRoots.end())
                         product.packageRoots.emplace(package.identity, found->second);
+                // A package can activate a deployment-only product. Resolve it
+                // after export selection, in its own linkage closure. Its
+                // dependencies, actions and stage files still belong to it.
+                for (const auto &plugin : resolved.graph->Data().plugins)
+                {
+                    if (plugin.product.empty()) continue;
+                    const auto [first, last] = input->workspaceProjects.equal_range(plugin.product);
+                    const auto description = "Plugin '" + plugin.exportName + "' Product '" + plugin.product + "'";
+                    if (first == last)
+                        throw std::runtime_error(description + " is missing from workspace discovery");
+                    if (std::next(first) != last)
+                        throw std::runtime_error(description + " is ambiguous in workspace discovery");
+                    auto chain = ancestry;
+                    chain.insert(product.manifest);
+                    if (chain.contains(first->second))
+                        throw std::runtime_error(description + " creates a deployment cycle");
+                    auto child = ResolveClosure(first->second, arguments, command, chain, lock);
+                    root->diagnostics.insert(root->diagnostics.end(), child->diagnostics.begin(), child->diagnostics.end());
+                    if (!child->graph || std::ranges::find(child->diagnostics, ManifestDiagnosticSeverity::Error,
+                                                          &ManifestDiagnostic::severity) != child->diagnostics.end())
+                        return root;
+                    const auto &target = child->graph->Data();
+                    if (target.product.name != plugin.product || target.product.libraryKind != LibraryKind::Plugin)
+                        throw std::runtime_error(description + " must produce a Library with Kind=Plugin");
+                    const auto &selection = resolved.graph->Data().selection;
+                    if (target.selection.targetOperatingSystem != selection.targetOperatingSystem ||
+                        target.selection.targetArchitecture != selection.targetArchitecture ||
+                        target.selection.configuration != selection.configuration ||
+                        target.selection.compiler != selection.compiler || target.selection.runtimeLibrary != selection.runtimeLibrary)
+                        throw std::runtime_error(description + " has an incompatible build selection");
+                    product.projectReferences.push_back({.name = plugin.product, .pluginIdentity = plugin.identity,
+                                                         .path = first->second, .composition = std::move(child)});
+                }
                 if (product.projectReferences.empty())
                     product.graph = std::move(resolved.graph);
                 else
                 {
                     auto data = resolved.graph->Data();
                     for (const auto &reference : product.projectReferences)
+                    {
+                        if (!reference.pluginIdentity.empty())
+                        {
+                            const auto &plugin = *std::ranges::find(data.plugins, reference.pluginIdentity, &GraphPlugin::identity);
+                            data.edges.push_back({.identity = "PluginProduct:" + plugin.identity,
+                                                  .from = plugin.identity,
+                                                  .to = "Project:" + plugin.product + '@' + reference.composition->graph->CompositionIdentity(),
+                                                  .kind = "PluginProduct", .context = "Target", .provenance = plugin.provenance});
+                            continue;
+                        }
                         for (auto &edge : data.edges)
                             if (edge.kind == "ProjectDependency" && edge.to == "Project:" + reference.name)
                                 edge.to += '@' + reference.composition->graph->CompositionIdentity();
+                    }
                     product.graph.emplace(std::move(data));
                 }
             }
@@ -1234,7 +1282,15 @@ namespace NGIN::CLI
                     target->second = child->build.targetName;
                     prepared.projectDependencies.push_back(std::move(child));
                 }
-                if (reference.context == DependencyContext::Target)
+                if (!reference.pluginIdentity.empty())
+                {
+                    const auto &plugins = prepared.composition.graph->Data().plugins;
+                    const auto &plugin = *std::ranges::find(plugins, reference.pluginIdentity, &GraphPlugin::identity);
+                    prepared.build.items.push_back({.identity = "CMakePluginProduct:" + plugin.identity,
+                                                    .graphIdentity = plugin.identity, .operation = "PluginDependency",
+                                                    .value = target->second, .provenance = plugin.provenance});
+                }
+                else if (reference.context == DependencyContext::Target)
                 {
                     const auto usage = DeriveProductInterface(prepared.composition.graph->Data());
                     const auto link = std::ranges::find_if(usage.links, [&](const InterfaceLink &item) {
@@ -1546,10 +1602,63 @@ namespace NGIN::CLI
             if (!quiet) EmitEditorEvent("build-end", prepared.build.targetName);
         }
 
+        [[nodiscard]] auto TargetArtifact(const PreparedBuild &prepared, const std::string &target, bool linker = false) -> fs::path
+        {
+            const auto record = prepared.binary / "artifacts" / (target + (linker ? ".link.path" : ".path"));
+            return fs::is_regular_file(record) ? fs::path{ReadText(record)} : fs::path{};
+        }
+
         [[nodiscard]] auto ProductArtifact(const PreparedBuild &prepared, bool linker = false) -> fs::path
         {
-            const auto record = prepared.binary / "artifacts" / (prepared.build.targetName + (linker ? ".link.path" : ".path"));
-            return fs::is_regular_file(record) ? fs::path{ReadText(record)} : fs::path{};
+            return TargetArtifact(prepared, prepared.build.targetName, linker);
+        }
+
+#if defined(_WIN32)
+        // Inspect the file without loading code. The eventual host owns trust
+        // and API compatibility checks.
+        [[nodiscard]] auto IsWindowsPlugin(const fs::path &file, std::string_view architecture) -> bool
+        {
+            std::ifstream input(file, std::ios::binary);
+            IMAGE_DOS_HEADER dos{};
+            DWORD signature{};
+            IMAGE_FILE_HEADER header{};
+            if (!input.read(reinterpret_cast<char *>(&dos), sizeof(dos)) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+                dos.e_lfanew < static_cast<LONG>(sizeof(dos)) || !input.seekg(dos.e_lfanew) ||
+                !input.read(reinterpret_cast<char *>(&signature), sizeof(signature)) || signature != IMAGE_NT_SIGNATURE ||
+                !input.read(reinterpret_cast<char *>(&header), sizeof(header)) || !(header.Characteristics & IMAGE_FILE_DLL))
+                return false;
+            if (architecture == "x64") return header.Machine == IMAGE_FILE_MACHINE_AMD64;
+            if (architecture == "x86") return header.Machine == IMAGE_FILE_MACHINE_I386;
+            if (architecture == "arm64") return header.Machine == IMAGE_FILE_MACHINE_ARM64;
+            return true;
+        }
+#endif
+
+        auto BindPluginArtifacts(const PreparedBuild &prepared, StagePlanBindings &bindings) -> void
+        {
+            bindings.pluginArtifacts = prepared.composition.pluginArtifacts;
+            for (const auto &item : prepared.build.items)
+                if (item.operation == "PluginDependency" &&
+                    !bindings.pluginArtifacts.emplace(item.graphIdentity, TargetArtifact(prepared, item.value)).second)
+                    throw std::runtime_error("ambiguous Plugin artifact for " + item.graphIdentity);
+            const auto &data = prepared.composition.graph->Data();
+            for (const auto &plugin : data.plugins)
+            {
+                const auto found = bindings.pluginArtifacts.find(plugin.identity);
+                const auto description = "Plugin '" + plugin.exportName + "'";
+                if (found == bindings.pluginArtifacts.end())
+                    throw std::runtime_error(description + " requires Product or a CPS module location");
+                const auto &file = found->second;
+                if (!fs::is_regular_file(file))
+                    throw std::runtime_error(description + " missing artifact: " + file.string());
+                if (!bindings.allowSymlinks && fs::canonical(file) != fs::absolute(file).lexically_normal())
+                    throw std::runtime_error(description + " cannot stage through a symlink: " + file.string());
+#if defined(_WIN32)
+                if (data.selection.targetOperatingSystem == "windows" && !IsWindowsPlugin(file, data.selection.targetArchitecture))
+                    throw std::runtime_error(description + " incompatible Windows DLL for " + data.selection.targetArchitecture +
+                                             ": " + file.string());
+#endif
+            }
         }
 
         struct PreparedStage
@@ -1577,6 +1686,7 @@ namespace NGIN::CLI
                 const auto artifact = ProductArtifact(*child);
                 if (fs::exists(artifact))
                     bindings.productArtifacts.emplace(child->composition.graph->Data().product.identity, artifact);
+                BindPluginArtifacts(*child, bindings);
                 auto stage = DeriveStagePlan(*child->composition.graph, bindings);
                 if (PrintDiagnostics(stage.diagnostics, child->composition.projectDirectory) != 0 || !stage.Succeeded())
                     throw std::runtime_error("referenced Project StagePlan derivation failed");
@@ -1601,6 +1711,7 @@ namespace NGIN::CLI
             const auto artifact = ProductArtifact(prepared);
             if (fs::exists(artifact))
                 bindings.productArtifacts.emplace(prepared.composition.graph->Data().product.identity, artifact);
+            BindPluginArtifacts(prepared, bindings);
             auto stage = DeriveStagePlan(*prepared.composition.graph, bindings);
             if (PrintDiagnostics(stage.diagnostics, prepared.composition.projectDirectory) != 0 || !stage.Succeeded())
                 throw std::runtime_error("StagePlan derivation failed");

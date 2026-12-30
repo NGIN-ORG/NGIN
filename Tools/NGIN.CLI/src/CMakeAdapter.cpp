@@ -534,7 +534,9 @@ namespace NGIN::CLI
         for (const auto &item : plan.items)
         {
             const auto scope = Scope(item.visibility, interfaceTarget);
-            if (item.operation == "Source" || item.operation == "Header" || item.operation == "Resource")
+            if (item.operation == "PluginDependency")
+                out << "add_dependencies(" << plan.targetName << ' ' << item.value << ")\n";
+            else if (item.operation == "Source" || item.operation == "Header" || item.operation == "Resource")
                 out << "target_sources(" << plan.targetName << ' ' << scope << " \"" << Escape(item.value) << "\")\n";
             else if (item.operation == "CxxModule")
                 out << "target_sources(" << plan.targetName << ' ' << scope << " FILE_SET CXX_MODULES FILES \""
