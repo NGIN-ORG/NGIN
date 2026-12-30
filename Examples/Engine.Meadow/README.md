@@ -300,7 +300,18 @@ separately from `--film`, `--verify`, `--cold` and the still-only reference.
 & $game --d3d12 --world reach --at -72 87 2.75 -24 6 --gi indirect --indirect surface --width 1024 --height 640 --sequence 81 --rise 4.4 --sequence-path reverse --capture build/crown.ppm
 ```
 
-See the [original stability tests](../../docs/journal/m86-stability.md)
+To check the close branches, stage the player and run the [foliage test](tests/Foliage.py)
+from the repository root with Python and NumPy. It tracks one spray during
+vertical motion in both indirect modes and checks a leaf under three sun angles.
+Use `vulkan` in place of `d3d12` to repeat on the other API.
+
+```powershell
+python -I Examples/Engine.Meadow/tests/Foliage.py d3d12 --traversal hardware
+python -I Examples/Engine.Meadow/tests/Foliage.py d3d12 --traversal compute
+```
+
+See the [crown and shadow comparisons](../../docs/journal/m8115.md),
+the [original stability tests](../../docs/journal/m86-stability.md)
 and [first-frame and motion comparisons](../../docs/journal/m86-refinements.md).
 
 ## Frame times and issue reports

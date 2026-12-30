@@ -1,0 +1,1037 @@
+{
+  "date": "2026-12-30",
+  "device": "NVIDIA GeForce RTX 4080",
+  "driver": "617.42",
+  "platform": "Windows D3D12 hardware traversal, Release",
+  "builds": {
+    "baseline": "e28ec60",
+    "current": "0464d88"
+  },
+  "exeSha256": {
+    "baseline": "30d5cb853a0dd6ade55255632f2cf89300af8be4b36dffd185861992d80f1ce8",
+    "current": "e00c813be6e1d00744ff3b13808f189a5b76af397992f49b955ce5fc22c4ce37"
+  },
+  "metrics": "Each triplet gives p50, p95 and maximum in milliseconds. Skip warmup and keep frames 16 through 63. Sum all passes per frame before computing passSum percentiles. Aggregate pools individual frames. Shared desktop.",
+  "archive": "m8115-traces.zip",
+  "archiveSha256": "d69333b8613cb59523f1cd83627dc39849d649f4586c6906085c2a8b2bebac22",
+  "aggregate": [
+    {
+      "resolution": "720p",
+      "mode": "surface",
+      "build": "baseline",
+      "n": 96,
+      "ms": {
+        "passSum": [
+          4.9524,
+          5.7138,
+          5.8743
+        ],
+        "Uploads": [
+          0.0346,
+          0.0394,
+          0.0449
+        ],
+        "Detail shadow": [
+          0.1597,
+          0.1741,
+          0.1833
+        ],
+        "Near shadow": [
+          0.4239,
+          0.8177,
+          0.9605
+        ],
+        "Far shadow": [
+          0.5622,
+          0.9974,
+          1.3742
+        ],
+        "Atmosphere": [
+          0.0922,
+          0.0963,
+          0.0973
+        ],
+        "Reflection": [
+          0.5422,
+          1.013,
+          1.1561
+        ],
+        "Direct lighting": [
+          1.9671,
+          2.6573,
+          3.2584
+        ],
+        "GI surface cache": [
+          0.5243,
+          0.9705,
+          1.3967
+        ],
+        "Meadow presentation": [
+          0.2267,
+          0.4918,
+          0.7104
+        ]
+      }
+    },
+    {
+      "resolution": "720p",
+      "mode": "surface",
+      "build": "current",
+      "n": 96,
+      "ms": {
+        "passSum": [
+          5.11,
+          5.8905,
+          6.7951
+        ],
+        "Uploads": [
+          0.0347,
+          0.0412,
+          0.0441
+        ],
+        "Detail shadow": [
+          0.1597,
+          0.1748,
+          0.1915
+        ],
+        "Near shadow": [
+          0.4219,
+          0.7619,
+          1.0936
+        ],
+        "Far shadow": [
+          0.5622,
+          0.9257,
+          1.1643
+        ],
+        "Atmosphere": [
+          0.0932,
+          0.0965,
+          0.0993
+        ],
+        "Reflection": [
+          0.5827,
+          1.1395,
+          1.3558
+        ],
+        "Direct lighting": [
+          2.0173,
+          2.7392,
+          2.9235
+        ],
+        "GI surface cache": [
+          0.5222,
+          0.9098,
+          1.3414
+        ],
+        "Meadow presentation": [
+          0.2267,
+          0.7447,
+          1.1387
+        ]
+      }
+    },
+    {
+      "resolution": "720p",
+      "mode": "probes",
+      "build": "baseline",
+      "n": 96,
+      "ms": {
+        "passSum": [
+          4.4111,
+          5.1229,
+          5.348
+        ],
+        "Uploads": [
+          0.0316,
+          0.0329,
+          0.0334
+        ],
+        "Detail shadow": [
+          0.1597,
+          0.1795,
+          0.1874
+        ],
+        "Near shadow": [
+          0.4229,
+          0.7662,
+          1.2165
+        ],
+        "Far shadow": [
+          0.5622,
+          0.9623,
+          1.3076
+        ],
+        "Atmosphere": [
+          0.0922,
+          0.0965,
+          0.0983
+        ],
+        "Reflection": [
+          0.5448,
+          0.9802,
+          1.3834
+        ],
+        "Direct lighting": [
+          1.771,
+          2.5283,
+          2.7412
+        ],
+        "GI irradiance probes": [
+          0.1393,
+          0.1413,
+          0.1434
+        ],
+        "Meadow presentation": [
+          0.217,
+          0.429,
+          0.9284
+        ]
+      }
+    },
+    {
+      "resolution": "720p",
+      "mode": "probes",
+      "build": "current",
+      "n": 96,
+      "ms": {
+        "passSum": [
+          4.5014,
+          5.2594,
+          6.1292
+        ],
+        "Uploads": [
+          0.0355,
+          0.0428,
+          0.047
+        ],
+        "Detail shadow": [
+          0.1608,
+          0.1795,
+          0.214
+        ],
+        "Near shadow": [
+          0.4219,
+          0.8484,
+          1.6169
+        ],
+        "Far shadow": [
+          0.5704,
+          0.9946,
+          1.3343
+        ],
+        "Atmosphere": [
+          0.0922,
+          0.0963,
+          0.0983
+        ],
+        "Reflection": [
+          0.5821,
+          1.0068,
+          1.2995
+        ],
+        "Direct lighting": [
+          1.8493,
+          2.5354,
+          2.8723
+        ],
+        "GI irradiance probes": [
+          0.1352,
+          0.1372,
+          0.1382
+        ],
+        "Meadow presentation": [
+          0.2169,
+          0.4479,
+          0.6722
+        ]
+      }
+    },
+    {
+      "resolution": "1440p",
+      "mode": "surface",
+      "build": "baseline",
+      "n": 192,
+      "ms": {
+        "passSum": [
+          9.4588,
+          11.5265,
+          12.7713
+        ],
+        "Uploads": [
+          0.0322,
+          0.0335,
+          0.0368
+        ],
+        "Detail shadow": [
+          0.1577,
+          0.1792,
+          0.2079
+        ],
+        "Near shadow": [
+          0.4229,
+          0.8168,
+          1.238
+        ],
+        "Far shadow": [
+          0.6502,
+          1.1921,
+          2.2948
+        ],
+        "Atmosphere": [
+          0.1741,
+          0.2109,
+          0.2458
+        ],
+        "Reflection": [
+          0.7941,
+          1.3294,
+          1.8924
+        ],
+        "Direct lighting": [
+          4.5194,
+          5.6654,
+          6.1932
+        ],
+        "GI surface cache": [
+          1.4689,
+          2.2728,
+          2.7167
+        ],
+        "Meadow presentation": [
+          0.8624,
+          1.2698,
+          1.829
+        ]
+      }
+    },
+    {
+      "resolution": "1440p",
+      "mode": "surface",
+      "build": "current",
+      "n": 192,
+      "ms": {
+        "passSum": [
+          9.5597,
+          12.4952,
+          13.4583
+        ],
+        "Uploads": [
+          0.0322,
+          0.0334,
+          0.0359
+        ],
+        "Detail shadow": [
+          0.1567,
+          0.1843,
+          0.2038
+        ],
+        "Near shadow": [
+          0.4219,
+          0.8406,
+          1.2698
+        ],
+        "Far shadow": [
+          0.6518,
+          1.2387,
+          1.7592
+        ],
+        "Atmosphere": [
+          0.1746,
+          0.2253,
+          0.2437
+        ],
+        "Reflection": [
+          0.8489,
+          1.4432,
+          1.9548
+        ],
+        "Direct lighting": [
+          4.7299,
+          6.2782,
+          6.6949
+        ],
+        "GI surface cache": [
+          1.4956,
+          2.145,
+          2.814
+        ],
+        "Meadow presentation": [
+          0.8644,
+          1.4165,
+          1.6495
+        ]
+      }
+    },
+    {
+      "resolution": "1440p",
+      "mode": "probes",
+      "build": "baseline",
+      "n": 192,
+      "ms": {
+        "passSum": [
+          8.0426,
+          9.0133,
+          9.4469
+        ],
+        "Uploads": [
+          0.0323,
+          0.0335,
+          0.0508
+        ],
+        "Detail shadow": [
+          0.1546,
+          0.1703,
+          0.1802
+        ],
+        "Near shadow": [
+          0.4209,
+          0.7218,
+          1.0455
+        ],
+        "Far shadow": [
+          0.6472,
+          0.9735,
+          1.3486
+        ],
+        "Atmosphere": [
+          0.172,
+          0.1833,
+          0.1925
+        ],
+        "Reflection": [
+          0.7834,
+          1.2144,
+          1.579
+        ],
+        "Direct lighting": [
+          4.2844,
+          4.8747,
+          5.3012
+        ],
+        "GI irradiance probes": [
+          0.4424,
+          0.47,
+          0.7567
+        ],
+        "Meadow presentation": [
+          0.8713,
+          1.2621,
+          1.499
+        ]
+      }
+    },
+    {
+      "resolution": "1440p",
+      "mode": "probes",
+      "build": "current",
+      "n": 192,
+      "ms": {
+        "passSum": [
+          8.7283,
+          10.9833,
+          12.2049
+        ],
+        "Uploads": [
+          0.0323,
+          0.0336,
+          0.0387
+        ],
+        "Detail shadow": [
+          0.1587,
+          0.1792,
+          0.1915
+        ],
+        "Near shadow": [
+          0.4229,
+          0.9369,
+          1.537
+        ],
+        "Far shadow": [
+          0.6502,
+          1.0959,
+          1.3148
+        ],
+        "Atmosphere": [
+          0.1746,
+          0.213,
+          0.2243
+        ],
+        "Reflection": [
+          0.8499,
+          1.3942,
+          2.0726
+        ],
+        "Direct lighting": [
+          4.823,
+          6.1272,
+          6.5423
+        ],
+        "GI irradiance probes": [
+          0.4511,
+          0.5437,
+          0.554
+        ],
+        "Meadow presentation": [
+          0.8748,
+          1.4265,
+          1.9648
+        ]
+      }
+    }
+  ],
+  "runs": [
+    {
+      "trace": "gpu-surface-baseline-1.gpu.csv",
+      "sha256": "a359aea753c2f98a8ddca826a06e3646ce08486d609336a08483017bb767b5d7",
+      "build": "baseline",
+      "mode": "surface",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        4.758,
+        5.2306,
+        5.7483
+      ],
+      "direct": [
+        1.7644,
+        2.4538,
+        2.644
+      ],
+      "gi": [
+        0.5248,
+        1.0228,
+        1.3967
+      ]
+    },
+    {
+      "trace": "gpu-surface-current-1.gpu.csv",
+      "sha256": "a3c54ca3b863011d5c945e4250021a16696a4d96fba8d5e64d2c8eb2e01db08b",
+      "build": "current",
+      "mode": "surface",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        5.0538,
+        5.7864,
+        6.3758
+      ],
+      "direct": [
+        1.9476,
+        2.7076,
+        2.9235
+      ],
+      "gi": [
+        0.5217,
+        0.8625,
+        0.9503
+      ]
+    },
+    {
+      "trace": "gpu-surface-current-2.gpu.csv",
+      "sha256": "b03bfca509680ea09d72cdd26e86662295f54e9d335d6cb1778375eda9925215",
+      "build": "current",
+      "mode": "surface",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        5.3134,
+        5.9183,
+        6.7951
+      ],
+      "direct": [
+        2.028,
+        2.7038,
+        2.772
+      ],
+      "gi": [
+        0.5228,
+        1.0161,
+        1.3414
+      ]
+    },
+    {
+      "trace": "gpu-surface-baseline-2.gpu.csv",
+      "sha256": "021d624024014cb7f9558829d73a05d4d96203a509ab84174309d116b046ce2c",
+      "build": "baseline",
+      "mode": "surface",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        5.3456,
+        5.7439,
+        5.8743
+      ],
+      "direct": [
+        2.153,
+        2.7549,
+        3.2584
+      ],
+      "gi": [
+        0.5207,
+        0.9447,
+        1.0168
+      ]
+    },
+    {
+      "trace": "gpu-probes-baseline-1.gpu.csv",
+      "sha256": "6eabed3656343a5ca3a9e7f283afdbf4a522b92606244282b2d416e98a292371",
+      "build": "baseline",
+      "mode": "probes",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        4.2265,
+        4.8925,
+        5.1315
+      ],
+      "direct": [
+        1.7674,
+        2.4571,
+        2.7412
+      ],
+      "gi": [
+        0.1403,
+        0.142,
+        0.1434
+      ]
+    },
+    {
+      "trace": "gpu-probes-current-1.gpu.csv",
+      "sha256": "1e1ffb47553a706a9db0bbfbd4eff991e59cabd45c2677022323234e55b01baa",
+      "build": "current",
+      "mode": "probes",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        4.4155,
+        5.1239,
+        5.4009
+      ],
+      "direct": [
+        1.8463,
+        2.4115,
+        2.5067
+      ],
+      "gi": [
+        0.1352,
+        0.1372,
+        0.1382
+      ]
+    },
+    {
+      "trace": "gpu-probes-current-2.gpu.csv",
+      "sha256": "c934e5568b568f763235a49261a42ba8e9613a1a632bc56acd5dedd6951822fe",
+      "build": "current",
+      "mode": "probes",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        4.5833,
+        5.2904,
+        6.1292
+      ],
+      "direct": [
+        1.8632,
+        2.5805,
+        2.8723
+      ],
+      "gi": [
+        0.1352,
+        0.1372,
+        0.1382
+      ]
+    },
+    {
+      "trace": "gpu-probes-baseline-2.gpu.csv",
+      "sha256": "9000943abb2f302da40ff02d0368b65f30bf21b088bcd077bad8394b4ef6f8e9",
+      "build": "baseline",
+      "mode": "probes",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 1280 --height 720 --gpu-timings",
+      "passSum": [
+        4.4711,
+        5.1527,
+        5.348
+      ],
+      "direct": [
+        2.05,
+        2.577,
+        2.7126
+      ],
+      "gi": [
+        0.1393,
+        0.1403,
+        0.1413
+      ]
+    },
+    {
+      "trace": "hd-surface-baseline-1.gpu.csv",
+      "sha256": "a16e88a23afd013a7afb4e1e77d2b40182be4e6d93d0ae13988dc54d2505afcd",
+      "build": "baseline",
+      "mode": "surface",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        10.2186,
+        11.7554,
+        12.6286
+      ],
+      "direct": [
+        4.8788,
+        5.5814,
+        6.1932
+      ],
+      "gi": [
+        1.5626,
+        2.4028,
+        2.7167
+      ]
+    },
+    {
+      "trace": "hd-surface-current-1.gpu.csv",
+      "sha256": "a61cb5a0794e463cd75e1ec9811f9ce778aaeb72bc44fca6cbf13ea1a3a20793",
+      "build": "current",
+      "mode": "surface",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        11.913,
+        12.8571,
+        13.4583
+      ],
+      "direct": [
+        6.1102,
+        6.4713,
+        6.6949
+      ],
+      "gi": [
+        1.622,
+        2.2903,
+        2.5405
+      ]
+    },
+    {
+      "trace": "hd-surface-current-2.gpu.csv",
+      "sha256": "120908ee4c966e1a2a9f89781116f82a74e48ddf7101453679855042da6763a0",
+      "build": "current",
+      "mode": "surface",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        10.4145,
+        11.9843,
+        12.6445
+      ],
+      "direct": [
+        5.1159,
+        5.9625,
+        6.274
+      ],
+      "gi": [
+        1.514,
+        2.2247,
+        2.814
+      ]
+    },
+    {
+      "trace": "hd-surface-baseline-2.gpu.csv",
+      "sha256": "192b9e04c649404cec1f6f7adbc1fb8c510cad01052b40448f364830029edbfc",
+      "build": "baseline",
+      "mode": "surface",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        10.5354,
+        12.2519,
+        12.7713
+      ],
+      "direct": [
+        5.3018,
+        5.9968,
+        6.1286
+      ],
+      "gi": [
+        1.5252,
+        2.4147,
+        2.6511
+      ]
+    },
+    {
+      "trace": "hd-probes-baseline-1.gpu.csv",
+      "sha256": "58febf9398a4dd56cfe574b0147ff96ccd6403a94c6c10576f016b552a862630",
+      "build": "baseline",
+      "mode": "probes",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        8.3772,
+        9.2305,
+        9.4469
+      ],
+      "direct": [
+        4.6326,
+        5.1364,
+        5.3012
+      ],
+      "gi": [
+        0.468,
+        0.47,
+        0.7567
+      ]
+    },
+    {
+      "trace": "hd-probes-current-1.gpu.csv",
+      "sha256": "da3804e5ff3ff271bc8991cef4c3f26060e49a5e52e47d06fb686d6774dafdb6",
+      "build": "current",
+      "mode": "probes",
+      "repeat": 1,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        9.1681,
+        11.5046,
+        12.2049
+      ],
+      "direct": [
+        5.1072,
+        6.3614,
+        6.5423
+      ],
+      "gi": [
+        0.4567,
+        0.5526,
+        0.554
+      ]
+    },
+    {
+      "trace": "hd-probes-current-2.gpu.csv",
+      "sha256": "7213b7ec97d1f0340a7aa1805931c2f1c17edd8a9d8ad99424b901eec4047aa0",
+      "build": "current",
+      "mode": "probes",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        9.8646,
+        10.9445,
+        11.1673
+      ],
+      "direct": [
+        5.5706,
+        6.1482,
+        6.4543
+      ],
+      "gi": [
+        0.5156,
+        0.5335,
+        0.5386
+      ]
+    },
+    {
+      "trace": "hd-probes-baseline-2.gpu.csv",
+      "sha256": "5c44974192f9cafbdb9564178f9bf3ab158a395c4209a31f11314a84a999e136",
+      "build": "baseline",
+      "mode": "probes",
+      "repeat": 2,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        8.4743,
+        9.059,
+        9.3875
+      ],
+      "direct": [
+        4.5972,
+        4.9987,
+        5.1558
+      ],
+      "gi": [
+        0.4675,
+        0.47,
+        0.4823
+      ]
+    },
+    {
+      "trace": "hd-surface-current-3.gpu.csv",
+      "sha256": "75b45f324050468731e941a0c93e5f8ec1e28faba814dd03aa218cdaf9ec6064",
+      "build": "current",
+      "mode": "surface",
+      "repeat": 3,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        9.0449,
+        9.6303,
+        9.8939
+      ],
+      "direct": [
+        4.3556,
+        4.8114,
+        4.9162
+      ],
+      "gi": [
+        1.3051,
+        1.7849,
+        2.0152
+      ]
+    },
+    {
+      "trace": "hd-surface-baseline-3.gpu.csv",
+      "sha256": "a7b9a6553c227029a205400aa25027457418baef9f5781de06d3d3bf05e1ca9e",
+      "build": "baseline",
+      "mode": "surface",
+      "repeat": 3,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        8.7021,
+        9.1947,
+        9.2874
+      ],
+      "direct": [
+        4.0786,
+        4.5984,
+        4.6664
+      ],
+      "gi": [
+        1.2672,
+        1.7054,
+        1.8964
+      ]
+    },
+    {
+      "trace": "hd-surface-baseline-4.gpu.csv",
+      "sha256": "9d79e70b29eb347611784ae3d09535feddb4ccc429bbed2feb444404339bbcf7",
+      "build": "baseline",
+      "mode": "surface",
+      "repeat": 4,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        8.9584,
+        9.848,
+        10.1912
+      ],
+      "direct": [
+        4.1902,
+        4.5859,
+        4.7954
+      ],
+      "gi": [
+        1.281,
+        1.913,
+        2.1156
+      ]
+    },
+    {
+      "trace": "hd-surface-current-4.gpu.csv",
+      "sha256": "0e6e88b39ecc23640def196e005396f4a84f2f87d4beef88b53e12c9ed43eb1d",
+      "build": "current",
+      "mode": "surface",
+      "repeat": 4,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect surface --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        8.9333,
+        9.5613,
+        10.099
+      ],
+      "direct": [
+        4.2731,
+        4.7798,
+        4.8896
+      ],
+      "gi": [
+        1.3015,
+        1.6955,
+        2.0029
+      ]
+    },
+    {
+      "trace": "hd-probes-current-3.gpu.csv",
+      "sha256": "3bc598f2717b88dbce5713c82242ad3b32faf840db5bb1509e9467dcddecf152",
+      "build": "current",
+      "mode": "probes",
+      "repeat": 3,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        8.5117,
+        9.2192,
+        9.5802
+      ],
+      "direct": [
+        4.7252,
+        5.1354,
+        5.292
+      ],
+      "gi": [
+        0.4301,
+        0.4441,
+        0.4485
+      ]
+    },
+    {
+      "trace": "hd-probes-baseline-3.gpu.csv",
+      "sha256": "61050a8dde2b888d6562e66a5aa8dfcd0351e3264d6f51f1ea9160fb274beafc",
+      "build": "baseline",
+      "mode": "probes",
+      "repeat": 3,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        7.7707,
+        8.4168,
+        8.494
+      ],
+      "direct": [
+        4.1923,
+        4.6236,
+        4.8148
+      ],
+      "gi": [
+        0.4383,
+        0.442,
+        0.4567
+      ]
+    },
+    {
+      "trace": "hd-probes-baseline-4.gpu.csv",
+      "sha256": "c5cdc3de1caa5bc7705f74ca9ad605e9f71e4ff8a412739800ee86615751ca96",
+      "build": "baseline",
+      "mode": "probes",
+      "repeat": 4,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        7.702,
+        8.2828,
+        8.5271
+      ],
+      "direct": [
+        4.1636,
+        4.4723,
+        4.6039
+      ],
+      "gi": [
+        0.4403,
+        0.4444,
+        0.4618
+      ]
+    },
+    {
+      "trace": "hd-probes-current-4.gpu.csv",
+      "sha256": "f7cc53037ea7c2c51fe9ca47fefb7d60633bcaddb4cdae6bca3206141a787c9a",
+      "build": "current",
+      "mode": "probes",
+      "repeat": 4,
+      "flags": "--d3d12 --world reach --at -72 87 5.94 -24 6 --gi surface --indirect probes --sequence 64 --slide .6 --sequence-path reverse --width 2560 --height 1440 --gpu-timings",
+      "passSum": [
+        7.9162,
+        8.5205,
+        8.7036
+      ],
+      "direct": [
+        4.4283,
+        4.7066,
+        4.7677
+      ],
+      "gi": [
+        0.427,
+        0.4348,
+        0.4413
+      ]
+    }
+  ]
+}

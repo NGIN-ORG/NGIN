@@ -261,7 +261,12 @@ selective extra sampling, close masonry reconstruction and overlapping
 surface histories. Repeat the matched camera paths before changing the
 default provider or the live ray budget.
 
-**8.11.5 — Decide what ships.** Keep experimental choices off by default
+**8.11.5 — Stabilize close foliage.** The [Alder Basin study](../journal/m8115.md)
+tracks the sky-to-ground colour change during vertical motion (a), isolates
+the second pattern in direct shadows (b) and compares both providers and
+Windows traversal paths in the same scene (c). Provider defaults stay unchanged.
+
+**Provider decision still pending.** Keep experimental choices off by default
 until daylight Sponza, the moving chapel door, After Hours' partition and
 bin, and an Alder Basin transition pass on both Windows APIs. Verify the
 compute path separately. Keep camera cuts, rapid turns and stationary
