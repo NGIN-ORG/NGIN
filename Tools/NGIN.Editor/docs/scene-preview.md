@@ -22,7 +22,9 @@ open [Alder Reach](../../../Examples/Engine.Meadow/README.md). Its
 [provider](../../../Examples/Engine.Meadow/preview/Preview.cpp) shares
 the project's renderer and game with its standalone player. Use **F5**
 for play, **WASD** to walk, arrows to look, **E** to lift the gate and
-**J** to jump. **Space** pauses the simulation. Stop play with **F5**.
+**Space** or **J** to jump. **F7** pauses the simulation, **F6** advances
+one tick and **F5** or **Esc** stops play. Scenes using generic editor
+movement retain **Space** as an additional pause shortcut.
 
 Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Briar` in a developer
 shell to build the player-independent `Briar.Preview` plugin, stage it
@@ -121,13 +123,22 @@ ID zero on a miss. Return false to defer to the cooked mesh. Keep IDs and
 positions needed to answer picks in provider-owned storage. Picking can
 occur between draws, when the borrowed frame is no longer valid.
 
+Rebuild the editor and all preview providers together for preview ABI 12.
+Streamed scenes and local scenes use the same Play contract.
 The optional [play callback](../../../Packages/NGIN.Editor/include/NGIN/Editor/PreviewQuery.hpp)
 starts with `begin` and tick zero. Copy the necessary simulation state
 and live collision shapes during this call. Each subsequent update gives
 the current input and target tick. Advance only the difference at 60 Hz.
-An update may arrive with zero elapsed ticks. Preserve object IDs, order
+An update may arrive with zero elapsed ticks. Use `elapsed` for the
+simulation delta in seconds and `paused` for presentation such as audio.
+The host provides no game input while paused except on a single step.
+Preserve object IDs, order
 and count, write previous and current world poses into the temporary
-snapshot and return an eye, unit forward vector and optional status text.
+snapshot and return an eye, unit forward vector, optional vertical field
+of view in radians and optional status text. Each draw receives `playing`,
+the borrowed `document` and an `editing` flag for transient drags. A provider
+can defer expensive uploads until commit. Use `stop` to release play-only
+resources even on failed startup or loss of the rendering context.
 The host restores the edit camera on stop. **Keep Pose** converts the
 selected snapshot pose back to local space as one undoable edit.
 All inputs and returned shape pointers are borrowed for one call. Do
@@ -139,7 +150,9 @@ drives a live provider through the command host. It checks the replay,
 pose transfer, collision edit and undo, and atomic weather overrides without
 writing the source scene.
 
-`--verify` checks that changing the camera and pressing F8 each update
+`--verify` exercises project Play, captures a moving frame, steps once
+while paused and checks that stopping restores the complete authored
+document and edit camera. It checks that changing the camera and pressing F8 each update
 the rendered viewport. It then runs the existing edit, play, reload and
 GPU checks with the deterministic cooked pipeline. Native docking tests
 also exercise a module that writes the camera orientation into RGB.

@@ -45,6 +45,8 @@ namespace NGIN::Editor
 
     void ScenePreview::Release()
     {
+        // A live project's owned simulation cannot survive losing its provider.
+        if (m_app.Playing() && m_app.previewPlay) m_app.Invoke(Action::Play);
         m_app.previewPick = nullptr;
         m_app.supportsWeather = false;
         m_app.supportsPostProcessing = m_app.freezeExposure = false;
@@ -52,6 +54,7 @@ namespace NGIN::Editor
         m_app.postDebug = 0;
         m_app.supportsStreamLighting = m_app.supportsSunViews = false;
         m_app.previewPlay = nullptr;
+        m_app.previewStop = nullptr;
         m_app.previewContext = nullptr;
         m_app.previewHit = {};
         m_app.previewStats = {};
@@ -68,6 +71,7 @@ namespace NGIN::Editor
         m_app.landscapeSupported = true;
         m_app.pinnedView = false;
         m_app.previewAvailable = m_app.previewLit = false;
+        m_app.projectPlayRequired = false;
     }
 
     void ScenePreview::Update(F64 seconds)
@@ -91,6 +95,7 @@ namespace NGIN::Editor
                 m_provider = variant;
             }
             m_app.previewRendering = m_provider->defaults;
+            m_app.projectPlayRequired = m_provider->play != nullptr;
             m_app.previewWeather = m_provider->weather;
             m_app.groundHeight = m_provider->groundHeight;
             m_app.landscapeSupported = m_provider->supportsLocalLandscape;
@@ -172,11 +177,13 @@ namespace NGIN::Editor
             &m_app.Scene().pack, &m_module, m_app.previewWeather, m_app.Streaming(), pinned,
             {second.X(), second.Y(), second.Z()}, m_app.previewLighting,
             m_app.PostPreview(), m_app.freezeExposure, m_app.postDebug, m_app.LightPreview(),
-            {document.objects.data(), document.objects.Size()}, m_app.previewRendering};
+            {document.objects.data(), document.objects.Size()}, m_app.previewRendering, m_app.Playing(),
+            &document, m_app.Document().Editing()};
         if (auto error = m_provider->draw(m_context, frame)) return Failed(error);
         m_app.previewContext = m_context;
         m_app.previewPick = m_provider->pick;
-        m_app.previewPlay = m_app.Streaming() ? nullptr : m_provider->play;
+        m_app.previewPlay = m_provider->play;
+        m_app.previewStop = m_provider->stop;
         m_app.supportsWeather = m_provider->supportsWeather;
         m_app.supportsPostProcessing = m_provider->supportsPostProcessing;
         m_app.supportsRendering = m_provider->supportsRendering;

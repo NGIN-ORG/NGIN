@@ -375,6 +375,7 @@ namespace NGIN::Editor
         {
             using Platform::Key;
             const auto prior = app.Snapshot();
+            const auto priorX = app.Properties().values[0];
             Platform::InputFrame input;
             input.focused = true;
             for (const auto& c : app.controls)
@@ -399,13 +400,17 @@ namespace NGIN::Editor
                 if (i >= 0) samples[i] = std::chrono::duration<double, std::milli>(elapsed).count();
                 Require(device.Destroy(target));
             }
-            if (app.Snapshot() == prior || !app.Document().Dirty())
+            // Transform-only nodes may have no entry in the render snapshot.
+            const auto* node = app.Document().Find(app.Document().Selected());
+            if (app.Properties().values[0] == priorX || !app.Document().Dirty() ||
+                (node && node->mesh.value && app.Snapshot() == prior))
                 throw std::runtime_error("Position edit did not preview the new pose");
             input.BeginFrame();
             input.MoveTo(0, 0);
             input.Set(Key::Escape, true);
             app.Update(input, 0);
-            if (app.Document().Dirty() || app.Document().CanUndo() || app.Snapshot() != prior)
+            if (app.Document().Dirty() || app.Document().CanUndo() || app.Snapshot() != prior ||
+                app.Properties().values[0] != priorX)
                 throw std::runtime_error("Canceled preview changed the document");
             std::ranges::sort(samples);
             std::cout << "Position preview to offscreen GPU completion, " << samples.size()
@@ -422,6 +427,38 @@ namespace NGIN::Editor
             }
             if (!app.previewAvailable || !app.previewLit || !app.groundHeight)
                 throw std::runtime_error("Preview provider did not bind to its scene");
+            if (app.projectPlayRequired)
+            {
+                if (!app.previewPlay) throw std::runtime_error("Project play did not bind");
+                const auto edit = Scene::Serialize(app.Document().Document());
+                const auto origin = app.camera.Origin();
+                app.Invoke(Action::Play);
+                Platform::InputFrame gameInput;
+                gameInput.focused = true;
+                gameInput.Set(Platform::Key::W, true);
+                for (int i = 0; i < 4; ++i)
+                {
+                    app.Update(gameInput, World::World::FixedSeconds);
+                    gameInput.BeginFrame();
+                }
+                if (!app.Playing() || app.Snapshot().tick != 4)
+                    throw std::runtime_error("Project play failed to advance. " + app.message);
+                preview.Update(0);
+                (void)Capture(device, display, app);
+                app.Invoke(Action::Pause);
+                app.Invoke(Action::Step);
+                app.Update({}, 0);
+                if (!app.paused || app.Snapshot().tick != 5)
+                    throw std::runtime_error("Project play single step failed");
+                app.Invoke(Action::Play);
+                const auto restored = Scene::Serialize(app.Document().Document());
+                if (app.Playing() || app.camera.Origin() != origin || !edit || !restored ||
+                    edit->View() != restored->View())
+                    throw std::runtime_error("Project play changed the edit document or camera");
+                preview.Update(0);
+                before = Capture(device, display, app);
+                std::cout << "Project play advanced, rendered, stepped and restored editor state\n";
+            }
             // Exercise live drag, repeated mesh updates and cancellation before switching
             // back to the cooked view. A provider may animate without an input change.
             if (std::ranges::any_of(app.controls, [](const auto& c) { return c.action == Action::Field && !c.id; }))

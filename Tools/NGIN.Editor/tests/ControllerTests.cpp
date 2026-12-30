@@ -637,6 +637,47 @@ namespace
         key(Key::Escape);
         Check(!app.Playing() && !app.Document().Selected() && app.grid && app.camera.distance == camera.distance &&
               app.Snapshot() == beforePlay, "Stop leaked viewport state");
+        struct Session
+        {
+            unsigned starts{}, stops{}, jumps{};
+            float elapsed{};
+            bool fail{};
+        } session;
+        app.previewContext = &session;
+        app.previewPlay = [](void* context, PreviewStep& step) noexcept -> const char* {
+            auto& game = *static_cast<Session*>(context);
+            if (step.begin) ++game.starts;
+            if (!step.document || step.document->objects.Size() == 0) return "Missing live scene";
+            if (game.fail) return "Unavailable player";
+            if (step.input.Pressed(Key::Space)) ++game.jumps;
+            game.elapsed += step.elapsed;
+            step.eye = {1,2,3};
+            step.forward = {0,0,-1};
+            step.fov = .75f;
+            return nullptr;
+        };
+        app.previewStop = [](void* context) noexcept { ++static_cast<Session*>(context)->stops; };
+        key(Key::F5);
+        key(Key::Space);
+        key(Key::G);
+        Check(session.starts == 1 && session.jumps == 1 && app.Playing() && !app.paused && app.grid &&
+              app.camera.fov == .75 && app.camera.Origin() == Math::Vector3D{1,2,3}, "Project input or camera");
+        key(Key::F7);
+        const auto elapsed = session.elapsed;
+        key(Key::Space);
+        Check(app.paused && elapsed == session.elapsed && session.jumps == 1, "Paused project received game input");
+        key(Key::F6);
+        Check(std::abs(session.elapsed - elapsed - 1./60) < 1e-6, "Project step elapsed");
+        key(Key::Escape);
+        Check(session.stops == 1 && !app.Playing() && app.camera.fov == camera.fov &&
+              app.Snapshot() == beforePlay, "Project stop did not restore editor state");
+        session.fail = true;
+        app.Invoke(Action::Play);
+        Check(!app.Playing() && session.stops == 2 && app.message.contains("Unavailable player"),
+              "Failed project start leaked a session");
+        app.previewContext = nullptr;
+        app.previewPlay = nullptr;
+        app.previewStop = nullptr;
         click(Action::Select, 2);
         click(Action::Play);
         input.Set(Key::Right, true);

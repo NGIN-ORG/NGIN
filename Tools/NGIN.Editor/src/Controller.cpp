@@ -399,6 +399,8 @@ namespace NGIN::Editor
         pinnedView = false;
         previewPick = nullptr;
         previewPlay = nullptr;
+        previewStop = nullptr;
+        projectPlayRequired = false;
         previewContext = nullptr;
         previewView = {};
         previewHit = {};
@@ -589,7 +591,7 @@ namespace NGIN::Editor
         }
         else if (action == Action::Preview)
         {
-            if (!previewAvailable || camera.orthographic) return;
+            if (!previewAvailable || camera.orthographic || Playing()) return;
             previewLit = !previewLit;
             capture = {};
             detailsOffset = 0;
@@ -597,6 +599,7 @@ namespace NGIN::Editor
             previewHit = {};
             previewPick = nullptr;
             previewPlay = nullptr;
+            previewStop = nullptr;
             previewContext = nullptr;
             overlay = {};
             frozen = false;
@@ -654,6 +657,7 @@ namespace NGIN::Editor
         {
             if (m_play)
             {
+                if (previewPlay && previewStop) previewStop(previewContext);
                 m_play.reset();
                 m_frame = {};
                 camera = m_editCamera;
@@ -923,9 +927,12 @@ namespace NGIN::Editor
         }
     }
 
-    void Controller::ProjectFrame(const Platform::InputFrame& input, bool begin)
+    void Controller::ProjectFrame(const Platform::InputFrame& input, bool begin, float elapsed)
     {
         PreviewStep call{m_frame, Scene().pack, sources[active].files.scene, input, begin};
+        call.document = &Document().Document();
+        call.elapsed = elapsed;
+        call.paused = paused;
         call.assets = &Scene().recipes;
         call.collision = [](const void* assets, std::uint64_t mesh) noexcept {
             return static_cast<const AssetRecipes*>(assets)->Collision(mesh);
@@ -940,6 +947,7 @@ namespace NGIN::Editor
         }
         camera.yaw=std::atan2(-call.forward[0],-call.forward[2]);
         camera.pitch=-std::asin(std::clamp(call.forward[1],-1.f,1.f));
+        if (call.fov > 0 && call.fov < 3.14f) camera.fov = call.fov;
         camera.distance=6;
         camera.focus={};
         camera.focus=Vector3D{call.eye[0],call.eye[1],call.eye[2]}-camera.Origin();
@@ -956,12 +964,15 @@ namespace NGIN::Editor
         if (!previewPlay && m_playTarget && !m_play->SetVelocity(m_playTarget, velocity))
             throw std::runtime_error("Play object disappeared");
         m_play->SetPaused(paused);
+        const auto previous = m_play->Tick();
         const bool simulateInput = !paused || m_step;
         if (m_step) m_play->Step();
         else m_play->Advance(std::min(dt, .1));
         m_step = false;
         m_frame = m_play->Extract();
-        if (previewPlay) ProjectFrame(simulateInput ? input : Platform::InputFrame{}, false);
+        if (previewPlay)
+            ProjectFrame(simulateInput && input.focused ? input : Platform::InputFrame{}, false,
+                         float((m_play->Tick() - previous) * World::World::FixedSeconds));
     }
 
     void Controller::Update(const Platform::InputFrame& input, F64 dt)
@@ -1080,7 +1091,7 @@ namespace NGIN::Editor
             }
         }
         if (pressed(Key::F5) || (Playing() && pressed(Key::Escape))) Invoke(Action::Play);
-        else if (Playing() && pressed(Key::Space)) Invoke(Action::Pause);
+        else if (Playing() && (pressed(Key::F7) || (!previewPlay && pressed(Key::Space)))) Invoke(Action::Pause);
         else if (Playing() && pressed(Key::F6)) Invoke(Action::Step);
         else if (down(Key::Control))
         {
@@ -1089,8 +1100,8 @@ namespace NGIN::Editor
             if (pressed(Key::Y) || (down(Key::Shift) && pressed(Key::Z))) Invoke(editingAsset ? Action::RedoAsset : Action::Redo);
             else if (pressed(Key::Z)) Invoke(editingAsset ? Action::UndoAsset : Action::Undo);
         }
-        else if (pressed(Key::F)) Invoke(Action::Frame);
-        else if (pressed(Key::G)) Invoke(Action::Grid);
+        else if (pressed(Key::F) && !(Playing() && previewPlay)) Invoke(Action::Frame);
+        else if (pressed(Key::G) && !(Playing() && previewPlay)) Invoke(Action::Grid);
         else if (pressed(Key::Escape)) Invoke(Action::Select);
         if (Playing()) PlayFrame(input, dt);
         if (pressed(Key::MouseLeft))
@@ -1124,7 +1135,7 @@ namespace NGIN::Editor
                 else Select(Pick(mouse), down(Key::Control));
             }
         }
-        if (viewport.Contains(mouse))
+        if (viewport.Contains(mouse) && !(Playing() && previewPlay))
         {
             if (input.wheel) camera.ZoomAt(viewport, mouse, input.wheel);
             const auto delta = Vector2D{input.deltaX / scale, input.deltaY / scale};

@@ -47,6 +47,10 @@ namespace NGIN::Editor
             case A::Redo: return app.Document().CanRedo() ? "" : "Nothing to redo";
             case A::Undo: return app.Document().CanUndo() ? "" : "Nothing to undo";
             case A::Step: case A::Pause: return app.Playing() ? "" : "Start play mode first";
+            case A::Play:
+                if (!app.Playing() && app.previewLit && app.projectPlayRequired && !app.previewPlay)
+                    return "Wait for the first project frame";
+                return "";
             case A::KeepPose: return app.Playing() && app.paused && app.Document().Selected() ? "" : "Pause and select an object";
             case A::Reimport: return app.sources[app.active].files.assetInputs.Size() ? "" : "No import sources";
             case A::Parent: return app.Document().Selected() && app.Document().Find(app.Document().Selected())->parent ? "" : "No parent";
@@ -66,7 +70,7 @@ namespace NGIN::Editor
             case A::SaveFirst: case A::Discard: return app.Recovering() ? "Resolve recovery first" : "";
             case A::Reload: case A::Project: return app.Unsaved() ? "Save changes first" : "";
             case A::TileBrush: return app.camera.orthographic ? "" : "Requires a 2D viewport";
-            case A::Preview: return app.previewAvailable ? "" : "No live renderer";
+            case A::Preview: return app.Playing() ? "Stop play first" : app.previewAvailable ? "" : "No live renderer";
             case A::ReloadShaders: return app.shaderReloadAvailable ? "" : "Launch with --shader-path to enable live 3D lighting";
             case A::CaptureGraph: if (app.previewLit || !app.Snapshot().objects.Size()) return "Requires a cooked mesh"; break;
             case A::PassStep: return app.capture.passes.Size() ? "" : "Capture a frame first";
@@ -185,12 +189,12 @@ namespace NGIN::Editor
         button(A::Undo, "scene.undo", "Undo", "Ctrl Z");
         button(A::Redo, "scene.redo", "Redo", "Ctrl Y");
         button(A::Play, "play.toggle", "Start or stop play", "F5");
-        button(A::Pause, "play.pause", "Pause or resume play", "Space");
+        button(A::Pause, "play.pause", "Pause or resume play", "F7");
         button(A::Step, "play.step", "Advance one tick", "F6");
         add({.id="play.simulate", .label="Replay fixed input",
              .description="Start or continue paused play for 1 to 120 fixed ticks. Send held keys only to the simulation.",
              .access=Access::Edit, .parameters={{"ticks",Kind::Integer,"Number of fixed ticks",true},
-                {"keys",Kind::String,"Held simulation letters from WASDEJ, e.g. WJ",true}},
+                {"keys",Kind::String,"Held game keys A-Z, 0-9, literal space for Space, e.g. WJ",true}},
              .run=[](Controller& app,const Arguments& args) {
                  const auto count=Index(args,"ticks",121);
                  if (!count) throw Error("At least one tick required");
@@ -198,11 +202,17 @@ namespace NGIN::Editor
                  input.focused=true;
                  for (char key:*args.Find("keys")->TryString())
                  {
-                     if (std::string_view("WASDEJ").find(key)==std::string_view::npos)
-                         throw Error("Expected held simulation keys from WASDEJ");
-                     input.Set(Platform::Key(int(Platform::Key::A)+key-'A'),true);
+                     using K = Platform::Key;
+                     if (key >= 'A' && key <= 'Z') input.Set(K(int(K::A)+key-'A'),true);
+                     else if (key >= '0' && key <= '9') input.Set(K(int(K::Digit0)+key-'0'),true);
+                     else if (key == ' ') input.Set(K::Space,true);
+                     else throw Error("Expected A-Z, 0-9 or space");
                  }
-                 if (!app.Playing()) app.Execute(A::Play,0);
+                 if (!app.Playing())
+                 {
+                     if (const auto why = Unavailable(app, A::Play); !why.empty()) throw Error(why);
+                     app.Execute(A::Play,0);
+                 }
                  if (!app.Playing()) throw Error(app.message);
                  app.paused=true;
                  for (UInt64 i=0;i<count;++i)

@@ -184,6 +184,8 @@ namespace NGIN::Editor
         [[nodiscard]] auto Streaming() const -> bool { return previewLit && streamExtent[0] > 0; }
         PreviewPick previewPick{};
         PreviewPlay previewPlay{};
+        PreviewStop previewStop{};
+        bool projectPlayRequired{};
         void* previewContext{};
         PreviewHit previewHit{};
         [[nodiscard]] auto Pick(Math::Vector2D point) -> UInt64;
@@ -370,7 +372,7 @@ namespace NGIN::Editor
         auto Finish() -> bool;
         void Keyboard(const Platform::InputFrame& input);
         void PlayFrame(const Platform::InputFrame& input, F64 dt);
-        void ProjectFrame(const Platform::InputFrame& input, bool begin);
+        void ProjectFrame(const Platform::InputFrame& input, bool begin, float elapsed = 0);
         [[nodiscard]] auto PlayPose(UInt64 id) const -> Utilities::Optional<Math::AffineMatrix3D>;
         auto Apply(Session::Result result) -> bool;
 

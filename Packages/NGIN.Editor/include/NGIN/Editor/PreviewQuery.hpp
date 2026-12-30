@@ -6,6 +6,7 @@
 
 namespace NGIN::Assets { class PackView; struct Collision; }
 namespace NGIN::Platform { struct InputFrame; }
+namespace NGIN::Scene { struct Document; }
 namespace NGIN::World { struct Snapshot; }
 
 namespace NGIN::Editor
@@ -80,6 +81,11 @@ namespace NGIN::Editor
         // lookup means use the project's default collider for this mesh.
         const void* assets{};
         const Assets::Collision* (*collision)(const void*, std::uint64_t mesh) noexcept{};
+        const Scene::Document* document{}; // Borrowed. Copy project data needed beyond the call.
+        float elapsed{}; // Elapsed simulation seconds, zero on begin or between ticks.
+        bool paused{};
+        float fov{}; // Optional vertical field of view, in radians.
     };
     using PreviewPlay = const char* (*)(void* context, PreviewStep&) noexcept;
+    using PreviewStop = void (*)(void* context) noexcept;
 }
