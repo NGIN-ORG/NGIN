@@ -591,7 +591,7 @@ namespace NGIN::Editor
         }
         else if (action == Action::Preview)
         {
-            if (!previewAvailable || camera.orthographic || Playing()) return;
+            if (!previewAvailable || Playing()) return;
             previewLit = !previewLit;
             capture = {};
             detailsOffset = 0;

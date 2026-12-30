@@ -150,7 +150,7 @@ namespace NGIN::Editor
             if (camera.orthographic && v.w >= 310) add(Action::TileBrush, v.x + 158, v.y + 4, 64, 30, edit);
             if (!camera.orthographic && v.w >= (previewAvailable ? 380 : 310))
                 add(Action::PostInspector, v.x + v.w - (previewAvailable ? 219 : 147), v.y + 4, 63, 30, edit);
-            if (previewAvailable && !camera.orthographic)
+            if (previewAvailable && (!camera.orthographic || v.w >= 380))
                 add(Action::Preview, v.x + v.w - 151, v.y + 4, 67, 30);
             add(Action::Grid, v.x + v.w - 79, v.y + 4, 34, 30);
             add(Action::Frame, v.x + v.w - 42, v.y + 4, 34, 30);

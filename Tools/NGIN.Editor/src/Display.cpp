@@ -479,7 +479,8 @@ namespace NGIN::Editor
                 return changed;
             };
             const auto camera = app.camera;
-            app.camera.Orbit(Math::Vector2D{84, -27});
+            if (app.camera.orthographic) app.camera.Pan(view, Math::Vector2D{84, -27});
+            else app.camera.Orbit(Math::Vector2D{84, -27});
             const auto moved = compare(Capture(device, display, app));
             app.camera = camera;
             Platform::InputFrame input;

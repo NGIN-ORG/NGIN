@@ -37,5 +37,6 @@ namespace NGIN::Editor
     // its executable by workspace membership and the exact staged scene.
     [[nodiscard]] auto ResolvePreview(std::string_view workspaceJson, std::string_view snapshotJson,
                                       const std::filesystem::path& scene, const std::filesystem::path& pack,
-                                      const std::filesystem::path& output) -> SceneFiles;
+                                      const std::filesystem::path& output,
+                                      Pipeline expected = Pipeline::ThreeD) -> SceneFiles;
 }

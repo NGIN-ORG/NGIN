@@ -80,6 +80,12 @@ namespace
         Reject([&] { (void)ResolveProduct(projects, Replace(product, "Hills.nginproj", "Cards.nginproj")); });
         Reject([&] { (void)ResolveProduct(projects, Replace(product, "Hills", "Cards")); });
         const auto files = ResolveScene(projects[1], product, root / "out");
+        const auto flat = Replace(Replace(workspace, R"(["b","tool"])", R"(["tool"])"),
+                                  R"(["a","tool"])", R"(["a","b","tool"])");
+        Check(ResolvePreview(flat, product, files.scene, files.pack, files.output, Pipeline::TwoD).scene == files.scene,
+              "2D preview must retain the selected staged scene");
+        Reject([&] { (void)ResolvePreview(flat, product, files.scene, files.pack, files.output, Pipeline::ThreeD); });
+        Reject([&] { (void)ResolvePreview(workspace, product, files.scene, files.pack, files.output, Pipeline::TwoD); });
         Check(files.manifest == projects[1].manifest && files.output == root / "out",
               "Build target lost the matched manifest or generator output");
         const auto independent = Replace(workspace, "NGIN.Renderer.3D", "NGIN.Other");

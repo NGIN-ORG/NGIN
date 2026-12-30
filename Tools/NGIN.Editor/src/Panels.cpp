@@ -216,7 +216,7 @@ namespace NGIN::Editor
                     {
                         Box(p.x, p.y, p.w, 38, Pane);
                         Box(p.x + 111, p.y + 9, 1, 20, Line);
-                        const float occupied = app.camera.orthographic ? 330 : app.previewAvailable ? 398 : 323;
+                        const float occupied = app.previewAvailable ? 398 : app.camera.orthographic ? 330 : 323;
                         if (p.w > occupied + 112)
                         {
                             const auto camera = app.camera.orthographic ? "Orthographic" : "Perspective";

@@ -20,7 +20,7 @@ namespace NGIN::Editor
         const World::Snapshot& snapshot;
         const Scene::Landscape& landscape;
         std::array<double,3> eye, forward;
-        double tanHalfFov, seconds;
+        double tanHalfFov, seconds; // In 2D the first value is the orthographic half-height in world units.
         PreviewView view{};
         PreviewDiagnostics* diagnostics{}; // Optional output for this draw only.
         const Assets::PackView* pack{};

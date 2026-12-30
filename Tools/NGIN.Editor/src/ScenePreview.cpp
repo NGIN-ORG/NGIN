@@ -32,7 +32,7 @@ namespace NGIN::Editor
         for (; m_source < app.sources.Size(); ++m_source)
         {
             const auto& source = app.sources[m_source];
-            if (source.pipeline == Pipeline::ThreeD && source.files.scene == options.previewScene) break;
+            if (source.files.scene == options.previewScene) break;
         }
         if (m_source == app.sources.Size()) throw std::runtime_error("Preview source is unavailable");
         Update(0);
@@ -200,8 +200,10 @@ namespace NGIN::Editor
         const auto& document = m_app.Document().Document();
         const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
             m_app.PlanPreview(true), {eye.X(), eye.Y(), eye.Z()},
-            {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,
-            inspect ? m_app.previewView : PreviewView::Lit, &m_app.previewStats,
+            {forward.X(), forward.Y(), forward.Z()},
+            std::tan(camera.fov * .5) * (camera.orthographic ? camera.distance : 1.), m_seconds,
+            camera.orthographic && m_app.grid && !m_app.Playing() ? PreviewView::TileGrid :
+                inspect ? m_app.previewView : PreviewView::Lit, &m_app.previewStats,
             &m_app.Scene().pack, &m_module, m_app.previewWeather, m_app.Streaming(), pinned,
             {second.X(), second.Y(), second.Z()}, m_app.previewLighting,
             m_app.PostPreview(), m_app.freezeExposure, m_app.postDebug, m_app.LightPreview(),

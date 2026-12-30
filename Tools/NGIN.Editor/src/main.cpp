@@ -41,6 +41,7 @@ namespace
         fs::path scene, pack, workspace, extra, extraPack, extraProject, extraOutput;
         Containers::Vector<fs::path> snapshots;
         bool flat = false, openExtra = false;
+        Pipeline extraPipeline = Pipeline::ThreeD;
         for (int i = 1; i < argc; ++i)
         {
             const std::string_view arg = argv[i];
@@ -52,7 +53,13 @@ namespace
             else if (arg == "--pack") pack = next();
             else if (arg == "--workspace") workspace = next();
             else if (arg == "--product") snapshots.EmplaceBack(next());
-            else if (arg == "--extra-3d") { extra = next(); extraPack = next(); }
+            else if (arg == "--extra-3d" || arg == "--extra-2d")
+            {
+                if (!extra.empty()) throw std::runtime_error("Specify only one extra scene");
+                extraPipeline = arg == "--extra-2d" ? Pipeline::TwoD : Pipeline::ThreeD;
+                extra = next();
+                extraPack = next();
+            }
             else if (arg == "--extra-project")
             {
                 if (!extraProject.empty()) throw std::runtime_error("Specify only one preview project");
@@ -192,11 +199,11 @@ namespace
             throw std::runtime_error("Choose one of inspection, offscreen verification/capture or windowed playback");
 
         if ((!extra.empty() && workspace.empty()) || (openExtra && (extra.empty() || flat)))
-            throw std::runtime_error("--extra-3d takes a scene and pack beside workspace products");
+            throw std::runtime_error("--extra-2d or --extra-3d takes a scene and pack beside workspace products");
         if (!tools.cli.empty() && workspace.empty())
             throw std::runtime_error("--project-tools needs a trusted workspace");
         if (!extraProject.empty() && extra.empty())
-            throw std::runtime_error("--extra-project needs --extra-3d");
+            throw std::runtime_error("--extra-project needs --extra-2d or --extra-3d");
         Containers::Vector<Source> sources;
         if (!workspace.empty() && snapshots.Size() && scene.empty() && pack.empty())
         {
@@ -214,8 +221,8 @@ namespace
             if (!extra.empty())
             {
                 auto files = extraProject.empty() ? SceneFiles{extra, extraPack} :
-                    ResolvePreview(workspaceText.View(), Read(extraProject).View(), extra, extraPack, extraOutput);
-                sources.PushBack({extra.stem().stem().string(), std::move(files), Pipeline::ThreeD});
+                    ResolvePreview(workspaceText.View(), Read(extraProject).View(), extra, extraPack, extraOutput, extraPipeline);
+                sources.PushBack({extra.stem().stem().string(), std::move(files), extraPipeline});
                 if (openExtra) std::rotate(sources.begin(), sources.end() - 1, sources.end());
             }
         }
@@ -227,8 +234,8 @@ namespace
             throw std::runtime_error("--shader-path needs a 3D source and a display");
         if (!options.previewLibrary.empty())
         {
-            if (inspect || (extra.empty() && (scene.empty() || flat)))
-                throw std::runtime_error("--preview-library needs a 3D --scene or --extra-3d source and a display");
+            if (inspect || (extra.empty() && scene.empty()))
+                throw std::runtime_error("--preview-library needs a --scene, --extra-2d or --extra-3d source and a display");
             options.previewScene = extra.empty() ? scene : extra;
         }
         return sources;

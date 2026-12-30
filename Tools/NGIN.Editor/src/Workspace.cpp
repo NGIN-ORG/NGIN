@@ -141,16 +141,16 @@ namespace NGIN::Editor
                                    const fs::path& selected) -> SceneFiles;
 
     auto ResolvePreview(std::string_view workspaceJson, std::string_view snapshotJson, const fs::path& scene,
-                        const fs::path& pack, const fs::path& output) -> SceneFiles
+                        const fs::path& pack, const fs::path& output, Pipeline expected) -> SceneFiles
     {
         const auto snapshot = Snapshot(snapshotJson, "NGIN.EditorProductSnapshot", 1);
         const auto root = Object(snapshot.Root());
         const auto identity = Object(Field(root, "product"));
         const auto projects = Discover(workspaceJson, Path(String(identity, "manifest")));
         const auto& project = ResolveProduct(projects, snapshotJson);
-        if (project.pipeline != Pipeline::ThreeD || !output.is_absolute() ||
+        if (project.pipeline != expected || !output.is_absolute() ||
             Field(Object(Field(root, "capabilities")), "fileRoles").TryBool() != true)
-            throw std::runtime_error("Expected a 3D preview project, staged file roles and an absolute output");
+            throw std::runtime_error("Expected a matching preview pipeline, staged file roles and an absolute output");
         const auto boundary = project.manifest.parent_path();
         const auto selected = fs::absolute(scene).lexically_normal();
         fs::path authored;

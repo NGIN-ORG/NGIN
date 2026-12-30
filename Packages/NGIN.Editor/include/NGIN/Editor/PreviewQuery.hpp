@@ -12,7 +12,7 @@ namespace NGIN::World { struct Snapshot; }
 
 namespace NGIN::Editor
 {
-    enum class PreviewView : unsigned { Lit, Normals, Materials, Distance, Levels, SunVisibility, SunCascades };
+    enum class PreviewView : unsigned { Lit, Normals, Materials, Distance, Levels, SunVisibility, SunCascades, TileGrid };
     enum class PreviewLighting : unsigned { Ambient, Surface, Indirect, Patches, Direct };
 
     enum class PreviewSampling : unsigned { Off, Spatial, Quality, Supersample };
