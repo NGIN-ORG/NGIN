@@ -43,7 +43,7 @@ namespace NGIN::Editor
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 12;
+        static constexpr std::uint32_t Version = 13;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -74,6 +74,7 @@ namespace NGIN::Editor
         // immutable provider for its own document. No external library lookup.
         const PreviewProvider* (*select)(const Scene::Document&){};
         PreviewStop stop{}; // Also called after a failed begin.
+        unsigned indirectMask{PreviewBit(PreviewIndirect::Surface) | PreviewBit(PreviewIndirect::Probes)};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

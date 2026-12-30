@@ -435,7 +435,7 @@ namespace NGIN::Editor
                      app.previewView = PreviewView::Lit;
                      return lightingState(app);
                  }, .disabled=[=](const Controller& app) -> std::string {
-                     if (mode == PreviewLighting::Patches && app.previewRendering.probes)
+                     if (mode == PreviewLighting::Patches && app.previewRendering.indirect != PreviewIndirect::Surface)
                          return "Select the surface cache to inspect patches";
                      if (app.supportsSurfaceGI && mode != PreviewLighting::Surface && mode != PreviewLighting::Direct)
                          return "This preview supports cached GI and direct-only lighting";
@@ -454,21 +454,23 @@ namespace NGIN::Editor
         static constexpr std::string_view samples[]{"off", "spatial", "quality", "ssaa"};
         const auto renderingState = [](const Controller& app) {
             return std::format(R"({{"indirect":{},"aa":{}}})",
-                               Quote(app.previewRendering.probes ? "probes" : "surface"),
+                               Quote(PreviewIndirectNames[unsigned(app.previewRendering.indirect)]),
                                Quote(samples[unsigned(app.previewRendering.aa)]));
         };
         add({.id="view.rendering", .label="Inspect rendering choices",
              .run=[=](Controller& app,const Arguments&) {return renderingState(app);}, .disabled=renderDisabled});
-        for (const bool probes : {false,true})
-            add({.id=probes ? "view.indirect.probes" : "view.indirect.surface",
-                 .label=probes ? "GI / Irradiance probes" : "GI / Surface cache", .access=Access::Edit,
+        static constexpr std::string_view methods[]{"Off", "Surface cache", "Irradiance probes", "Hybrid", "DDGI", "Split RC"};
+        for (unsigned mode = 1; mode < std::size(PreviewIndirectNames); ++mode)
+            add({.id="view.indirect." + std::string(PreviewIndirectNames[mode]),
+                 .label="GI / " + std::string(methods[mode]), .access=Access::Edit,
                  .run=[=](Controller& app,const Arguments&) {
-                     app.previewRendering.probes = probes;
+                     app.previewRendering.indirect = PreviewIndirect(mode);
                      app.previewLighting = PreviewLighting::Surface;
                      app.previewView = PreviewView::Lit;
                      return renderingState(app);
                  }, .disabled=[=](const Controller& app) -> std::string {
                      if (const auto reason = renderDisabled(app); !reason.empty()) return reason;
+                     if (!(app.indirectMask & (1u << mode))) return "This project does not support this GI method";
                      return lightingDisabled(app);
                  }});
         for (unsigned i = 0; i < std::size(samples); ++i)

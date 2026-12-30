@@ -74,6 +74,7 @@ namespace AfterHours
         auto Parse(int argc, char** argv, const Path& directory, S::Document& scene) -> Options
         {
             Options o;
+            bool explicitAA{}, explicitGI{};
 
             std::vector<std::pair<std::string_view, std::string_view>> overrides;
             for (int i = 1; i < argc; ++i)
@@ -84,6 +85,8 @@ namespace AfterHours
                         throw std::runtime_error("Missing value after " + std::string(flag));
                     return argv[i];
                 };
+                explicitAA |= flag == "--aa" || flag == "--supersample";
+                explicitGI |= flag == "--indirect";
                 if (flag == "--backend")
                 {
                     const auto name = next();
@@ -126,10 +129,6 @@ namespace AfterHours
                 else if (flag == "--indirect")
                 {
                     o.pipeline.indirect = NGIN::Renderer::ParseIndirect(next());
-                    if (o.pipeline.indirect == NGIN::Renderer::IndirectMode::Hybrid ||
-                        o.pipeline.indirect == NGIN::Renderer::IndirectMode::DDGI ||
-                        o.pipeline.indirect == NGIN::Renderer::IndirectMode::SplitRC)
-                        throw std::invalid_argument("After Hours supports --indirect off, surface or probes");
                 }
                 else if (flag == "--local")
                 {
@@ -222,16 +221,6 @@ namespace AfterHours
                     throw std::runtime_error("Unknown or incomplete option " + std::string(flag));
             }
             using namespace NGIN::Renderer;
-            if (!o.frame.rays) o.pipeline.indirect = IndirectMode::Off;
-            if (o.pipeline.indirect == IndirectMode::Off) o.frame.rays = 0;
-            if (o.settings.patchSize && o.pipeline.indirect != IndirectMode::SurfaceCache)
-                throw std::runtime_error("--patch-size needs --indirect surface");
-            o.pipeline.traceReflections = o.settings.reflections = o.frame.reflections;
-            o.settings.indirect = o.pipeline.indirect;
-            o.settings.compute = o.pipeline.traversal == Traversal::Compute;
-            o.frame.shadows = o.pipeline.ShadowSlots();
-            o.frame.shadowResolution = o.pipeline.shadowResolution;
-            o.frame.softShadows = o.pipeline.softShadows;
             o.device.presentation = o.capture.empty() && o.linear.empty();
             if (o.profile && o.device.presentation)
                 throw std::runtime_error("--profile requires a --capture or --linear path");
@@ -250,6 +239,25 @@ namespace AfterHours
                 o.scene = directory / (o.settings.lab ? "bleed.scene.json"
                                       : o.bench || !o.effects.empty() ? "bench.scene.json" : "after-hours.scene.json");
             scene = Load(o.scene);
+            if (const auto profile = scene.Rendering())
+            {
+                if (!explicitGI) o.pipeline.indirect = ParseIndirect(profile->indirect);
+                if (!explicitAA) o.frame.aa = ParseAntialias(profile->aa);
+            }
+            if (o.pipeline.indirect == NGIN::Renderer::IndirectMode::Hybrid ||
+                o.pipeline.indirect == NGIN::Renderer::IndirectMode::DDGI ||
+                o.pipeline.indirect == NGIN::Renderer::IndirectMode::SplitRC)
+                throw std::invalid_argument("After Hours supports --indirect off, surface or probes");
+            if (!o.frame.rays) o.pipeline.indirect = IndirectMode::Off;
+            if (o.pipeline.indirect == IndirectMode::Off) o.frame.rays = 0;
+            if (o.settings.patchSize && o.pipeline.indirect != IndirectMode::SurfaceCache)
+                throw std::runtime_error("--patch-size needs --indirect surface");
+            o.pipeline.traceReflections = o.settings.reflections = o.frame.reflections;
+            o.settings.indirect = o.pipeline.indirect;
+            o.settings.compute = o.pipeline.traversal == Traversal::Compute;
+            o.frame.shadows = o.pipeline.ShadowSlots();
+            o.frame.shadowResolution = o.pipeline.shadowResolution;
+            o.frame.softShadows = o.pipeline.softShadows;
             const bool lab = scene.authoring.Annotation("afterHoursLab") == "true";
             const bool bench = scene.authoring.Annotation("afterHoursBench") == "true";
             if (o.settings.lab && !lab)
@@ -309,7 +317,8 @@ namespace AfterHours
                       << " memberships, " << l.occupied << " occupied, " << l.maskBytes << " mask bytes | "
                       << l.shadowed << " shadowed, " << l.unshadowed << " unshadowed, " << l.faces << " faces, "
                       << l.redrawn << " redrawn, " << l.draws << " shadow draws, " << l.triangles
-                      << " shadow triangles, " << l.atlasBytes << " atlas bytes, " << l.shadowResolution
+                      << " shadow triangles, " << l.casterTests << " caster tests, "
+                      << l.atlasBytes << " atlas bytes, " << l.shadowResolution
                       << " cube size | " << s.bounced << " indirect, " << s.rays << " rays, " << s.peakBounce
                       << " peak per cell, " << s.clippedCells << " clipped cells, " << rebuilds << " probe updates";
             if (s.patches) std::cout << " | " << s.patches << " surface patches | " << s.accumulatedBatches << " batches";

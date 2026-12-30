@@ -94,6 +94,7 @@ namespace NGIN::Editor
                     throw std::runtime_error("Invalid document preview variant");
                 m_provider = variant;
             }
+            m_revision.reset();
             m_app.previewRendering = m_provider->defaults;
             m_app.projectPlayRequired = m_provider->play != nullptr;
             m_app.previewWeather = m_provider->weather;
@@ -116,11 +117,38 @@ namespace NGIN::Editor
             if (m_app.supportsSurfaceGI) m_app.previewLighting = PreviewLighting::Surface;
             m_app.previewAvailable = m_app.previewLit = true;
             m_app.supportsStreamLighting = m_app.Streaming() && m_provider->supportsStreamLighting;
+            m_app.indirectMask = m_app.supportsSurfaceGI || m_app.supportsStreamLighting
+                ? m_provider->indirectMask : PreviewBit(PreviewIndirect::Off);
             const auto& keys = m_app.Document().Document().landscape.camera;
             if (keys.Size()) m_app.Seek(F64(keys[0].tick));
             m_app.Reflow();
             m_seconds = m_tick = 0;
             m_running = false;
+        }
+        const auto revision = m_app.Document().Revision();
+        if (m_app.supportsRendering && m_revision != revision)
+        {
+            auto saved = m_app.Document().Document().Rendering();
+            if (!m_revision || saved != m_saved)
+            {
+                auto selected = m_provider->defaults;
+                if (m_app.indirectMask == PreviewBit(PreviewIndirect::Off)) selected.indirect = PreviewIndirect::Off;
+                if (saved)
+                {
+                    const auto parse = [](const auto& names, std::string_view key) {
+                        for (unsigned i = 0; i < std::size(names); ++i)
+                            if (key == names[i]) return i;
+                        throw std::runtime_error("Unknown rendering technique " + std::string(key));
+                    };
+                    selected.indirect = PreviewIndirect(parse(PreviewIndirectNames, saved->indirect));
+                    selected.aa = PreviewSampling(parse(PreviewSamplingNames, saved->aa));
+                    if (!(m_app.indirectMask & PreviewBit(selected.indirect)))
+                        throw std::runtime_error("This preview cannot render " + saved->indirect);
+                }
+                m_app.previewRendering = selected;
+                m_saved = std::move(saved);
+            }
+            m_revision = revision;
         }
         const auto& land = m_app.land;
         if (m_app.Playing()) m_seconds = m_app.Snapshot().tick * World::World::FixedSeconds;

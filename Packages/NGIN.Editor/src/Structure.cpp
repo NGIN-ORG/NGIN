@@ -42,6 +42,17 @@ namespace NGIN::Editor
         return {};
     }
 
+    auto Session::SetRendering(const std::optional<Scene::RenderProfile>& settings) -> Result
+    {
+        if (Editing() || Path().IsEmpty()) return Error("Rendering requires an open, idle scene");
+        if (m_document.Rendering() == settings) return {};
+        Change change;
+        change.authoring = std::make_unique<Scene::AuthoringData>(m_document.authoring);
+        if (auto result = m_document.SetRendering(settings); !result) return result;
+        Record(std::move(change));
+        return {};
+    }
+
     auto Session::SetPostProcessing(Scene::PostProcessing settings) -> Result
     {
         if (Editing() || Path().IsEmpty()) return Error("Post processing requires an open, idle scene");
@@ -71,6 +82,11 @@ namespace NGIN::Editor
         if (change.lights)
         {
             std::swap(m_document.lights, *change.lights);
+            return {};
+        }
+        if (change.authoring)
+        {
+            std::swap(m_document.authoring, *change.authoring);
             return {};
         }
         if (change.postProcessing)

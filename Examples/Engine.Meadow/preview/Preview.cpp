@@ -33,7 +33,7 @@ namespace
         PreviewLighting lighting{};
         Interior interior{};
         NGIN::World::Snapshot building;
-        bool probes{};
+        PreviewIndirect indirect{};
         bool loaded{}, streamed{}, rowan{}, restoreLighting{};
         std::filesystem::path directory;
         Meadow::ReachControls controls;
@@ -163,7 +163,7 @@ namespace
                 renderer.ReplaceArchitecture(Meadow::BuildChapel(directory, door));
             }
             if ((room || source.streamed) && !source.playing &&
-                (restoreLighting || source.lighting != lighting || probes != source.rendering.probes))
+                (restoreLighting || source.lighting != lighting || indirect != source.rendering.indirect))
             {
                 using View = Meadow::LightingView;
                 Meadow::Lighting settings;
@@ -175,8 +175,8 @@ namespace
                 case PreviewLighting::Patches: settings.view = View::Patches; break;
                 case PreviewLighting::Direct: settings.view = View::Direct; break;
                 }
-                probes = source.rendering.probes;
-                settings.indirect = probes ? R::IndirectMode::IrradianceProbes : R::IndirectMode::SurfaceCache;
+                indirect = source.rendering.indirect;
+                settings.indirect = R::ParseIndirect(PreviewIndirectNames[unsigned(indirect)]);
                 renderer.SetLighting(settings);
                 playLighting = settings;
                 lighting = source.lighting;
@@ -503,6 +503,8 @@ namespace
             p.supportsLocalLandscape = false;
             p.supportsWeather = p.supportsSunViews = p.supportsPostProcessing = true;
             p.supportsSurfaceGI = p.supportsLights = p.supportsRendering = true;
+            p.indirectMask |= PreviewBit(PreviewIndirect::Hybrid);
+            if (!chapel) p.indirectMask |= PreviewBit(PreviewIndirect::DDGI) | PreviewBit(PreviewIndirect::SplitRC);
             p.weather = {chapel ? 116.f : 78.f, chapel ? 32.f : 69.f, 1, .18f,
                          chapel ? .58f : 0.f, 0, chapel ? 1.55f : 1.95f};
             return p;

@@ -366,9 +366,14 @@ namespace NGIN::Scene
         if (key.empty() || key == "name" || key == "id" || key == "parent" || key == "mesh" ||
             key == "tint" || key == "local" || key == "requires")
             return Error("Reserved object key");
+        return authoring.Replace(key, json);
+    }
+
+    auto AuthoringData::Replace(std::string_view key, std::string_view json) -> Utilities::Expected<void, String>
+    {
         const auto escaped = JSON::Writer::EscapeString(key);
         if (!escaped) return Error(escaped.error().message);
-        const auto members = authoring.m_members.View();
+        const auto members = m_members.View();
         const auto bytes = members.empty() ? std::string("{}") : std::format("{{{}}}", members.substr(1));
         const auto parsed = JSON::Parse(bytes);
         if (!parsed) return Error(parsed.error().message);
@@ -386,8 +391,44 @@ namespace NGIN::Scene
             const auto fields = *entry->Root().TryObject();
             for (const auto member : fields) DocumentCodec::Preserve(next, item, member);
         }
-        authoring = std::move(next);
+        *this = std::move(next);
         return {};
+    }
+
+    namespace
+    {
+        auto ValidTechnique(std::string_view name) -> bool
+        {
+            return !name.empty() && name.size() <= 64 &&
+                name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") ==
+                    std::string_view::npos;
+        }
+    }
+
+    auto Document::Rendering() const -> std::optional<RenderProfile>
+    {
+        const auto bytes = authoring.Annotation("renderProfile");
+        if (bytes.empty()) return {};
+        const auto parsed = JSON::Parse(bytes);
+        if (!parsed) return {};
+        const auto obj = parsed->Root().TryObject();
+        if (!obj || obj->Size() != 2) return {};
+        auto read = [&](std::string_view key) {
+            const auto v = obj->Find(key);
+            return v ? std::string(v->TryString().value_or(std::string_view{})) : std::string{};
+        };
+        RenderProfile profile{read("indirect"), read("aa")};
+        if (!ValidTechnique(profile.indirect) || !ValidTechnique(profile.aa)) return {};
+        return profile;
+    }
+
+    auto Document::SetRendering(const std::optional<RenderProfile>& profile) -> Utilities::Expected<void, String>
+    {
+        if (!profile) return authoring.Replace("renderProfile", {});
+        if (!ValidTechnique(profile->indirect) || !ValidTechnique(profile->aa))
+            return Error("Invalid rendering technique ID");
+        return authoring.Replace("renderProfile",
+            std::format(R"({{"indirect":"{}","aa":"{}"}})", profile->indirect, profile->aa));
     }
 
     auto Parse(std::string_view bytes) -> Utilities::Expected<Document, String>
@@ -433,6 +474,8 @@ namespace NGIN::Scene
             else if (member.Key() != "version" && member.Key() != "objects")
                 DocumentCodec::Preserve(result.authoring, bytes, member);
         }
+        if (!result.authoring.Annotation("renderProfile").empty() && !result.Rendering())
+            return Error("Invalid renderProfile, expected indirect and aa technique IDs");
         if (sceneVersion == 2 && !result.landscape.world.id) return Error("Scene v2 requires a directed world");
         const auto array = *objects->TryArray();
         result.objects.Reserve(array.Size());

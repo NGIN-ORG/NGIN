@@ -8,6 +8,8 @@
 #include <NGIN/Math/AffineMatrix.hpp>
 #include <NGIN/Text/String.hpp>
 #include <array>
+#include <optional>
+#include <string>
 
 namespace NGIN::Scene
 {
@@ -22,6 +24,8 @@ namespace NGIN::Scene
     private:
         friend struct DocumentCodec;
         friend struct Object;
+        friend struct Document;
+        auto Replace(std::string_view key, std::string_view json) -> Utilities::Expected<void, Text::String>;
         Text::String m_members;
         Text::String m_name;
         UIntSize m_nameOffset{}, m_nameLength{};
@@ -53,6 +57,13 @@ namespace NGIN::Scene
             -> Utilities::Expected<void, Text::String>;
     };
 
+    // Optional stable technique IDs. Device compatibility is decided by the selected provider.
+    struct RenderProfile
+    {
+        std::string indirect, aa;
+        auto operator==(const RenderProfile&) const -> bool = default;
+    };
+
     struct Document
     {
         Containers::Vector<Object> objects;
@@ -60,6 +71,10 @@ namespace NGIN::Scene
         Landscape landscape;
         PostProcessing postProcessing;
         Containers::Vector<Light> lights;
+
+        [[nodiscard]] auto Rendering() const -> std::optional<RenderProfile>;
+        [[nodiscard]] auto SetRendering(const std::optional<RenderProfile>& settings)
+            -> Utilities::Expected<void, Text::String>;
 
         [[nodiscard]] auto Name() const noexcept -> std::string_view { return authoring.Name(); }
     };

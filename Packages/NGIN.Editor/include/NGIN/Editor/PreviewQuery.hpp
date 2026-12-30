@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <string_view>
 
 namespace NGIN::Assets { class PackView; struct Collision; }
 namespace NGIN::Platform { struct InputFrame; }
@@ -15,9 +16,14 @@ namespace NGIN::Editor
     enum class PreviewLighting : unsigned { Ambient, Surface, Indirect, Patches, Direct };
 
     enum class PreviewSampling : unsigned { Off, Spatial, Quality, Supersample };
+    enum class PreviewIndirect : unsigned { Off, Surface, Probes, Hybrid, DDGI, SplitRC };
+    inline constexpr std::string_view PreviewIndirectNames[]{"off", "surface", "probes", "hybrid", "ddgi", "splitrc"};
+    inline constexpr std::string_view PreviewSamplingNames[]{"off", "spatial", "quality", "ssaa"};
+    constexpr auto PreviewBit(PreviewIndirect mode) -> unsigned { return 1u << unsigned(mode); }
+
     struct PreviewRendering
     {
-        bool probes{};
+        PreviewIndirect indirect{PreviewIndirect::Surface};
         PreviewSampling aa{PreviewSampling::Spatial};
         bool operator==(const PreviewRendering&) const = default;
     };

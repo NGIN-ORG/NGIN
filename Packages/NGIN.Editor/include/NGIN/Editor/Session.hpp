@@ -54,6 +54,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto SetMesh(Assets::AssetId mesh, const Assets::PackView& pack) -> Result;
         [[nodiscard]] auto SetLandscape(Scene::Landscape landscape) -> Result;
         [[nodiscard]] auto PreviewLandscape(Scene::Landscape landscape) -> Result;
+        [[nodiscard]] auto SetRendering(const std::optional<Scene::RenderProfile>& settings) -> Result;
         [[nodiscard]] auto SetPostProcessing(Scene::PostProcessing settings) -> Result;
         [[nodiscard]] auto SetLights(Containers::Vector<Scene::Light> lights) -> Result;
         [[nodiscard]] auto ValidateAssets(const Assets::PackView& proposed) const -> Result;
@@ -109,6 +110,7 @@ namespace NGIN::Editor
             Containers::Vector<Slot> removed, inserted;
             UInt64 selectionBefore{}, selectionAfter{};
             std::unique_ptr<Scene::Landscape> landscape;
+            std::unique_ptr<Scene::AuthoringData> authoring;
             std::unique_ptr<Scene::PostProcessing> postProcessing;
             std::unique_ptr<Containers::Vector<Scene::Light>> lights;
         };

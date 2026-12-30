@@ -45,6 +45,27 @@ def exercise(client, name):
         frame(previous + 1)
         print(api, name, mode, aa, "command to preview", round(time.monotonic() - start_change, 3), "s")
     check(not client.state()["result"]["dirty"], "Preview changed the scene")
+    if name == "Sponza":
+        for method in ("hybrid", "ddgi", "splitrc", "probes"):
+            previous = frame()
+            client.write("view.indirect." + method)
+            frame(previous + 1)
+    def expect(method):
+        end = time.monotonic() + 10
+        while client.call("view.rendering")["result"]["indirect"] != method:
+            check(time.monotonic() < end, "Profile failed to restore " + method)
+            time.sleep(.05)
+    client.write("scene.applyRendering")
+    check(client.state()["result"]["dirty"], "Profile did not dirty scene")
+    client.write("scene.undo")
+    expect("surface")
+    client.write("scene.redo")
+    expect("probes")
+    client.write("scene.resetRendering")
+    expect("surface")
+    client.write("scene.undo")
+    expect("probes")
+    client.write("scene.save")
     if name != "Alder Basin":
         def lights():
             return client.call("scene.lights", {"limit": 100})["result"]["lights"]
@@ -77,8 +98,9 @@ for scene, label in (("sponza", "Sponza"), ("chapel", "Woodland chapel"), ("basi
             if host.poll() is None:
                 host.terminate()
             host.wait(timeout=10)
+        saved = json.loads(source.read_text())
+        check(saved["renderProfile"] == {"indirect": "probes", "aa": "spatial"}, saved.get("renderProfile"))
         if scene != "basin":
-            saved = json.loads(source.read_text())
             check(saved["meadow" + scene.capitalize()] and saved["lights"][0]["intensity"] == 0,
                   "Save lost the interior selector or lamp edit")
             subprocess.run([stage / "bin/Engine.Meadow.exe", "--" + api, "--scene", source,

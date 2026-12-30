@@ -377,7 +377,10 @@ namespace NGIN::Editor
             if (supportsRendering && previewLit)
             {
                 if (supportsSurfaceGI || supportsStreamLighting) row({Cache, Probes, Direct});
+                if (indirectMask & PreviewBit(PreviewIndirect::DDGI)) row({Hybrid, DDGI, SplitRC});
+                else if (indirectMask & PreviewBit(PreviewIndirect::Hybrid)) row({Hybrid});
                 row({NoAA, Spatial, Quality, SSAA});
+                row({ApplyRendering});
             }
             else if (supportsSurfaceGI && previewLit) row({Surface, Direct});
             if (door) row({Door});

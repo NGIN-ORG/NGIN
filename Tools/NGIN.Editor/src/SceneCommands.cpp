@@ -399,6 +399,16 @@ namespace NGIN::Editor
             return std::format(R"({{"selected":"{}"}})", app.Document().Selected());
         }
 
+        static auto ApplyRendering(Controller& app, bool reset) -> std::string
+        {
+            std::optional<Scene::RenderProfile> profile;
+            if (!reset)
+                profile = Scene::RenderProfile{
+                    std::string(PreviewIndirectNames[unsigned(app.previewRendering.indirect)]),
+                    std::string(PreviewSamplingNames[unsigned(app.previewRendering.aa)])};
+            return Publish(app, app.m_scene->session.SetRendering(profile));
+        }
+
         static auto Post(Controller& app, const Arguments& args, bool reset) -> std::string
         {
             auto& doc = app.m_scene->session;
@@ -667,6 +677,16 @@ namespace NGIN::Editor
         for (const auto& field : Scene::PostFields)
             post.push_back({std::string(field.key), Kind::Number,
                             std::format("{} in [{}, {}]", field.description, field.low, field.high)});
+        for (bool reset : {false, true})
+            add({.id=reset ? "scene.resetRendering" : "scene.applyRendering",
+                 .label=reset ? "Restore project rendering defaults" : "Apply rendering to scene",
+                 .description="Change this scene's indirect lighting and antialiasing in one undo step.",
+                 .access=Access::Edit,
+                 .run=[=](Controller& app, const Arguments&) { return SceneCommands::ApplyRendering(app, reset); },
+                 .disabled=[](const Controller& app) -> std::string {
+                     if (!app.previewLit || !app.supportsRendering) return "Select a compatible lit preview";
+                     return app.Playing() ? "Stop play first" : "";
+                 }});
         add({.id="scene.postProcessing", .label="Inspect scene post processing",
              .description="Read the authored scene settings without transient preview overrides.",
              .run=[](Controller& app, const Arguments&) { return DescribePost(app); }, .disabled=ThreeD});

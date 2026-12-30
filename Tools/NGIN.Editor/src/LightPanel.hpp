@@ -9,7 +9,7 @@ namespace NGIN::Editor
 {
     enum class LightItem : unsigned
     {
-        Previous, Next, Add, Remove, Enabled, Spot, Shadow, Door, Surface, Direct, Cache, Probes, NoAA, Spatial, Quality, SSAA,
+        Previous, Next, Add, Remove, Enabled, Spot, Shadow, Door, Surface, Direct, Cache, Probes, Hybrid, DDGI, SplitRC, NoAA, Spatial, Quality, SSAA, ApplyRendering,
         Intensity, Range, Radius, Circuit, X, Y, Z, Red, Green, Blue,
         AimX, AimY, AimZ, Inner, Outer,
         // Circuit switch controls carry the 16-bit circuit ID in their low bits.
@@ -23,6 +23,10 @@ namespace NGIN::Editor
         if (item == LightItem::Surface) return "view.gi.surface";
         if (item == LightItem::Cache) return "view.indirect.surface";
         if (item == LightItem::Probes) return "view.indirect.probes";
+        if (item == LightItem::Hybrid) return "view.indirect.hybrid";
+        if (item == LightItem::DDGI) return "view.indirect.ddgi";
+        if (item == LightItem::SplitRC) return "view.indirect.splitrc";
+        if (item == LightItem::ApplyRendering) return "scene.applyRendering";
         if (item == LightItem::NoAA) return "view.aa.off";
         if (item == LightItem::Spatial) return "view.aa.spatial";
         if (item == LightItem::Quality) return "view.aa.quality";
@@ -40,7 +44,7 @@ namespace NGIN::Editor
 
     inline constexpr std::string_view LightLabels[]{
         "Previous", "Next", "Add", "Remove", "Enabled", "Spot", "Shadow", "Door", "Cached GI", "Direct",
-        "Surface", "Probes", "AA off", "Spatial", "150%", "200%",
+        "Surface", "Probes", "Hybrid", "DDGI", "Split RC", "AA off", "Spatial", "150%", "200%", "Apply to scene",
         "Intensity", "Range (m)", "Radius (m)", "Circuit", "World X", "World Y", "World Z",
         "Red", "Green", "Blue", "Aim X", "Aim Y", "Aim Z", "Inner (deg)", "Outer (deg)"
     };

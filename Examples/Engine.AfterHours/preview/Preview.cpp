@@ -68,8 +68,8 @@ namespace
         void Draw(const PreviewFrame& source)
         {
             const auto start = std::chrono::steady_clock::now();
-            const auto mode = source.rendering.probes ? NGIN::Renderer::IndirectMode::IrradianceProbes
-                                                       : NGIN::Renderer::IndirectMode::SurfaceCache;
+            const auto mode = NGIN::Renderer::ParseIndirect(
+                NGIN::Editor::PreviewIndirectNames[unsigned(source.rendering.indirect)]);
             if (!source.document || !source.module) throw std::runtime_error("Missing trusted preview location");
             const auto directory = source.module->parent_path().parent_path();
             const auto& data = source.document->authoring;
@@ -205,7 +205,7 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         .supportsLocalLandscape = false,
         .supportsPostProcessing = true,
         .supportsSurfaceGI = true,
-        .supportsLights = true, .supportsRendering = true, .defaults = {.probes = true}, .stop = Stop
+        .supportsLights = true, .supportsRendering = true, .defaults = {.indirect = NGIN::Editor::PreviewIndirect::Probes}, .stop = Stop
     };
     return &provider;
 }

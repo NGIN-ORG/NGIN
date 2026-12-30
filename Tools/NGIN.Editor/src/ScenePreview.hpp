@@ -38,6 +38,8 @@ namespace NGIN::Editor
         void* m_context{};
         Graphics::Format m_format{};
         F64 m_seconds{}, m_tick{};
+        std::optional<Scene::RenderProfile> m_saved;
+        std::optional<UInt64> m_revision;
         bool m_strict{}, m_running{};
     };
 }

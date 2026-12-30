@@ -167,6 +167,7 @@ namespace NGIN::Editor
         PreviewView previewView{};
         PreviewLighting previewLighting{};
         PreviewRendering previewRendering{};
+        unsigned indirectMask{};
         bool supportsRendering{};
         bool supportsStreamLighting{}, supportsSunViews{};
         bool landscapeSupported{true};

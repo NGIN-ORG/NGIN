@@ -743,6 +743,11 @@ namespace Meadow
                     throw std::runtime_error("Unknown Alder Reach option " + std::string(flag));
             }
             // Explicit limits take precedence regardless of the order of the profile and overrides.
+            if (const auto profile = doc.Rendering())
+            {
+                if (!indirect) indirect = R::ParseIndirect(profile->indirect);
+                if (!o.sampling && !o.supersample) o.sampling = R::ParseAntialias(profile->aa);
+            }
             if (o.sampling && o.supersample)
                 throw std::runtime_error("Choose a single --aa mode or --supersample");
             if (indirect)
