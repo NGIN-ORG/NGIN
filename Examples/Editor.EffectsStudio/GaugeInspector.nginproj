@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="GaugeInspector" Version="1.0.0" Kind="Plugin">
+  <Uses>
+    <Package Name="NGIN.Editor" Version="0.1">
+      <Library Name="SDK" />
+    </Package>
+    <Package Name="NGIN.Effects" Version="0.1" />
+  </Uses>
+  <Build>
+    <Source Include="Gauge.cpp" />
+  </Build>
+</Library>
