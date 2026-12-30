@@ -158,6 +158,21 @@ namespace
         lighting.SetGeometry(wall, ~0u, 0);
         Check(render(4, 2, false, shift) == shifted, "translation without shutter failed");
 
+        // Two triangles of the same wall in disjoint batches, one of
+        // which ends early. Most of the scene should be skipped in bulk.
+        constexpr unsigned batchSize = 384 * 3, batches = 64;
+        std::vector<std::array<float, 3>> sparse(batchSize * batches, {100, 0, -1});
+        for (unsigned i = 0; i < batchSize; ++i) sparse[batchSize + i] = wall[i % 3];
+        sparse.insert(sparse.end(), wall.begin() + 3, wall.end());
+        lighting.SetGeometry(sparse);
+        Check(render(0) == blocked && stats.draws == 2 && stats.triangles == 2 * (384 + 1) &&
+              stats.casterTests < batches * stats.faces, "sparse caster traversal lost shadows or skipped no bounds");
+        Check(render(0) == blocked && !stats.casterTests, "cached static faces still tested bounds");
+        lighting.SetGeometry(sparse, ~0u, 0);
+        Check(render(0, 2, false, shift) == shifted, "hierarchy changed translated vertex boundaries");
+        Check(render(0, 2, false, {0, 0, -10}) == open && stats.redrawn == 2,
+              "hierarchy retained vacated depth");
+
         lights.clear();
         Check(render(0) == Image{}, "ambient leakage in darkness");
 

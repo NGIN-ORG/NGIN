@@ -7,7 +7,7 @@ Zero local lights contribute exactly zero.
 
 ## View configuration
 
-[Pipeline.hpp](include/NGIN/Renderer/Pipeline.hpp) defines the independent
+[ViewPipeline.hpp](include/NGIN/Renderer/ViewPipeline.hpp) defines the independent
 choices for direct lighting, indirect transport, ray traversal, local
 shadow quality and antialiasing. A default-constructed policy needs no
 shadow atlas or ray geometry. Choose the supported features for a view
@@ -16,7 +16,7 @@ without a ray scene until diffuse GI or traced reflections are enabled.
 
 ```cpp
 using namespace NGIN::Renderer;
-Pipeline view{.indirect = IndirectMode::IrradianceProbes,
+ViewPipeline view{.indirect = IndirectMode::IrradianceProbes,
               .local = LocalMode::Clustered, .shadowBudget = 4};
 const auto slots = view.ShadowSlots();
 const auto inlineRays = view.NeedsRays() && UseRayQueries(view.traversal, device.Info().rayQueries);
@@ -72,7 +72,8 @@ medium density, extinction and step length in the integrator.
 Intensity sets the scale of the inverse-square term. Finite source radius
 softens its singularity and broadens highlights. The squared range window
 and inner/outer spot half angles in degrees taper direct and volume light to
-zero. This is an analytic local light model with a fixed-width shadow filter.
+zero. The analytic light model supports fixed and contact-hardening shadow
+filters.
 
 A material with existing bindings at t9 or t10 can define
 `NGIN_LIGHT_TABLE_REGISTER` and `NGIN_SHADOW_ATLAS_REGISTER` before
@@ -88,19 +89,26 @@ Meadow binds these at t43 and t44 beyond its terrain textures.
 - Up to 512 scene lights are accepted. Invalid spans throw before recording.
   Each group of 64 active lights costs 36 KiB of masks. No per-cell truncation
   occurs. Brute-force mode bypasses the mask in the fragment shader.
-- Shadow budgets range from 0 to 8, default 4. Active, shadow-enabled lights
-  receive slots in scene order. Further requests still illuminate the scene
-  and increment `unshadowed`. An empty atlas uses one texel.
-- `LightView::shadowResolution` defaults to 512. The standard layout reserves
-  12 MiB of D32 per pair of slots. Spots through 60° half-angle use one
-  1024² map. Wider spots and points use six 512² maps.
-- Requesting 1024 or 2048 packs individual faces at a common resolution,
-  capped at 96 MiB. Up to six faces can use 2048², up to 24 use 1024²,
-  and heavier layouts use the standard allocation. The count includes
-  disabled casters up to the slot budget, reserving cube faces first to
-  avoid changing quality on circuit switches. `LightStats::shadowResolution`
-  reports the chosen base size, zero with no shadows. Empty slots in the
-  last row count toward `atlasBytes`.
+- `Lighting::Prepare` and `ViewPipeline` default to a 512-light shadow
+  budget. Set a smaller budget to trade coverage for resolution or zero
+  to disable shadow maps. When demand exceeds the budget, active lights
+  take priority. Their scores combine peak channel intensity with
+  `range² / (range² + distance²)`. Lights entirely behind the eye get
+  one eighth the weight. Residents get a 20% bonus to damp changes.
+  Lower light IDs break ties. Excess requests still illuminate the scene
+  and increment `unshadowed`.
+- Each view uses one D32 atlas capped at 96 MiB. An empty atlas costs one
+  texel. Spots through 60° half-angle need one face, wider spots and points
+  need six. A 1024 or 2048 request packs up to 24 faces at 1024², or up to
+  six at 2048² when requested. Larger layouts and the 512 request start at
+  512² per cube face and 1024² per single-face spot. The base side shrinks
+  in eight-texel increments to fit. A full 512-point view fits 3,072 faces
+  at 88² each. A full 512-spot view with narrow cones fits 216² each.
+- The layout reserves space for disabled requests up to the budget, counting
+  cubes first. Circuit switches and input reordering preserve unrelated
+  residents. `LightView::shadowResolution` defaults to 512 and the higher-level
+  `ViewPipeline` requests 1024. `LightStats::shadowResolution` gives the chosen
+  base side, zero with no active shadows. Empty cells count toward `atlasBytes`.
 - The atlas caches reverse-Z faces independently of the camera and emitted
   color. Each moving group only invalidates intersecting or vacated faces.
   Geometry outside the camera can still cast a shadow in a visible light.
@@ -110,9 +118,17 @@ Meadow binds these at t43 and t44 beyond its terrain textures.
   up to 7 × 7 taps on mixed boundaries. This approximates a penumbra with
   a 3.5 texel support limit. Zero-radius lights use fixed PCF. Volume
   samples use one tap in either mode.
+- `SetGeometry` builds a hierarchy over the triangle batches in each
+  motion group. Updating dirty faces uses a shared list of visible batches
+  and one indexed draw per nonempty face. Partial updates also draw one
+  scissored clear per dirty face. The depth cap excludes geometry, shared
+  work lists, the light table and upload buffers. Large overlapping moving
+  lights can still generate substantial work.
 - `LightStats` reports active light count, occupied clusters, memberships,
   peak candidates, requested shadow overflows, assigned lights, face count,
-  faces redrawn, caster draws and submitted triangles. `maskBytes` measures
+  faces redrawn, caster draws and submitted triangles. `casterTests` counts
+  hierarchy and leaf bounds checks, including moving-group validation.
+  `maskBytes` measures
   active masks, `atlasBytes` measures atlas storage, and `bytes` measures
   device copies for the grid and dirty faces in this call.
 
@@ -139,3 +155,8 @@ shading at 32, 128 and 512 lights. They also check light-off darkness, spot
 and point projections, hot-cache reuse, moving-caster invalidation and
 disabling shadows independently of direct lighting. Combined shutter and
 XYZ motion must match a static render of the same translated geometry.
+The dense cases exercise the last of 3,072 shadow faces, 512 spot maps,
+single-light invalidation and circuit switches. Sparse caster tests check
+the hierarchy against a reference with both visible triangles adjacent.
+See the [After Hours measurements](../../docs/plans/measurements/m1011-shadows.md)
+for the tested workloads and caveats.

@@ -39,9 +39,69 @@ namespace NGIN::Renderer
         };
         static_assert(sizeof(DrawFace) == 128);
 
-        auto Batches(std::span<const Point> vertices, unsigned first, unsigned end,
-                     unsigned size) -> std::vector<Detail::Bounds>
+        auto Box(Point lo, Point hi, unsigned first, unsigned count) -> Detail::Bounds
         {
+            Point center, extent;
+            for (unsigned k = 0; k < 3; ++k)
+            {
+                center[k] = std::midpoint(hi[k], lo[k]);
+                extent[k] = std::max(hi[k] - center[k], center[k] - lo[k]) + .0001f;
+            }
+            return {center, extent, first, count};
+        }
+
+        struct Casters
+        {
+            unsigned first{};
+            std::vector<Detail::Bounds> nodes;
+
+            // Preorder. Interior nodes have zero vertices, and start points
+            // past their entire subtree. Leaf start is a vertex address.
+            void Build(std::span<Detail::Bounds> batches)
+            {
+                if (batches.size() <= 4)
+                {
+                    nodes.insert(nodes.end(), batches.begin(), batches.end());
+                    return;
+                }
+                Point lo = batches.front().center, hi = lo;
+                for (const auto& b : batches)
+                    for (unsigned k = 0; k < 3; ++k)
+                    {
+                        lo[k] = std::min(lo[k], b.center[k] - b.extent[k]);
+                        hi[k] = std::max(hi[k], b.center[k] + b.extent[k]);
+                    }
+                const auto index = nodes.size();
+                const auto parent = Box(lo, hi, 0, 0);
+                nodes.push_back(parent);
+                const auto axis = std::ranges::max_element(parent.extent) - parent.extent.begin();
+                const auto split = batches.size() / 2;
+                std::ranges::nth_element(batches, batches.begin() + split, {},
+                                         [axis](const auto& b) { return b.center[axis]; });
+                Build(batches.first(split));
+                Build(batches.subspan(split));
+                nodes[index].start = unsigned(nodes.size());
+            }
+
+            auto Visit(const Face& face, Point offset, unsigned& tests, auto visit) const -> bool
+            {
+                for (unsigned i = 0; i < nodes.size();)
+                {
+                    const auto& node = nodes[i++];
+                    ++tests;
+                    if (!node.Visible(face, offset))
+                    {
+                        if (!node.count) i = node.start;
+                    }
+                    else if (node.count && visit(node)) return true;
+                }
+                return false;
+            }
+        };
+
+        auto Batches(std::span<const Point> vertices, unsigned first, unsigned end, unsigned size) -> Casters
+        {
+            Casters result{first, {}};
             std::vector<Detail::Bounds> batches;
             while (first < end)
             {
@@ -54,16 +114,11 @@ namespace NGIN::Renderer
                         lo[k] = std::min(lo[k], p[k]);
                         hi[k] = std::max(hi[k], p[k]);
                     }
-                Point center, extent;
-                for (unsigned k = 0; k < 3; ++k)
-                {
-                    center[k] = std::midpoint(hi[k], lo[k]);
-                    extent[k] = std::max(hi[k] - center[k], center[k] - lo[k]) + .0001f;
-                }
-                batches.push_back({center, extent, first, count});
+                batches.push_back(Box(lo, hi, first, count));
                 first += count;
             }
-            return batches;
+            result.Build(batches);
+            return result;
         }
     }
 
@@ -82,8 +137,8 @@ namespace NGIN::Renderer
         std::array<Storage, 3> shadowUploads{};
         unsigned instancesPerBatch{};
         std::array<G::Buffer, 3> uploads{};
-        std::vector<Detail::Bounds> fixed;
-        std::array<std::vector<Detail::Bounds>, 2> moving;
+        Casters fixed;
+        std::array<Casters, 2> moving;
         unsigned atlasWidth{}, atlasHeight{};
         bool tableReady{}, atlasReady{};
         Detail::LightGrid grid;
@@ -198,13 +253,12 @@ namespace NGIN::Renderer
         void Append(const Face& face)
         {
             const auto first = unsigned(visible.size());
-            const auto submit = [&](const auto& batches, Point offset) {
-                for (const auto& batch : batches)
-                    if (batch.Visible(face, offset))
-                    {
-                        visible.push_back({batch.start, batch.count});
-                        grid.stats.triangles += batch.count / 3;
-                    }
+            const auto submit = [&](const Casters& casters, Point offset) {
+                casters.Visit(face, offset, grid.stats.casterTests, [&](const auto& batch) {
+                    visible.push_back({batch.start, batch.count});
+                    grid.stats.triangles += batch.count / 3;
+                    return false;
+                });
             };
             submit(fixed, {});
             for (unsigned j = 0; j < moving.size(); ++j)
@@ -268,9 +322,8 @@ namespace NGIN::Renderer
                 // An absent group's sentinel also invalidates the face it just vacated.
                 for (unsigned j = 0; j < moving.size(); ++j)
                 {
-                    const auto visible = [&](const auto& batch) { return batch.Visible(face, offsets[j]); };
-                    if (std::ranges::any_of(moving[j], visible))
-                        face.motion[j] = {offsets[j], moving[j].front().start};
+                    if (moving[j].Visit(face, offsets[j], grid.stats.casterTests, [](const auto&) { return true; }))
+                        face.motion[j] = {offsets[j], moving[j].first};
                 }
                 const auto physical = grid.faceSlots[i];
                 occupied.set(physical);

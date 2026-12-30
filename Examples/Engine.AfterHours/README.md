@@ -198,8 +198,8 @@ the player and plugin.
 | `--shot N`, `--tour`, `--showcase` | Pick a tick, run the camera path, run camera plus lighting cues |
 | `--bench`, `--effects DIR` | Inspect the vice at a fixed camera or load DIR/weld.fx, independently. Both require the workshop without stress lights. The bench startup conflicts with a tour. |
 | `--door`, `--lamp X`, `--off N`, `--emergency`, `--blackout` | Set initial shutter, cart X coordinate, disabled circuit or power state |
-| `--shadow-budget 0..8` or `--shadows 0..8`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Defaults are 8 and 512 |
-| `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 18 shop faces into 72 MiB. Higher requests share a 96 MiB cap. F3 reports the chosen base size |
+| `--shadow-budget 0..512` or `--shadows 0..512`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Both default to 512 |
+| `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 24 shop faces into 96 MiB. Denser layouts scale down within that cap. F3 reports the chosen base size |
 | `--fixed-shadows` | Replace distance-dependent softening with the fixed 3 × 3 filter |
 | `--linear-probes` | Use cheaper trilinear weights instead of smoothing across cell boundaries |
 | `--reflection-size 128` or `256` | Directional reflection tile side. The default 128 costs less when lights move |
@@ -209,7 +209,7 @@ the player and plugin.
 | `--gi off`, `--gi cached`, `--gi reference` | Disable diffuse bounce or use 64 / 512 directions per sample. Reference shares the same spatial approximation |
 | `--no-gtao` | Skip the workshop's screen-space contact correction. The diffuse target remains allocated |
 | `--no-glass`, `--no-fog`, `--no-reflections` | Isolate transparency, scattering, or the planar, screen and probe reflections. Direct highlights remain |
-| `--stress 32`, `--stress 128`, `--stress 512` | Replace room lights with a camera-relative test grid. Add `--overlap` for maximum overlap or `--brute` for exhaustive shading |
+| `--stress 32`, `--stress 128`, `--stress 512` | Replace room lights with a camera-relative grid of shadow-casting points. Add `--overlap` for maximum overlap or `--brute` for exhaustive shading |
 | `--width W --height H` | Output size in pixels |
 | `--aa off`, `spatial`, `quality`, `ssaa` | Off, edge-aware filter at native resolution, 150% or 200% in each dimension. `--supersample` selects `ssaa` |
 | `--sequence` | With `--capture` and `--frames`, write all frames as concatenated P6 images. Omit `--linear` |
@@ -240,9 +240,11 @@ The lab and workshop use shadow maps on both traversal paths.
 
 The [shared lighting package](../../Packages/NGIN.Renderer.Lighting/README.md)
 documents light limits, shadow resolution and standalone tests. This room
-requests eight shadows and uses an eight-slot atlas by default. Extra shadow
-requests retain unshadowed direct lighting. Atlas overflow still follows
-document order. The probe solve considers all 15 active sources through
+requests nine shadows by default, three point lights and six spots.
+Lowering the budget favors bright, nearby sources while retaining
+unshadowed direct light from excess requests. The
+[stress measurements](../../docs/plans/measurements/m1011-shadows.md)
+compare 512 and eight slots. The probe solve considers all 15 active sources through
 world-space cells. Lowering `--bounce` favours nearby, bright lights per
 cell with stable light IDs breaking ties. The console reports the largest
 cell and the number of cells clipped. `--gi off` leaves directional

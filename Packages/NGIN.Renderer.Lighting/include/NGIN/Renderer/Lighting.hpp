@@ -3,6 +3,7 @@
 #include <NGIN/Graphics/Graphics.hpp>
 #include <NGIN/Scene/Light.hpp>
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <span>
 
@@ -22,7 +23,8 @@ namespace NGIN::Renderer
     {
         unsigned lights{}, shadowed{}, faces{}, redrawn{}, unshadowed{};
         unsigned peak{}, memberships{}, occupied{}, bytes{};
-        unsigned maskBytes{}, atlasBytes{}, draws{}, triangles{}, shadowResolution{};
+        unsigned maskBytes{}, atlasBytes{}, draws{}, shadowResolution{}, casterTests{};
+        std::uint64_t triangles{};
     };
 
     struct LightBindings
