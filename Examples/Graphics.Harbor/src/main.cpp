@@ -233,6 +233,7 @@ namespace Harbor
                 const auto changed = [&](const G::Error& error) {
                     if (error.code != G::ErrorCode::SurfaceChanged) return false;
                     if (++retries > 12) throw std::runtime_error("Swapchain failed to stabilize");
+                    renderer.Drain();
                     chain.reset();
                     return true;
                 };
