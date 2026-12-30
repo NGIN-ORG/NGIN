@@ -239,7 +239,9 @@ individual rules. Keep this authoring work after the first realistic scene.
 The [M10.0 design review](m10/README.md) connects these goals to a
 [two-document interaction study](m10/editor.md), a proposed
 [command and runtime interface](m10/interfaces.md) and a
-[Windows replay control](m10/evidence.md). Implementation awaits review.
+[Windows replay control](m10/evidence.md). The [native M10.9 review](../journal/m10.md)
+covers the [two tools and MCP commands](../guides/ngin-effects-studio.md)
+and the [portable runtime](../guides/ngin-effects.md).
 
 Study [Niagara's systems, emitters and timeline](https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-niagara-effects-for-unreal-engine).
 Begin with drifting seeds, dust kicked up by a footstep and waterfall spray

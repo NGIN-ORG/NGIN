@@ -27,6 +27,9 @@ current path through the project system or an NGIN library.
 | 18 | [Engine.Mixed](Engine.Mixed) | Shared assets and mixed rendering with two cameras, outlines and GPU inspection |
 | 19 | [Engine.Meadow](Engine.Meadow/README.md) | Alder Reach, native play, editable assets, deterministic replay and the River Tarn lighting flight |
 | 20 | [Engine.Quay](Engine.Quay/README.md) | Pier 07, a wet harbor walk with a working door, moving lamp, glass and planar reflections |
+| 21 | [Engine.Effects](../docs/guides/ngin-effects.md) | Cook a seeded clip and replay impact events without graphics |
+| 22 | [Editor.EffectsStudio](../docs/guides/ngin-effects-studio.md) | Two independent tools and shared agent commands |
+| 23 | [Engine.EffectsLab](Engine.EffectsLab/README.md) | Play and compare the same clips in 2D and 3D |
 
 Start UI development with [NGIN.UI.Settings](NGIN.UI.Settings). It mounts the same
 component tree in a desktop window and an engine-owned frame.

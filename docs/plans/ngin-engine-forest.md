@@ -1,8 +1,9 @@
 # NGIN engine roadmap
 
-**[M10.0 effects design is ready for review](m10/README.md).**
-Try the [interactive study](m10/effects-study.html) and read the
-[Windows replay findings](../journal/m100.md). Work stops before M10.1.
+**[M10.9 is ready for Windows review](../journal/m10.md).**
+Try the [native studio](../guides/ngin-effects-studio.md), launch the
+[playable examples](../../Examples/Engine.EffectsLab/README.md) or inspect
+the [timings and tradeoffs](measurements/m10-review.md). Work stops here for review.
 
 [M9.10.9](../journal/m910.md) remains the native extension baseline.
 Try [the six Windows workspaces](../guides/ngin-editor-extensions.md#try-the-samples)
@@ -47,7 +48,7 @@ Briar and Mosslight remain independent stylized examples.
 | --- | --- |
 | What can I test today? | [M8.10 shared 3D rendering](../journal/m810.md), [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review [the M10 effects proposal](m10/README.md) and [try the two-document workflow](m10/editor.md). |
+| What comes next? | Review [M10.9](../journal/m10.md) and [try the two-document workflow](../guides/ngin-effects-studio.md). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -432,18 +433,16 @@ that cooks and replays without the editor. See the [journal](../journal/m910.md)
 
 ### M10 Effects authoring
 
-**Review stop at M10.0.** The [journal](../journal/m100.md) records how a
-nearly full pool hid 228 missed births. The [study](m10/editor.md) tests
-a timeline, ordered modules, one graph per derived value and a budget view.
-See the [proposed sequence](m10/README.md#proposed-sequence-after-review),
-[ownership diagrams](m10/architecture.md), [public interface sketches](m10/interfaces.md)
-and [proposed performance gates](m10/validation.md).
-
-Begin with two independently addressed documents, a seeded CPU reference
-and a third-party workspace. Keep effects optional and preserve identical
-gameplay with them removed. Test compute, transparency and volumes against
-the same cameras before selecting defaults. No format or provider is approved
-by this study.
+**Review stop at M10.9.** The [design study](m10/README.md) started
+with a full pool hiding missed births. The [native tools](../guides/ngin-effects-studio.md)
+now expose that loss per emitter. Two documents can be targeted independently,
+including through MCP. [Portable programs](../guides/ngin-effects.md) replay
+without graphics. The CPU reference and sorted particles are the default.
+Use [Effects Lab](../../Examples/Engine.EffectsLab/README.md) to compare
+ballistic compute, mixed resolution and volume variants. The
+[journal](../journal/m10.md) covers the workshop and trail integrations.
+See [measurements and remaining limits](measurements/m10-review.md) before
+choosing a performance profile.
 
 ### Longer-term integration
 

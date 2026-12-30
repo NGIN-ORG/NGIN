@@ -1,5 +1,30 @@
 # NGIN Effects Lab
 
+## Windows review
+
+From the checkout in PowerShell 7, reuse the staged Windows programs.
+
+```powershell
+$review = './Examples/Engine.EffectsLab/Review.ps1'
+& $review Studio
+& $review Gauge
+& $review AfterHours
+& $review Rowan
+& $review Spillway
+& $review Burst
+```
+
+Choose one at a time. The launcher also accepts `Weld`, `Seeds`, `Dust`
+or `Shower`. Add `-Capture build/m10/review.ppm` to save a single image.
+See the [studio workflow](../../docs/guides/ngin-effects-studio.md),
+[After Hours circuit](../Engine.AfterHours/README.md#inspect-a-weld)
+and [Rowan Mere trail](../Engine.Meadow/README.md) for staging instructions
+and controls. The launcher opens the saved working copies in Studio or
+Gauge. Lab and the games start with their respective staged or cooked
+examples. Use the studio export command to audition saved edits.
+
+## Build the lab
+
 Run from the root of the checkout in an x64 Windows developer PowerShell.
 Use the [development CLI](../../docs/contributing/building-ngin.md).
 The stage script cooks the five source clips separately before staging

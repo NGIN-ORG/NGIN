@@ -44,8 +44,8 @@ switch ($Mode) {
         Measure-Clip 'soak' '--scene burst --tick 1 --tour --width 960 --height 540 --sparks 4096 --limit 1024 --benchmark 108000'
     }
     'Variants' {
-        foreach ($mode in 'sprites','grid','baked','flipbook') {
-            Measure-Clip $mode "--scene burst --tick 1 --tour $size --benchmark 960 --volume $mode"
+        foreach ($variant in 'sprites','grid','baked','flipbook') {
+            Measure-Clip $variant "--scene burst --tick 1 --tour $size --benchmark 960 --volume $variant"
         }
         Measure-Clip 'full' "$water --benchmark 960"
         Measure-Clip 'half' "$water --benchmark 960 --half"

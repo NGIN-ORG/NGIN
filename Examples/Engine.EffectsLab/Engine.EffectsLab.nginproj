@@ -19,7 +19,12 @@
     <Source Include="src/main.cpp" />
   </Build>
   <Stage>
-    <Directory From="../../build/m10/programs" To="effects" />
+    <File From="../../build/m10/programs/weld.fx" To="effects/weld.fx" />
+    <File From="../../build/m10/programs/spillway.fx" To="effects/spillway.fx" />
+    <File From="../../build/m10/programs/seeds.fx" To="effects/seeds.fx" />
+    <File From="../../build/m10/programs/dust.fx" To="effects/dust.fx" />
+    <File From="../../build/m10/programs/burst.fx" To="effects/burst.fx" />
+    <File From="../../build/m10/programs/shower.fx" To="effects/shower.fx" />
     <File From="../../LICENSE" To="LICENSE" />
   </Stage>
 </Executable>

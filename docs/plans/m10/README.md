@@ -1,10 +1,11 @@
 # M10.0 · Effects authoring
 
-**Review stop, 30 December 2026.** The next decision is whether to build
-a native effects workspace around an ordered stack, a timeline and small
-graphs for individual values. The [M9.10.9 editor](../../journal/m910.md)
-and existing Embers player remain the runnable baseline. M10.1 has not
-started.
+**Design record, 30 December 2026.** This is the original proposal.
+For the M10.9 implementation use the [native workspace](../../guides/ngin-effects-studio.md),
+[portable effects guide](../../guides/ngin-effects.md) and
+[playable clips](../../../Examples/Engine.EffectsLab/README.md). The
+[journal](../../journal/m10.md) and [Windows measurements](../measurements/m10-review.md)
+record what we tried, kept and deferred.
 
 [![An isolated arc weld with the Spatter stack and three emitter lanes](../../journal/m100/weld.png)](effects-study.html)
 
