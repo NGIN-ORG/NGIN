@@ -1,10 +1,14 @@
 # NGIN engine roadmap
 
-**[M9.10.9 is ready for hands-on review](../journal/m910.md).**
-Try [the six Windows workspaces](../guides/ngin-editor-extensions.md#try-the-samples)
-and check [what we verified](measurements/m910-review.md). Work stops here for review.
+**[M10.0 effects design is ready for review](m10/README.md).**
+Try the [interactive study](m10/effects-study.html) and read the
+[Windows replay findings](../journal/m100.md). Work stops before M10.1.
 
-[M9.9 in Rowan Mere](../journal/m9.md) remains the native baseline.
+[M9.10.9](../journal/m910.md) remains the native extension baseline.
+Try [the six Windows workspaces](../guides/ngin-editor-extensions.md#try-the-samples)
+and check [what we verified](measurements/m910-review.md).
+
+[M9.9 in Rowan Mere](../journal/m9.md) remains the landscape baseline.
 Try [the crossing in the native editor](../guides/ngin-editor-world.md),
 [export a playable world](../guides/ngin-world-cook.md#export-a-world-for-review)
 or inspect the [Windows measurements](measurements/m99-review.md).
@@ -43,7 +47,7 @@ Briar and Mosslight remain independent stylized examples.
 | --- | --- |
 | What can I test today? | [M8.10 shared 3D rendering](../journal/m810.md), [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review [the extension SDK](../guides/ngin-editor-extensions.md) and try the same particle document with either vendor view removed. |
+| What comes next? | Review [the M10 effects proposal](m10/README.md) and [try the two-document workflow](m10/editor.md). |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -100,7 +104,7 @@ contract. A failed gate stays open even when later experiments start.
 | M8.11 · Lighting comparisons | Compare cache, probe and screen-space methods, close walls and foliage. | [Indoor experiments](../journal/m8114.md), [wall study](../journal/m8114a.md) and [vertical canopy pass](../journal/m8115.md). Provider selection remains open. |
 | M9.0 · Design review | Choose how creators control generation. | Move a bend, inspect a rejected fern and keep a tree in the [design study](m90/landscape-study.html). No engine changes. |
 | M9.1–9.9 · World authoring | Shape terrain, roads, rivers, habitats and landmarks through editable rules. | Create a second landscape without C++ edits, preserve a planted maple and an oak hierarchy, undo and reproduce the cook from a clean checkout. |
-| M10 · Effects authoring | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
+| [M10 · Effects authoring](m10/README.md) | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
 | M11 · Networked game | Run an authoritative multiplayer scenario with optional client prediction. | Two clients interact across streaming boundaries, recover from loss and reconnect to consistent state. The offline game still runs without networking. |
 
 ### M5.1 Editor commands and MCP
@@ -412,7 +416,7 @@ and the release packaging workflow.
 
 ### M9.10 Third-party editor extensions
 
-**Review stop at M9.10.9.** The [original study](m910/README.md) proposed
+**M9.10.9 delivered.** The [original study](m910/README.md) proposed
 separating documents and commands from the tools that edit them. A trusted
 DLL can now add menus, shortcuts, dynamic docks, inspectors, scene overlays,
 preview images, versioned JSON documents and semantic commands. Agent
@@ -426,7 +430,22 @@ that cooks and replays without the editor. See the [journal](../journal/m910.md)
 [SDK guide](../guides/ngin-editor-extensions.md) and
 [Windows checks and remaining limits](measurements/m910-review.md).
 
-### After M9
+### M10 Effects authoring
+
+**Review stop at M10.0.** The [journal](../journal/m100.md) records how a
+nearly full pool hid 228 missed births. The [study](m10/editor.md) tests
+a timeline, ordered modules, one graph per derived value and a budget view.
+See the [proposed sequence](m10/README.md#proposed-sequence-after-review),
+[ownership diagrams](m10/architecture.md), [public interface sketches](m10/interfaces.md)
+and [proposed performance gates](m10/validation.md).
+
+Begin with two independently addressed documents, a seeded CPU reference
+and a third-party workspace. Keep effects optional and preserve identical
+gameplay with them removed. Test compute, transparency and volumes against
+the same cameras before selecting defaults. No format or provider is approved
+by this study.
+
+### Longer-term integration
 
 | Later deliverable | Prepare now | Defer until there is a consumer |
 | --- | --- | --- |
