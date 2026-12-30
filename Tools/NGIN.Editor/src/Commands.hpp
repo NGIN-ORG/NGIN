@@ -39,6 +39,9 @@ namespace NGIN::Editor
         Action action{};
         UInt64 actionValue{};
         UIntSize minimumArguments{}; // Patches can require input without requiring a particular field.
+        std::string owner;
+        bool remote{true}, previewEnd{};
+        std::string previewCancel, previewCommit;
         [[nodiscard]] auto RequiresArguments() const -> bool;
     };
 
@@ -49,6 +52,10 @@ namespace NGIN::Editor
     {
     public:
         CommandRegistry();
+        void Retire(std::string_view owner);
+        auto Read(Controller& app, std::string_view id, std::string_view arguments) -> std::string;
+        void Lifecycle(std::string_view preview, std::string_view commit, std::string_view cancel);
+        auto Exposed(std::string_view id) const -> bool { return Find(id) != nullptr; }
         auto Add(Command command) -> bool;
         auto Remove(std::string_view id) -> bool;
         [[nodiscard]] auto List() const -> const std::vector<Command>& { return m_commands; }
@@ -62,6 +69,8 @@ namespace NGIN::Editor
         void AcceptPreview(Controller& app);
         void Expire(Controller& app);
         auto Previewing() const -> bool { return !m_owner.empty(); }
+        auto LocalCommit() const -> std::string_view { return m_owner.empty() ? std::string_view(m_commit) : std::string_view{}; }
+        auto LocalCancel() const -> std::string_view { return m_owner.empty() ? std::string_view(m_cancel) : std::string_view{}; }
         bool windowed{true};
         bool paired{};
         bool writable{};
@@ -74,14 +83,15 @@ namespace NGIN::Editor
         auto Find(std::string_view id) const -> const Command*;
         auto RunLocal(Controller& app, std::string_view id, std::string_view arguments, bool palette) -> bool;
         void Synchronize(const Controller& app);
-        auto Catalog(const Controller& app, Access grants) const -> std::string;
+        auto Catalog(const Controller& app, Access grants, Arguments args) const -> std::string;
         auto State(const Controller& app) const -> std::string;
         auto Blocked(const Controller& app, const Command& command) const -> std::string;
         void Record(std::string_view command, std::string_view client, bool success);
         std::vector<Command> m_commands;
         std::deque<Entry> m_recent;
         std::deque<std::string> m_journal;
-        std::string m_document, m_owner, m_diff;
+        std::string m_document, m_owner, m_diff, m_cancel, m_commit;
+        UInt64 m_catalogGeneration{};
         std::chrono::steady_clock::time_point m_deadline{};
         UInt64 m_generation{}, m_editRevision{}, m_revision{}, m_selected{};
         bool m_executing{};

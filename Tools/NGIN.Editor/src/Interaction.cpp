@@ -27,6 +27,7 @@ namespace NGIN::Editor
     void Controller::Select(UInt64 id, bool extend)
     {
         if (id && !Document().Find(id)) return;
+        m_chooseAsset = false;
         if (studio.mesh && (!id || Document().Find(id)->mesh.value != studio.mesh))
         {
             studio = {};
@@ -74,9 +75,9 @@ namespace NGIN::Editor
         const auto& bounds = desktop.windows[host].bounds;
         switch (action)
         {
-        case Action::Tab: desktop.Activate(panel); break;
+        case Action::Tab: desktop.Activate(panel); ui.Focus(panel); break;
         case Action::Maximize: desktop.Maximize(panel); break;
-        case Action::Hide: desktop.Hide(panel); break;
+        case Action::Hide: ui.Close(*this,panel); desktop.Hide(panel); break;
         case Action::Float:
         {
             const auto group = desktop.GroupOf(panel);
@@ -87,8 +88,10 @@ namespace NGIN::Editor
             break;
         }
         case Action::DockBack: desktop.Hide(panel); desktop.Show(panel); break;
-        case Action::WindowMenu: case Action::EditMenu: menu = action; menuHost = host; break;
-        case Action::Show: desktop.Show(panel); break;
+        case Action::WindowMenu: case Action::EditMenu: menu = action; menuHost = host; ui.path.clear(); break;
+        case Action::Show:
+            if (panel != Panel::Landscape || landscapeTools) { desktop.Show(panel); ui.Focus(panel); }
+            break;
         case Action::Fold:
             if (m_scene->folded.Contains(id)) m_scene->folded.Remove(id);
             else m_scene->folded[id] = true;
@@ -134,7 +137,7 @@ namespace NGIN::Editor
             break;
         }
         case Action::Arrange: case Action::ResetLayout:
-            if (action == Action::Arrange && camera.orthographic && id == UInt64(Arrangement::Terrain)) break;
+            if (action == Action::Arrange && (!landscapeTools || camera.orthographic) && id == UInt64(Arrangement::Terrain)) break;
             desktop.ArrangeFor(action == Action::Arrange ? Arrangement(id) : Arrangement::Default);
             message.clear();
             UseWindow(0);
@@ -163,7 +166,7 @@ namespace NGIN::Editor
                 m_typed = doc.Find(doc.Selected())->Name();
             }
             break;
-        case Action::Asset: asset = id; break;
+        case Action::Asset: asset = id; m_chooseAsset = true; break;
         case Action::AssetUse:
         {
             UInt64 next{};
@@ -252,7 +255,7 @@ namespace NGIN::Editor
             m_typed.clear();
             if (enter && tree && m_scene->visibleRows.Size())
                 Select(m_scene->rows[m_scene->visibleRows[0]].id, false);
-            if (enter && !tree && m_scene->visibleMeshes.Size()) asset = m_scene->visibleMeshes[0];
+            if (enter && !tree && m_scene->visibleMeshes.Size()) { asset = m_scene->visibleMeshes[0]; m_chooseAsset = true; }
             // Dispatch a mouse click against the same controls the user saw.
             if (!click) Reflow();
             return !input.quit && !click && !save && !input.Pressed(Key::F5);
@@ -497,9 +500,9 @@ namespace NGIN::Editor
                 const auto px = b.x + input.mouseX, py = b.y + input.mouseY;
                 drop = {};
                 Vector2D point;
-                for (int j = 0; j <= WindowCount; ++j)
+                for (int j = 0; j <= int(desktop.windows.size()); ++j)
                 {
-                    const int index = j == 0 ? host : WindowCount - j;
+                    const int index = j == 0 ? host : int(desktop.windows.size()) - j;
                     if ((j && index == host) || (index && desktop.windows[index].root < 0)) continue;
                     const auto& dest = desktop.windows[index].bounds;
                     if (px < dest.x || px >= dest.x + float(dest.width) ||
@@ -558,7 +561,11 @@ namespace NGIN::Editor
             if (pressed(Key::Escape) || click || !input.focused)
             {
                 menu = Action::None;
-                if (inside && click && hit.enabled) Invoke(hit.action, hit.id);
+                if (inside && click && hit.enabled)
+                {
+                    if (hit.extension) ui.Activate(*this,hit.id);
+                    else Invoke(hit.action, hit.id);
+                }
                 Reflow();
             }
             return true;
@@ -579,10 +586,11 @@ namespace NGIN::Editor
             }
             if (pressed(Key::R)) { Invoke(input.Down(Key::Shift) ? Action::Reimport : Action::ReloadAssets); return true; }
             if (pressed(Key::Digit0)) { Invoke(Action::ResetLayout); return true; }
-            if (pressed(Key::Digit8)) { Invoke(Action::Arrange, UInt64(Arrangement::Terrain)); return true; }
+            if (landscapeTools && pressed(Key::Digit8)) { Invoke(Action::Arrange, UInt64(Arrangement::Terrain)); return true; }
             if (pressed(Key::Digit9)) { Invoke(Action::Arrange, UInt64(Arrangement::Rendering)); return true; }
             for (int i = 0; i < PanelCount; ++i)
-                if (pressed(Key(int(Key::Digit1) + i))) { Invoke(Action::Show, i); return true; }
+                if ((Panel(i) != Panel::Landscape || landscapeTools) && pressed(Key(int(Key::Digit1) + i)))
+                { Invoke(Action::Show, i); return true; }
             if (pressed(Key::Space))
             {
                 const auto at = desktop.Target(host, x, y);
@@ -592,7 +600,8 @@ namespace NGIN::Editor
         }
         if (!Playing())
         {
-            if (!ctrl && pressed(Key::B)) { Invoke(camera.orthographic ? Action::TileBrush : Action::TerrainMode); return true; }
+            if (!ctrl && pressed(Key::B) && (camera.orthographic || landscapeTools))
+            { Invoke(camera.orthographic ? Action::TileBrush : Action::TerrainMode); return true; }
             if (pressed(Key::Escape) && tileBrush) { tileBrush = false; return true; }
             if (pressed(Key::Escape) && PaintInScene()) { land.paintScene = false; return true; }
             if (ctrl && pressed(Key::D))

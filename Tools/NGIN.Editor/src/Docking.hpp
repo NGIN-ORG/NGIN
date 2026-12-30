@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace NGIN::Editor
 {
@@ -13,8 +14,8 @@ namespace NGIN::Editor
     enum class Zone { Tab, Left, Right, Top, Bottom, Outside };
     enum class Arrangement { Default, Terrain, Rendering };
     constexpr int PanelCount = int(Panel::Count);
-    constexpr int WindowCount = PanelCount + 1;
-    constexpr int NodeCount = 2 * PanelCount - 1;
+    constexpr std::string_view PanelNames[] = {"view", "tree", "inspector", "projects", "assets", "details", "landscape"};
+    static_assert(std::size(PanelNames) == PanelCount);
     constexpr float TabHeight = 32, Toolbar = 48, Footer = 25, Divider = 5;
     constexpr float TabButton = 24, TabTools = 3 * TabButton;
 
@@ -45,7 +46,7 @@ namespace NGIN::Editor
 
     struct Layout
     {
-        std::array<Rect, NodeCount> areas{}, bars{};
+        std::vector<Rect> areas, bars;
         Rect canvas;
         float width{}, height{}, scale{1};
     };
@@ -58,12 +59,28 @@ namespace NGIN::Editor
         Rect preview{};
     };
 
+    // Panel is a process-local handle. Count is reserved as the no-selection
+    // sentinel. Layouts and commands address views by name, never by handle.
+    struct ViewIdentity
+    {
+        std::string type, instance, document, title;
+        bool available{true};
+    };
+
     /// Window 0 is the main frame and may remain empty. A floating frame
     /// disappears with its last tab. Each panel has at most one owner.
     class Desktop
     {
     public:
         Desktop();
+        [[nodiscard]] auto Register(ViewIdentity view) -> Panel;
+        [[nodiscard]] auto Find(std::string_view key) const -> Panel;
+        [[nodiscard]] auto Identity(Panel panel) const -> const ViewIdentity*;
+        [[nodiscard]] auto Title(Panel panel) const -> std::string_view;
+        [[nodiscard]] auto Key(Panel panel) const -> std::string;
+        void DetachProviders();
+        auto Slots() const -> int { return PanelCount + 1 + int(m_views.size()); }
+        auto Valid(Panel panel) const -> bool { return int(panel) >= 0 && panel != Panel::Count && int(panel) < Slots(); }
         void ArrangeFor(Arrangement task);
         [[nodiscard]] auto HostOf(Panel panel) const -> int;
         [[nodiscard]] auto GroupOf(Panel panel) const -> int;
@@ -82,10 +99,12 @@ namespace NGIN::Editor
         [[nodiscard]] auto SaveTo(const std::filesystem::path& path) const -> bool;
         auto LoadFrom(const std::filesystem::path& path) -> bool;
 
-        std::array<DockWindow, WindowCount> windows{};
-        std::array<DockNode, NodeCount> nodes{};
+        std::vector<DockWindow> windows;
+        std::vector<DockNode> nodes;
 
     private:
+        std::vector<ViewIdentity> m_views;
+        void Grow();
         auto Allocate(Panel panel) -> int;
         auto Contains(int parent, int node) const -> bool;
     };

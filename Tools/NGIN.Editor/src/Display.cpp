@@ -677,7 +677,7 @@ namespace NGIN::Editor
                 int group = frame.maximized >= 0 ? frame.maximized : frame.root;
                 while (group >= 0 && !app.desktop.nodes[group].Group()) group = app.desktop.nodes[group].first;
                 const auto nextTitle = app.host && group >= 0 ?
-                    std::string(TitleOf(app.desktop.nodes[group].active)) + "  |  NGIN" :
+                    std::string(app.desktop.Title(app.desktop.nodes[group].active)) + "  |  NGIN" :
                     std::string(app.Document().Dirty() ? "* " : "") + app.Title() + "  |  NGIN";
                 if (title != nextTitle) window.SetTitle((title = nextTitle).c_str());
                 window.SetCursorShape(app.CursorShape());
@@ -899,7 +899,6 @@ namespace NGIN::Editor
             Platform::Window::UseMonitorScale();
             LiveLighting lighting(options, device);
             app.shaderReloadAvailable = !options.shaderPath.empty();
-            std::array<std::unique_ptr<NativeFrame>, WindowCount> frames;
             bool restored = false;
             if (!options.layout.empty())
             {
@@ -910,6 +909,7 @@ namespace NGIN::Editor
                 if (std::filesystem::exists(options.layout, error))
                 {
                     restored = app.desktop.LoadFrom(options.layout);
+                    if (restored) app.ui.RestoreFocus(app);
                     if (!restored) app.message = "Saved layout is invalid. The default layout has been restored.";
                 }
             }
@@ -928,6 +928,7 @@ namespace NGIN::Editor
             UInt64 jobSerial{};
             bool stalled{};
             auto& windows = app.desktop.windows;
+            std::vector<std::unique_ptr<NativeFrame>> frames(windows.size());
             const auto open = [&](int i) {
                 frames[i] = std::make_unique<NativeFrame>(windows[i].bounds, "NGIN", i || restored);
             };
@@ -969,7 +970,10 @@ namespace NGIN::Editor
                 }
                 int focused = 0, closed = -1;
                 bool repaint = commands.Poll(), drawable = false;
-                for (int i = 0; i < WindowCount; ++i)
+                for (int i = int(windows.size()); i < int(frames.size()); ++i)
+                    if (frames[i]) close(i);
+                frames.resize(windows.size());
+                for (int i = 0; i < int(frames.size()); ++i)
                 {
                     if (i && windows[i].root < 0)
                     {
@@ -994,7 +998,8 @@ namespace NGIN::Editor
                     std::this_thread::sleep_for(std::chrono::milliseconds(8));
                     continue;
                 }
-                if ((app.Dragging() || app.PointerCaptured()) && frames[app.inputHost]) focused = app.inputHost;
+                if ((app.Dragging() || app.PointerCaptured()) && UIntSize(app.inputHost) < frames.size() &&
+                    frames[app.inputHost]) focused = app.inputHost;
                 if (closed >= 0) focused = closed;
                 app.UseWindow(focused);
                 const auto& input = frames[focused]->input;
@@ -1043,10 +1048,10 @@ namespace NGIN::Editor
                 {
                     // A recalled window can share a slot with an unrelated old frame.
                     // Retire that swapchain before placing its replacement.
-                    for (int i = 1; i < WindowCount; ++i) if (frames[i]) close(i);
+                    for (int i = 1; i < int(frames.size()); ++i) if (frames[i]) close(i);
                     app.replaceWindows = false;
                 }
-                for (int i = 0; i < WindowCount; ++i)
+                for (int i = 0; i < int(std::min(windows.size(), frames.size())); ++i)
                 {
                     if (!frames[i] || (i && windows[i].root < 0)) continue;
                     app.UseWindow(i);
@@ -1066,7 +1071,7 @@ namespace NGIN::Editor
                 if (!drawable) std::this_thread::sleep_for(std::chrono::milliseconds(30));
             }
             const auto total = frames[0]->presented;
-            for (int i = WindowCount - 1; i >= 0; --i) if (frames[i]) close(i);
+            for (int i = int(frames.size()) - 1; i >= 0; --i) if (frames[i]) close(i);
             if (options.verifyPlay) play.Report();
             if (options.verifyEdit) edits.Report(app);
             if (options.verifyDocking)

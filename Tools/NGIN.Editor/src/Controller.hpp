@@ -7,6 +7,8 @@
 #include "Workspace.hpp"
 #include "ProjectJobs.hpp"
 #include "Commands.hpp"
+#include "ExtensionHost.hpp"
+#include "ExtensionUI.hpp"
 #include "AssetRecipes.hpp"
 #include "LightPanel.hpp"
 #include "WorldTools.hpp"
@@ -87,6 +89,7 @@ namespace NGIN::Editor
         Viewport box{};
         bool enabled{true};
         bool popup{};
+        bool extension{};
     };
 
     // The host owns the lifetime of the authoring session. Only Play constructs
@@ -96,6 +99,8 @@ namespace NGIN::Editor
     public:
         explicit Controller(Containers::Vector<Source> projects);
         CommandRegistry commands;
+        ExtensionHost extensions;
+        bool landscapeTools{true};
         Palette palette;
         AssetInspector studio;
         LightTools lighting;
@@ -107,7 +112,11 @@ namespace NGIN::Editor
         } post;
         [[nodiscard]] auto PostPreview() const -> const Scene::PostProcessing&;
         [[nodiscard]] auto AuthorMesh() const -> UInt64;
-        [[nodiscard]] auto Unsaved() const -> bool { return Document().Dirty() || Scene().recipes.Dirty(); }
+        [[nodiscard]] auto ExtensionMesh() const -> UInt64
+        {
+            return m_chooseAsset && asset ? asset : AuthorMesh();
+        }
+        [[nodiscard]] auto Unsaved() const -> bool { return Document().Dirty() || Scene().recipes.Dirty() || extensions.Dirty(); }
         void EditAsset(UInt64 mesh, AssetRecipe recipe);
         void AssetAction(Action action, UInt64 id);
         void EnableRecovery();
@@ -127,9 +136,9 @@ namespace NGIN::Editor
         [[nodiscard]] auto NeedsContinuousFrames() const -> bool
         {
             return Playing() || land.running || PointerCaptured() || speedHint > 0 || Document().Editing() || Dragging() ||
-                   (m_hover.action != Action::None && tip.label.empty());
+                   ui.Animate(*this) || ((m_hover.action != Action::None || m_hover.extension) && tip.label.empty());
         }
-        [[nodiscard]] auto PointerCaptured() const -> bool { return m_pointer != Pointer::Idle; }
+        [[nodiscard]] auto PointerCaptured() const -> bool { return m_pointer != Pointer::Idle || ui.Captured(); }
         [[nodiscard]] auto Hit(Math::Vector2D point) const -> Control;
         [[nodiscard]] auto Scene() const -> const OpenScene& { return *m_scene; }
         [[nodiscard]] auto Document() const -> const Session& { return m_scene->session; }
@@ -179,12 +188,17 @@ namespace NGIN::Editor
         [[nodiscard]] auto Dragging() const -> bool { return m_drag.action != Action::None; }
         [[nodiscard]] auto Naming() const -> bool { return m_naming; }
         [[nodiscard]] auto Searching() const -> Panel { return m_search; }
-        [[nodiscard]] auto Area(Panel panel) const -> Rect { return panels[int(panel)]; }
+        [[nodiscard]] auto Area(Panel panel) const -> Rect
+        {
+            return UIntSize(panel) < panels.size() ? panels[int(panel)] : Rect{};
+        }
         Desktop desktop;
+        ExtensionUI ui;
+        friend class ExtensionUI;
         std::filesystem::path layoutBookmark;
         bool bookmarkAvailable{}, replaceWindows{};
         Editor::Layout layout;
-        Rect panels[PanelCount]{};
+        std::vector<Rect> panels;
         int host{}, inputHost{}, menuHost{};
         Action menu{};
         Drop drop;
@@ -201,6 +215,7 @@ namespace NGIN::Editor
             std::vector<Item> items;
             Rect bounds;
             int host{-1}, selected{-1};
+            UInt64 generation{}, revision{}, object{}, asset{};
             [[nodiscard]] auto Row(int index) const -> Rect;
             [[nodiscard]] auto Hit(Math::Vector2D point) const -> int;
         } context;
@@ -286,6 +301,7 @@ namespace NGIN::Editor
         friend void RegisterHostCommands(CommandRegistry&);
         void Execute(Action action, UInt64 id);
         UInt64 m_documentSerial{};
+        bool m_chooseAsset{};
         bool m_commandFailed{};
         void Open(UIntSize index, bool recovered = false);
         void RecoveryChoice(Action action);

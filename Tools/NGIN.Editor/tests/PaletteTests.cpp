@@ -10,6 +10,53 @@ namespace
     using namespace NGIN::Editor;
     using Platform::Key;
 
+    struct Events
+    {
+        int commands{}, down{}, up{}, cancel{}, close{};
+        bool projected{}, painted{};
+    } events;
+
+    bool Canvas(const SDK::Frame& frame) noexcept
+    {
+        switch (frame.event)
+        {
+        case SDK::Event::Paint:
+        {
+            frame.rect(frame.canvas,-4,-1,50,21,0x114422);
+            frame.line(frame.canvas,-5,50,50,50,0x114422);
+            frame.text(frame.canvas,2,20,"Brush",0x114422);
+            const double point[]{0,0,0};
+            float xy[2]{};
+            events.projected |= frame.project(frame.canvas,point,xy);
+            events.painted |= !frame.Invoke("fixture.run");
+            break;
+        }
+        case SDK::Event::Down: ++events.down; break;
+        case SDK::Event::Up: ++events.up; break;
+        case SDK::Event::Cancel: ++events.cancel; break;
+        case SDK::Event::Close: ++events.close; break;
+        default: return false;
+        }
+        return true;
+    }
+
+    bool Run(const SDK::Call&, SDK::Writer out) noexcept
+    {
+        ++events.commands;
+        out.Set("{}");
+        return true;
+    }
+
+    constexpr SDK::View Views[]{{"fixture.brush","Brush",Canvas,SDK::Inspector|SDK::Open},
+                                 {"fixture.overlay","Tool",Canvas,SDK::Overlay}};
+    constexpr SDK::Command Commands[]{{"fixture.run","Test brush",Run}};
+    constexpr SDK::Placement Places[]{{"edit/Test","fixture.run","Run brush","Ctrl+Alt+J"},
+                                      {"context/asset","fixture.run","Inspect source"},
+                                      {"double/asset","fixture.run","Open source"},
+                                      {"toolbar","fixture.run","Brush","Ctrl+Alt+J","Run one brush"}};
+    constexpr SDK::Extension Plugin{.id="fixture", .version="1",
+        .commands=Commands, .commandCount=1, .views=Views, .viewCount=2, .placements=Places, .placementCount=4};
+
     void Check(bool success, const char* message)
     {
         if (!success) throw std::runtime_error(message);
@@ -202,6 +249,79 @@ namespace
         input.LoseFocus();
         send();
         Check(!palette.Active() && app.Snapshot() == original && !app.Document().Dirty(), "Focus loss changed scene");
+
+        input.focused = true;
+        app.desktop.windows[0].bounds.scale = 1.f;
+        app.Resize(1440,900);
+        const SDK::Extension* linked[]{&Plugin};
+        app.extensions.Attach(app,{},linked);
+        app.ui.Attach(app);
+        const auto dock = app.desktop.Find("fixture.brush");
+        Check(dock != Panel::Count && app.Showing(dock) && app.Showing(Panel::View), "Brush not anchored to inspector");
+        const auto marks = app.ui.Paint(app,dock);
+        const auto r = app.Area(dock);
+        Check(marks.size() == 3 && marks[0].x == r.x && marks[0].u == 46 && marks[1].x == r.x &&
+              events.painted && !events.commands, "Canvas clipping or paint mutation");
+        Check(app.ui.Paint(app,Panel::View).size() == 3 && events.projected, "Overlay canvas projection");
+        auto placed = [&](std::string_view label) {
+            for (const auto& c : app.controls)
+                if (c.extension && app.ui.buttons.at(c.id).label == label)
+                    return Rect{float(c.box.x), float(c.box.y), float(c.box.width), float(c.box.height)};
+            throw std::runtime_error("Missing contribution " + std::string(label));
+        };
+        const auto tool = placed("Brush");
+        input.MoveTo(tool.x+4,tool.y+6);
+        send();
+        app.Update(input,.55);
+        Check(app.tip.reason == "Run one brush", "Missing extension hover information");
+        click(tool);
+        button(Action::EditMenu);
+        click(placed("Test"));
+        click(placed("Run brush"));
+        input.Set(Key::Control,true);
+        input.Set(Key::Alt,true);
+        tap(Key::J);
+        input.Set(Key::Alt,false);
+        input.Set(Key::Control,false);
+        Check(events.commands == 3 && app.menu == Action::None, "Menus, shortcuts and toolbar did not share the command");
+        click(r);
+        Check(events.down == 1 && events.up == 1 && !app.PointerCaptured(), "Tap did not close the gesture");
+        const auto scene = app.viewport;
+        input.MoveTo(float(scene.x+scene.width/2),float(scene.y+scene.height/2));
+        input.Set(Key::MouseLeft,true);
+        send();
+        Check(app.PointerCaptured() && events.down == 2, "Overlay did not capture");
+        input.MoveTo(r.x+1,r.y+4);
+        send();
+        input.LoseCapture();
+        send();
+        Check(!app.PointerCaptured() && events.cancel == 1 && app.Document().Selected() == selected,
+              "Lost capture failed to cancel or selected through an overlay");
+        app.Invoke(Action::Tab, UInt64(Panel::Assets));
+        const auto it = std::ranges::find(app.controls,Action::Asset,&Control::action);
+        Check(it != app.controls.end(), "Missing mesh target");
+        const auto mesh = it->id;
+        input.MoveTo(float(it->box.x+16),float(it->box.y+13));
+        tap(Key::MouseRight);
+        Check(app.asset == mesh && app.context.host == app.host &&
+              app.context.items.back().command == "fixture.run", "Asset context binding failed");
+        tap(Key::Escape);
+        tap(Key::MouseLeft);
+        tap(Key::MouseLeft);
+        Check(events.commands == 4 && app.asset == mesh, "Plugin double-click did not consume the asset action");
+        app.ui.Show(app,"fixture.brush","b","sample");
+        const auto extra = app.desktop.Find("fixture.brush#b@sample");
+        Check(app.Showing(extra) && !app.Showing(dock), "Independent instance lost its tab");
+        app.ui.Detach(app);
+        app.extensions.Shutdown();
+        app.Reflow();
+        Check(events.close == 2 && !app.commands.Exposed("fixture.run") &&
+              app.ui.Paint(app,extra).front().text == "Extension unavailable", "Stale controls after teardown");
+        app.landscapeTools = false;
+        app.Invoke(Action::Show,UInt64(Panel::Landscape));
+        input.Set(Key::Control,true);
+        tap(Key::Digit8);
+        Check(!app.Showing(Panel::Landscape), "Disabled landscape tools reopened");
     }
 }
 

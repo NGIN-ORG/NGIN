@@ -156,10 +156,35 @@ namespace NGIN::Editor
                 Label(44, 11, 55, "NGIN", White, 17, true);
                 Box(226, 13, 1, 21, Line);
                 const auto title = app.Title() + (app.Unsaved() ? "  *" : "");
-                Label(348, 14, w - (app.Playing() ? 687 : 610), title, Paper, 14, true, TextAlignment::Center);
+                Label(app.ui.toolbarEnd, 14, w - app.ui.toolbarEnd - (app.Playing() ? 339 : 262),
+                      title, Paper, 14, true, TextAlignment::Center);
                 Box(0, Toolbar - 1, w, 1, Line);
                 Box(0, h - Footer, w, Footer, Base);
                 Box(0, h - Footer, w, 1, Line);
+            }
+
+            void CustomView(Panel panel)
+            {
+                for (const auto& m : app.ui.Paint(app,panel))
+                {
+                    const auto color = Ink(m.rgb & 0xffffff);
+                    switch (m.kind)
+                    {
+                    case ExtensionUI::Mark::Box: Box(m.x,m.y,m.u,m.v,color); break;
+                    case ExtensionUI::Mark::Line: Stroke(m.x,m.y,m.u,m.v,color); break;
+                    case ExtensionUI::Mark::Text: Label(m.x,m.y,m.u,m.text,color,12); break;
+                    case ExtensionUI::Mark::Image:
+                    case ExtensionUI::Mark::Swatch:
+                    {
+                        const auto image = m.kind == ExtensionUI::Mark::Image ?
+                            previews.Upload(m.width,m.height,m.pixels) :
+                            previews.Get(app.Scene().pack,m.mesh,false,bool(m.rgb));
+                        if (image) chrome->shapes.PushBack({{m.x,m.y,m.u,m.v},{},0,0,image});
+                        else Label(m.x,m.y,m.u,"Preview unavailable",Muted,12);
+                        break;
+                    }
+                    }
+                }
             }
 
             void Beds(std::string_view api)
@@ -170,7 +195,7 @@ namespace NGIN::Editor
                     Label(0, h * .5f, w, "Drop a tab here or choose Window to reopen a panel", Muted, 14,
                           false, TextAlignment::Center);
                 }
-                for (int i = 0; i < NodeCount; ++i)
+                for (int i = 0; i < int(app.desktop.nodes.size()); ++i)
                 {
                     const auto area = app.layout.areas[i];
                     if (!area.w) continue;
@@ -202,6 +227,7 @@ namespace NGIN::Editor
                                   app.Playing() || app.flying ? Gold : Muted, 12);
                         }
                         if (app.Playing()) Box(p.x, p.y + 38, p.w, p.h - 38, Gold, 0, 2);
+                        CustomView(Panel::View);
                         break;
                     }
                     case Panel::Tree:
@@ -218,7 +244,7 @@ namespace NGIN::Editor
                             Label(p.x + 14, p.y + 53, p.w - 28,
                                   app.Scene().meshes.Size() ? "No matching meshes" : "No cooked meshes", Muted);
                         break;
-                    default: break;
+                    default: CustomView(group.active); break;
                     }
                 }
             }
@@ -926,6 +952,13 @@ namespace NGIN::Editor
                 const auto caption = [&](std::string_view text, Color color, float size = 13) {
                     Label(x, cy - size * .72f, a, text, color, size, true, TextAlignment::Center);
                 };
+                if (c.extension)
+                {
+                    if (c.id >= app.ui.buttons.size()) return;
+                    Box(x,y,a,b,over ? Hover : Rail,4);
+                    caption(app.ui.buttons[c.id].label,ink,12);
+                    return;
+                }
                 // Place each mark on the same 18 dp grid, with its centre aligned
                 // to the current monitor rather than the primary display.
                 const auto ox = std::round(cx * app.scale) / app.scale;
@@ -1148,7 +1181,7 @@ namespace NGIN::Editor
                         Box(x, y, a, b, Pane);
                         Box(x, y, a, 2, Gold);
                     }
-                    auto name = TitleOf(panel);
+                    auto name = app.desktop.Title(panel);
                     if (a < 78 && panel == Panel::Tree) name = "Tree";
                     if (a < 78 && panel == Panel::Inspector) name = "Inspect";
                     caption(name, active ? White : ink, a < 78 ? 11 : 13);
@@ -1789,16 +1822,24 @@ namespace NGIN::Editor
                 const auto length = float(last.y + last.height - 46);
                 Box(x-3, 44, MenuWidth+6, length+7, Ink(0x0d0e0d), 3);
                 Box(x-2, 45, MenuWidth+4, length+4, Pane, 2);
-                if (windows)
-                {
-                    Box(x+8, 49+31*(PanelCount+2), MenuWidth-16, 1, Line);
-                    Box(x+8, 55+31*(PanelCount+5), MenuWidth-16, 1, Line);
-                }
+                float next = 46;
                 for (const auto& c : app.controls)
                 {
                     if (!c.popup) continue;
-                    const auto y = float(c.box.y);
-                    if (c.enabled && c.box.Contains(app.mouse)) Box(x,y,MenuWidth,31,Hover);
+                    const auto top = float(c.box.y), height = float(c.box.height);
+                    if (top > next + 1) Box(x+8,(top+next)*.5f,MenuWidth-16,1,Line);
+                    next = top + height;
+                    const auto y = top + (height-31)*.5f;
+                    if (c.enabled && c.box.Contains(app.mouse)) Box(x,top,MenuWidth,height,Hover);
+                    if (c.extension)
+                    {
+                        if (c.id >= app.ui.buttons.size()) continue;
+                        const auto& item = app.ui.buttons[c.id];
+                        const auto keys = item.keys.empty() ? 0.f : 90.f;
+                        Label(x+21,y+6,MenuWidth-34-keys,item.label,c.enabled ? White : Dim,13);
+                        Label(x+MenuWidth-keys-12,y+7,keys,item.keys,Dim,12,false,TextAlignment::End);
+                        continue;
+                    }
                     const auto* command = app.commands.Binding(c.action, c.id);
                     if (!command) continue;
                     if (c.action == Action::Show && app.desktop.HostOf(Panel(c.id)) >= 0) Box(x+8,y+13,5,5,Gold,3);
@@ -1828,7 +1869,8 @@ namespace NGIN::Editor
                 }
                 Label(w/2 - 184, h/2 - 66, 368, "Save changes?", White, 19, true);
                 Label(w/2 - 184, h/2 - 24, 368, app.message.empty() ?
-                      (app.Scene().recipes.Dirty() ? "Save asset recipes and pending scene edits" : app.Title()) : app.message,
+                      (app.extensions.Dirty() ? "Save the extension document and other pending edits" :
+                       app.Scene().recipes.Dirty() ? "Save asset recipes and pending scene edits" : app.Title()) : app.message,
                       app.message.empty() ? Muted : Gold, 13);
             }
         };

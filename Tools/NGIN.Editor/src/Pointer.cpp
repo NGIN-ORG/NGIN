@@ -13,7 +13,7 @@ namespace NGIN::Editor
 
         auto SameTarget(Control a, Control b) -> bool
         {
-            return a.action == b.action && a.id == b.id && a.enabled == b.enabled;
+            return a.action == b.action && a.id == b.id && a.enabled == b.enabled && a.extension == b.extension;
         }
 
         auto MeshArgument(UInt64 mesh) -> std::string
@@ -55,6 +55,10 @@ namespace NGIN::Editor
     void Controller::OpenContext(Control target, Vector2D point)
     {
         context = {};
+        const bool inScene = target.action == Action::None && viewport.Contains(point);
+        if (inScene && ui.RightClick(*this)) return;
+        std::string_view kind = "panel";
+        UInt64 object{}, mesh{};
         const auto add = [&](std::string id, std::string label = {}, std::string args = "{}", std::string keys = {}) {
             const auto& catalog = commands.List();
             const auto it = std::ranges::find(catalog, id, &Command::id);
@@ -65,6 +69,8 @@ namespace NGIN::Editor
         if (target.action == Action::Asset || target.action == Action::AssetUse)
         {
             if (!Scene().pack.Mesh({target.id})) return;
+            kind = "asset";
+            mesh = target.id;
             Invoke(Action::Asset, target.id);
             add("assets.open", "Inspect mesh", MeshArgument(target.id));
             if (Scene().meshUses.Contains(target.id))
@@ -73,12 +79,14 @@ namespace NGIN::Editor
                 add("scene.mesh", "Assign to selection",
                     std::format(R"({{"id":"{}","mesh":"{}"}})", Document().Selected(), target.id));
         }
-        else
+        else if (target.action != Action::Tab)
         {
-            const bool inScene = target.action == Action::None && viewport.Contains(point);
+            kind = inScene ? "viewport" : "object";
             const auto id = inScene ? Pick(point) : target.id;
             if (id && Document().Find(id))
             {
+                object = id;
+                mesh = Document().Find(id)->mesh.value;
                 if (!Selected(id)) Invoke(Action::Select, id);
                 add("view.frame");
                 if (selection.Size() == 1)
@@ -96,7 +104,14 @@ namespace NGIN::Editor
                 if (auto args = Placement(asset, point); !args.empty())
                     add("scene.create", "Place selected mesh", std::move(args));
         }
+        for (auto& action : ui.Actions(*this,"context",kind,object,mesh))
+            if (action.enabled)
+                add(std::move(action.command),std::move(action.label),std::move(action.arguments),std::move(action.keys));
         if (context.items.empty()) return;
+        context.generation = Generation();
+        context.revision = Document().Revision();
+        context.object = Document().Selected();
+        context.asset = asset;
         const auto w = std::min(228.f, width - 8);
         const auto h = std::min(float(context.items.size()) * 30 + 8, height - 8);
         context.bounds = {std::clamp(float(point.X()), 4.f, width - w - 4),
@@ -107,7 +122,9 @@ namespace NGIN::Editor
     auto Controller::ContextInput(const Platform::InputFrame& input) -> bool
     {
         if (context.host < 0) return false;
-        if (input.quit || !input.focused || inputHost != context.host || input.Pressed(Key::Escape) ||
+        if (context.generation != Generation() || context.revision != Document().Revision() ||
+            context.object != Document().Selected() || context.asset != asset ||
+            input.quit || !input.focused || inputHost != context.host || input.Pressed(Key::Escape) ||
             input.Pressed(Key::MouseRight) || input.Pressed(Key::MouseMiddle) || input.wheel)
         {
             context = {};
@@ -140,7 +157,8 @@ namespace NGIN::Editor
             if (input.Down(Key::MouseLeft) || input.Down(Key::MouseMiddle)) return false;
             m_targetControl = Hit(mouse);
             const auto action = m_targetControl.action;
-            if (action == Action::Select || action == Action::Fold || action == Action::Asset || action == Action::AssetUse)
+            if (action == Action::Select || action == Action::Fold || action == Action::Asset ||
+                action == Action::AssetUse || action == Action::Tab)
                 m_pointer = Pointer::Context;
             else if (viewport.Contains(mouse))
                 m_pointer = camera.orthographic ? Pointer::Pan : input.Down(Key::Shift) ? Pointer::Orbit : Pointer::Fly;
@@ -204,8 +222,9 @@ namespace NGIN::Editor
         const bool again = SameTarget(target, m_click) && Math::Distance(mouse, m_clickPoint) <= 5 &&
                            now - m_clickTime <= std::chrono::milliseconds(450);
         m_click = {};
+        const bool scene = target.action == Action::None && viewport.Contains(mouse) && !Playing();
         if (input.Down(Key::Control) || input.Down(Key::Shift) || !target.enabled ||
-            (target.action != Action::Tab && target.action != Action::Select && target.action != Action::Asset))
+            (!scene && target.action != Action::Tab && target.action != Action::Select && target.action != Action::Asset))
             return false;
         if (!again)
         {
@@ -214,6 +233,20 @@ namespace NGIN::Editor
             m_click = target;
             return false;
         }
+        const auto kind = scene ? "viewport" : target.action == Action::Select ? "object" :
+                          target.action == Action::Asset ? "asset" : "panel";
+        const auto object = scene ? Pick(mouse) : target.action == Action::Select ? target.id : 0;
+        const auto mesh = target.action == Action::Asset ? target.id :
+                          object && Document().Find(object) ? Document().Find(object)->mesh.value : 0;
+        for (const auto& action : ui.Actions(*this,"double",kind,object,mesh))
+            if (action.enabled)
+            {
+                if (target.action == Action::Asset) Invoke(Action::Asset,target.id);
+                else if (object && !Selected(object)) Invoke(Action::Select,object);
+                commands.RunNative(*this,action.command,action.arguments);
+                return true;
+            }
+        if (scene) return false;
         if (target.action == Action::Asset) commands.RunNative(*this, "assets.open", MeshArgument(target.id));
         else if (target.action == Action::Tab) Invoke(Action::Maximize, target.id);
         else if (!Playing())
@@ -231,7 +264,7 @@ namespace NGIN::Editor
                              !input.Presses().empty() || input.Down(Key::MouseLeft) || input.Down(Key::MouseRight) ||
                              input.Down(Key::MouseMiddle) || PointerCaptured() || Dragging() || palette.Active() ||
                              Prompt() || Document().Editing() || Naming() || Searching() != Panel::Count ||
-                             commands.Previewing() || context.host >= 0 || menu != Action::None;
+                             commands.Previewing() || context.host >= 0 || (menu != Action::None && !hit.extension);
         if (blocked || inputHost != host || !SameTarget(hit, m_hover) || input.deltaX || input.deltaY)
         {
             m_hover = blocked ? Control{} : hit;
@@ -239,9 +272,16 @@ namespace NGIN::Editor
             m_dwell = 0;
             return;
         }
-        if (hit.action == Action::None || !tip.label.empty()) return;
+        if ((hit.action == Action::None && !hit.extension) || !tip.label.empty()) return;
         m_dwell += dt;
         if (m_dwell < .45) return;
+        if (hit.extension)
+        {
+            if (hit.id >= ui.buttons.size()) return;
+            const auto& b = ui.buttons[hit.id];
+            tip = {b.label,b.keys,b.tip,hit.box};
+            return;
+        }
         const auto* command = commands.Binding(hit.action, hit.id);
         if (!command) { m_hover = {}; return; }
         tip = {command->label, command->shortcut, {}, hit.box};

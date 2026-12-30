@@ -257,10 +257,35 @@ namespace NGIN::Editor
     {
         if (m_map) (void)m_backend.DestroyTexture(m_map->image);
         for (auto& item : m_items) (void)m_backend.DestroyTexture(item.image);
+        for (auto& item : m_targets) (void)m_backend.DestroyTexture(item.image);
+    }
+
+    auto Previews::Upload(UInt32 width, UInt32 height, std::span<const unsigned char> rgba) -> UI::TextureHandle
+    {
+        if (!width || !height || width > 1024 || height > 1024 || rgba.size() != width*height*4) return {};
+        auto upload = [&](Target& t) -> UI::TextureHandle {
+            t.seen = m_frame;
+            if (!m_backend.UpdateTexture(t.image, {{0,0,width,height},width*4,std::as_bytes(rgba)})) return {};
+            return t.image;
+        };
+        for (auto& item : m_targets)
+            if (item.width == width && item.height == height && m_frame-item.seen >= 3)
+                return upload(item);
+        if (m_targets.Size() >= 32) return {};
+        auto image = m_backend.CreateTexture({{width,height}});
+        if (!image) return {};
+        m_targets.PushBack({width,height,m_frame,*image});
+        return upload(m_targets[m_targets.Size()-1]);
     }
 
     void Previews::End()
     {
+        for (auto i = m_targets.Size(); i > 0; --i)
+            if (m_frame - m_targets[i-1].seen > 3)
+            {
+                (void)m_backend.DestroyTexture(m_targets[i-1].image);
+                m_targets.Erase(i-1);
+            }
         for (auto i = m_items.Size(); i > 0; --i)
             if (m_frame - m_items[i-1].seen > 3)
             {

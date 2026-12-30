@@ -15,6 +15,8 @@ namespace NGIN::Editor
     namespace
     {
         constexpr float Guard = .05f;
+        constexpr int MaxViews = 256;
+        constexpr int MaxBytes = 512 * 1024;
         struct Size { float w, h; };
 
         auto Minimum(const DockNode& node) -> Size
@@ -55,11 +57,81 @@ namespace NGIN::Editor
     auto TitleOf(Panel panel) -> std::string_view
     {
         constexpr std::string_view names[]{"Scene", "Hierarchy", "Inspector", "Projects", "Assets", "Details", "Landscape", ""};
-        return names[int(panel)];
+        return int(panel) >= 0 && panel < Panel::Count ? names[int(panel)] : "";
+    }
+
+    auto Desktop::Identity(Panel panel) const -> const ViewIdentity*
+    {
+        if (panel <= Panel::Count || !Valid(panel)) return nullptr;
+        return &m_views[int(panel) - PanelCount - 1];
+    }
+
+    auto Desktop::Title(Panel panel) const -> std::string_view
+    {
+        if (const auto* view = Identity(panel)) return view->title;
+        return TitleOf(panel);
+    }
+
+    auto Desktop::Key(Panel panel) const -> std::string
+    {
+        if (const auto* view = Identity(panel))
+        {
+            auto key = view->type;
+            if (!view->instance.empty()) key += '#' + view->instance;
+            if (!view->document.empty()) key += '@' + view->document;
+            return key;
+        }
+        return Valid(panel) ? std::string(PanelNames[int(panel)]) : std::string{};
+    }
+
+    auto Desktop::Find(std::string_view key) const -> Panel
+    {
+        if (!key.empty())
+            for (int i = 0; i < Slots(); ++i)
+                if (Key(Panel(i)) == key) return Panel(i);
+        return Panel::Count;
+    }
+
+    void Desktop::DetachProviders()
+    {
+        for (auto& view : m_views) view.available = false;
+    }
+
+    void Desktop::Grow()
+    {
+        // At most one floating frame per tab. A full binary tree has L-1
+        // splitters for L leaves. Allocate before docking to keep split refs valid.
+        windows.resize(Slots());
+        nodes.resize(2 * (Slots() - 1) - 1);
+    }
+
+    auto Desktop::Register(ViewIdentity view) -> Panel
+    {
+        const auto valid = [](std::string_view s, UIntSize limit) {
+            return s.size() <= limit && std::ranges::none_of(s, [](unsigned char ch) { return ch < 32; });
+        };
+        if (view.type.empty() || !valid(view.type, 160) || view.type.find_first_of("#@") != std::string::npos ||
+            std::ranges::find(PanelNames, view.type) != std::end(PanelNames) || !valid(view.instance, 128) ||
+            view.instance.contains('@') || !valid(view.document, 384) || view.title.empty() || !valid(view.title, 160))
+            return Panel::Count;
+        for (int i = 0; i < int(m_views.size()); ++i)
+        {
+            auto& current = m_views[i];
+            if (view.type == current.type && view.instance == current.instance && view.document == current.document)
+            {
+                current = std::move(view);
+                return Panel(PanelCount + 1 + i);
+            }
+        }
+        if (m_views.size() >= MaxViews) return Panel::Count;
+        m_views.push_back(std::move(view));
+        Grow();
+        return Panel(Slots() - 1);
     }
 
     Desktop::Desktop()
     {
+        Grow();
         windows[0].bounds = {64, 72, 1408, 832};
         windows[0].root = Allocate(Panel::View);
         Dock(Panel::Tree, {0, GroupOf(Panel::View), Zone::Left});
@@ -75,7 +147,10 @@ namespace NGIN::Editor
     void Desktop::ArrangeFor(Arrangement task)
     {
         const auto bounds = windows[0].bounds;
+        auto views = std::move(m_views);
         *this = {};
+        m_views = std::move(views);
+        Grow();
         windows[0].bounds = bounds;
         if (task == Arrangement::Default) return;
 
@@ -101,7 +176,7 @@ namespace NGIN::Editor
 
     auto Desktop::Allocate(Panel panel) -> int
     {
-        for (int i = 0; i < NodeCount; ++i)
+        for (int i = 0; i < int(nodes.size()); ++i)
         {
             if (!nodes[i].Empty()) continue;
             nodes[i].active = panel;
@@ -113,7 +188,7 @@ namespace NGIN::Editor
 
     auto Desktop::GroupOf(Panel panel) const -> int
     {
-        for (int i = 0; i < NodeCount; ++i)
+        for (int i = 0; i < int(nodes.size()); ++i)
             for (auto p : nodes[i].tabs)
                 if (p == panel) return i;
         return -1;
@@ -129,7 +204,7 @@ namespace NGIN::Editor
     auto Desktop::HostOf(Panel panel) const -> int
     {
         const auto group = GroupOf(panel);
-        for (int i = 0; i < WindowCount; ++i)
+        for (int i = 0; i < int(windows.size()); ++i)
             if (Contains(windows[i].root, group)) return i;
         return -1;
     }
@@ -171,7 +246,7 @@ namespace NGIN::Editor
         if (window.maximized == i) window.maximized = -1;
         if (window.root == i) { window.root = -1; return; }
         // Keep sibling indices stable, including the target of an in-progress drop.
-        for (int j = 0; j < NodeCount; ++j)
+        for (int j = 0; j < int(nodes.size()); ++j)
         {
             auto& parent = nodes[j];
             if (parent.first != i && parent.second != i) continue;
@@ -190,7 +265,7 @@ namespace NGIN::Editor
     void Desktop::Dock(Panel panel, Drop destination)
     {
         const auto [host, index, zone, before, preview] = destination;
-        if (panel >= Panel::Count || host < 0 || host >= WindowCount || zone == Zone::Outside) return;
+        if (!Valid(panel) || host < 0 || host >= int(windows.size()) || zone == Zone::Outside) return;
         auto& window = windows[host];
         if (index < 0)
         {
@@ -251,9 +326,9 @@ namespace NGIN::Editor
 
     void Desktop::Float(Panel panel, Platform::WindowBounds placement)
     {
-        if (panel >= Panel::Count) return;
+        if (!Valid(panel)) return;
         Hide(panel);
-        for (int i = 1; i < WindowCount; ++i)
+        for (int i = 1; i < int(windows.size()); ++i)
             if (windows[i].root < 0)
             {
                 windows[i] = {Allocate(panel), -1, placement};
@@ -263,8 +338,8 @@ namespace NGIN::Editor
 
     void Desktop::ReturnWindow(int host)
     {
-        if (host <= 0 || host >= WindowCount) return;
-        for (int i = 0; i < PanelCount; ++i)
+        if (host <= 0 || host >= int(windows.size())) return;
+        for (int i = 0; i < Slots(); ++i)
         {
             auto panel = Panel(i);
             if (HostOf(panel) != host) continue;
@@ -277,7 +352,7 @@ namespace NGIN::Editor
     {
         const auto& window = windows[host];
         const auto root = window.maximized >= 0 ? window.maximized : window.root;
-        std::array<Size, NodeCount> sizes{};
+        std::vector<Size> sizes(nodes.size());
         const auto measure = [&](auto& self, int i) -> Size {
             const auto& n = nodes[i];
             if (n.Group()) return sizes[i] = Minimum(n);
@@ -289,6 +364,8 @@ namespace NGIN::Editor
         if (!host) minimum = {std::max(815.f, minimum.w), std::max(460.f, minimum.h + Toolbar + Footer)};
         const auto& bounds = window.bounds;
         Layout result;
+        result.areas.resize(nodes.size());
+        result.bars.resize(nodes.size());
         result.scale = std::min({bounds.scale, float(bounds.width) / minimum.w, float(bounds.height) / minimum.h});
         if (!(result.scale > 0)) { result.scale = 1; return result; }
         result.width = float(bounds.width) / result.scale;
@@ -344,7 +421,7 @@ namespace NGIN::Editor
         const auto layout = Arrange(host);
         if (!layout.canvas.Contains(x, y)) return {};
         if (windows[host].root < 0) return {host, -1, Zone::Tab, Panel::Count, layout.canvas};
-        for (int i = 0; i < NodeCount; ++i)
+        for (int i = 0; i < int(nodes.size()); ++i)
         {
             const auto& n = nodes[i];
             auto r = layout.areas[i];
@@ -370,7 +447,15 @@ namespace NGIN::Editor
     {
         std::ostringstream stream;
         stream.imbue(std::locale::classic());
-        stream << "NGIN-DESKTOP 2\n" << std::setprecision(std::numeric_limits<float>::max_digits10);
+        // File-local table. A provider can be installed in a different order
+        // or missing altogether without silently redirecting a tab.
+        stream << "NGIN-DESKTOP 3\n" << Slots() - 1 << '\n'
+               << std::setprecision(std::numeric_limits<float>::max_digits10);
+        for (auto name : PanelNames) stream << std::quoted(name) << " \"\" \"\" \"\"\n";
+        for (const auto& v : m_views)
+            stream << std::quoted(v.type) << ' ' << std::quoted(v.instance) << ' ' << std::quoted(v.document)
+                   << ' ' << std::quoted(v.title) << '\n';
+        const auto reference = [](Panel panel) { return panel == Panel::Count ? -1 : int(panel) - int(panel > Panel::Count); };
         for (const auto& w : windows)
         {
             const auto& b = w.bounds;
@@ -380,8 +465,8 @@ namespace NGIN::Editor
         for (const auto& n : nodes)
         {
             stream << n.first << ' ' << n.second << ' ' << n.vertical << ' ' << n.ratio
-                   << ' ' << int(n.active) << ' ' << n.tabs.Size();
-            for (auto tab : n.tabs) stream << ' ' << int(tab);
+                   << ' ' << reference(n.active) << ' ' << n.tabs.Size();
+            for (auto tab : n.tabs) stream << ' ' << reference(tab);
             stream << '\n';
         }
         return stream.str();
@@ -399,54 +484,88 @@ namespace NGIN::Editor
     {
         std::ifstream file(path, std::ios::binary);
         if (!file) return false;
-        std::array<char, 8193> data{};
+        std::vector<char> data(MaxBytes + 1);
         file.read(data.data(), data.size());
         return !file.bad() && Restore({data.data(), UIntSize(file.gcount())});
     }
 
     auto Desktop::Restore(std::string_view data) -> bool
     {
-        if (data.size() > 8192) return false;
+        if (data.size() > MaxBytes) return false;
         std::istringstream input{std::string(data)};
         input.imbue(std::locale::classic());
         std::string signature;
         int version;
-        if (!(input >> signature >> version) || signature != "NGIN-DESKTOP" || (version != 1 && version != 2)) return false;
-        const int panelSlots = version == 1 ? 6 : PanelCount;
+        if (!(input >> signature >> version) || signature != "NGIN-DESKTOP" || version < 1 || version > 3) return false;
+        int panelSlots = version == 1 ? 6 : 7;
         Desktop next;
-        next.nodes = {};
+        std::vector<Panel> references;
+        if (version == 3 && (!(input >> panelSlots) || panelSlots < PanelCount || panelSlots > PanelCount + MaxViews))
+            return false;
+        for (int i = 0; i < panelSlots; ++i)
+        {
+            auto panel = Panel(i);
+            if (version == 3)
+            {
+                ViewIdentity v;
+                if (!(input >> std::quoted(v.type) >> std::quoted(v.instance) >> std::quoted(v.document) >>
+                      std::quoted(v.title))) return false;
+                panel = next.Find(v.type);
+                if (panel < Panel::Count)
+                {
+                    if (!v.instance.empty() || !v.document.empty() || !v.title.empty()) return false;
+                }
+                else
+                {
+                    v.available = false;
+                    for (const auto& installed : m_views)
+                        if (installed.type == v.type && installed.available)
+                        {
+                            v.available = true;
+                            v.title = installed.title;
+                            break;
+                        }
+                    panel = next.Register(std::move(v));
+                }
+                if (!next.Valid(panel) || std::ranges::find(references, panel) != references.end()) return false;
+            }
+            references.push_back(panel);
+        }
+        if (version == 3 && next.Slots() != panelSlots + 1) return false;
+        next.nodes.assign(next.nodes.size(), DockNode{});
+        const int nodeSlots = 2 * panelSlots - 1;
         for (int i = 0; i <= panelSlots; ++i)
         {
             auto& w = next.windows[i];
             auto& b = w.bounds;
             if (!(input >> w.root >> w.maximized >> b.x >> b.y >> b.width >> b.height >> b.maximized)) return false;
-            if (w.root < -1 || w.root >= NodeCount || w.maximized < -1 || w.maximized >= NodeCount ||
+            if (w.root < -1 || w.root >= nodeSlots || w.maximized < -1 || w.maximized >= nodeSlots ||
                 b.width > 32768 || b.height > 32768 || ((w.root >= 0 || &w == &next.windows[0]) &&
                 (!b.width || !b.height))) return false;
         }
-        std::array<bool, PanelCount> panels{};
+        std::vector<bool> panels(panelSlots);
         for (int i = 0; i < 2 * panelSlots - 1; ++i)
         {
             auto& n = next.nodes[i];
             int active, count;
             if (!(input >> n.first >> n.second >> n.vertical >> n.ratio >> active >> count)) return false;
-            if (n.first < -1 || n.second < -1 || n.first >= NodeCount || n.second >= NodeCount ||
+            if (n.first < -1 || n.second < -1 || n.first >= nodeSlots || n.second >= nodeSlots ||
                 ((n.first < 0) != (n.second < 0)) || !std::isfinite(n.ratio) || n.ratio < Guard ||
-                n.ratio > 1 - Guard || count < 0 || count > PanelCount || (count && !n.Group())) return false;
-            if (!count && active == panelSlots) active = PanelCount;
-            n.active = Panel(active);
+                n.ratio > 1 - Guard || count < 0 || count > panelSlots || (count && !n.Group())) return false;
+            if (count && (active < 0 || active >= panelSlots)) return false;
+            if (!count && active != (version == 3 ? -1 : panelSlots)) return false;
+            n.active = count ? references[active] : Panel::Count;
             for (int j = 0; j < count; ++j)
             {
                 int tab;
                 if (!(input >> tab) || tab < 0 || tab >= panelSlots || panels[tab]) return false;
                 panels[tab] = true;
-                n.tabs.PushBack(Panel(tab));
+                n.tabs.PushBack(references[tab]);
             }
             if (count && std::ranges::find(n.tabs, n.active) == n.tabs.end()) return false;
-            if (!count && active != PanelCount) return false;
         }
         if (!(input >> std::ws).eof()) return false;
-        std::array<bool, NodeCount> visited{};
+        std::vector<bool> visited(nodeSlots);
         const auto visit = [&](auto& self, int i) -> bool {
             if (visited[i] || next.nodes[i].Empty()) return false;
             visited[i] = true;
@@ -459,8 +578,10 @@ namespace NGIN::Editor
             if (w.maximized >= 0 && (!next.Contains(w.root, w.maximized) ||
                                      !next.nodes[w.maximized].Group())) return false;
         }
-        for (int i = 0; i < NodeCount; ++i)
+        for (int i = 0; i < nodeSlots; ++i)
             if (!visited[i] && !next.nodes[i].Empty()) return false;
+        for (const auto& installed : m_views)
+            if (installed.available && next.Register(installed) == Panel::Count) return false;
         *this = std::move(next);
         return true;
     }

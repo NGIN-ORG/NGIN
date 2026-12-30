@@ -12,6 +12,7 @@ add_subdirectory("${packages}/NGIN.Log" Log)
 
 add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Layout.cpp src/Landscape.cpp src/Interaction.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp src/ProjectJobs.cpp)
 target_sources(EditorModel PRIVATE src/AssetRecipes.cpp src/AssetCommands.cpp src/AssetInspector.cpp)
+target_sources(EditorModel PRIVATE src/ExtensionHost.cpp src/ExtensionUI.cpp src/ExtensionDocument.cpp)
 target_sources(EditorModel PRIVATE src/Commands.cpp src/HostCommands.cpp src/Palette.cpp src/Pointer.cpp src/SceneCommands.cpp src/BoundsExtension.cpp)
 target_sources(EditorModel PRIVATE src/WorldCommands.cpp src/WorldTools.cpp)
 target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGIN::Platform::Input NGIN::Base::Serialization NGIN::Graphics NGIN::Log

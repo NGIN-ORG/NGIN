@@ -22,8 +22,10 @@
       <Package Name="NGIN.Reflection" Version="0.1" Public="true" />
     </Uses>
   </Library>
+  <Library Name="SDK" />
   <Adapters>
     <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="SDK" Name="NGIN::Editor::SDK" />
       <cmake:Target Export="Editor" Name="NGIN::Editor" />
       <cmake:Target Export="Inspector" Name="NGIN::Editor::Inspector" />
     </cmake:AddSubdirectory>

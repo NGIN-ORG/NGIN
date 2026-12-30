@@ -402,6 +402,7 @@ namespace NGIN::Editor
         lighting = {};
         tintOwner = 0;
         asset = 0;
+        m_chooseAsset = false;
         studio = {};
         selection.Clear();
         if (Document().Selected()) selection.PushBack(Document().Selected());
@@ -526,12 +527,22 @@ namespace NGIN::Editor
             if (action != Action::Discard && action != Action::SaveFirst) return;
             if (action == Action::SaveFirst)
             {
+                if (extensions.Dirty())
+                {
+                    try { extensions.Save(); }
+                    catch (const std::exception& e) { m_commandFailed = true; message = e.what(); return; }
+                }
                 if (m_scene->recipes.Dirty())
                 {
                     try { m_scene->recipes.Save(); }
                     catch (const std::exception& e) { m_commandFailed = true; message = e.what(); return; }
                 }
                 if (doc.Dirty() && !Apply(doc.Save())) return;
+            }
+            else if (extensions.Dirty())
+            {
+                try { extensions.Discard(); }
+                catch (const std::exception& e) { m_commandFailed = true; message = e.what(); return; }
             }
             action = m_pending;
             id = m_target;
@@ -704,10 +715,10 @@ namespace NGIN::Editor
                 break;
             case Action::Reset: Apply(doc.SetLocal({})); break;
             case Action::Field: StartDrag(Axis::None, int(id)); break;
-            case Action::WorldTool: PlanCommand(WorldTools::Button(id)); break;
+            case Action::WorldTool: if (landscapeTools) PlanCommand(WorldTools::Button(id)); break;
             case Action::TerrainMode: case Action::MapOrigin: case Action::MapCamera: case Action::Strength: case Action::Angle:
             case Action::Brush: case Action::Radius: case Action::Wind: case Action::AddKey:
-            case Action::RemoveKey: case Action::Route: LandscapeCommand(action, id); break;
+            case Action::RemoveKey: case Action::Route: if (landscapeTools) LandscapeCommand(action, id); break;
             default: EditCommand(action, id); break;
             }
         }
@@ -941,7 +952,7 @@ namespace NGIN::Editor
         const auto down = [&](Key k) { return input.Down(k); };
         commands.Expire(*this);
         const bool changedWindow = inputHost != host;
-        if (changedWindow && Document().Editing() && !commands.Previewing()) Abort();
+        if (changedWindow && Document().Editing() && !commands.Previewing() && commands.LocalCancel().empty()) Abort();
         mouse = Vector2D{input.mouseX / scale, input.mouseY / scale};
         Hover(input, dt);
         inputHost = host;
@@ -949,6 +960,7 @@ namespace NGIN::Editor
         speedHint = std::max(0., speedHint - dt);
         if (changedWindow || !input.focused || input.quit || input.captureLost)
         {
+            ui.Cancel(*this);
             m_pointer = Pointer::Idle;
             speedHint = 0;
             context = {};
@@ -965,6 +977,22 @@ namespace NGIN::Editor
             if (input.quit || pressed(Key::Escape)) commands.Disconnect(*this, {});
             else if (input.focused && pressed(Key::Enter)) commands.AcceptPreview(*this);
             if (!input.quit) return;
+        }
+        if (!commands.LocalCancel().empty())
+        {
+            // Local previews belong to the active extension. Never send their
+            // draft through the scene inspector's numeric keyboard editor.
+            if (input.quit || pressed(Key::Escape) || pressed(Key::Enter))
+            {
+                ui.Cancel(*this);
+                const std::string action(input.quit || pressed(Key::Escape) ? commands.LocalCancel() : commands.LocalCommit());
+                if (!commands.RunNative(*this,action) || !input.quit) return;
+            }
+            else
+            {
+                ui.Input(*this,input);
+                return;
+            }
         }
         if (ContextInput(input)) return;
         if (!PointerCaptured() && palette.Update(*this, input)) return;
@@ -1013,6 +1041,7 @@ namespace NGIN::Editor
             }
             if (!Finish()) return;
         }
+        if (ui.Input(*this,input)) return;
         if (Navigate(input, dt)) return;
         if (pressed(Key::F8)) { Invoke(Action::Preview); return; }
         if (down(Key::Control) && down(Key::Shift) && pressed(Key::F5)) { Invoke(Action::ReloadShaders); return; }

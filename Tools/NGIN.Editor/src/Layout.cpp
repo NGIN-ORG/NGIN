@@ -64,17 +64,26 @@ namespace NGIN::Editor
 
     void Controller::Reflow()
     {
+        if (!landscapeTools)
+        {
+            desktop.Hide(Panel::Landscape);
+            if (m_drag.action == Action::Surface || m_drag.action == Action::Timeline) m_drag = {};
+            if (land.plan.draft || land.running || land.paintScene) land = {};
+        }
+        if (UIntSize(host) >= desktop.windows.size()) host = 0;
+        ui.buttons.clear();
+        ui.toolbarEnd = 348;
         layout = desktop.Arrange(host);
         scale = layout.scale;
         width = layout.width;
         height = layout.height;
         controls.Clear();
-        for (auto& panel : panels) panel = {};
+        panels.assign(desktop.Slots(), Rect{});
         viewport = {};
         const auto add = [&](Action action, float x, float y, float w, float h, bool enabled = true, UInt64 id = 0) {
             controls.PushBack({action, id, {x, y, w, h}, enabled});
         };
-        for (int i = 0; i < NodeCount; ++i)
+        for (int i = 0; i < int(desktop.nodes.size()); ++i)
         {
             const auto r = layout.areas[i];
             if (r.w <= 0) continue;
@@ -116,6 +125,7 @@ namespace NGIN::Editor
         {
             add(Action::EditMenu, 98, 7, 45, 34);
             add(Action::WindowMenu, 144, 7, 76, 34);
+            ui.ToolbarControls(*this);
             const auto assetPage = studio.mesh && Showing(Panel::Inspector);
             add(assetPage ? Action::SaveAssets : Action::Save, 234, 8, 34, 32, edit);
             add(assetPage ? Action::UndoAsset : Action::Undo, 272, 8, 31, 32, edit &&
@@ -143,7 +153,7 @@ namespace NGIN::Editor
             add(Action::Frame, v.x + v.w - 42, v.y + 4, 34, 30);
         }
         ListControls();
-        LandscapeControls();
+        if (landscapeTools) LandscapeControls();
         if (const auto p = Area(Panel::Details); p.w && p.h >= 80)
         {
             const auto* obj = doc.Find(doc.Selected());
@@ -470,6 +480,7 @@ namespace NGIN::Editor
     void Controller::MenuControls()
     {
         float y = 46;
+        const auto start = controls.Size();
         const auto append = [&](Action action, UInt64 id = 0) {
             const auto* command = commands.Binding(action, id);
             if (!command) return;
@@ -477,20 +488,21 @@ namespace NGIN::Editor
             controls.PushBack({action, id, {menu == Action::WindowMenu ? 144. : 94., y, MenuWidth, 31}, enabled, true});
             y += 31;
         };
-        if (menu == Action::WindowMenu)
+        if (ui.path.empty() && menu == Action::WindowMenu)
         {
-            for (int i = 0; i < PanelCount; ++i) append(Action::Show, i);
+            for (int i = 0; i < PanelCount; ++i)
+                if (Panel(i) != Panel::Landscape || landscapeTools) append(Action::Show, i);
             append(Action::PostInspector);
             append(Action::LightInspector);
             y += 6;
-            append(Action::Arrange, UInt64(Arrangement::Terrain));
+            if (landscapeTools) append(Action::Arrange, UInt64(Arrangement::Terrain));
             append(Action::Arrange, UInt64(Arrangement::Rendering));
             append(Action::ResetLayout);
             y += 6;
             append(Action::SaveLayout);
             append(Action::RecallLayout);
         }
-        else
+        else if (ui.path.empty())
         {
             append(Action::Create);
             append(Action::Rename);
@@ -506,6 +518,18 @@ namespace NGIN::Editor
             append(Action::Reload);
             append(Action::ReloadAssets);
             append(Action::Reimport);
+        }
+        ui.MenuControls(*this, y);
+        if (controls.Size() > start)
+        {
+            const auto& last = controls[controls.Size() - 1].box;
+            const double factor = std::min(1., (height-56.) / (last.y+last.height-46.));
+            for (auto j = start; j < controls.Size(); ++j)
+            {
+                auto& box = controls[j].box;
+                box.y = 46 + factor * (box.y - 46);
+                box.height *= factor;
+            }
         }
     }
 }

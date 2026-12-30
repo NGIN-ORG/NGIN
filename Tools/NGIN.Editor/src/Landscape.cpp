@@ -26,7 +26,7 @@ namespace NGIN::Editor
 
     auto Controller::PaintInScene() const -> bool
     {
-        if (!landscapeSupported || !land.paintScene || Playing() || camera.orthographic || InspectMesh()) return false;
+        if (!landscapeTools || !landscapeSupported || !land.paintScene || Playing() || camera.orthographic || InspectMesh()) return false;
         return Showing(Panel::Landscape);
     }
 

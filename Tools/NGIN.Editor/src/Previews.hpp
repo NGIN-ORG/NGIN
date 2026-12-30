@@ -21,6 +21,7 @@ namespace NGIN::Editor
         auto Get(const Assets::PackView&, UInt64 id, bool flat, bool sphere = false,
                  std::array<F32,2> uv = {1,1}) -> UI::TextureHandle;
         auto Relief(const Controller& app) -> UI::TextureHandle;
+        auto Upload(UInt32 width, UInt32 height, std::span<const unsigned char> rgba) -> UI::TextureHandle;
 
     private:
         struct Entry
@@ -34,6 +35,13 @@ namespace NGIN::Editor
         struct Map;
         std::unique_ptr<Map> m_map;
         Containers::Vector<Entry> m_items;
+        struct Target
+        {
+            UInt32 width, height;
+            UInt64 seen;
+            UI::TextureHandle image;
+        };
+        Containers::Vector<Target> m_targets;
         UInt64 m_frame{};
     };
 }

@@ -125,6 +125,8 @@ namespace NGIN::Editor
         RegisterHostCommands(*this);
         RegisterSceneCommands(*this);
         RegisterAssetCommands(*this);
+        Lifecycle("scene.edit.preview", "scene.edit.commit", "scene.edit.cancel");
+        Lifecycle("scene.landscape.preview", "scene.landscape.commit", "scene.landscape.cancel");
         RegisterBoundsExtension(*this);
         Add({.id="inspector.lights", .label="Lights",
              .description="Edit local lights, circuits and door switches", .access=Access::Edit,
@@ -166,7 +168,7 @@ namespace NGIN::Editor
         Add({.id="scene.edit.diff", .label="Inspect pending changes",
              .description="Before and after values for the active remote preview",
              .run=[this](Controller& app, const Arguments&) {
-                 return Previewing() && !app.Document().Landscaping() ? m_diff : std::string(R"({"changes":[]})");
+                 return Previewing() && m_cancel == "scene.edit.cancel" ? m_diff : std::string(R"({"changes":[]})");
              }});
         Add({.id="scene.landscape.diff", .label="Inspect proposed landscape changes",
              .description="Affected layers and before/after values of the pending landscape preview.",
@@ -177,7 +179,8 @@ namespace NGIN::Editor
         Add({.id="editor.state", .label="Inspect editor state", .description="Active scene, selection, history and play status",
              .run=[this](Controller& app, const Arguments&) { return State(app); }});
         Add({.id="editor.commands", .label="List editor commands", .description="Discover granted commands and their argument schemas",
-             .run=[this](Controller& app, const Arguments&) { return Catalog(app, Access::All); }});
+             .parameters={{"offset",Kind::Integer,"Catalog page start"},{"generation",Kind::Id,"Catalog generation for continuation"}},
+             .run=[this](Controller& app, const Arguments& args) { return Catalog(app, Access::All, args); }});
         Add({.id="editor.history", .label="Inspect command history", .description="Recent operation outcomes without payloads or file paths",
              .run=[this](Controller&, const Arguments&) {
                  std::string entries;
@@ -206,6 +209,7 @@ namespace NGIN::Editor
         for (const auto& p : command.parameters)
             if (p.name.empty() || p.name == "requestId" || p.name == "document" || p.name == "revision" ||
                 std::ranges::count(command.parameters, p.name, &Parameter::name) != 1) return false;
+        ++m_catalogGeneration;
         m_commands.push_back(std::move(command));
         return true;
     }
@@ -215,8 +219,47 @@ namespace NGIN::Editor
         const auto it = std::ranges::find(m_commands, id, &Command::id);
         if (m_executing || it == m_commands.end() || it->action != Action::None ||
             id.starts_with("editor.")) return false;
+        if (!it->owner.empty()) return false;
+        ++m_catalogGeneration;
         m_commands.erase(it);
         return true;
+    }
+
+    void CommandRegistry::Retire(std::string_view owner)
+    {
+        if (owner.empty() || m_executing) return;
+        if (std::erase_if(m_commands,[&](const Command& c) { return c.owner == owner; }))
+        {
+            ++m_catalogGeneration;
+            m_recent.clear();
+        }
+    }
+
+    void CommandRegistry::Lifecycle(std::string_view preview, std::string_view commit, std::string_view cancel)
+    {
+        if (!Find(preview) || !Find(commit) || !Find(cancel)) throw std::logic_error("Incomplete preview family");
+        for (auto& command : m_commands)
+        {
+            if (command.id == preview)
+            {
+                command.previewCommit = commit;
+                command.previewCancel = cancel;
+            }
+            if (command.id == commit || command.id == cancel) command.previewEnd = true;
+        }
+    }
+
+    auto CommandRegistry::Read(Controller& app, std::string_view id, std::string_view arguments) -> std::string
+    {
+        const auto* command = Find(id);
+        if (!command || command->access != Access::Read || m_executing || arguments.size() > 65536)
+            throw std::runtime_error("Expected a query");
+        if (auto reason = Blocked(app,*command); !reason.empty()) throw std::runtime_error(reason);
+        const auto parsed = Json::Parse(arguments);
+        if (!parsed || !parsed->Root().TryObject()) throw std::runtime_error("Expected a JSON object");
+        auto args = *parsed->Root().TryObject();
+        Validate(*command,args);
+        return command->run(app,args);
     }
 
     void CommandRegistry::Synchronize(const Controller& app)
@@ -247,11 +290,10 @@ namespace NGIN::Editor
                 command.action != Action::MapCamera && command.action != Action::TerrainMode)
                 return "Apply or cancel the landscape proposal first";
             if (app.Prompt() != dialog) return dialog ? "No dialog" : "Resolve the current dialog first";
-            const bool landscape = command.id == "scene.landscape.commit" || command.id == "scene.landscape.cancel";
-            const bool finish = landscape || command.id == "scene.edit.commit" || command.id == "scene.edit.cancel";
-            if (finish && (!Previewing() || app.Document().Landscaping() != landscape))
+            if (command.previewEnd && (command.id != m_commit && command.id != m_cancel))
                 return "No matching pending preview";
-            if (!finish && (app.Document().Editing() || app.Dragging() || app.Naming() || app.Searching() != Panel::Count))
+            if (!command.previewEnd && (app.Document().Editing() || app.extensions.Previewing() ||
+                app.Dragging() || app.Naming() || app.Searching() != Panel::Count))
                 return "Finish the current edit first";
             if (app.Playing() && !command.id.starts_with("play.") && !command.id.starts_with("view.") &&
                 command.action != Action::Palette && command.action != Action::Close)
@@ -267,19 +309,30 @@ namespace NGIN::Editor
         return {};
     }
 
-    auto CommandRegistry::Catalog(const Controller& app, Access grants) const -> std::string
+    auto CommandRegistry::Catalog(const Controller& app, Access grants, Arguments args) const -> std::string
     {
-        std::string out;
-        for (const auto& c : m_commands)
+        const auto start = args.Find("offset");
+        const auto offset = start ? start->TryUInt64().value_or(m_commands.size()+1) : 0;
+        if (offset > m_commands.size() || (offset && !args.Find("generation")) ||
+            (args.Find("generation") && ReadId(String(args,"generation")) != m_catalogGeneration))
+            throw std::runtime_error("Stale catalog page. Restart discovery");
+        std::string out, next;
+        for (auto index = offset; index < m_commands.size(); ++index)
         {
-            if (!Allowed(grants, c.access)) continue;
+            const auto& c = m_commands[index];
+            if (!c.remote || !Allowed(grants,c.access)) continue;
+            if (out.size() > 256 * 1024)
+            {
+                next = ",\"nextOffset\":" + std::to_string(index);
+                break;
+            }
             if (!out.empty()) out += ',';
             const auto reason = Blocked(app, c);
-            out += std::format(R"({{"id":{},"version":1,"label":{},"description":{},"access":"{}","available":{},"reason":{},"inputSchema":{}}})",
+            out += std::format(R"({{"id":{},"version":1,"label":{},"description":{},"access":"{}","available":{},"reason":{},"inputSchema":{},"previewCancel":{}}})",
                                Quote(c.id), Quote(c.label), Quote(c.description.empty() ? c.label : c.description),
-                               Name(c.access), reason.empty(), Quote(reason), Schema(c));
+                               Name(c.access), reason.empty(), Quote(reason), Schema(c), Quote(c.previewCancel));
         }
-        return "{\"commands\":[" + out + "]}";
+        return "{\"commands\":[" + out + "],\"generation\":\"" + std::to_string(m_catalogGeneration) + "\"" + next + "}";
     }
 
     auto CommandRegistry::State(const Controller& app) const -> std::string
@@ -328,6 +381,18 @@ namespace NGIN::Editor
             Validate(*command, args);
             m_executing = true;
             const auto result = command->run(app, args);
+            if (!command->previewCancel.empty())
+            {
+                m_cancel = command->previewCancel;
+                m_commit = command->previewCommit;
+            }
+            else if (command->previewEnd)
+            {
+                m_cancel.clear();
+                m_commit.clear();
+                m_diff.clear();
+                m_owner.clear();
+            }
             if (command->access == Access::Read) app.message = result.substr(0, 160);
             m_executing = false;
             Synchronize(app);
@@ -399,10 +464,12 @@ namespace NGIN::Editor
     void CommandRegistry::Disconnect(Controller& app, std::string_view client)
     {
         if (m_owner.empty() || (!client.empty() && m_owner != client)) return;
-        const auto landscape = app.Document().Landscaping();
-        app.Abort();
+        if (app.extensions.Previewing()) app.extensions.Cancel();
+        else app.Abort();
         ++m_revision;
-        Record(landscape ? "scene.landscape.cancel" : "scene.edit.cancel", m_owner, true);
+        Record(m_cancel, m_owner, true);
+        m_cancel.clear();
+        m_commit.clear();
         m_owner.clear();
         m_diff.clear();
         app.message = "Remote preview cancelled";
@@ -411,12 +478,18 @@ namespace NGIN::Editor
     void CommandRegistry::AcceptPreview(Controller& app)
     {
         if (!Previewing()) return;
-        const auto landscape = app.Document().Landscaping();
-        if (!app.Apply(app.m_scene->session.Commit())) return;
+        if (app.extensions.Previewing())
+        {
+            try { app.extensions.Commit(); }
+            catch (const std::exception& e) { app.message = e.what(); return; }
+        }
+        else if (!app.Apply(app.m_scene->session.Commit())) return;
         app.Reflow();
         Synchronize(app);
         ++m_revision;
-        Record(landscape ? "scene.landscape.commit" : "scene.edit.commit", "native", true);
+        Record(m_commit, "native", true);
+        m_cancel.clear();
+        m_commit.clear();
         m_owner.clear();
         m_diff.clear();
     }
@@ -454,7 +527,7 @@ namespace NGIN::Editor
             name = String(root, "command");
             const auto* command = Find(name);
             if (!command) return fail("unknown", "Unknown editor command");
-            if (!Allowed(grants, command->access)) return fail("denied", "Command requires a separate host grant");
+            if (!command->remote || !Allowed(grants, command->access)) return fail("denied", "Command requires a separate host grant");
             const auto args = root.Find("arguments");
             if (!args || !args->TryObject()) return fail("invalid", "Expected arguments object");
             const bool write = command->access != Access::Read;
@@ -467,6 +540,8 @@ namespace NGIN::Editor
                         return entry.request == request ? entry.response : fail("conflict", "Request ID already used");
                 if (String(root, "document") != m_document || String(root, "revision") != std::to_string(m_revision))
                     return fail("conflict", "State changed. Inspect the document again.");
+                if ((app.extensions.Previewing() || app.Document().Editing()) && !Previewing())
+                    return fail("unavailable", "Finish the local preview first");
                 if (Previewing() && client != m_owner) return fail("busy", "Another client owns the preview");
                 if (app.palette.Active()) return fail("busy", "The command palette is open");
                 if (app.PointerCaptured() || app.context.host >= 0)
@@ -475,24 +550,29 @@ namespace NGIN::Editor
             if (auto reason = Blocked(app, *command); !reason.empty()) return fail("unavailable", reason);
             Validate(*command, *args->TryObject());
             m_executing = true;
-            const auto result = name == "editor.commands" ? Catalog(app, grants) :
+            const auto result = name == "editor.commands" ? Catalog(app, grants, *args->TryObject()) :
                                 command->run(app, *args->TryObject());
             m_executing = false;
             if (write)
             {
-                if (name == "scene.edit.preview" || name == "scene.landscape.preview")
+                if (!command->previewCancel.empty())
                 {
+                    m_cancel = command->previewCancel;
+                    m_commit = command->previewCommit;
                     m_owner = client;
                     m_diff = result;
                     m_deadline = Clock::now() + std::chrono::seconds(60);
                     app.message = "Remote preview    /    Enter to keep    Esc to cancel";
                 }
-                else if (!app.Document().Editing()) { m_owner.clear(); m_diff.clear(); }
+                else if (command->previewEnd) { m_owner.clear(); m_diff.clear(); m_cancel.clear(); m_commit.clear(); }
                 Synchronize(app);
                 ++m_revision;
                 Record(name, client, true);
             }
             auto reply = envelope(true) + "\"result\":" + result + "}";
+            // An extension may return formatted JSON. Keep one physical line per reply.
+            std::ranges::replace(reply, '\n', ' ');
+            std::ranges::replace(reply, '\r', ' ');
             if (reply.size() >= 1024 * 1024)
                 reply = fail("limit", "Response exceeds 1 MiB. Use a smaller page.");
             if (write)

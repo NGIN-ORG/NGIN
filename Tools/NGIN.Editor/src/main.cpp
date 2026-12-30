@@ -26,7 +26,10 @@ namespace
 
     struct Tools
     {
-        fs::path cli, root;
+        fs::path cli, root, document;
+        std::string type, openView;
+        bool expose{}, noLandscape{};
+        std::vector<ExtensionSource> extensions;
         std::string plan;
         std::optional<Math::Vector2D> point;
     };
@@ -69,6 +72,11 @@ namespace
                     options.shaderPath.stem().extension() != ".ps")
                     throw std::runtime_error("--shader-path requires an absolute path to a trusted .ps.hlsl source");
             }
+            else if (arg == "--extension") tools.extensions.push_back({next(),next()});
+            else if (arg == "--expose-extensions") tools.expose = true;
+            else if (arg == "--no-landscape") tools.noLandscape = true;
+            else if (arg == "--document") { tools.type = next(); tools.document = next(); }
+            else if (arg == "--open-view") tools.openView = next();
             else if (arg == "--preview-library")
             {
                 if (!options.previewLibrary.empty()) throw std::runtime_error("Specify only one preview library");
@@ -249,6 +257,16 @@ try
     bool inspect{}, terrain{};
     Tools tools;
     NGIN::Editor::Controller app(Sources(argc, argv, options, inspect, terrain, tools));
+    app.landscapeTools = !tools.noLandscape;
+    if (terrain && tools.noLandscape) throw std::runtime_error("Terrain layout requires the Landscape workspace");
+    app.commands.windowed = !options.commands.stdio;
+    app.extensions.Attach(app, tools.extensions, {}, tools.expose);
+    if (!tools.type.empty()) app.extensions.Open(tools.type, tools.document);
+    if (!tools.extensions.empty() && app.commands.windowed)
+    {
+        app.ui.Attach(app);
+        if (!tools.openView.empty()) app.ui.Show(app,tools.openView);
+    }
     options.device.diagnostic = &Graphics::DiagnosticLog::Validation;
     auto& log = Graphics::DiagnosticLog::Current();
     log.Configure(argv[0], app.sources[app.active].files.scene, std::format("editor validation={} preview={}",
@@ -275,6 +293,8 @@ try
     if (inspect) Report(app);
     else if (options.commands.stdio) CommandHost(app, options.commands).Serve();
     else Run(app, options);
+    if (!tools.extensions.empty() && app.commands.windowed) app.ui.Detach(app);
+    app.extensions.Shutdown();
     if (NGIN::Graphics::DiagnosticLog::ExportOnExit())
         if (!log.Export()) std::cerr << "Issue report export failed\n";
     return 0;

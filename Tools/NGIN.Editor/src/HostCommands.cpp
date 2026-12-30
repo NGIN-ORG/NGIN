@@ -13,15 +13,13 @@ namespace NGIN::Editor
     {
         using A = Action;
         using Error = std::runtime_error;
-        constexpr std::string_view PanelNames[] = {"view", "tree", "inspector", "projects", "assets", "details", "landscape"};
-        constexpr std::string_view Panels = "view, tree, inspector, projects, assets, details or landscape";
+        constexpr std::string_view Panels = "Stable panel key from window.list";
         constexpr std::array<std::string_view, 4> PostModes{"none", "histogram", "falseColor", "calibration"};
 
-        auto PanelId(Arguments args, std::string_view key = "panel") -> Panel
+        auto PanelId(const Controller& app, Arguments args, std::string_view key = "panel") -> Panel
         {
-            const auto name = *args.Find(key)->TryString();
-            for (int i = 0; i < PanelCount; ++i)
-                if (PanelNames[i] == name) return Panel(i);
+            const auto panel = app.desktop.Find(*args.Find(key)->TryString());
+            if (panel != Panel::Count && (panel != Panel::Landscape || app.landscapeTools)) return panel;
             throw Error("Unknown panel");
         }
 
@@ -96,16 +94,20 @@ namespace NGIN::Editor
         auto Windows(const Controller& app) -> std::string
         {
             std::string list;
-            for (int i = 0; i < PanelCount; ++i)
+            for (int i = 0; i < app.desktop.Slots(); ++i)
             {
-                if (i) list += ',';
                 const auto panel = Panel(i);
+                if (!app.desktop.Valid(panel) || (panel == Panel::Landscape && !app.landscapeTools)) continue;
+                if (!list.empty()) list += ',';
                 const auto group = app.desktop.GroupOf(panel);
-                list += std::format(R"({{"panel":{},"window":{},"group":{},"active":{}}})", Quote(PanelNames[i]),
-                    app.desktop.HostOf(panel), group, group >= 0 && app.desktop.nodes[group].active == panel);
+                const auto* view = app.desktop.Identity(panel);
+                list += std::format(R"({{"panel":{},"window":{},"group":{},"active":{},"available":{},"type":{},"instance":{},"document":{}}})",
+                    Quote(app.desktop.Key(panel)), app.desktop.HostOf(panel), group, group >= 0 && app.desktop.nodes[group].active == panel,
+                    !view || view->available, Quote(view ? view->type : app.desktop.Key(panel)),
+                    Quote(view ? view->instance : ""), Quote(view ? view->document : ""));
             }
             std::string splits;
-            for (int i = 0; i < NodeCount; ++i)
+            for (int i = 0; i < int(app.desktop.nodes.size()); ++i)
             {
                 const auto& node = app.desktop.nodes[i];
                 if (node.Group()) continue;
@@ -284,7 +286,7 @@ namespace NGIN::Editor
             add({.id=std::move(id), .label=label, .description=label, .access=Access::Edit,
                  .parameters={{"panel",Kind::String,std::string(Panels),true}},
                  .run=[=](Controller& app, const Arguments& args) {
-                     const auto p = PanelId(args);
+                     const auto p = PanelId(app, args);
                      const auto host = app.desktop.HostOf(p);
                      if (host < 0 && a != A::Show) throw Error("Panel is hidden");
                      if (host >= 0) app.UseWindow(host);
@@ -306,7 +308,7 @@ namespace NGIN::Editor
              .parameters={{"panel",Kind::String,std::string(Panels),true},{"target",Kind::String,std::string(Panels),true},
                           {"side",Kind::Integer,"0 tab, 1 left, 2 right, 3 top, 4 bottom",true}},
              .run=[](Controller& app, const Arguments& args) {
-                 const auto p = PanelId(args), to = PanelId(args, "target");
+                 const auto p = PanelId(app, args), to = PanelId(app, args, "target");
                  if (to == p || app.desktop.GroupOf(to) < 0) throw Error("Choose a different visible target");
                  app.desktop.Dock(p, {app.desktop.HostOf(to), app.desktop.GroupOf(to), Zone(Index(args,"side",5)), to});
                  app.UseWindow(app.desktop.HostOf(p));
@@ -316,7 +318,7 @@ namespace NGIN::Editor
         add({.id="window.resize", .label="Resize a split", .access=Access::Edit,
              .parameters={{"index",Kind::Integer,"Split index from window.list",true},{"ratio",Kind::Number,"Fraction from 0.1 to 0.9",true}},
              .run=[](Controller& app, const Arguments& args) {
-                 auto& split = app.desktop.nodes[Index(args,"index",NodeCount)];
+                 auto& split = app.desktop.nodes[Index(args,"index",app.desktop.nodes.size())];
                  if (split.Group()) throw Error("Expected a split");
                  split.ratio = float(Scalar(args,"ratio",.5,.1,.9));
                  app.Reflow();
@@ -569,7 +571,7 @@ namespace NGIN::Editor
         add({.id="editor.filter", .label="Filter hierarchy or assets", .access=Access::Edit,
              .parameters={{"panel",Kind::String,"tree or assets",true},{"text",Kind::String,"Search or empty to clear",true}},
              .run=[](Controller& app,const Arguments& args) {
-                 const auto panel = PanelId(args);
+                 const auto panel = PanelId(app, args);
                  if (panel != Panel::Tree && panel != Panel::Assets) throw Error("Expected tree or assets");
                  const auto text = *args.Find("text")->TryString();
                  if (text.size() > 256) throw Error("Filter exceeds 256 bytes");
