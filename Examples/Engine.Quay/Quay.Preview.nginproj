@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="Quay.Preview" Kind="Plugin" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Renderer.Waterfront" Version="0.1" />
+    <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
+    <Package Name="NGIN.Graphics" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1"><Library Name="Input" /></Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Scene.cpp" />
+    <Source Include="preview/Preview.cpp" />
+  </Build>
+  <Stage>
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />
+    <File From="../../Packages/NGIN.Renderer.PostProcessing/data/aces2.rgba16f" To="aces2.rgba16f" />
+    <File From="../../LICENSE" To="LICENSE" />
+  </Stage>
+</Library>

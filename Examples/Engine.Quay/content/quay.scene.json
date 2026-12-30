@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "Pier 07",
+  "landscape": {"camera": [{"tick": 0, "x": 0, "y": 1.586, "z": 5.286, "yaw": 0, "pitch": 0.021, "fov": 1.002612811}]},
+  "objects": [
+    {"id": 11, "name": "Workbench and plans", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 0.91, 0, 0, 1, -3.65]},
+    {"id": 12, "name": "Paint rack", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 1.82, 0, 0, 1, -6.29]},
+    {"id": 13, "name": "Repair drums", "mesh": 101, "local": [1, 0, 0, -2.565, 0, 1, 0, 0.44, 0, 0, 1, -2.8795]},
+    {"id": 14, "name": "Spare parts crates", "mesh": 101, "local": [1, 0, 0, 2.47, 0, 1, 0, 0.65, 0, 0, 1, -4.332]},
+    {"id": 15, "name": "Workshop clock", "mesh": 101, "local": [1, 0, 0, 0, 0, 1, 0, 3.16, 0, 0, 1, -6.25]},
+    {"id": 16, "name": "West loading stack", "mesh": 101, "local": [1, 0, 0, -2.965, 0, 1, 0, 0.6, 0, 0, 1, 1.13]},
+    {"id": 17, "name": "East loading stack", "mesh": 101, "local": [1, 0, 0, 2.965, 0, 1, 0, 0.6, 0, 0, 1, 1.13]},
+    {"id": 18, "name": "Port cutter", "mesh": 101, "local": [1, 0, 0, 6.97, 0, 1, 0, -0.812, 0, 0, 1, 10.713]},
+    {"id": 19, "name": "Starboard cutter", "mesh": 101, "local": [1, 0, 0, -6.43, 0, 1, 0, -0.812, 0, 0, 1, 10.216]},
+    {"id": 20, "name": "Blue trawler", "mesh": 101, "local": [1, 0, 0, 1.412, 0, 1, 0, -0.812, 0, 0, 1, 18.314]}
+  ],
+  "lights": [
+    {"id": 1, "circuit": 1, "position": [0, 2.4, -3.56], "color": [1, 0.446, 0.173], "intensity": 5.68, "range": 32, "radius": 0.41231, "shadow": true, "spot": false},
+    {"id": 2, "circuit": 2, "position": [-1.218, 2.278, 0.58], "color": [1, 0.446, 0.173], "intensity": 6.28, "range": 32, "radius": 0.41231, "shadow": false, "spot": false},
+    {"id": 3, "circuit": 2, "position": [1.218, 2.278, 0.58], "color": [1, 0.446, 0.173], "intensity": 6.28, "range": 32, "radius": 0.41231, "shadow": false, "spot": false}
+  ]
+}

@@ -3,13 +3,41 @@
 A short walk from a wet quay to a boat repair shop and back. This is the
 second [M7 lighting scene](../../docs/plans/ngin-engine-forest.md#m7-lighting-and-weather).
 It revisits the fishing village, boats and lighthouse of
-[Porto Lume](../Graphics.Harbor/README.md) with its own geometry, camera and
-shaders. The original harbor stays available for regression tests.
+[Porto Lume](../Graphics.Harbor/README.md) with procedural geometry and the
+optional [Waterfront renderer](../../Packages/NGIN.Renderer.Waterfront/README.md).
+The original harbor stays available for regression tests.
 
 Try [the shared display controls](../../docs/guides/ngin-post-processing.md)
 with `--shot bench --tone aces2 --auto-exposure on --ev .6 --bloom .05`.
 An explicit `--auto-exposure` choice replaces the positional exposure of
 the original walk. The default walk is unchanged.
+
+## Open in the editor
+
+```powershell
+./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Quay -Api d3d12
+```
+
+In the hierarchy, move a loading stack or rotate one of the boats. The preview
+rebuilds the affected layout on commit. F5 starts the same walk as the player
+from the authored camera. Hold W and press E near the door to go inside.
+F7 pauses, F6 advances a tick, Esc or F5 stops. Save the scene to keep edits.
+Pass `--scene Examples/Engine.Quay/content/quay.scene.json` to an existing
+staged player to use the current document without restaging.
+
+The [document](content/quay.scene.json) controls ten named prop groups via
+their stable object IDs. Mesh 101 marks each group's pivot. Transforms, RGB
+tints and deletion affect the procedural mesh. The bench, drums, spare parts
+and loading stacks have matching horizontal collision bounds in play. The
+three fixture IDs control position, linear intensity, color, radius, range
+and switch state. Only the pendant accepts a shadow switch. The renderer
+uses fixed fixture shapes. Extra IDs and arbitrary mesh substitution have no
+placement rule. The harbor shell, portal and distant lights remain procedural.
+
+After staging the editor, player and preview, run
+`python -I Examples/Engine.Quay/TestEditor.py d3d12` or replace `d3d12`
+with `vulkan`. This checks the blocked and open paths in the running editor
+and compares player captures after a saved stack edit and lamp switch.
 
 ## Walk the quay
 
@@ -98,7 +126,8 @@ Keep validation, capture and other GPU workloads out of a timing run.
 * [Scene.cpp](src/Scene.cpp) builds an indexed mesh in memory from seed 1907.
   Wood, oxidized metal, glass streaks, paving joints, shallow puddles,
   waves and the evening sky use procedural shading. All content is local.
-* [Renderer.cpp](src/Renderer.cpp) renders a 1024² moving pendant shadow map
+* [Renderer.cpp](../../Packages/NGIN.Renderer.Waterfront/src/Renderer.cpp)
+  renders a 1024² moving pendant shadow map
   and two HDR planar views, one at the paving and one 82 cm below it at
   the harbor surface. Both include the window glass. Reflections survive
   when a lamp or boat leaves the main view. The water and puddle shaders
@@ -106,7 +135,8 @@ Keep validation, capture and other GPU workloads out of a timing run.
 * The main view uses reverse depth, linear RGBA16F color and blended wet
   glass. A quarter-resolution separable bloom filter spreads the hot highlights.
   A depth-based contact term and film curve finish the display image.
-* [Lamp.hlsli](shaders/Lamp.hlsli) approximates diffuse bounce around the
+* [Lamp.hlsli](../../Packages/NGIN.Renderer.Waterfront/shaders/Lamp.hlsli)
+  approximates diffuse bounce around the
   desk and rear wall, sky fill and warm spill. A segment test through the door
   and window apertures controls direct transmission. Only the pendant has a
   shadow map. Other lights can leak around props. Glass reflects approximate

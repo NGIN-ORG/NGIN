@@ -1,11 +1,16 @@
-#include "Quay.hpp"
+#include <NGIN/Renderer/Waterfront.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <utility>
 
-namespace Quay
+namespace NGIN::ShaderCompiler
+{
+    auto WaterfrontShaders() noexcept -> std::span<const Shader>;
+}
+
+namespace NGIN::Renderer::Waterfront
 {
     namespace
     {
@@ -45,19 +50,25 @@ namespace Quay
         };
         struct Camera
         {
-            Row eyeTime, forwardTan, rightAspect, upDoor, lampExposure, pixelWeather;
+            Row eyeTime, forwardTan, rightAspect, upDoor, lampExposure, pixelWeather, viewport, rig;
+            Fixture pendant, left, right;
+            Row workshopBench;
         };
-        static_assert(sizeof(Camera) == 96 && sizeof(Vertex) == 48);
-        auto MakeCamera(Pose p, unsigned w, unsigned h) -> Camera
+        static_assert(sizeof(Camera) == 240 && sizeof(Vertex) == 48);
+        auto MakeCamera(const Pose& p, G::Rect view) -> Camera
         {
             const float u = std::sin(p.yaw), v = std::cos(p.yaw), a = std::sin(p.pitch), b = std::cos(p.pitch);
             float swing = .653f * std::sin(1.61f * p.time);
+            const auto& base = p.pendant.positionRadius;
             return {{p.eye.X(), p.eye.Y(), p.eye.Z(), p.time},
-                    {u * b, a, -v * b, .548f},
-                    {v, 0, u, float(w) / h},
+                    {u * b, a, -v * b, p.tanHalfFov},
+                    {v, 0, u, float(view.width) / view.height},
                     {-u * a, b, v * a, p.opening},
-                    {swing, 2.4f + swing * swing * .21f, -3.56f + .097f * std::sin(1.19f * p.time), p.exposure},
-                    {1.f / w, 1.f / h, p.wetness, p.bounce}};
+                    {base[0] + swing, base[1] + swing * swing * .21f, base[2] + .097f * std::sin(1.19f * p.time), p.exposure},
+                    {1.f / view.width, 1.f / view.height, p.wetness, p.bounce},
+                    {float(view.x), float(view.y), float(view.width), float(view.height)},
+                    {float(p.pendantShadow), p.pavingLevel, p.waterLevel, float(p.workshop)},
+                    p.pendant, p.left, p.right, p.workshopBench};
         }
         struct Pass
         {
@@ -125,7 +136,7 @@ namespace Quay
                     const char* label, bool alpha = false, bool depth = true) -> G::Pipeline
         {
             const auto shaderFormat = SC::FormatFor(gpu.Info().api);
-            G::PipelineDesc desc{.vertex = SC::FindShader(vs, shaderFormat),
+            G::PipelineDesc desc{.vertex = SC::FindShader(vs, shaderFormat, SC::WaterfrontShaders()),
                                  .bindings = bindings,
                                  .colorFormat = format,
                                  .premultipliedAlpha = alpha,
@@ -134,12 +145,17 @@ namespace Quay
                                               ? G::DepthMode::GreaterEqual
                                               : G::DepthMode::Disabled};
             if (ps)
-                desc.fragment = SC::FindShader(ps, shaderFormat);
-            Check(SC::ValidatePipeline(desc, gpu.Info().api));
+                desc.fragment = SC::FindShader(ps, shaderFormat, SC::WaterfrontShaders());
+            Check(SC::ValidatePipeline(desc, gpu.Info().api, SC::WaterfrontShaders()));
             return heap.Keep(gpu.CreatePipeline(desc));
         }
-        Impl(G::Device& device, unsigned reflectionDivisor) : gpu(device), heap(device), divisor(reflectionDivisor)
+        Impl(G::Device& device, const Model& mesh, unsigned reflectionDivisor) : gpu(device), heap(device), divisor(reflectionDivisor)
         {
+            if (divisor < 1 || divisor > 4 || !mesh.opaque || mesh.opaque > mesh.surfaces ||
+                mesh.surfaces > mesh.indices.size() || mesh.indices.size() > UINT32_MAX ||
+                mesh.opaque % 3 || mesh.surfaces % 3 || mesh.indices.size() % 3 ||
+                std::ranges::any_of(mesh.indices, [&](unsigned i) { return i >= mesh.vertices.size(); }))
+                throw std::invalid_argument("Invalid waterfront model ranges, indices or reflection divisor");
             shade = Create("Depth.vs", nullptr, Geometry, Format::NoColor, "Pendant shadow");
             unsigned index = 0;
             for (auto ps : {"Highlights.ps", "Horizontal.ps", "Vertical.ps"})
@@ -157,7 +173,6 @@ namespace Quay
                 slot.upload = heap.Keep(gpu.CreateBuffer({sizeof(Camera), Memory::Upload, "Camera upload"}));
                 slot.packet = heap.Keep(gpu.CreateBuffer({sizeof(Camera), Memory::Device, "Camera data"}));
             }
-            auto mesh = Build();
             count = unsigned(mesh.indices.size());
             opaque = mesh.opaque;
             planes = mesh.surfaces;
@@ -180,12 +195,15 @@ namespace Quay
             Check(gpu.Wait(Check(gpu.Submit(Check(cmd.Close())))));
         }
 
-        void Render(const Pose& pose, const G::AcquiredImage& output, G::Buffer readback = {}, unsigned pitch = 0)
+        void Render(const Pose& pose, const G::AcquiredImage& output, G::Buffer readback = {}, unsigned pitch = 0,
+                    G::Rect view = {})
         {
             const auto [width, height] = std::pair{output.desc.width, output.desc.height};
+            const bool embedded = view.width != 0;
+            if (!embedded) view = {0, 0, width, height};
             if (!targets || width != targets->width || height != targets->height)
             {
-                if (width < divisor || height < divisor)
+                if (width < 4 || height < 4)
                     throw std::runtime_error("Quay viewport too small");
                 targets = std::make_unique<Targets>(gpu, width, height, divisor);
             }
@@ -198,7 +216,7 @@ namespace Quay
             if (!final.device)
                 final = Create("Display.vs", "Display.ps", Resolve, output.desc.format, "Contact and film");
             auto cmd = Check(gpu.Record(G::Queue::Graphics, "Pier 07"));
-            const Camera camera = MakeCamera(pose, width, height);
+            const Camera camera = MakeCamera(pose, view);
             Check(gpu.Write(slot.upload, 0, std::as_bytes(std::span(&camera, 1))));
             Check(cmd.Barrier(slot.packet, slot.last.value ? Access::VertexRead : Access::Undefined, Access::CopyDest));
             Check(cmd.CopyBuffer(slot.upload, 0, slot.packet, 0, sizeof(camera)));
@@ -224,14 +242,14 @@ namespace Quay
                 {
                     Check(cmd.Bind(wet, std::array{geometry[0], geometry[1], Binding{rt.shadow}, Binding{rt.stone.hdr},
                                                    Binding{rt.water.hdr}, Linear}));
-                    Check(cmd.DrawIndexed({planes - opaque, 1, opaque, 0, 0}));
+                    if (planes > opaque) Check(cmd.DrawIndexed({planes - opaque, 1, opaque, 0, 0}));
                     Check(cmd.Bind(sky, std::array{geometry[0]}));
                     Check(cmd.SetIndexBuffer(full));
                     Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
                 }
                 Check(cmd.Bind(glazing, geometry));
                 Check(cmd.SetIndexBuffer(indices));
-                Check(cmd.DrawIndexed({count - planes, 1, planes, 0, 0}));
+                if (count > planes) Check(cmd.DrawIndexed({count - planes, 1, planes, 0, 0}));
                 Check(cmd.EndRendering());
                 Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
                 Check(cmd.Barrier(target.hdr, Access::ColorAttachment, Access::FragmentRead));
@@ -255,16 +273,19 @@ namespace Quay
             auto settings = pose.display;
             settings.cut |= rt.initial == Access::Undefined;
             auto fx = post.Prepare(cmd, rt.scene.hdr, width, height, settings, pose.exposure * .833f, next);
-            Check(cmd.Barrier(output.texture, output.initial, Access::ColorAttachment));
-            Check(cmd.BeginRendering(output.texture, {}));
+            if (output.initial != Access::ColorAttachment)
+                Check(cmd.Barrier(output.texture, output.initial, Access::ColorAttachment));
+            Check(cmd.BeginRendering(output.texture, {.preserve = embedded}));
+            Check(cmd.Scissor(view));
             Check(cmd.Bind(final, std::array{geometry[0], Binding{rt.scene.hdr}, Binding{rt.scene.depth}, Linear,
                                              Binding{legacy ? rt.glare[2] : rt.scene.hdr}, Binding{fx.parameters},
                                              Binding{fx.lut}, Binding{fx.meter}, Binding{fx.bloom}}));
             Check(cmd.SetIndexBuffer(full));
             Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
             Check(cmd.EndRendering());
-            Check(cmd.Barrier(output.texture, Access::ColorAttachment,
-                              readback.device ? Access::CopySource : Access::Present));
+            if (!embedded)
+                Check(cmd.Barrier(output.texture, Access::ColorAttachment,
+                                  readback.device ? Access::CopySource : Access::Present));
             if (readback.device)
             {
                 Check(cmd.CopyTexture(output.texture, readback, pitch, false));
@@ -276,7 +297,8 @@ namespace Quay
         }
     };
 
-    Renderer::Renderer(G::Device& gpu, unsigned divisor) : m_impl(std::make_unique<Impl>(gpu, divisor))
+    Renderer::Renderer(G::Device& gpu, const Model& mesh, unsigned divisor)
+        : m_impl(std::make_unique<Impl>(gpu, mesh, divisor))
     {
     }
     Renderer::~Renderer() = default;
@@ -294,6 +316,11 @@ namespace Quay
     void Renderer::Draw(const Pose& pose, const G::AcquiredImage& output)
     {
         m_impl->Render(pose, output);
+    }
+    void Renderer::DrawView(const Pose& pose, G::Texture target, G::Format format, G::Rect viewport)
+    {
+        G::TextureDesc desc{viewport.width, viewport.height, format, "Waterfront view"};
+        m_impl->Render(pose, {target, desc, Access::ColorAttachment}, {}, 0, viewport);
     }
     auto Renderer::Capture(const Pose& pose, unsigned width, unsigned height) -> std::vector<unsigned char>
     {
@@ -315,4 +342,4 @@ namespace Quay
                 Check(gpu.Read(buffer, std::uint64_t(y) * pitch, out.subspan(std::size_t(y) * width * 4, width * 4)));
         return data;
     }
-} // namespace Quay
+} // namespace NGIN::Renderer::Waterfront

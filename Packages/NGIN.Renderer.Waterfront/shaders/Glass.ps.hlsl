@@ -16,7 +16,7 @@ float4 main(Surface p): SV_Target0
     float a=.091+.7*pow(1-abs(toEye.z),4)+.121*dirt+.194*wet;
     float3 light=R.z>0?Sky(R,p.eyeTime.w)*float3(.45,.68,.77):float3(.33,.178,.083);
     float3 bulb=normalize(p.lampDoor.xyz-p.world);
-    if(R.z<0) light+=float3(3,1.6,.6)*pow(saturate(dot(bulb,R)),450);
+    if(R.z<0) light+=p.pendantColor.rgb*.55*pow(saturate(dot(bulb,R)),450);
     light+=float3(.694,.728,.903)*wet*smoothstep(.04,.152,bead.y-bead.x);
     return float4(light*a,a);
 }

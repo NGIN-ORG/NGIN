@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Waterfront" Version="0.1.0">
+  <Metadata>
+    <Description>Two-plane reflection renderer with wet materials, a moving pendant and HDR post processing.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" Public="true" />
+    <Package Name="NGIN.Base" Version="0.1" Public="true"><Library Name="Foundation" /></Package>
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1"><Library Name="Bundle" /></Package>
+  </Uses>
+  <Library Name="Waterfront" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Waterfront" Name="NGIN::Renderer::Waterfront" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

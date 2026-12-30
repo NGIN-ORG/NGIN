@@ -6,6 +6,9 @@ struct Camera
     float4 upDoor;
     float4 lampExposure;
     float4 pixelWeather;
+    float4 viewport, rig;
+    float4 pendantPos, pendantColor, leftPos, leftColor, rightPos, rightColor;
+    float4 workshopBench;
 };
 struct Vertex
 {
@@ -25,6 +28,13 @@ struct Surface
     nointerpolation float4 lampDoor : TEXCOORD6;
     nointerpolation float4 pixelWeather : TEXCOORD7;
     nointerpolation float level : TEXCOORD8;
+    nointerpolation float4 pendantColor : TEXCOORD9;
+    nointerpolation float4 leftPos : TEXCOORD10;
+    nointerpolation float4 leftColor : TEXCOORD11;
+    nointerpolation float4 rightPos : TEXCOORD12;
+    nointerpolation float4 rightColor : TEXCOORD13;
+    nointerpolation float3 pendant : TEXCOORD14;
+    nointerpolation float4 workshopBench : TEXCOORD15;
 };
 float4 LampView(float3 p, float3 lamp)
 {

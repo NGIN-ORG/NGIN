@@ -1,4 +1,4 @@
-#include "Quay.hpp"
+#include "Player.hpp"
 #include <NGIN/Renderer/FrameHud.hpp>
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
@@ -22,8 +22,6 @@ namespace Quay
 {
     namespace
     {
-        namespace P = NGIN::Platform;
-        using Key = P::Key;
         using Clock = std::chrono::steady_clock;
         constexpr float Pi = std::numbers::pi_v<float>;
         constexpr unsigned Ticks = 570;
@@ -36,6 +34,8 @@ namespace Quay
             bool replay{}, verify{}, headless{}, positionExposure{true};
             unsigned width{1600}, height{900}, divisor{2}, benchmark{}, frames{};
             std::string capture, shot;
+            NGIN::Scene::Document scene;
+            Snapshot snapshot;
             NGIN::Renderer::DisplaySettings display{};
             float wetness{1}, exposure{1}, time{}, bounce{1};
         };
@@ -52,6 +52,20 @@ namespace Quay
         auto Parse(int argc, char** argv) -> Options
         {
             Options o;
+            auto stage = std::filesystem::absolute(argv[0]).parent_path();
+            if (stage.filename() == "bin") stage = stage.parent_path();
+            auto scene = stage / "quay.scene.json";
+            for (int i = 1; i + 1 < argc; ++i)
+                if (std::string_view(argv[i]) == "--scene") scene = argv[i + 1];
+            std::ifstream input(scene, std::ios::binary);
+            if (!input || std::filesystem::file_size(scene) > 1024 * 1024)
+                throw std::runtime_error("Missing or oversized quay scene");
+            auto data = NGIN::Scene::Parse(std::string(std::istreambuf_iterator<char>(input), {}));
+            if (!data) throw std::runtime_error(data.error().CStr());
+            o.scene = std::move(*data);
+            o.snapshot = NGIN::World::World(o.scene).Extract();
+            o.display.post = o.scene.postProcessing;
+            o.positionExposure = !o.display.post.automatic;
             for (int i = 1; i < argc; i++)
             {
                 std::string_view flag = argv[i];
@@ -74,6 +88,8 @@ namespace Quay
                     o.device.validation = true;
                 else if (flag == "--allow-software")
                     o.device.allowSoftware = true;
+                else if (flag == "--scene")
+                    (void)next();
                 else if (flag == "--shot")
                     o.shot = next();
                 else if (flag == "--capture")
@@ -130,69 +146,6 @@ namespace Quay
             o.device.presentation = o.capture.empty() && !o.verify;
             return o;
         }
-        struct Input
-        {
-            float forward{}, side{}, turn{}, look{};
-            bool interact{};
-        };
-        struct Walk
-        {
-            static constexpr float DoorClearance = .452f;
-            float x{}, z{5.286f}, yaw{}, pitch{.021f}, door{}, exposure{1};
-            bool open{};
-            unsigned tick{};
-            auto Reach() const -> bool { return std::abs(x) < 1.86f && std::abs(z) < 2.33f; }
-            auto Valid(float a, float b) const -> bool
-            {
-                if (b > 5.28f + .01f || std::abs(a) > 9.31f)
-                    return false;
-                if (std::abs(b + .094f) < DoorClearance)
-                {
-                    if (std::abs(a) > .695f || a < 1.26f - 2.08f * door)
-                        return false;
-                }
-                if (b < 0)
-                {
-                    if (b < -5.14f || std::abs(a) > 2.94f)
-                        return false;
-                    if (std::abs(a) < 1.919f && std::abs(b + 3.65f) < .81f)
-                        return false;
-                    if (a < -1.945f && std::abs(b + 2.86f) < .95f)
-                        return false;
-                    if (a > 1.82f && std::abs(b + 4.332f) < .749f)
-                        return false;
-                }
-                else if (std::abs(a) > 1.77f && std::abs(a) < 4.16f && b < 2.26f)
-                    return false;
-                return true;
-            }
-            void Step(Input input)
-            {
-                const bool occupied = std::abs(z + .094f) < DoorClearance;
-                if (input.interact && Reach() && !occupied)
-                    open = !open;
-                // Keep the doorway clear if the player steps back into it
-                // while the sliding panel is closing.
-                if (!open && occupied)
-                    open = true;
-                door += std::clamp(float(open) - door, -1.f / 48, 1.f / 48);
-                yaw += input.turn;
-                pitch = std::clamp(pitch + input.look, -1.34f, 1.34f);
-                const float stride = .0435f / std::max(1.f, std::hypot(input.forward, input.side));
-                float a = x + stride * (input.forward * std::sin(yaw) + input.side * std::cos(yaw));
-                float b = z + stride * (-input.forward * std::cos(yaw) + input.side * std::sin(yaw));
-                if (Valid(a, z))
-                    x = a;
-                if (Valid(x, b))
-                    z = b;
-                // Exposure follows the camera position in the indoor light zone,
-                // with slower adaptation on entry than on return to the sky.
-                const float target = 1.f + .74f * std::clamp(-z * .72f + .27f, 0.f, 1.f);
-                exposure += (target - exposure) * (target > exposure ? .032f : .073f);
-                ++tick;
-            }
-            auto Camera() const -> Pose { return {V{x, 1.586f, z}, yaw, pitch, tick / 60.f, door, exposure}; }
-        };
         auto Route(unsigned tick) -> Input
         {
             return {.forward = (tick < 179 || (tick >= 338 && tick < 510)) ? 1.f : 0.f,
@@ -202,10 +155,10 @@ namespace Quay
                                                           : 0.f,
                     .interact = tick == 75 || tick == 420};
         }
-        auto VerifyWalk() -> std::vector<Pose>
+        auto VerifyWalk(const Snapshot& snapshot) -> std::vector<Pose>
         {
             std::vector<Pose> poses;
-            Walk a, closed, returning;
+            Walk a = Player(snapshot, {}).walker, closed = a, returning = a;
             returning.door = 1;
             returning.z = .58f;
             for (unsigned i = 0; i < 48; i++)
@@ -264,7 +217,10 @@ namespace Quay
         void Offscreen(Renderer& r, const Options& o, const std::vector<Pose>& route)
         {
             const auto frame = Grade(o.replay ? route[o.frames ? o.frames - 1 : Ticks - 1] : Shot(o.shot), o);
-            const auto grab = [&](Pose p) { return r.Capture(p, o.width, o.height); };
+            const auto grab = [&](Pose p) {
+                Illuminate(p, {o.scene.lights.data(), o.scene.lights.Size()}, o.snapshot);
+                return r.Capture(p, o.width, o.height);
+            };
             const auto pixels = grab(frame);
             if (o.verify)
             {
@@ -337,8 +293,7 @@ namespace Quay
             intervals.reserve(o.benchmark);
             auto last = Clock::now(), previous = last, next = last;
             double remaining = 0, seconds = 0;
-            Walk walker;
-            Input input;
+            Player player(o.snapshot, o.scene.landscape);
             while (!limit || frames < limit)
             {
                 const auto keys = window.Poll();
@@ -393,42 +348,18 @@ namespace Quay
                 }
                 else
                 {
-                    if (keys.focused)
-                    {
-                        if (keys.Pressed(Key::R))
-                        {
-                            walker = {};
-                            input = {};
-                            remaining = 0;
-                        }
-                        const auto axis = [&](Key a, Key b) { return float(keys.Down(a)) - float(keys.Down(b)); };
-                        input.forward = axis(Key::W, Key::S);
-                        input.side = axis(Key::D, Key::A);
-                        input.interact |= keys.Pressed(Key::E);
-                        if (keys.Down(Key::MouseRight))
-                        {
-                            input.turn += keys.deltaX * .003f;
-                            input.look -= keys.deltaY * .003f;
-                        }
-                        remaining += dt;
-                        while (remaining >= 1. / 60)
-                        {
-                            input.turn += axis(Key::Right, Key::Left) * .032f;
-                            input.look += axis(Key::Up, Key::Down) * .022f;
-                            walker.Step(input);
-                            input.interact = false;
-                            input.turn = input.look = 0;
-                            remaining -= 1. / 60;
-                        }
-                    }
-                    else
-                        input = {};
-                    pose = walker.Camera();
+                    remaining += keys.focused ? dt : 0.;
+                    if (keys.Pressed(Key::R)) remaining = 0;
+                    const auto steps = unsigned(remaining * 60);
+                    remaining -= steps / 60.;
+                    player.Advance(keys, steps);
+                    pose = player.walker.Camera();
                 }
                 pose = Grade(pose, o);
                 if (!o.replay && !o.benchmark)
                     pose.display.elapsed = float(dt);
                 pose.display.cut = !o.replay && !o.benchmark && keys.focused && keys.Pressed(Key::R);
+                Illuminate(pose, {o.scene.lights.data(), o.scene.lights.Size()}, o.snapshot);
                 renderer.Draw(pose, *image);
                 hud.Draw(*image);
                 if (auto shown = chain->Present(); !shown)
@@ -466,7 +397,8 @@ namespace Quay
     auto Run(int argc, char** argv) -> int
     {
         const Options o = Parse(argc, argv);
-        const auto route = VerifyWalk();
+        const auto route = o.headless || o.replay || o.benchmark || o.verify
+                               ? VerifyWalk(o.snapshot) : std::vector<Pose>{};
         if (o.headless)
             return 0;
 #ifdef _WIN32
@@ -477,7 +409,7 @@ namespace Quay
         std::cout << "Pier 07 | " << gpu->Info().adapter << " | "
                   << (gpu->Info().api == G::Api::Vulkan ? "Vulkan" : "D3D12") << " | reflection divisor " << o.divisor
                   << '\n';
-        Renderer renderer(*gpu, o.divisor);
+        Renderer renderer(*gpu, Build(o.snapshot, {o.scene.lights.data(), o.scene.lights.Size()}), o.divisor);
         const auto binary = std::filesystem::absolute(argv[0]).parent_path();
         renderer.SetDisplayDirectory(binary.filename() == "bin" ? binary.parent_path() : binary);
         if (o.device.presentation)

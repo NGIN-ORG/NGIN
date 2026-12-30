@@ -2,7 +2,7 @@ Texture2D<float4> hdr:register(t1);
 Texture2D<float> depth:register(t2);
 SamplerState linearClamp:register(s3);
 Texture2D<float4> bloom:register(t4);
-#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Color.hlsli"
+#include "../../NGIN.Renderer.PostProcessing/shaders/Color.hlsli"
 float3 Read(float2 uv)
 {
     return hdr.SampleLevel(linearClamp,saturate(uv),0).rgb;
@@ -11,9 +11,11 @@ float ViewZ(int2 ij,int2 dims)
 {
     return .04/max(.00001,depth.Load(int3(clamp(ij,0,dims-1),0)));
 }
-float4 main(float4 screen:SV_Position,float3 sampleAt:TEXCOORD0,nointerpolation DisplayVaryings post):SV_Target0
+float4 main(float4 screen:SV_Position,float3 sampleAt:TEXCOORD0,nointerpolation DisplayVaryings post,
+            nointerpolation float4 viewport:TEXCOORD1):SV_Target0
 {
-    float2 uv=sampleAt.xy;
+    screen.xy-=viewport.xy;
+    float2 uv=screen.xy/viewport.zw;
     uint w,h;
     hdr.GetDimensions(w,h);
     int2 dim=int2(w,h);
