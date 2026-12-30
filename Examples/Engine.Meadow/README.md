@@ -31,11 +31,12 @@ authoring tools and the first pass at the same lighting.
 
 Run from the checkout in a Windows x64 developer PowerShell with clang-cl.
 The [effects staging script](../Engine.EffectsLab/Stage.ps1) cooks the shared
-programs once. Skip the first command when `build/m10/programs/seeds.fx`
-and `dust.fx` are already current.
+programs. Before the first direct `ngin stage` of the Meadow player or
+preview, run the cook below to populate `build/m10/programs`. The editor
+launcher handles this when building both targets.
 
 ```powershell
-./Examples/Engine.EffectsLab/Stage.ps1
+./Examples/Engine.EffectsLab/Stage.ps1 -CookOnly
 $ngin = './build/dev/Tools/NGIN.CLI/ngin.exe'
 & $ngin stage --project Examples/Engine.Meadow/Engine.Meadow.nginproj --configuration Release --output build/players/Engine.Meadow
 $game = './build/players/Engine.Meadow/stage/bin/Engine.Meadow.exe'
@@ -47,7 +48,8 @@ another on the ground ahead. **G** and WASD kick up dust while walking.
 **R** resets the route. Two seed sources stay at the roadside and maple as
 the camera crosses the zero tile boundary. For a matched still, append
 `--time .92 --capture build/m10/rowan.ppm`. Omit `--effects` and its path
-for the control. The editor preview and headless replay use neither package.
+for the control. Open `-Scene Rowan` in the editor and press F5 to run
+the effects. The headless replay does not run them.
 
 The player advances cosmetic particles on the 60 Hz scene clock and draws
 the combined stream into HDR before post-processing. It uses the current
@@ -64,13 +66,36 @@ From a staged Windows build, run
 `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Sponza -Api d3d12 -LightsPanel -NoBuild`.
 Use `-Scene Chapel` for the other building. Omit `-NoBuild` on first launch.
 The source documents [Sponza](content/sponza.scene.json) and
-[chapel](content/chapel.scene.json) own local lights, keyframes and grading.
-To play an edit, run the staged player with
+[chapel](content/chapel.scene.json) own placements, local lights, keyframes
+and grading. Press F5 in the editor or run the staged player with
 `--scene Examples/Engine.Meadow/content/sponza.scene.json` or
 `--scene Examples/Engine.Meadow/content/chapel.scene.json`.
 These start with clustered lights. The `--demo` commands below keep the
 original comparison lighting, emitters and camera presets. Choose one entry
-point. The building meshes are part of the cooked kit.
+point.
+
+Select **Red curtains** in the hierarchy or click the fabric in the
+viewport. Move Z by −2 m, release the gizmo, then undo and redo. Save
+the document and reopen it to check the placement. In Sponza, each of
+the 25 named objects controls one material group in the cooked kit. The
+curtains of a given colour move together. Each group rotates about its
+original bounds centre. Duplicate a group for another copy with its own
+pivot and transform. For individually placed doors, benches and the altar
+see [Chapel authoring](Chapel.md).
+
+The `sponzaGroups` flag makes the object list authoritative. Every
+`sponzaGroup` key refers to a cooked material ID. Deleting all copies
+removes that group's triangles. Committing a new placement rebuilds
+world-space vertices for display, picking, shadows and GI. Moving the
+camera or changing a lamp leaves this geometry intact. The three masked
+groups (foliage, chains and vines) keep their raster cutouts and stay out
+of opaque local shadow and GI ray geometry. With no solid surfaces left,
+the room skips GI until an opaque group returns.
+
+The [architecture placement checks](tests/ArchitectureTests.cpp) compare
+both buildings against the default meshes, exercise save and reopen and
+check hit IDs after duplication and mirroring. Run them using the
+[Windows instructions](Chapel.md).
 
 ## Choose a lighting path
 
@@ -103,9 +128,9 @@ $game = '.\build\players\Engine.Meadow\stage\bin\Engine.Meadow.exe'
 | `--gi-debug exact`, `near`, `mid`, `far`, `coverage`, `transmittance`, `cells`, `occupancy` | Split RC comparison, isolated interval contributions and diagnostics. The unsplit control lacks the interval hierarchy. Coverage shows missing cells in red and incomplete parents in amber before fallback. Occupancy shows fine/middle/far table fractions as RGB. |
 | `--probe-density 1` or `2` | Default 1. In indoor probe or hybrid mode, 2 doubles each building grid dimension. Sponza uses 18 MiB instead of 2.25 MiB for the field. Try it with a fixed sun. |
 | `--hybrid-detail 0..1` | Surface weight when estimates agree and both have support, default 0.8. The surface takes over on disagreement or invalid probes. At 0, buildings show the probe estimate while both passes still run. At 1, missing support can still draw on probes. |
-| `--local traced`, `clustered`, `off` | Traced is the original four-source path. Clustered uses shared point and spot materials, up to 512 direct lights and eight shadow slots. Only four point lights enter the current indirect estimator. |
+| `--local traced`, `clustered`, `off` | Traced is the original four-source path. Clustered supports up to 512 direct point or spot lights sharing a bounded shadow atlas. Only four point lights enter the current indirect estimator. |
 | `--probe-rays 16..512` | Directions per probe, default 64. `--bounces` controls path length. Light or geometry changes can refresh the entire volume. |
-| `--shadow-size 512`, `1024`, `2048` | Local map request. Use `--shadow-budget 0..8` and `--fixed-shadows` to control the shared atlas. The sun uses its own settings below. |
+| `--shadow-size 512`, `1024`, `2048` | Local map request. Use `--shadow-budget 0..512` to cap shadow requests and `--shadow-policy coverage` or `resolution` to prioritise slots or map detail within the atlas. `--fixed-shadows` disables variable softness. The sun uses its own settings below. |
 | `--traversal auto`, `hardware`, `compute` | Ray traversal, also accepted as `--tracer`. |
 | `--aa off`, `spatial`, `quality`, `ssaa` | Native, shared edge filter, 150% and 200% internal resolution. Existing Meadow modes remain available. |
 | `--leaf-transmission 0..1` | Fraction of indirect light sampled from the back of a tree crown. Surface cache, reference and irradiance probes share a default of 0.5. Zero uses the authored side only. One uses only the tinted reverse side. The setting preserves the ray budget and leaves direct sunlight, grass and bark alone. |

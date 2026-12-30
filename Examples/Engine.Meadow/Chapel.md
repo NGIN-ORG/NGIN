@@ -37,8 +37,8 @@ added or removed, keeping the rest of the building unchanged.
 Run the CPU regression from a configured Windows developer shell.
 
 ```powershell
-./build/dev/Tools/NGIN.CLI/ngin.exe stage --project Examples/Engine.Meadow/Meadow.ChapelTests.nginproj --configuration Release --output build/m1011/chapel
-./build/m1011/chapel/stage/bin/Meadow.ChapelTests.exe
+./build/dev/Tools/NGIN.CLI/ngin.exe stage --project Examples/Engine.Meadow/Meadow.ArchitectureTests.nginproj --configuration Release --output build/m1011/chapel
+./build/m1011/chapel/stage/bin/Meadow.ArchitectureTests.exe
 ```
 
 The test compares vertices and indices against the original procedural

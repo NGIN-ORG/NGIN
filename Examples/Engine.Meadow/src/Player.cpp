@@ -1,5 +1,4 @@
 #include "Player.hpp"
-#include "Architecture.hpp"
 #include "FrameProfile.hpp"
 #include "Game.hpp"
 #include "Geometry.hpp"
@@ -9,8 +8,7 @@
 #include "WorldView.hpp"
 #include "WorldCook.hpp"
 #include "PlayControls.hpp"
-#include "Chapel.hpp"
-#include "Sponza.hpp"
+#include "Rooms.hpp"
 #include "ProbeRoom.inl"
 
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
@@ -95,6 +93,7 @@ namespace Meadow
             bool sponza{}, timings{}, disableTimings{};
             std::optional<StatsView> stats;
             float door{.76f};
+            RoomLayout room;
             auto Demo() const -> bool { return sponza || stream.chapel; }
             auto EmissionGallery() const -> bool { return sponza && (shot == "emission" || shot == "shadows"); }
             float progress{};
@@ -178,6 +177,7 @@ namespace Meadow
             Options o;
             const auto interior = InteriorOf(doc);
             const bool authoredRoom = interior != Interior::None;
+            if (authoredRoom) o.room = RoomLayout::Read(doc, {doc.objects.data(), doc.objects.Size()});
             const bool streamed = !authoredRoom && doc.authoring.Annotation("meadowBasin") == "true";
             if (streamed)
             {
@@ -1132,7 +1132,7 @@ namespace Meadow
                             if (o.probeRoom == "divider")
                                 renderer.Load(ProbeRoom(door, false, false));
                             else
-                                renderer.ReplaceArchitecture(BuildChapel(directory, door));
+                                renderer.ReplaceArchitecture(o.room.Build(directory, false, door));
                         }
                         const auto shift = o.slide * t;
                         frame.eye[0] += shift * std::cos(yaw);
@@ -1186,11 +1186,11 @@ namespace Meadow
                     throw std::runtime_error("Identical Meadow input did not reproduce the image");
                 if (o.stream.chapel)
                 {
-                    renderer.ReplaceArchitecture(BuildChapel(directory, o.door > .5f ? 0.f : 1.f));
+                    renderer.ReplaceArchitecture(o.room.Build(directory, false, o.door > .5f ? 0.f : 1.f));
                     const auto moved = capture(frame);
                     if (o.shot == "door" && moved.rgba == image.rgba)
                         throw std::runtime_error("Chapel door did not move");
-                    renderer.ReplaceArchitecture(BuildChapel(directory, o.door));
+                    renderer.ReplaceArchitecture(o.room.Build(directory, false, o.door));
                     if (capture(frame).rgba != image.rgba)
                         throw std::runtime_error("Chapel lighting differed after restoring the door");
                     std::cout << "Restored identical chapel after moving both doors\n";
@@ -1558,7 +1558,7 @@ namespace Meadow
                             if (o.stream.chapel && input.Pressed(Key::O))
                             {
                                 o.door = o.door > .5f ? 0 : 1;
-                                renderer.ReplaceArchitecture(BuildChapel(directory, o.door));
+                                renderer.ReplaceArchitecture(o.room.Build(directory, false, o.door));
                             }
                         }
                         if (input.Pressed(Key::R))
@@ -1749,7 +1749,7 @@ namespace Meadow
         {
             auto models = !options.probeRoom.empty()
                               ? ProbeRoom(options.door, options.probeRoom == "sealed", options.probeRoom == "uniform")
-                              : options.sponza ? LoadSponza(directory / "sponza.bin") : BuildChapel(directory, options.door);
+                              : options.room.Build(directory, options.sponza, options.door);
             if (options.EmissionGallery())
                 AddSponzaEmitters(models, options.lighting);
             PlaceArchitecture(valley, models);

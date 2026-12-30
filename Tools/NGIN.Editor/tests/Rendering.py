@@ -69,6 +69,17 @@ def exercise(client, name):
     if name != "Alder Basin":
         def lights():
             return client.call("scene.lights", {"limit": 100})["result"]["lights"]
+        object_id = "211" if name == "Sponza" else "10003"
+        geometry = client.call("view.diagnostics")["result"]["revision"]
+
+        def check_geometry(expected):
+            frame(frame() + 1)
+            stats = client.call("view.diagnostics")["result"]
+            check(stats["revision"] == expected, (expected, stats))
+
+        camera = client.call("view.camera")["result"]
+        client.write("view.setCamera", {"x": camera["x"] + .1})
+        check_geometry(geometry)
         initial = lights()
         check(initial and initial[0]["intensity"] > 0, initial)
         client.write("scene.setLight", {"id": initial[0]["id"], "intensity": 0})
@@ -76,8 +87,21 @@ def exercise(client, name):
         client.write("scene.undo")
         check(lights() == initial, "Failed to restore lamp")
         client.write("scene.setLight", {"id": initial[0]["id"], "intensity": 0})
+        check_geometry(geometry)
+        client.write("scene.edit.apply", {"edits": [{"id": object_id, "translate": [0, 0, -.5], "space": "local"}]})
+        check_geometry(geometry + 1)
+        client.write("scene.undo")
+        check_geometry(geometry + 2)
+        client.write("scene.redo")
+        check_geometry(geometry + 3)
         client.write("scene.save")
-    print(api, name, "preview passed")
+        simulation = client.write("play.simulate", {"ticks": 2, "keys": "W"})["result"]
+        check(simulation["project"] and simulation["tick"] == "2", simulation)
+        check_geometry(geometry + 3)
+        client.write("play.toggle")
+        check_geometry(geometry + 3)
+        check(not client.state()["result"]["dirty"], "Play changed saved architecture")
+    print(api, name, "preview passed", flush=True)
 
 
 for scene, label in (("sponza", "Sponza"), ("chapel", "Woodland chapel"), ("basin", "Alder Basin")):
@@ -103,6 +127,13 @@ for scene, label in (("sponza", "Sponza"), ("chapel", "Woodland chapel"), ("basi
         if scene != "basin":
             check(saved["meadow" + scene.capitalize()] and saved["lights"][0]["intensity"] == 0,
                   "Save lost the interior selector or lamp edit")
+            key, part = ("sponzaGroup", 211) if scene == "sponza" else ("chapelPart", 3)
+            original = json.loads((stage / (scene + ".scene.json")).read_text())
+
+            def location(doc):
+                return next(obj["local"][11] for obj in doc["objects"] if obj.get(key) == part)
+
+            check(abs(location(saved) - location(original) + .5) < 1e-5, "Part movement was not saved")
             subprocess.run([stage / "bin/Engine.Meadow.exe", "--" + api, "--scene", source,
                             "--width", "640", "--height", "360", "--capture", scratch / "saved.ppm"],
                            cwd=scratch, check=True, stdout=subprocess.DEVNULL, timeout=90)

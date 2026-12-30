@@ -893,6 +893,9 @@ namespace NGIN::Renderer::Terrain
             if (!NGIN::Scene::ValidLights(weather.localLights))
                 throw std::invalid_argument("Invalid Meadow scene lights");
             auto transport = TransportLights(lighting, weather);
+            // Empty and cutout-only scenes have no opaque ray targets. Resume
+            // the requested GI mode as soon as an edit restores solid geometry.
+            if (!tiles && architecture.triangles.empty()) transport.view = LightingView::Ambient;
             // Keep the other providers' bounce counts across live switches.
             if (transport.indirect == IndirectMode::SplitRC)
             {

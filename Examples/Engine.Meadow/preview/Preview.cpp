@@ -1,6 +1,5 @@
-#include "../src/Architecture.hpp"
-#include "../src/Chapel.hpp"
-#include "../src/Sponza.hpp"
+#include "../src/Rooms.hpp"
+#include "RoomPicker.hpp"
 #include <NGIN/Renderer/Terrain/Renderer.hpp>
 #include "../src/PlayControls.hpp"
 #include "../src/Basin.hpp"
@@ -33,6 +32,9 @@ namespace
         PreviewLighting lighting{};
         Interior interior{};
         NGIN::World::Snapshot building;
+        Meadow::RoomLayout layout;
+        Meadow::RoomPicker picker;
+        std::uint64_t roomRevision{};
         PreviewIndirect indirect{};
         bool loaded{}, streamed{}, rowan{}, restoreLighting{};
         std::filesystem::path directory;
@@ -105,6 +107,34 @@ namespace
             stats.missedTimings = missed;
         }
 
+        void LoadRoom(Meadow::RoomLayout next, bool doorOnly = false)
+        {
+            const bool sponza = interior == Interior::Sponza;
+            Meadow::ArchitectureRanges ranges;
+            auto models = next.Build(directory, sponza, door, &ranges);
+            // Only a hinge animation can retain the chapel landscape and
+            // selectively update the GI cache. Edits change static casters too.
+            if (doorOnly)
+                renderer.ReplaceArchitecture(models);
+            else if (sponza)
+                renderer.Load(models);
+            else
+            {
+                Meadow::StreamSettings settings;
+                settings.chapel = true;
+                Meadow::OpenWorld(renderer, directory / "trees.bin", settings, &models);
+            }
+            bytes = 0;
+            for (const auto& m : models.models)
+                bytes += m.vertices.size() * sizeof(Meadow::Vertex) + m.indices.size() * 4 +
+                         m.albedo.size() + m.normal.size();
+            building = {};
+            Meadow::PlaceArchitecture(building, models);
+            picker.Adopt(std::move(models), std::move(ranges));
+            layout = std::move(next);
+            ++roomRevision;
+        }
+
         void Draw(const PreviewFrame& source)
         {
             const auto begin = std::chrono::steady_clock::now();
@@ -120,20 +150,8 @@ namespace
                 renderer.SetDisplayDirectory(kit.parent_path());
                 if (interior != Interior::None)
                 {
-                    const bool chapel = interior == Interior::Chapel;
-                    auto models = chapel ? Meadow::BuildChapel(kit.parent_path(), .76f)
-                                         : Meadow::LoadSponza(kit.parent_path() / "sponza.bin");
-                    Meadow::PlaceArchitecture(building, models);
-                    if (chapel)
-                    {
-                        Meadow::StreamSettings settings;
-                        settings.chapel = true;
-                        Meadow::OpenWorld(renderer, kit, settings, &models);
-                    }
-                    else renderer.Load(models);
-                    for (const auto& m : models.models)
-                        bytes += m.vertices.size() * sizeof(Meadow::Vertex) + m.indices.size() * 4 +
-                                 m.albedo.size() + m.normal.size();
+                    if (!source.document) throw std::runtime_error("Missing scene document");
+                    LoadRoom(Meadow::RoomLayout::Read(*source.document, source.objects));
                 }
                 else if (source.streamed)
                 {
@@ -156,11 +174,16 @@ namespace
                 loaded = true;
             }
             const bool room = interior != Interior::None;
+            if (room && !source.playing && !source.editing && source.document)
+            {
+                auto next = Meadow::RoomLayout::Read(*source.document, source.objects);
+                if (layout != next) LoadRoom(std::move(next));
+            }
             renderer.SetAntialias(R::Antialias(source.rendering.aa));
             if (restoreLighting && interior == Interior::Chapel && door != .76f)
             {
                 door = .76f;
-                renderer.ReplaceArchitecture(Meadow::BuildChapel(directory, door));
+                LoadRoom(layout, true);
             }
             if ((room || source.streamed) && !source.playing &&
                 (restoreLighting || source.lighting != lighting || indirect != source.rendering.indirect))
@@ -245,6 +268,7 @@ namespace
                 stats.cpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
                 if (room)
                 {
+                    stats.revision = roomRevision;
                     const auto local = renderer.LocalLighting();
                     stats.triangles = renderer.TriangleCount() / std::max<std::uint64_t>(1, renderer.ShadowUpdates()[0]);
                     stats.arenaBytes = bytes + local.atlasBytes + local.maskBytes + renderer.Streaming().resident;
@@ -330,7 +354,7 @@ namespace
             if (chapel && input.Pressed(Key::O))
             {
                 door = door > .5f ? 0.f : 1.f;
-                renderer.ReplaceArchitecture(Meadow::BuildChapel(directory, door));
+                LoadRoom(layout, true);
             }
             const bool large = streamed && !rowan;
             navigation.Move(input, call.elapsed, !sponza, sponza ? 127.f : large ? 1535.f : 511.f,
@@ -429,7 +453,13 @@ namespace
     {
         try
         {
-            hit.tree = static_cast<Preview*>(ctx)->renderer.PickTree(ray.origin, ray.direction, hit.position);
+            auto& view = *static_cast<Preview*>(ctx);
+            if (view.interior != Interior::None)
+            {
+                hit.object = view.picker.Pick(ray.origin, ray.direction, hit.position);
+                return true;
+            }
+            hit.tree = view.renderer.PickTree(ray.origin, ray.direction, hit.position);
             return hit.tree != 0;
         }
         catch (...) { return false; }
@@ -500,6 +530,7 @@ namespace
             p.create = chapel ? CreateInterior<Interior::Chapel> : CreateInterior<Interior::Sponza>;
             p.draw = Draw;
             p.destroy = Destroy;
+            p.pick = Pick;
             p.play = Play;
             p.stop = Stop;
             p.groundHeight = [](float, float, const NGIN::Scene::Landscape&) noexcept { return 0.f; };

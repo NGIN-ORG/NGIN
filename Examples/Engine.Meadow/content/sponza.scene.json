@@ -9,7 +9,34 @@
       {"tick": 720, "x": -8.7, "y": 5.7, "z": 3.8, "yaw": 1.0472, "pitch": -0.192, "fov": 1.17}
     ]
   },
-  "objects": [],
+  "sponzaGroups": true,
+  "objects": [
+    {"id": 200, "name": "Lion reliefs", "sponzaGroup": 200, "local": [1, 0, 0, -0.642, 0, 1, 0, 1.723, 0, 0, 1, -0.359]},
+    {"id": 201, "name": "Relief panels", "sponzaGroup": 201, "local": [1, 0, 0, -0.642, 0, 1, 0, 3.997, 0, 0, 1, -0.374]},
+    {"id": 202, "name": "Wall plaque", "sponzaGroup": 202, "local": [1, 0, 0, -0.638, 0, 1, 0, 3.025, 0, 0, 1, 5.721]},
+    {"id": 203, "name": "Archways", "sponzaGroup": 203, "local": [1, 0, 0, -0.655, 0, 1, 0, 7.432, 0, 0, 1, -0.361]},
+    {"id": 204, "name": "Brick walls", "sponzaGroup": 204, "local": [1, 0, 0, -0.601, 0, 1, 0, 6.104, 0, 0, 1, -0.497]},
+    {"id": 205, "name": "Vaulted ceilings", "sponzaGroup": 205, "local": [1, 0, 0, -0.636, 0, 1, 0, 7.399, 0, 0, 1, -0.351]},
+    {"id": 206, "name": "Lower columns", "sponzaGroup": 206, "local": [1, 0, 0, -0.658, 0, 1, 0, 1.093, 0, 0, 1, -0.351]},
+    {"id": 207, "name": "Upper columns", "sponzaGroup": 207, "local": [1, 0, 0, -0.651, 0, 1, 0, 6.031, 0, 0, 1, -0.375]},
+    {"id": 208, "name": "Gallery pillars", "sponzaGroup": 208, "local": [1, 0, 0, -0.635, 0, 1, 0, 4.39, 0, 0, 1, -0.356]},
+    {"id": 209, "name": "Stone details", "sponzaGroup": 209, "local": [1, 0, 0, 4.029, 0, 1, 0, 3.573, 0, 0, 1, -0.233]},
+    {"id": 210, "name": "Red banners", "sponzaGroup": 210, "local": [1, 0, 0, -0.675, 0, 1, 0, 4.3, 0, 0, 1, -0.361]},
+    {"id": 211, "name": "Red curtains", "sponzaGroup": 211, "local": [1, 0, 0, -0.63, 0, 1, 0, 1.417, 0, 0, 1, -0.409]},
+    {"id": 212, "name": "Blue banners", "sponzaGroup": 212, "local": [1, 0, 0, -0.69, 0, 1, 0, 4.3, 0, 0, 1, -0.361]},
+    {"id": 213, "name": "Green banners", "sponzaGroup": 213, "local": [1, 0, 0, -0.659, 0, 1, 0, 4.3, 0, 0, 1, -0.361]},
+    {"id": 214, "name": "Green curtains", "sponzaGroup": 214, "local": [1, 0, 0, -2.491, 0, 1, 0, 1.417, 0, 0, 1, -0.379]},
+    {"id": 215, "name": "Blue curtains", "sponzaGroup": 215, "local": [1, 0, 0, 1.213, 0, 1, 0, 1.417, 0, 0, 1, -0.409]},
+    {"id": 216, "name": "Flagpoles", "sponzaGroup": 216, "local": [1, 0, 0, -0.642, 0, 1, 0, 5.805, 0, 0, 1, -0.403]},
+    {"id": 217, "name": "Stone floors", "sponzaGroup": 217, "local": [1, 0, 0, -0.65, 0, 1, 0, 2.065, 0, 0, 1, -0.356]},
+    {"id": 218, "name": "Roof", "sponzaGroup": 218, "local": [1, 0, 0, -0.605, 0, 1, 0, 13.55, 0, 0, 1, -0.387]},
+    {"id": 219, "name": "Large urns", "sponzaGroup": 219, "local": [1, 0, 0, -0.413, 0, 1, 0, 0.662, 0, 0, 1, -0.226]},
+    {"id": 220, "name": "Hanging planters", "sponzaGroup": 220, "local": [1, 0, 0, -0.658, 0, 1, 0, 1.578, 0, 0, 1, -0.382]},
+    {"id": 221, "name": "Round planters", "sponzaGroup": 221, "local": [1, 0, 0, -0.657, 0, 1, 0, 0.261, 0, 0, 1, -0.362]},
+    {"id": 300, "name": "Planter foliage", "sponzaGroup": 300, "local": [1, 0, 0, -0.655, 0, 1, 0, 0.577, 0, 0, 1, -0.37]},
+    {"id": 301, "name": "Chains", "sponzaGroup": 301, "local": [1, 0, 0, -0.658, 0, 1, 0, 1.74, 0, 0, 1, -0.382]},
+    {"id": 302, "name": "Vines", "sponzaGroup": 302, "local": [1, 0, 0, -0.645, 0, 1, 0, 0.985, 0, 0, 1, -0.373]}
+  ],
   "lights": [
     {"id": 1, "circuit": 1, "position": [-5.8, 1.65, 3.14], "color": [1, 0.21, 0.045], "intensity": 6, "radius": 0.19, "range": 8, "shadow": true},
     {"id": 2, "circuit": 2, "position": [-4.1, 1.65, 4.91], "color": [0.065, 0.35, 1], "intensity": 6, "radius": 0.19, "range": 8, "shadow": true}
