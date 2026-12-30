@@ -43,6 +43,7 @@ reproduction instructions. These entries explain why we made each change.
 | [M9.0 · The bend and the maple](m90.md) | Can an artist redirect a road without losing the tree that made the bend worth keeping? |
 | [M9 · A world from a recipe](m9.md) | Follow the same bend from a CPU test through the editor, the cooker and a second landscape. |
 | [M9.10.0 · Take away the Landscape tab](m9100.md) | Could an outside team replace the terrain, material or particle editor while keeping the same host and player? |
+| [M9.10.1–9 · Who owns the editor?](m910.md) | Measuring a scene, sharing material edits, bending a road and replaying an effect from independent tools. |
 
 ## How to keep the record
 
