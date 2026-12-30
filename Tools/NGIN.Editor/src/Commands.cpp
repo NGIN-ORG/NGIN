@@ -165,8 +165,13 @@ namespace NGIN::Editor
              }, .action=Action::PostInspector, .actionValue=1});
         Add({.id="scene.edit.diff", .label="Inspect pending changes",
              .description="Before and after values for the active remote preview",
-             .run=[this](Controller&, const Arguments&) {
-                 return Previewing() ? m_diff : std::string(R"({"changes":[]})");
+             .run=[this](Controller& app, const Arguments&) {
+                 return Previewing() && !app.Document().Landscaping() ? m_diff : std::string(R"({"changes":[]})");
+             }});
+        Add({.id="scene.landscape.diff", .label="Inspect proposed landscape changes",
+             .description="Affected layers and before/after values of the pending landscape preview.",
+             .run=[this](Controller& app, const Arguments&) {
+                 return Previewing() && app.Document().Landscaping() ? m_diff : std::string(R"({"changes":[]})");
              }});
         // Keep extension handlers independent of the wire protocol and of the palette.
         Add({.id="editor.state", .label="Inspect editor state", .description="Active scene, selection, history and play status",
@@ -238,9 +243,14 @@ namespace NGIN::Editor
         if (command.access != Access::Read)
         {
             const bool dialog = command.id.starts_with("dialog.");
+            if (app.land.plan.draft && command.access != Access::Local && command.action != Action::MapOrigin &&
+                command.action != Action::MapCamera && command.action != Action::TerrainMode)
+                return "Apply or cancel the landscape proposal first";
             if (app.Prompt() != dialog) return dialog ? "No dialog" : "Resolve the current dialog first";
-            const bool finish = command.id == "scene.edit.commit" || command.id == "scene.edit.cancel";
-            if (finish && !Previewing()) return "No pending preview";
+            const bool landscape = command.id == "scene.landscape.commit" || command.id == "scene.landscape.cancel";
+            const bool finish = landscape || command.id == "scene.edit.commit" || command.id == "scene.edit.cancel";
+            if (finish && (!Previewing() || app.Document().Landscaping() != landscape))
+                return "No matching pending preview";
             if (!finish && (app.Document().Editing() || app.Dragging() || app.Naming() || app.Searching() != Panel::Count))
                 return "Finish the current edit first";
             if (app.Playing() && !command.id.starts_with("play.") && !command.id.starts_with("view.") &&
@@ -389,9 +399,10 @@ namespace NGIN::Editor
     void CommandRegistry::Disconnect(Controller& app, std::string_view client)
     {
         if (m_owner.empty() || (!client.empty() && m_owner != client)) return;
+        const auto landscape = app.Document().Landscaping();
         app.Abort();
         ++m_revision;
-        Record("scene.edit.cancel", m_owner, true);
+        Record(landscape ? "scene.landscape.cancel" : "scene.edit.cancel", m_owner, true);
         m_owner.clear();
         m_diff.clear();
         app.message = "Remote preview cancelled";
@@ -400,11 +411,12 @@ namespace NGIN::Editor
     void CommandRegistry::AcceptPreview(Controller& app)
     {
         if (!Previewing()) return;
+        const auto landscape = app.Document().Landscaping();
         if (!app.Apply(app.m_scene->session.Commit())) return;
         app.Reflow();
         Synchronize(app);
         ++m_revision;
-        Record("scene.edit.commit", "native", true);
+        Record(landscape ? "scene.landscape.commit" : "scene.edit.commit", "native", true);
         m_owner.clear();
         m_diff.clear();
     }
@@ -468,7 +480,7 @@ namespace NGIN::Editor
             m_executing = false;
             if (write)
             {
-                if (name == "scene.edit.preview")
+                if (name == "scene.edit.preview" || name == "scene.landscape.preview")
                 {
                     m_owner = client;
                     m_diff = result;

@@ -27,6 +27,8 @@ namespace
     struct Tools
     {
         fs::path cli, root;
+        std::string plan;
+        std::optional<Math::Vector2D> point;
     };
 
     auto Sources(int argc, char** argv, Options& options, bool& inspect, bool& terrain, Tools& tools)
@@ -86,6 +88,19 @@ namespace
             else if (arg == "--commands") options.commands.stdio = true;
             else if (arg == "--commands-live") options.commands.pipe = next();
             else if (arg == "--palette") options.paletteQuery = next();
+            else if (arg == "--terrain-tool") tools.plan = next();
+            else if (arg == "--terrain-at" || arg == "--terrain-drag")
+            {
+                const auto read = [&](double extent) {
+                    const std::string_view input = next();
+                    double n{};
+                    const auto result = std::from_chars(input.data(),input.data()+input.size(),n);
+                    if (result.ec != std::errc{} || result.ptr != input.data()+input.size() || !(std::abs(n) <= extent))
+                        throw std::runtime_error("Expected a terrain point inside world bounds");
+                    return n;
+                };
+                (arg == "--terrain-at" ? tools.point : options.planDrag) = Math::Vector2D{read(1536),read(2560)};
+            }
             else if (arg == "--asset-page")
             {
                 options.assetPage = next();
@@ -153,7 +168,11 @@ namespace
                 throw std::runtime_error("--verify-docking is a standalone window test");
             options.frames = 24;
         }
-        if (terrain && (options.verify || options.verifyDocking || inspect || flat))
+        if (options.planDrag && (!tools.point || options.capture.empty()))
+            throw std::runtime_error("--terrain-drag requires --terrain-at and --capture");
+        if ((!tools.plan.empty() || tools.point) && !terrain)
+            throw std::runtime_error("Terrain tools require --terrain-layout");
+        if (terrain && (options.verify || options.verifyDocking || inspect || flat || commands.stdio))
             throw std::runtime_error("--terrain-layout requires a 3D window or capture");
         if (options.device.presentation && !options.frames && !terrain)
         {
@@ -235,7 +254,24 @@ try
     log.Configure(argv[0], app.sources[app.active].files.scene, std::format("editor validation={} preview={}",
         options.device.validation, !options.previewLibrary.empty()));
     if (!tools.cli.empty()) app.jobs.Configure(tools.cli, tools.root);
-    if (terrain) app.Invoke(Action::Arrange, UInt64(Arrangement::Terrain));
+    if (terrain)
+    {
+        app.Invoke(Action::Arrange, UInt64(Arrangement::Terrain));
+        if (app.land.plan.open) app.Invoke(Action::Select);
+        if (tools.point)
+        {
+            app.land.center = *tools.point;
+            app.land.plan.x = float(tools.point->X());
+            app.land.plan.z = float(tools.point->Y());
+        }
+        if (!tools.plan.empty())
+        {
+            const auto index = std::ranges::find(WorldTools::Tools,tools.plan,&WorldTools::Tool::command);
+            if (index > WorldTools::Tools + UIntSize(WorldTools::Button::Ground))
+                throw std::runtime_error("Choose road, river, lake, habitat, why, shape, rules or ground");
+            app.Invoke(Action::WorldTool, UInt64(index - WorldTools::Tools));
+        }
+    }
     if (inspect) Report(app);
     else if (options.commands.stdio) CommandHost(app, options.commands).Serve();
     else Run(app, options);

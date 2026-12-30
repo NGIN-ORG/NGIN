@@ -365,6 +365,7 @@ namespace NGIN::Editor
         tip = {};
         speedHint = 0;
         land = {};
+        land.plan.open = Document().Document().landscape.world.id != 0;
         tileBrush = erasing = false;
         capture = {};
         detailsOffset = detailsLimit = 0;
@@ -405,6 +406,7 @@ namespace NGIN::Editor
         selection.Clear();
         if (Document().Selected()) selection.PushBack(Document().Selected());
         camera = {.orthographic = sources[index].pipeline == Pipeline::TwoD, .yaw = .18, .pitch = .38};
+        if (land.plan.open) PlanCommand(WorldTools::Button::Road);
         camera.Frame(m_sceneViewport, Snapshot(), m_scene->pack);
         if (m_recovery) EnableRecovery();
         Reflow();
@@ -508,6 +510,13 @@ namespace NGIN::Editor
 
     void Controller::Execute(Action action, UInt64 id)
     {
+        if (land.plan.draft && (action == Action::Close || action == Action::Save || action == Action::Project ||
+            action == Action::Reload || action == Action::Play || action == Action::Undo || action == Action::Redo))
+        {
+            message = "Landscape proposal    /    Enter to keep    Esc to cancel";
+            m_commandFailed = true;
+            return;
+        }
         if (action == Action::Palette) { palette.Open(*this); return; }
         if (Recovering()) { RecoveryChoice(action); return; }
         auto& doc = m_scene->session;
@@ -695,6 +704,7 @@ namespace NGIN::Editor
                 break;
             case Action::Reset: Apply(doc.SetLocal({})); break;
             case Action::Field: StartDrag(Axis::None, int(id)); break;
+            case Action::WorldTool: PlanCommand(WorldTools::Button(id)); break;
             case Action::TerrainMode: case Action::MapOrigin: case Action::MapCamera: case Action::Strength: case Action::Angle:
             case Action::Brush: case Action::Radius: case Action::Wind: case Action::AddKey:
             case Action::RemoveKey: case Action::Route: LandscapeCommand(action, id); break;
@@ -959,6 +969,11 @@ namespace NGIN::Editor
         if (ContextInput(input)) return;
         if (!PointerCaptured() && palette.Update(*this, input)) return;
         if ((m_naming || m_search != Panel::Count) && NameInput(input)) return;
+        if (land.plan.draft && !Dragging() && !Prompt() && (pressed(Key::Enter) || pressed(Key::Escape)))
+        {
+            Invoke(Action::WorldTool, UInt64(pressed(Key::Enter) ? WorldTools::Button::Apply : WorldTools::Button::Cancel));
+            return;
+        }
         if (input.quit && Recovering()) Invoke(Action::Cancel);
         if (input.quit && !Prompt())
         {

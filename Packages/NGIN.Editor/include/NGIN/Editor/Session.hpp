@@ -20,7 +20,8 @@ namespace NGIN::Editor
         [[nodiscard]] auto StructureRevision() const noexcept -> UInt64 { return m_structureRevision; }
         [[nodiscard]] auto Find(UInt64 id) const -> const Scene::Object*;
         [[nodiscard]] auto WorldTransform(UInt64 id) const -> Utilities::Expected<Math::AffineMatrix3D, Text::String>;
-        [[nodiscard]] auto Editing() const noexcept -> bool { return m_edit.poses.Size() != 0; }
+        [[nodiscard]] auto Landscaping() const noexcept -> bool { return m_edit.landscape != nullptr; }
+        [[nodiscard]] auto Editing() const noexcept -> bool { return Landscaping() || m_edit.poses.Size() != 0; }
         [[nodiscard]] auto Dirty() const -> bool;
         [[nodiscard]] auto CanUndo() const noexcept -> bool { return !Editing() && m_cursor != 0; }
         [[nodiscard]] auto CanRedo() const noexcept -> bool { return !Editing() && m_cursor < m_history.Size(); }
@@ -52,6 +53,7 @@ namespace NGIN::Editor
         [[nodiscard]] auto Rename(std::string_view name) -> Result;
         [[nodiscard]] auto SetMesh(Assets::AssetId mesh, const Assets::PackView& pack) -> Result;
         [[nodiscard]] auto SetLandscape(Scene::Landscape landscape) -> Result;
+        [[nodiscard]] auto PreviewLandscape(Scene::Landscape landscape) -> Result;
         [[nodiscard]] auto SetPostProcessing(Scene::PostProcessing settings) -> Result;
         [[nodiscard]] auto SetLights(Containers::Vector<Scene::Light> lights) -> Result;
         [[nodiscard]] auto ValidateAssets(const Assets::PackView& proposed) const -> Result;

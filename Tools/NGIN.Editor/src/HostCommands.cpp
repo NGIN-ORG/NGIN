@@ -76,7 +76,7 @@ namespace NGIN::Editor
             case A::TerrainMode: case A::Brush: case A::Radius: case A::Strength:
                 if (!app.landscapeSupported) return "This preview cannot apply terrain edits";
                 [[fallthrough]];
-            case A::MapOrigin: case A::MapCamera:
+            case A::WorldTool: case A::MapOrigin: case A::MapCamera:
             case A::Angle: case A::Wind: case A::AddKey: case A::RemoveKey: case A::Route: case A::Timeline:
                 return app.camera.orthographic ? "Requires a 3D viewport" : "";
             case A::Overlay: case A::Float: case A::DockBack: case A::Tab: case A::Maximize:
@@ -229,6 +229,11 @@ namespace NGIN::Editor
         button(A::RecallLayout, "window.restore", "Restore saved layout");
         button(A::ResetLayout, "window.reset", "Reset window layout", "Ctrl 0");
         button(A::TerrainMode, "terrain.toggle", "Paint terrain in viewport", "B");
+        for (UInt64 i = 0; i < std::size(WorldTools::Tools); ++i)
+        {
+            const auto& item = WorldTools::Tools[i];
+            button(A::WorldTool, "terrain.plan." + std::string(item.command), std::string(item.tip), {}, Access::Local, i);
+        }
         button(A::TileBrush, "tiles.toggle", "Toggle tile painting", "B");
         button(A::MapOrigin, "terrain.origin", "Return map to origin");
         button(A::MapCamera, "terrain.camera", "Center map on camera");

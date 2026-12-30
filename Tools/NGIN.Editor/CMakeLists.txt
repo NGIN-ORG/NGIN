@@ -13,6 +13,7 @@ add_subdirectory("${packages}/NGIN.Log" Log)
 add_library(EditorModel STATIC src/Controller.cpp src/Docking.cpp src/Layout.cpp src/Landscape.cpp src/Interaction.cpp src/Transform.cpp src/Viewport.cpp src/Workspace.cpp src/ProjectJobs.cpp)
 target_sources(EditorModel PRIVATE src/SurfaceGraph.cpp src/AssetRecipes.cpp src/AssetCommands.cpp src/AssetInspector.cpp)
 target_sources(EditorModel PRIVATE src/Commands.cpp src/HostCommands.cpp src/Palette.cpp src/Pointer.cpp src/SceneCommands.cpp src/BoundsExtension.cpp)
+target_sources(EditorModel PRIVATE src/WorldCommands.cpp src/WorldTools.cpp)
 target_link_libraries(EditorModel PUBLIC NGIN::Editor::Inspector NGIN::World NGIN::Platform::Input NGIN::Base::Serialization NGIN::Graphics NGIN::Log
     PRIVATE NGIN::Assets::Cooking NGIN::Base::IO)
 add_executable(NGIN.Editor src/main.cpp src/Panels.cpp src/Display.cpp src/Guides.cpp src/Previews.cpp src/ScenePreview.cpp)
@@ -60,7 +61,9 @@ if(Python3_Interpreter_FOUND)
     set(mcp "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/McpTests.py"
         --editor "$<TARGET_FILE:NGIN.Editor>" --scene "${content}/grove.scene.json" --pack "${pack}")
     add_test(NAME Editor.MCP COMMAND ${mcp} --native "$<TARGET_FILE:EditorCommandTests>")
-    set_tests_properties(Editor.MCP PROPERTIES TIMEOUT 90)
+    add_test(NAME Editor.WorldReplay COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/WorldReplay.py"
+        --editor "$<TARGET_FILE:NGIN.Editor>" --pack "${pack}")
+    set_tests_properties(Editor.MCP Editor.WorldReplay PROPERTIES TIMEOUT 90)
     if(WIN32 AND NGIN_EDITOR_WINDOW)
         add_test(NAME Editor.LiveMCP COMMAND ${mcp} --live)
         set_tests_properties(Editor.LiveMCP PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)

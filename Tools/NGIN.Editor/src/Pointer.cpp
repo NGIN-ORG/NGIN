@@ -248,7 +248,8 @@ namespace NGIN::Editor
         switch (hit.action)
         {
         case Action::Brush:
-            if (hit.id >= 5) tip.reason = "X and Z in [-512, 512) m. Eight per 16 m cell";
+            if (hit.id >= 5) tip.reason = Document().Document().landscape.world.id ?
+                "X ±1536 m, Z ±2560 m. Eight per 16 m cell" : "X and Z in [-512, 512) m. Eight per 16 m cell";
             else if (streamExtent[0]) tip.reason = std::format("X ±{:.0f} m   Z ±{:.0f} m", streamExtent[0], streamExtent[1]);
             break;
         case Action::Select: tip.label = "Double-click to frame"; break;

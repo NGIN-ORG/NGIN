@@ -166,7 +166,7 @@ namespace NGIN::Editor
         const auto second = pinned ? m_app.pinnedCamera.Origin() : eye;
         const auto& document = m_app.Document().Document();
         const PreviewFrame frame{image.texture, w, h, x, y, right - x, bottom - y, m_app.Snapshot(),
-            document.landscape, {eye.X(), eye.Y(), eye.Z()},
+            m_app.PlanPreview(true), {eye.X(), eye.Y(), eye.Z()},
             {forward.X(), forward.Y(), forward.Z()}, std::tan(camera.fov * .5), m_seconds,
             inspect ? m_app.previewView : PreviewView::Lit, &m_app.previewStats,
             &m_app.Scene().pack, &m_module, m_app.previewWeather, m_app.Streaming(), pinned,

@@ -158,27 +158,32 @@ namespace NGIN::Editor
         float extent{};
         Math::Vector2D center{};
         Containers::Vector<Scene::Stroke> strokes;
+        Scene::DirectedWorld world;
         std::array<F32, Side * Side> heights{};
         std::array<Scene::Surface, Side * Side> surface{};
         std::array<std::array<UInt8, 4>, Side * Side> pixels{};
 
         auto Update(const Controller& app) -> bool
         {
-            const auto& input = app.SurfacePreview().strokes;
+            const auto& source = app.SurfacePreview();
+            const auto& input = source.strokes;
             if (generation == app.Generation() && terrain == bool(app.groundHeight) &&
-                center == app.land.center && extent == app.land.extent && std::ranges::equal(strokes, input))
+                center == app.land.center && extent == app.land.extent && std::ranges::equal(strokes, input) &&
+                source.world == world)
                 return false;
             generation = app.Generation();
             terrain = bool(app.groundHeight);
             center = app.land.center;
             extent = app.land.extent;
             strokes = input;
+            world = source.world;
 
             const float pitch = extent / Side;
             const auto position = [&](int i) { return (i + .5f) * pitch - extent / 2; };
             // A single UI texture holds the relief and contour lines. Camera and
             // brush marks are drawn separately, so a moving eye needs no upload.
             Scene::Landscape row;
+            row.world = world;
             for (int j = 0; j < Side; ++j)
             {
                 const auto z = F32(center.Y()) + position(j);
@@ -189,8 +194,7 @@ namespace NGIN::Editor
                 {
                     const auto x = F32(center.X()) + position(i);
                     const auto at = j * Side + i;
-                    surface[at] = row.Sample(x, z);
-                    heights[at] = surface[at].raise + (terrain ? app.groundHeight(x, z, {}) : 0.f);
+                    surface[at] = WorldTools::Sample(app,row,x,z,&heights[at]);
                 }
             }
             const auto contour = std::clamp(extent / 128, .25f, 4.f);
@@ -211,7 +215,16 @@ namespace NGIN::Editor
                     constexpr float zones[][3]{{}, {116,121,63}, {24,82,84}, {102,145,95}, {157,89,44}};
                     const auto& zone = zones[UIntSize(sample.biome)];
                     const auto mix = [&](float c, int i) { return channel(std::lerp(c, zone[i], sample.biomeWeight)); };
-                    pixels[at] = sample.exclude ? std::array<UInt8, 4>{channel(109),channel(65),channel(49),255} :
+                    if (sample.road > 0)
+                    {
+                        const float edge = sample.road * 55;
+                        pixels[at] = {channel(146+edge),channel(109+edge),channel(66+edge),255};
+                    }
+                    else if (sample.water > 0)
+                        pixels[at] = {channel(31),channel(98+45*sample.water),channel(123+50*sample.water),255};
+                    else if (sample.fern > 0)
+                        pixels[at] = {channel(66),channel(91+65*sample.fern),channel(57),255};
+                    else pixels[at] = sample.exclude ? std::array<UInt8, 4>{channel(109),channel(65),channel(49),255} :
                         std::array<UInt8, 4>{mix(45+warm*38,0), mix(69+27*(sample.cover-1),1), mix(60-warm*36,2), 255};
                 }
             return true;

@@ -422,13 +422,13 @@ class Server:
                     self.send(ident, **payload)
                 except BrokenPipeError:
                     return
-            elif method == "tools/call" and params.get("name") == "scene.edit.preview":
+            elif method == "tools/call" and params.get("name") in ("scene.edit.preview", "scene.landscape.preview"):
                 # The native preview may have succeeded while the client was cancelling.
                 # Acknowledge it or cancel that exact revision before processing more work.
                 preview = payload.get("result", {}).get("structuredContent", {})
                 if preview.get("ok"):
                     try:
-                        self.native.call({"command": "scene.edit.cancel", "arguments": {},
+                        self.native.call({"command": params["name"].removesuffix("preview") + "cancel", "arguments": {},
                                           "requestId": uuid.uuid4().hex, "document": preview["document"],
                                           "revision": preview["revision"]})
                     except Fault:

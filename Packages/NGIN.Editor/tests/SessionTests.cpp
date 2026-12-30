@@ -180,6 +180,21 @@ namespace
         Check(*session.WorldTransform(UINT64_MAX) == world && session.Find(3)->Name() == "Landmark", "Manual edit");
         Check(saved.CameraAt(-1).tick == 0 && saved.CameraAt(60).x == 5 && saved.CameraAt(60).yaw > 3.1f &&
               saved.CameraAt(121).tick == 120, "Camera interpolation");
+        auto proposal = saved;
+        proposal.world.id = 42;
+        proposal.world.protections.PushBack({1,2,5,1.5f});
+        Require(session.PreviewLandscape(proposal));
+        Check(session.Landscaping() && session.Dirty() && !session.Preview({}) && !session.Save() &&
+              !session.SetLandscape(land) && !session.CanUndo(), "Landscape draft lacked isolation");
+        Require(session.Cancel());
+        Check(!session.Dirty() && !saved.world.id, "Cancelled landscape not restored");
+        Require(session.SetLandscape(proposal));
+        Require(session.SetLandscape(proposal));
+        Require(session.Undo());
+        Check(!session.Dirty() && !saved.world.id && session.CanRedo(), "No-op landscape recorded a second entry");
+        Require(session.PreviewLandscape(land));
+        Require(session.Commit());
+        Check(!session.Dirty() && session.CanRedo(), "No-op preview discarded redo");
         land.camera[1].tick = 0;
         Check(!session.SetLandscape(land) && !session.Dirty(), "Ambiguous camera keys");
         land.camera.Clear();

@@ -333,6 +333,41 @@ namespace
         click(Action::Undo);
         click(Action::Undo);
         Check(!doc.Dirty(), "Tree and biome history");
+        const auto plan = [&](WorldTools::Button button) { click(Action::WorldTool, UInt64(button)); };
+        plan(WorldTools::Button::Open);
+        plan(WorldTools::Button::Road);
+        const auto origin = Button(app,Action::Surface);
+        for (auto offset : {-55.,0.,55.})
+        {
+            move(origin + Math::Vector2D{offset,0});
+            key(Key::MouseLeft);
+        }
+        Check(app.land.plan.draft && !doc.Dirty() && app.SurfacePreview().world.routes[0].points.Size() == 3,
+              "Road sketch failed to collect three anchors");
+        move(origin);
+        input.Set(Key::MouseLeft,true); send();
+        move(origin + Math::Vector2D{0,32}); send();
+        input.Set(Key::MouseLeft,false); send();
+        const auto path = app.SurfacePreview().world.routes[0];
+        Check(path.points.Size() == 3 && path.points[1].z > 3, "Anchor drag appended an extra point");
+        plan(WorldTools::Button::Before);
+        Check(!app.SurfacePreview().world.id, "Before view did not restore committed world");
+        plan(WorldTools::Button::Before);
+        plan(WorldTools::Button::Apply);
+        Check(doc.Document().landscape.world.routes[0] == path && doc.Dirty(), "World draft failed to commit");
+        click(Action::Undo);
+        Check(!doc.Dirty() && !doc.Document().landscape.world.id, "Road edit must undo in one step");
+        plan(WorldTools::Button::Habitat);
+        click(Action::Surface);
+        plan(WorldTools::Button::Rules);
+        plan(WorldTools::Button::Kind);
+        Check(app.SurfacePreview().world.zones[0].rules.Size() > 0, "Rule graph not connected to selected habitat");
+        plan(WorldTools::Button::Change);
+        const auto& nodes = app.SurfacePreview().world.zones[0].rules;
+        Check(nodes[nodes.Size()-1].op == Scene::RuleOp::Smoothstep, "Compatible rule replacement failed");
+        key(Key::Escape);
+        Check(!app.land.plan.draft && !doc.Dirty() && doc.CanRedo(), "Cancelled habitat damaged history");
+        plan(WorldTools::Button::Classic);
         move(center + Math::Vector2D{60,0});
         input.wheel = 1;
         send();

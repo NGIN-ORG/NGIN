@@ -408,6 +408,23 @@ namespace NGIN::Editor
                         "Open a 3D scene" : "Expand to edit landscape", Muted, 13);
                     return;
                 }
+                if (app.land.plan.open)
+                {
+                    const auto& plan = app.land.plan;
+                    const auto info = WorldTools::Read(app);
+                    const auto y = p.y + WorldTools::Side(w,p.h) + 131;
+                    Label(x,y-48,w,info.title,Paper,13);
+                    Label(x,y-27,w,info.detail,Muted,12);
+                    if (plan.page == WorldTools::Button::Why) Label(x,y+34,w,info.parameter,Muted,12);
+                    auto hint = plan.before ? "Original landscape" : plan.draft ? "Review proposal" : "Click to place   /   Drag to move";
+                    if (plan.page == WorldTools::Button::Why && !plan.draft) hint = "Pick a point on the map";
+                    if (plan.page == WorldTools::Button::Rules && !plan.draft) hint = "Select a rule to inspect its inputs";
+                    if (plan.page == WorldTools::Button::Ground && !plan.draft) hint = "Click a field to cycle properties";
+                    if (plan.draft && plan.revision != app.Document().Revision()) hint = "Scene changed. Cancel to reset";
+                    Label(x,y+97,w,plan.blocked && !plan.before ? plan.issue : hint,
+                          plan.blocked ? Axes[0] : plan.draft ? Gold : Dim,12);
+                    return;
+                }
                 const auto size = std::min(w, p.h - 355), y = p.y + size + 134;
                 const auto& surface = app.SurfacePreview();
                 Label(x, y - 25, w, std::format("{:.0f} m", app.land.extent), Dim, 12);
@@ -434,9 +451,155 @@ namespace NGIN::Editor
                 parameter(121, "Lens", std::format("{:.1f}°", app.camera.fov * 180 / std::numbers::pi));
             }
 
+            void PlanRules(float x, float y, float side, const WorldTools::RuleRows& rows)
+            {
+                const auto& p = app.land.plan;
+                const auto& zone = *rows.zone;
+                const auto& nodes = zone.rules;
+                float values[32]{};
+                const auto score = zone.Evaluate(p.x,p.z,values);
+                Box(x,y,side,side,Base,3);
+                Label(x+12,y+10,side-96,zone.fern ? "Fern habitat" : "Tree habitat",Paper,13,true);
+                Label(x+side-93,y+11,80,std::format("v{}     {:.2f}",zone.ruleVersion,score),Gold,12,false,TextAlignment::End);
+                Box(x+12,y+33,side-24,1,Line);
+                const auto middle = [&](UIntSize i) { return y + rows.top + (float(i-rows.first)+.5f)*rows.pitch; };
+                const auto left = x + std::clamp(side * .22f, 35.f, 104.f);
+                const auto width = x+side-left-14;
+                const auto h = std::min(40.f,rows.pitch-6);
+                for (auto i = rows.first; i < rows.end; ++i)
+                {
+                    const auto& node = nodes[i];
+                    for (auto input : {node.a,node.b})
+                    {
+                        if (!input) continue;
+                        const auto source = std::ranges::find(nodes,input,&Scene::Rule::id);
+                        if (source == nodes.end()) continue;
+                        const auto sourceIndex = UIntSize(source-nodes.begin());
+                        const auto lane = left - 12 - (left-x-23) * ((sourceIndex+1)%5)/4;
+                        const auto from = sourceIndex < rows.first ? y+38 : middle(sourceIndex);
+                        const auto to = middle(i) + (node.b ? input == node.b ? 6.f : -6.f : 0.f);
+                        const auto color = i == rows.active || sourceIndex == rows.active ? Gold : Ink(0x779585);
+                        Stroke(left,from,lane,from,color,1.35f);
+                        Stroke(lane,from,lane,to,color,1.35f);
+                        Stroke(lane,to,left,to,color,1.35f);
+                        Box(left-4,to-2,4,4,color,2);
+                    }
+                }
+                for (auto i = rows.first; i < rows.end; ++i)
+                {
+                    const auto& node = nodes[i];
+                    const auto u = middle(i);
+                    const bool chosen = i == rows.active;
+                    const auto accent = chosen ? Gold : Paper;
+                    Box(left,u-h*.5f,width,h,chosen ? Selected : Pane,3);
+                    Box(left,u-h*.5f,3,h,chosen ? Gold : Ink(0x749981),1);
+                    const auto space = width > 166 ? 43.f : 29.f;
+                    Label(left+10,u-9,space-10,std::to_string(node.id),chosen ? Gold : Dim,12);
+                    Label(left+space,u-9,width-space-48,WorldTools::Operations[UIntSize(node.op)],accent,12);
+                    Label(left+width-49,u-9,40,std::format("{:.2f}",values[i]),accent,12,false,TextAlignment::End);
+                    if (width > 188 && node.a)
+                    {
+                        const auto ports = node.b ? std::format("{}, {}",node.a,node.b) : std::to_string(node.a);
+                        Label(left+width-111,u-9,50,ports,Dim,11,false,TextAlignment::End);
+                    }
+                }
+            }
+
+            void PlanMap(float x, float y, float side, float cx, float cy, float scale)
+            {
+                const auto& land = app.SurfacePreview();
+                const auto& plan = app.land.plan;
+                const auto& w = land.world;
+                const auto inside = [&](float u, float v) {
+                    return u > x+5 && u < x+side-5 && v > y+5 && v < y+side-5;
+                };
+                const auto circle = [&](float px, float pz, float r, Color color) {
+                    const float u = cx+px*scale, v = cy+pz*scale;
+                    for (int i = 0; i < 80; ++i)
+                    {
+                        const auto a = u + r * scale * std::cos(i*.07854f);
+                        const auto b = v + r * scale * std::sin(i*.07854f);
+                        if (inside(a,b)) Box(a-1,b-1,2,2,color);
+                    }
+                };
+                // Site marks are surviving candidates in their exact home cells.
+                // Hide the points at wide zoom where a tree no longer resolves.
+                if (app.land.extent <= 192)
+                {
+                    const auto i0 = Scene::HomeCell((x-cx)/scale), j0 = Scene::HomeCell((y-cy)/scale);
+                    const auto i1 = Scene::HomeCell((x+side-cx)/scale), j1 = Scene::HomeCell((y+side-cy)/scale);
+                    for (int j = j0; j <= j1; ++j)
+                        for (int i = i0; i <= i1; ++i)
+                        {
+                            const auto d = Scene::EvaluateSite(land,i,j);
+                            const auto u = cx+d.site.x*scale, v = cy+d.site.z*scale;
+                            if (d.accepted && inside(u,v)) Box(u-1.6f,v-1.6f,3.2f,3.2f,Ink(0xd0e89b,.8f),2);
+                        }
+                }
+                for (const auto& z : w.zones)
+                {
+                    const auto color = z.id == plan.zone ? Gold : Ink(0xc3eea2,.65f);
+                    circle(z.x,z.z,z.radius,color);
+                    const float u = cx+z.x*scale, v = cy+z.z*scale;
+                    if (inside(u,v)) Box(u-3,v-3,6,6,color,3);
+                }
+                if (plan.page == WorldTools::Button::Shape)
+                    for (const auto& s : w.sculpts)
+                        if (s.id == plan.sculpt) circle(s.x,s.z,s.radius,Gold);
+                for (const auto& p : w.protections)
+                    circle(p.x,p.z,p.radius,Ink(0xff8667));
+                const auto path = [&](const Scene::Route& r, bool original) {
+                    const auto color = original ? Ink(0xe4ddca,.46f) :
+                        r.kind == Scene::RouteKind::Road ? Ink(0xffedc4) : Ink(0x9fe5fa);
+                    r.VisitSegments([&](const Scene::Anchor& a, const Scene::Anchor& b) {
+                        const auto dx = b.x-a.x, dz = b.z-a.z;
+                        const auto pixels = std::hypot(dx,dz)*scale;
+                        const auto steps = std::clamp(int(pixels / 5)+1,1,2048);
+                        float u = cx+a.x*scale, v = cy+a.z*scale;
+                        for (int i = 1; i <= steps; ++i)
+                        {
+                            const float t = float(i)/steps;
+                            const float s = cx + (a.x+t*dx)*scale, q = cy + (a.z+t*dz)*scale;
+                            if ((!original || i%2) && inside(u,v) && inside(s,q)) Stroke(u,v,s,q,color,1.35f);
+                            u = s;
+                            v = q;
+                        }
+                    });
+                    if (original) return;
+                    for (const auto& a : r.points)
+                    {
+                        const auto u = cx+a.x*scale, v = cy+a.z*scale;
+                        if (!inside(u,v)) continue;
+                        const bool active = plan.route == r.id && plan.anchor == a.id;
+                        Box(u-5,v-5,10,10,Base,active ? 1 : 5);
+                        Box(u-3,v-3,6,6,active ? Gold : color,active ? 0 : 3);
+                    }
+                };
+                if (plan.draft && !plan.before)
+                    for (const auto& r : app.Document().Document().landscape.world.routes)
+                        if (r.id == plan.route) path(r,true);
+                for (const auto& r : w.routes) path(r,false);
+                if (plan.open && plan.page == WorldTools::Button::Why)
+                {
+                    const auto u = cx+plan.x*scale, v = cy+plan.z*scale;
+                    if (inside(u,v)) { Box(u-5,v-1,10,2,White); Box(u-1,v-5,2,10,White); }
+                    const auto site = Scene::EvaluateSite(land,Scene::HomeCell(plan.x),Scene::HomeCell(plan.z));
+                    circle(site.site.x,site.site.z,5/scale,site.accepted ? Gold : Axes[0]);
+                }
+                if (plan.open && side > 140)
+                {
+                    const auto metres = std::pow(2.f,std::floor(std::log2(side*.24f/scale)));
+                    Box(x+6,y+side-26,74,20,Ink(0x111513,.76f),2);
+                    Label(x+12,y+side-24,60,std::format("{:.0f} m",metres),Paper,11);
+                    Box(x+6,y+side-5,metres*scale,2,Paper);
+                }
+            }
+
             void Map(float x, float y, float side, bool over)
             {
                 const auto& surface = app.SurfacePreview();
+                const WorldTools::RuleRows rows(app.land.plan,surface.world,side);
+                if (app.land.plan.open && rows.zone) { PlanRules(x,y,side,rows); return; }
                 const auto unit = side / app.land.extent;
                 const auto cx = x + side / 2 - float(app.land.center.X()) * unit;
                 const auto cy = y + side / 2 - float(app.land.center.Y()) * unit;
@@ -447,7 +610,8 @@ namespace NGIN::Editor
                 const float spacing = app.land.extent / 28;
                 const auto left = int(std::floor((x - cx) / (unit * spacing)));
                 const auto top = int(std::floor((y - cy) / (unit * spacing)));
-                for (int j = top; j <= top + 29; ++j)
+                if (surface.world.id) PlanMap(x,y,side,cx,cy,unit);
+                else for (int j = top; j <= top + 29; ++j)
                     for (int i = left; i <= left + 29; ++i)
                     {
                         const auto hash = (UInt32(i) + UInt32(j) * 373u) * 2654435761u;
@@ -478,6 +642,7 @@ namespace NGIN::Editor
                 bool start = true;
                 for (const auto& key : surface.camera)
                 {
+                    if (app.land.plan.open) break;
                     const auto u = cx + key.x * unit, v = cy + key.z * unit;
                     if (!start && inside(a,b) && inside(u,v)) Stroke(a,b,u,v,Gold,1.3f);
                     if (inside(u,v)) Box(u-2,v-2,5,5,Gold,2);
@@ -499,7 +664,7 @@ namespace NGIN::Editor
                     }
                     Box(u0-3,v0-3,6,6,Ink(0x9deaff),3);
                 }
-                if (over)
+                if (over && !app.land.plan.open)
                 {
                     const float u = float(app.mouse.X()), v = float(app.mouse.Y()), r = app.land.BrushRadius() * unit;
                     for (int i = 0; i < 80; ++i)
@@ -931,6 +1096,20 @@ namespace NGIN::Editor
                     caption(c.id == 5 && chosen ? "Unfreeze" : names[c.id], chosen ? accent : ink, 12);
                     break;
                 }
+                case Action::WorldTool:
+                {
+                    using enum WorldTools::Button;
+                    const auto item = WorldTools::Button(c.id);
+                    const auto& plan = app.land.plan;
+                    const bool chosen = item == plan.page || (item == Before && plan.before) ||
+                                        (item == Insert && plan.inserting) || (item == Draw && plan.drawing);
+                    if (c.enabled && chosen) Box(x,y,a,b,Selected,2);
+                    if (item == Property) caption(WorldTools::Read(app).parameter, Paper, 12);
+                    else if (item == Kind && plan.page == WorldTools::Button::Rules) caption("Preset", ink, 12);
+                    else caption(item == Before && plan.before ? "After" : WorldTools::Tools[c.id].label,
+                                 chosen || (item == Apply && c.enabled) ? accent : ink, a < 58 ? 11 : 12);
+                    break;
+                }
                 case Action::Brush:
                 {
                     constexpr std::string_view brushes[]{"Raise", "Lower", "Grow", "Clear", "Biome", "Plant", "Move", "Erase"};
@@ -940,7 +1119,8 @@ namespace NGIN::Editor
                 }
                 case Action::TerrainMode:
                     if (app.PaintInScene()) Box(x,y,a,b,Selected,2);
-                    caption(app.landscapeSupported ? "Scene brush" : "Read only", app.PaintInScene() ? accent : ink, 12);
+                    caption(app.landscapeSupported ? (a < 82 ? "Scene" : "Scene brush") : "Read only",
+                            app.PaintInScene() ? accent : ink, 12);
                     break;
                 case Action::MapOrigin: caption("Origin", ink, 12); break;
                 case Action::MapCamera: caption("Eye", ink, 12); break;
@@ -1343,6 +1523,7 @@ namespace NGIN::Editor
                     tip = PostItem(hover.id) >= PostItem::Exposure ?
                         "Drag to preview    Release to apply    Esc to cancel    Right-click to reset" : PostButtons[hover.id].hint;
                     break;
+                case Action::WorldTool: tip = WorldTools::Tools[hover.id].tip; break;
                 case Action::Surface: tip = "Paint   Drag     Pan   Middle drag     Zoom   Wheel     Focus scene   Ctrl + Click"; break;
                 case Action::TerrainMode: tip = "Paint terrain directly in the scene   B"; break;
                 case Action::MapOrigin: tip = "Return to the 64 m map at the world origin"; break;

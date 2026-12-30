@@ -237,7 +237,8 @@ def reads(client):
     client.rpc("tools/list", {"cursor": "bogus"}, error=-32602)
     uri = "ngin://editor/editor.state"
     resources = client.catalog("resources")
-    for command in ("editor.state", "editor.history", "scene.list", "scene.edit.diff", "view.diagnostics", "project.status"):
+    for command in ("editor.state", "editor.history", "scene.list", "scene.edit.diff", "scene.landscape.diff",
+                    "scene.landscape.inspect", "view.diagnostics", "project.status"):
         check("ngin://editor/" + command in resources, "Missing resource " + command)
     content = client.rpc("resources/read", {"uri": uri})["contents"][0]
     state = client.state()
@@ -270,6 +271,16 @@ def edit(client, peer):
     peer.write("scene.undo")
     client.write("scene.undo")
     check(peer.call("scene.lights")["result"]["total"] == 0, "Light undo did not propagate")
+    world = {"edits": [{"operation": "create", "id": HIGH, "seed": 12, "base": "level"},
+                       {"operation": "route", "id": "41", "kind": "road",
+                        "points": [{"id": "1", "x": -8, "z": 0}, {"id": "2", "x": 8, "z": 0}]}]}
+    client.write("scene.landscape.preview", world)
+    check(peer.call("scene.landscape.inspect")["result"]["world"]["id"] == HIGH, "Landscape draft unavailable")
+    check(len(peer.call("scene.landscape.diff")["result"]["changes"]) == 2, "Landscape diff unavailable")
+    if peer is not client:
+        peer.write("scene.landscape.commit", fail=True)
+    client.write("scene.landscape.cancel")
+    check(not peer.call("scene.landscape.inspect")["result"]["enabled"], "World cancellation lost")
     check(tools["scene.setPostProcessing"]["inputSchema"]["minProperties"] == 4, "Missing patch requirement")
     check(client.write("scene.setPostProcessing", fail=True)["error"]["code"] == "invalid_arguments",
           "Write context counted as post-processing fields")

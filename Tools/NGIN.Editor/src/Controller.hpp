@@ -9,6 +9,7 @@
 #include "Commands.hpp"
 #include "AssetRecipes.hpp"
 #include "LightPanel.hpp"
+#include "WorldTools.hpp"
 #include "Palette.hpp"
 #include <NGIN/Containers/FlatHashMap.hpp>
 #include <NGIN/Editor/Session.hpp>
@@ -74,7 +75,7 @@ namespace NGIN::Editor
         Overlay, Freeze, Preview, TerrainMode, MapOrigin, MapCamera, Strength, Angle, Reimport,
         Fold, Find, ClearFind, KeepPose, TileBrush, CopySource, PasteLink, CaptureGraph, PassStep, AssetUse, ProjectJob,
         OpenCopy, ForgetDraft, Palette, ReloadShaders, Author, AdjustAsset, UndoAsset, RedoAsset, SaveAssets, BakeAssets,
-        PostInspector, PostControl, LightInspector, LightControl, Count
+        PostInspector, PostControl, LightInspector, LightControl, WorldTool, Count
     };
 
     enum class Tool { Move, Rotate, Scale };
@@ -227,12 +228,14 @@ namespace NGIN::Editor
             F64 tick{};
             bool running{}, paintScene{};
             Scene::Landscape preview;
+            WorldTools::Plan plan;
         } land;
         [[nodiscard]] auto MapPoint(Viewport box, Math::Vector2D pixel) const -> Math::Vector2D;
         [[nodiscard]] auto PaintInScene() const -> bool;
         [[nodiscard]] auto TerrainHit(Math::Vector2D pixel) const -> Utilities::Optional<Math::Vector2D>;
         [[nodiscard]] auto Ground(F32 x, F32 z) const -> F32;
         [[nodiscard]] auto SurfacePreview() const -> const Scene::Landscape&;
+        [[nodiscard]] auto PlanPreview(bool validOnly = false) const -> const Scene::Landscape&;
         [[nodiscard]] auto TrackLength() const -> F64;
         void Seek(F64 tick);
 
@@ -294,6 +297,10 @@ namespace NGIN::Editor
         void ListControls();
         void MenuControls();
         void LandscapeControls();
+        void PlanControls(Rect panel);
+        void PlanCommand(WorldTools::Button button);
+        void PlanStamp(Math::Vector2D point);
+        void Propose(Scene::Landscape next);
         void AssetControls(Rect area);
         void PostControls(Rect area);
         void LightControls(Rect area);

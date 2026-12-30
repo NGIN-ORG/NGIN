@@ -642,7 +642,7 @@ namespace NGIN::Editor
         {
             land.running = false;
             m_drag = {Action::Surface, 1, viewport};
-            land.preview = Document().Document().landscape;
+            land.preview = PlanPreview();
             m_moved = m_continuousStroke = false;
             PaintLandscape(!held, false);
             return true;
@@ -694,7 +694,7 @@ namespace NGIN::Editor
         {
             land.running = false;
             m_drag = hit;
-            if (hit.action == Action::Surface) land.preview = Document().Document().landscape;
+            if (hit.action == Action::Surface) land.preview = PlanPreview();
             m_moved = m_continuousStroke = false;
             PaintLandscape(!held, false);
             return true;

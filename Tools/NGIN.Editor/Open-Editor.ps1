@@ -1,7 +1,8 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'AfterHours', 'Sponza', 'Chapel')] [string] $Scene = '3D',
+    [ValidateSet('3D', '2D', 'Briar', 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel')] [string] $Scene = '3D',
+    [ValidatePattern('^[a-zA-Z][a-zA-Z0-9_-]{0,47}$')] [string] $World,
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
     [switch] $Lightweight,
@@ -16,6 +17,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Scene -eq 'Blank' -and !$World) { throw 'Choose a world name with -World, for example -Scene Blank -World Northwater.' }
+if ($World -and $Scene -ne 'Blank') { throw '-World requires -Scene Blank.' }
 if ($Grant -and !$CommandSession) { throw 'Command grants require -CommandSession.' }
 if ($CommandSession -and (!$IsWindows -or $Verify -or $Frames)) {
     throw 'Live commands need an interactive Windows editor.'
@@ -58,7 +61,7 @@ try {
             if ($LASTEXITCODE) { throw 'Cannot build the lit Briar preview. Use -Lightweight for the cooked editing mesh.' }
         }
     }
-    if ($Scene -in 'Meadow', 'Basin', 'AfterHours', 'Sponza', 'Chapel') {
+    if ($Scene -in 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel') {
         $demo = if ($Scene -eq 'AfterHours') { 'AfterHours' } else { 'Meadow' }
         $products = Join-Path (Get-Location).Path 'build/players'
         $player = Join-Path $products "Engine.$demo"
@@ -68,6 +71,8 @@ try {
         $document = switch ($Scene) {
             'AfterHours' { 'after-hours' }
             'Basin'      { 'kit/basin' }
+            'Mere'       { 'kit/mere' }
+            'Blank'      { "kit/world-$World" }
             'Sponza'     { 'sponza' }
             'Chapel'     { 'chapel' }
             default      { 'kit/alder' }
@@ -85,13 +90,35 @@ try {
                 if ($LASTEXITCODE) { throw "Cannot build $demo.Preview" }
             }
         }
+        if ($Scene -eq 'Blank' -and !(Test-Path -LiteralPath $course)) {
+            # Give each new recipe a persistent, independent site namespace.
+            $id = [BitConverter]::ToUInt64([Guid]::NewGuid().ToByteArray(), 0)
+            $blank = [ordered]@{
+                version = 2
+                name = $World
+                meadowBasin = $true
+                landscape = @{
+                    world = @{ id = $id; seed = 313; base = 'level' }
+                    camera = @(@{ tick = 0; x = 0; y = 16; z = 20; yaw = 0; pitch = -0.5; fov = 1.08 })
+                }
+                objects = @()
+            }
+            $stream = [IO.File]::Open($course, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+            try {
+                $bytes = [Text.Encoding]::UTF8.GetBytes(($blank | ConvertTo-Json -Depth 8))
+                $stream.Write($bytes, 0, $bytes.Length)
+            } finally { $stream.Dispose() }
+        }
+        if ($Scene -in 'Blank', 'Mere' -and !$Verify) { $flags += '--terrain-layout' }
         $flags += @('--extra-3d', $course, $pack)
-        if (Test-Path -LiteralPath $snapshot -PathType Leaf) {
+        # A newly authored world is a loose document beside the kit. It can
+        # use the pack without claiming to be a registered Stage input.
+        if ($Scene -ne 'Blank' -and (Test-Path -LiteralPath $snapshot -PathType Leaf)) {
             $flags += @('--extra-project', $snapshot, $player)
         }
         # Verification also exercises the ordinary mesh editor after unloading
         # the provider. Keep Grove as that fallback for a transform-only scene.
-        if (!$Verify -or $Scene -notin 'AfterHours', 'Sponza', 'Chapel') { $flags += '--open-extra' }
+        if (!$Verify -or $Scene -notin 'AfterHours', 'Sponza', 'Chapel', 'Mere', 'Blank') { $flags += '--open-extra' }
         if (!$Lightweight) {
             $module = if ($IsWindows) { "$demo.Preview.dll" } else { "$demo.Preview.so" }
             $flags += @('--preview-library', (Join-Path $preview "stage/plugins/$module"))

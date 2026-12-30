@@ -323,9 +323,17 @@ namespace NGIN::Editor
         return {};
     }
 
+    static auto ChangedLandscape(const Scene::Landscape& prior, const Scene::Landscape& next) -> bool
+    {
+        return !(prior.wind == next.wind && std::ranges::equal(prior.strokes, next.strokes) &&
+                 std::ranges::equal(prior.camera, next.camera) && std::ranges::equal(prior.trees, next.trees) &&
+                 prior.world == next.world);
+    }
+
     auto Session::Dirty() const -> bool
     {
-        return m_cursor != m_savepoint || std::ranges::any_of(m_edit.poses, [](const Pose& pose) {
+        return m_cursor != m_savepoint || (Landscaping() && ChangedLandscape(*m_edit.landscape, m_document.landscape)) ||
+            std::ranges::any_of(m_edit.poses, [](const Pose& pose) {
             return pose.Changed();
         });
     }
@@ -454,7 +462,8 @@ namespace NGIN::Editor
     auto Session::Commit() -> Result
     {
         if (!Editing()) return Error("No edit to commit");
-        if (std::ranges::any_of(m_edit.poses, [](const Pose& pose) { return pose.Changed(); }))
+        if ((Landscaping() && ChangedLandscape(*m_edit.landscape, m_document.landscape)) ||
+            std::ranges::any_of(m_edit.poses, [](const Pose& pose) { return pose.Changed(); }))
             Record(std::move(m_edit));
         m_edit = {};
         m_group.Clear();

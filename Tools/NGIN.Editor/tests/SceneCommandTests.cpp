@@ -174,6 +174,59 @@ namespace
         Check(land.camera.Size() == 1 && land.camera[0].tick == 60, "Camera key removal");
     }
 
+    void DirectedWorld(Client& client)
+    {
+        const auto& session = client.app.Document();
+        const auto& land = session.Document().landscape;
+        const auto batch = R"({"edits":[
+            {"operation":"create","id":"9007199254740993","base":"level","seed":71},
+            {"operation":"route","id":"120","kind":"road","points":[{"id":"1","x":-30,"z":0},{"id":"3","x":0,"z":-9},{"id":"5","x":30,"z":0}]},
+            {"operation":"zone","id":"35","x":2,"z":8,"density":0.75,"moisture":0.8,"fern":true},
+            {"operation":"rules","zone":"35","ruleVersion":1,"nodes":[{"id":1,"op":"density"},{"id":2,"op":"moisture"},
+                {"id":3,"op":"multiply","a":1,"b":2},{"id":4,"op":"smoothstep","a":3,"value":0.32}]},
+            {"operation":"sculpt","id":"7","mode":"raise","x":12,"z":15,"radius":8,"value":2}]})";
+        const auto before = land;
+        const auto preview = client.Write("scene.landscape.preview",batch);
+        Check(session.Landscaping() && !session.CanUndo() && Result(preview).Find("changes")->TryArray()->Size() == 5,
+              "Missing provisional world");
+        client.Write("scene.edit.commit","{}",false);
+        client.Write("scene.save","{}",false);
+        const auto inspect = client.Read("scene.landscape.inspect");
+        Check(Result(inspect).Find("world")->TryObject()->Find("id")->TryString() == "9007199254740993",
+              "World ID was rounded");
+        const auto diff = client.Read("scene.landscape.diff");
+        Check(Result(diff).Find("changes")->TryArray()->Size() == 5,"Missing draft diff");
+        client.Write("scene.landscape.cancel");
+        Check(!session.Editing() && land.world == before.world, "Landscape cancellation failed");
+        client.Write("scene.landscape.preview",batch);
+        client.Write("scene.landscape.commit");
+        const auto committed = land.world;
+        const auto bend = R"({"edits":[{"operation":"moveAnchor","route":"120","anchor":"3","x":0,"z":9}]})";
+        client.Write("scene.landscape.preview",bend);
+        const auto why = client.Read("scene.landscape.explain",R"({"x":0,"z":9})");
+        Check(Result(why).Find("road")->TryDouble() == 1 && Result(why).Find("fern")->TryDouble() == 0,
+              "Preview does not explain the road veto");
+        client.app.commands.Disconnect(client.app,{});
+        Check(land.world == committed && !session.Editing(),"Disconnected client retained landscape ownership");
+        client.Write("scene.landscape.apply",bend);
+        Check(land.world.routes[0].points[1].z == 9, "Did not move anchor by identity");
+        client.app.Invoke(Action::Undo);
+        client.Write("scene.landscape.preview",R"({"edits":[{"operation":"zone","id":"35","density":0},
+            {"operation":"rules","zone":"35","nodes":[{"id":1,"op":"invert","a":1}]}]})",false);
+        client.Write("scene.landscape.apply",R"({"edits":[{"operation":"zone","id":"35","typo":1}]})",false);
+        client.Write("scene.landscape.remove",R"({"layer":"route","id":"120"})",false,Access::Edit);
+        Check(!session.Editing() && session.CanRedo() && land.world == committed,"Invalid edit changed world or history");
+        client.Write("scene.landscape.apply",R"({"edits":[{"operation":"zone","id":"36","x":14,"z":0},
+            {"operation":"copyRules","source":"35","zone":"36"},{"operation":"suppress","cellX":-4,"cellZ":1}]})");
+        Check(land.world.zones[1].rules.Size() == 4 && land.world.Suppressed(-4,1), "Could not reuse rules or suppress a site");
+        client.Write("scene.landscape.remove",R"({"layer":"suppression","cellX":-4,"cellZ":1})");
+        Check(!land.world.Suppressed(-4,1), "Site suppression was not released");
+        client.app.Invoke(Action::Undo);
+        client.app.Invoke(Action::Undo);
+        client.app.Invoke(Action::Undo);
+        Check(land.world == before.world,"World creation did not undo as one transaction");
+    }
+
     void Tiles(const char* pack, const fs::path& path)
     {
         Containers::Vector<Source> sources;
@@ -336,6 +389,7 @@ try
     Grove(client);
     Hierarchy(client);
     Landscape(client);
+    DirectedWorld(client);
     Tiles(argv[1], quad);
     PostProcessing(argv[1], scratch / "post.scene.json");
     Lights(argv[1], scratch / "lights.scene.json");

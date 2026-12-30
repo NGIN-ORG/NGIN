@@ -14,6 +14,7 @@ namespace NGIN::Editor
         UInt32 frames{};
         CommandOptions commands;
         std::string paletteQuery;
+        std::optional<Math::Vector2D> planDrag;
         std::string assetPage;
         std::filesystem::path capture, layout, previewLibrary, previewScene, shaderPath;
     };

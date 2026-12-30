@@ -355,14 +355,14 @@ namespace NGIN::Editor
         using Pixel = std::array<UInt8, 4>;
         using Image = std::vector<Pixel>;
 
-        auto Capture(G::Device& device, Display& display, Controller& app) -> Image
+        auto Capture(G::Device& device, Display& display, Controller& app, UInt32 width = Width, UInt32 height = Height) -> Image
         {
-            const G::TextureDesc desc{Width, Height, G::Format::RGBA8, "Editor check"};
+            const G::TextureDesc desc{width, height, G::Format::RGBA8, "Editor check"};
             const auto target = Require(device.CreateTexture(desc));
-            const auto buffer = Require(device.CreateBuffer({Width * Height * 4, G::Memory::Readback, "Editor pixels"}));
+            const auto buffer = Require(device.CreateBuffer({width * height * 4, G::Memory::Readback, "Editor pixels"}));
             display.Draw(app, {target, desc, G::Access::Undefined}, G::Access::CopySource, buffer);
             display.Drain();
-            Image pixels(Width * Height);
+            Image pixels(width * height);
             Require(device.Read(buffer, 0, std::as_writable_bytes(std::span(pixels))));
             Require(device.Destroy(buffer));
             Require(device.Destroy(target));
@@ -463,7 +463,33 @@ namespace NGIN::Editor
 
         void Offscreen(Controller& app, G::Device& device, const Options& options, ScenePreview& preview)
         {
-            app.Resize(Width, Height);
+            const auto world = app.land.plan.open && !options.capture.empty() && !options.verify;
+            const UInt32 width = world ? 1600 : Width, height = world ? 900 : Height;
+            app.Resize(width, height);
+            if (options.planDrag)
+            {
+                // Replay the actual pointer gesture for a review image. Leave
+                // it uncommitted even if validation reports a conflict.
+                const auto hit = std::ranges::find(app.controls, Action::Surface, &Control::action);
+                if (!world || hit == app.controls.end() || !hit->enabled)
+                    throw std::runtime_error("No editable plan for terrain gesture");
+                const auto box = hit->box;
+                const auto delta = (*options.planDrag - app.land.center) * (box.width/app.land.extent);
+                const Math::Vector2D origin{box.x+box.width*.5, box.y+box.height*.5};
+                if (!box.Contains(origin+delta)) throw std::runtime_error("Terrain gesture ends outside the plan");
+                Platform::InputFrame input;
+                input.focused = true;
+                const auto send = [&](Math::Vector2D point, bool down) {
+                    input.BeginFrame();
+                    input.MoveTo(float(point.X()),float(point.Y()));
+                    input.Set(Platform::Key::MouseLeft,down);
+                    app.Update(input, 0);
+                };
+                send(origin,true);
+                send(origin+delta,true);
+                send(origin+delta,false);
+                if (!app.land.plan.draft || app.Document().Dirty()) throw std::runtime_error("Expected a reversible proposal");
+            }
             if (options.postPanel && !app.commands.Run(app, "inspector.postProcessing"))
                 throw std::runtime_error(app.message);
             if (options.lightsPanel && !app.commands.Run(app, "inspector.lights"))
@@ -477,12 +503,12 @@ namespace NGIN::Editor
             LiveLighting lighting(options, device);
             lighting.Update(app);
             Display display(device, G::Format::RGBA8, preview, lighting);
-            auto before = Capture(device, display, app);
+            auto before = Capture(device, display, app, width, height);
             if (!options.capture.empty())
             {
                 if (options.capture.extension() != ".ppm") throw std::runtime_error("Expected a .ppm capture path");
                 std::ofstream out(options.capture, std::ios::binary);
-                out << "P6\n" << Width << " " << Height << "\n255\n";
+                out << "P6\n" << width << " " << height << "\n255\n";
                 for (const auto& p : before) out.write(reinterpret_cast<const char*>(p.data()), 3);
                 out.close();
                 if (!out) throw std::runtime_error("Cannot write editor capture");

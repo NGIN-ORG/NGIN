@@ -2,6 +2,8 @@
 #include <NGIN/Scene/LightFields.hpp>
 #include <NGIN/Scene/PostProcessingFields.hpp>
 #include "Commands.hpp"
+#include "SceneInput.hpp"
+#include "WorldCommands.hpp"
 #include "Controller.hpp"
 
 #include <algorithm>
@@ -15,93 +17,7 @@ namespace NGIN::Editor
 {
     namespace
     {
-        namespace JSON = Serialization::JSON;
-        using Error = std::runtime_error;
-        using Pose = Session::TargetPose;
-
-        auto Required(const Arguments& args, std::string_view key) -> JSON::ValueView
-        {
-            const auto v = args.Find(key);
-            if (!v) throw Error(std::format("Missing {}", key));
-            return *v;
-        }
-
-        auto Item(JSON::ValueView value, std::initializer_list<std::string_view> keys) -> Arguments
-        {
-            const auto row = value.TryObject();
-            if (!row) throw Error("Expected an object");
-            for (const auto member : *row)
-                if (std::ranges::find(keys, member.Key()) == keys.end()) throw Error("Unknown field in array item");
-            return *row;
-        }
-
-        auto Items(const Arguments& args, std::string_view key, UIntSize limit) -> JSON::ArrayView
-        {
-            const auto list = Required(args, key).TryArray();
-            if (!list || !list->Size() || list->Size() > limit)
-                throw Error(std::format("Expected 1 to {} entries in {}", limit, key));
-            return *list;
-        }
-
-        auto String(const Arguments& args, std::string_view key) -> std::string_view
-        {
-            const auto text = Required(args, key).TryString();
-            if (!text) throw Error(std::format("Expected a string for {}", key));
-            return *text;
-        }
-
-        auto Id(const Arguments& args, std::string_view key = "id") -> UInt64
-        {
-            return ReadId(String(args, key));
-        }
-
-        auto Flag(const Arguments& args, std::string_view key) -> bool
-        {
-            const auto value = args.Find(key);
-            if (!value) return false;
-            const auto flag = value->TryBool();
-            if (!flag) throw Error(std::format("Expected a boolean for {}", key));
-            return *flag;
-        }
-
-        auto Integer(const Arguments& args, std::string_view key, UInt64 max) -> UInt64
-        {
-            const auto value = Required(args, key).TryUInt64();
-            if (!value || *value > max) throw Error(std::format("{} must be an integer in [0, {}]", key, max));
-            return *value;
-        }
-
-        auto Number(JSON::ValueView value) -> F64
-        {
-            const auto n = value.TryDouble();
-            if (!n || !std::isfinite(*n)) throw Error("Expected a finite number");
-            return *n;
-        }
-
-        auto Scalar(const Arguments& args, std::string_view key, F64 low, F64 high) -> F32
-        {
-            const auto n = Number(Required(args, key));
-            if (n < low || n > high) throw Error(std::format("{} must be in [{}, {}]", key, low, high));
-            return F32(n);
-        }
-
-        auto Object(const Session& doc, UInt64 id) -> const Scene::Object&
-        {
-            const auto* object = doc.Find(id);
-            if (!object) throw Error(std::format("Unknown scene object {}", id));
-            return *object;
-        }
-
-        void Require(Session::Result result)
-        {
-            if (!result) throw Error(result.error().CStr());
-        }
-
-        void Append(std::string& list, const std::string& item)
-        {
-            if (!list.empty()) list += ',';
-            list += item;
-        }
+        using namespace SceneInput;
 
         auto Matrix(const Math::AffineMatrix3D& matrix) -> std::string
         {
@@ -122,17 +38,7 @@ namespace NGIN::Editor
                                object.id, Quote(object.Name()), object.mesh.value, object.parent);
         }
 
-        struct Page
-        {
-            explicit Page(const Arguments& args)
-            {
-                if (args.Find("offset")) offset = Integer(args, "offset", UINT32_MAX);
-                if (args.Find("limit")) limit = Integer(args, "limit", 100);
-                if (!limit) throw Error("Page size must be at least one");
-            }
-            auto Contains(UIntSize index) const -> bool { return index >= offset && index - offset < limit; }
-            UIntSize offset{}, limit{50};
-        };
+
 
         // Restrict uses to the selected cooked asset. Texture uses include
         // objects bound through a mesh's base color, normal or ORM texture.
@@ -295,15 +201,7 @@ namespace NGIN::Editor
             return R"({"changes":[)" + changes + "]}";
         }
 
-        constexpr std::array<std::string_view,5> Biomes{"natural","meadow","spruce","birch","autumn"};
-        constexpr std::array<std::string_view,3> Species{"spruce","birch","maple"};
 
-        auto Choice(const auto& names, std::string_view value) -> UIntSize
-        {
-            const auto it = std::ranges::find(names, value);
-            if (it == names.end()) throw Error("Unknown landscape option");
-            return UIntSize(it - names.begin());
-        }
 
         auto Landscape(const Controller& app, const Arguments& args) -> std::string
         {
@@ -322,10 +220,12 @@ namespace NGIN::Editor
                 Append(strokes, std::format(R"({{"x":{},"z":{},"radius":{},"raise":{},"cover":{},"exclude":{},"biome":"{}"}})",
                     s.x, s.z, s.radius, s.raise, s.cover, s.exclude, Biomes[UIntSize(s.biome)]));
             }
+            const auto bounds = land.world.id ? R"("treeMinXZ":[-1536,-2560],"treeMaxExclusiveXZ":[1536,2560])" :
+                                               R"("treeMin":-512,"treeMaxExclusive":512)";
             return std::format(R"({{"wind":{},"trees":[{}],"treeCount":{},"strokes":[{}],"strokeCount":{},)"
-                R"("capabilities":{{"paintAndTrees":{},"streamHalfExtent":[{},{}],"treeMin":-512,"treeMaxExclusive":512,"treesPer16m":8}}}})",
+                R"("capabilities":{{"paintAndTrees":{},"streamHalfExtent":[{},{}],{},"treesPer16m":8}}}})",
                 land.wind, trees, land.trees.Size(), strokes, land.strokes.Size(),
-                app.landscapeSupported && !app.camera.orthographic, app.streamExtent[0], app.streamExtent[1]);
+                app.landscapeSupported && !app.camera.orthographic, app.streamExtent[0], app.streamExtent[1], bounds);
         }
 
         auto CameraKeys(const Controller& app, const Arguments& args) -> std::string
@@ -373,8 +273,10 @@ namespace NGIN::Editor
             }
             Scene::TreePlacement next{id};
             if (at != trees.end()) next = *at;
-            next.x = Scalar(args, "x", -512, 512);
-            next.z = Scalar(args, "z", -512, 512);
+            next.x = Scalar(args, "x", land.world.id ? -1536 : -512, land.world.id ? 1536 : 512);
+            next.z = Scalar(args, "z", land.world.id ? -2560 : -512, land.world.id ? 2560 : 512);
+            for (auto& pin : land.world.protections)
+                if (!pin.fixed && pin.id == id) { pin.x = next.x; pin.z = next.z; }
             if (args.Find("species")) next.species = Scene::Tree(Choice(Species, String(args, "species")));
             if (args.Find("scale")) next.scale = Scalar(args, "scale", .25, 2.5);
             if (at == trees.end()) trees.PushBack(next);
@@ -672,6 +574,17 @@ namespace NGIN::Editor
             return Publish(app, app.m_scene->session.PaintTiles(app.Scene().pack, mesh, cells, erase));
         }
 
+        static auto World(Controller& app, const Arguments& args, bool commit) -> std::string
+        {
+            auto& doc = app.m_scene->session;
+            auto next = doc.Document().landscape;
+            auto diff = LandscapeEdits::Stage(app, args, next);
+            Require(doc.PreviewLandscape(std::move(next)));
+            app.land.running = false;
+            Publish(app, commit ? doc.Commit() : Session::Result{});
+            return diff;
+        }
+
         static auto Surface(Controller& app, const Arguments& args, auto update) -> std::string
         {
             auto& doc = app.m_scene->session;
@@ -824,6 +737,25 @@ namespace NGIN::Editor
              .access=Access::Destructive, .parameters={cells},
              .run=[](Controller& app, const Arguments& args) { return SceneCommands::PaintTiles(app, args, true); }, .disabled=TwoD});
 
+        add({.id="scene.landscape.inspect", .label="Inspect world recipe",
+             .description="Read world identity, terrain, routes, habitats and retained sites in metres. Pages apply to each layer.",
+             .parameters={offset,limit}, .run=LandscapeEdits::Inspect});
+        add({.id="scene.landscape.explain", .label="Why here?",
+             .description="Sample an explicit point in the current world, including a pending remote preview.",
+             .parameters={{"x",Kind::Number,"World X in metres",true},{"z",Kind::Number,"World Z in metres",true}},
+             .run=LandscapeEdits::Explain});
+        add({.id="scene.landscape.preview", .label="Preview world changes",
+             .description="Validate ordered edits as one reversible draft. Use landscape.diff and commit or cancel within 60 seconds.",
+             .access=Access::Edit, .parameters={LandscapeEdits::Input()},
+             .run=[](Controller& app, const Arguments& args) { return SceneCommands::World(app, args, false); }, .disabled=ThreeD});
+        add({.id="scene.landscape.apply", .label="Apply world changes",
+             .description="Validate and apply an ordered world recipe batch as one undoable edit.",
+             .access=Access::Edit, .parameters={LandscapeEdits::Input()},
+             .run=[](Controller& app, const Arguments& args) { return SceneCommands::World(app, args, true); }, .disabled=ThreeD});
+        add({.id="scene.landscape.commit", .label="Keep world preview", .description="Commit the owned landscape draft as one undo step.",
+             .access=Access::Edit, .run=[](Controller& app, const Arguments&) { return SceneCommands::Finish(app, true); }});
+        add({.id="scene.landscape.cancel", .label="Cancel world preview", .description="Restore the original landscape and retain redo history.",
+             .access=Access::Edit, .run=[](Controller& app, const Arguments&) { return SceneCommands::Finish(app, false); }});
         add({.id="scene.landscape.list", .label="Inspect landscape", .description="Read wind and page through strokes and trees.",
              .parameters={offset,limit}, .run=Landscape});
         add({.id="scene.camera.list", .label="Inspect camera track", .description="Read camera keys at 60 ticks per second.",
@@ -839,6 +771,12 @@ namespace NGIN::Editor
                      return ThreeD(app);
                  }});
         };
+        surface("scene.landscape.remove", "Remove world layer", "Remove one named layer by ID. Detach linked outlets first.",
+            {{"layer",Kind::String,"route, anchor, zone, sculpt, protection, objectProtection, replacement or suppression",true},
+             {"id",Kind::Id,"Layer ID, protected subject or promoted tree ID. Omit for suppression."},
+             {"route",Kind::Id,"Owner route when removing an anchor"},
+             {"cellX",Kind::Integer,"Signed 4 m home cell X for suppression"},
+             {"cellZ",Kind::Integer,"Signed 4 m home cell Z for suppression"}}, LandscapeEdits::Remove, Access::Destructive);
         surface("scene.landscape.paint", "Paint landscape", "Append world XZ disks as one undoable stroke.",
             {{"strokes",Kind::Array,"World XZ disks. Radius and raise are in metres. Cover defaults to 1.",true,
               R"({"type":"object","required":["x","z","radius"],"additionalProperties":false,"properties":{)"
@@ -853,7 +791,7 @@ namespace NGIN::Editor
             [](Scene::Landscape& land, const Arguments& args) { land.wind = Scalar(args, "wind", 0, 2); });
         const Parameter tree{"id",Kind::Id,"Nonzero planted tree ID",true};
         surface("scene.tree.set", "Plant or move tree", "Place a tree or update it by ID. Eight trees per 16 m cell.",
-            {tree,{"x",Kind::Number,"X in metres, [-512,512)",true},{"z",Kind::Number,"Z in metres, [-512,512)",true},
+            {tree,{"x",Kind::Number,"X in metres within landscape bounds",true},{"z",Kind::Number,"Z in metres within landscape bounds",true},
              {"species",Kind::String,"spruce, birch or maple. New trees default to spruce"},
              {"scale",Kind::Number,"Scale in [0.25,2.5]. New trees default to 1"}},
             [](Scene::Landscape& land, const Arguments& args) { Tree(land, args, false); });

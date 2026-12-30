@@ -6,9 +6,16 @@
 
 namespace NGIN::Editor
 {
+    auto Controller::PlanPreview(bool validOnly) const -> const Scene::Landscape&
+    {
+        const auto& plan = land.plan;
+        return plan.draft && !plan.before && plan.revision == Document().Revision() && (!validOnly || !plan.blocked)
+            ? *plan.draft : Document().Document().landscape;
+    }
+
     auto Controller::SurfacePreview() const -> const Scene::Landscape&
     {
-        return m_drag.action == Action::Surface ? land.preview : Document().Document().landscape;
+        return m_drag.action == Action::Surface ? land.preview : PlanPreview();
     }
 
     auto Controller::MapPoint(Viewport box, Math::Vector2D pixel) const -> Math::Vector2D
@@ -26,7 +33,10 @@ namespace NGIN::Editor
     auto Controller::Ground(F32 x, F32 z) const -> F32
     {
         const auto& surface = SurfacePreview();
-        return groundHeight ? groundHeight(x, z, surface) : surface.Sample(x, z).raise;
+        if (groundHeight) return groundHeight(x, z, surface);
+        float height{};
+        WorldTools::Sample(*this,surface,x,z,&height);
+        return height;
     }
 
     auto Controller::TerrainHit(Math::Vector2D pixel) const -> Utilities::Optional<Math::Vector2D>
@@ -36,12 +46,15 @@ namespace NGIN::Editor
         const auto ray = camera.Direction(viewport, pixel);
         // Keep the ray on the original surface during a stroke. Repeating the
         // hit against the preview would move the next sample under a still pen.
-        const auto& surface = Document().Document().landscape;
+        const auto& surface = PlanPreview(true);
         const auto above = [&](F64 t) {
             const auto p = eye + ray * t;
             const auto x = F32(p.X()), z = F32(p.Z());
             if (std::abs(x) > 1e6f || std::abs(z) > 1e6f) return 1.;
-            return p.Y() - (groundHeight ? groundHeight(x, z, surface) : surface.Sample(x, z).raise);
+            if (groundHeight) return p.Y() - groundHeight(x,z,surface);
+            float elevation{};
+            WorldTools::Sample(*this,surface,x,z,&elevation);
+            return p.Y() - elevation;
         };
         auto low = camera.distance * .0001;
         if (above(low) < 0) return {};
@@ -73,6 +86,7 @@ namespace NGIN::Editor
     {
         const auto p = Area(Panel::Landscape);
         if (!p.w || camera.orthographic || p.h < 360 || p.w < 216) return;
+        if (land.plan.open) { PlanControls(p); return; }
         const auto x = p.x + 12, w = p.w - 24;
         const auto add = [&](Action a, float u, float v, float width, float height, UInt64 id = 0, bool enable = true) {
             const auto requiresTerrain = a == Action::Brush || a == Action::TerrainMode || a == Action::Surface ||
@@ -82,7 +96,8 @@ namespace NGIN::Editor
         };
         for (UInt64 i = 0; i < 8; ++i)
             add(Action::Brush, w * .25f * (i % 4), 11 + 30 * (i / 4), w * .25f, 27, i);
-        add(Action::TerrainMode, 0, 73, w - 105, 26);
+        add(Action::TerrainMode, 0, 73, w - 151, 26);
+        add(Action::WorldTool, w - 148, 73, 44, 26, UInt64(WorldTools::Button::Open));
         add(Action::MapOrigin, w - 101, 73, 52, 26);
         add(Action::MapCamera, w - 48, 73, 48, 26);
         const auto size = std::min(w, p.h - 355);
@@ -239,12 +254,15 @@ namespace NGIN::Editor
             const auto p = point + land.grabOffset;
             it->x = F32(p.X());
             it->z = F32(p.Y());
+            for (auto& pin : land.preview.world.protections)
+                if (!pin.fixed && pin.id == it->id) { pin.x = it->x; pin.z = it->z; }
         }
         m_moved = true;
     }
 
     void Controller::Stamp(Math::Vector2D point)
     {
+        if (land.plan.open) { PlanStamp(point); return; }
         if (!landscapeSupported) { message = "Terrain and tree editing unavailable in this preview"; return; }
         if (streamExtent[0] && (std::abs(point.X()) > streamExtent[0] || std::abs(point.Y()) > streamExtent[1]))
         {
@@ -295,7 +313,8 @@ namespace NGIN::Editor
         {
             if (!cancel && m_drag.action == Action::Surface && m_moved)
             {
-                if (land.brush >= 5 && !land.preview.Valid())
+                if (land.plan.open) Propose(std::move(land.preview));
+                else if (land.brush >= 5 && !land.preview.world.id && !land.preview.Valid())
                     message = "Plant within ±512 m, up to 8 trees per 16 m cell";
                 else Apply(m_scene->session.SetLandscape(std::move(land.preview)));
             }
