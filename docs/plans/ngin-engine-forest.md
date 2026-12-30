@@ -1,10 +1,17 @@
 # NGIN engine roadmap
 
-**[M8.11.1–3 lighting experiments are ready for Windows review](../journal/m811.md).**
-Surface GI remains the indoor default. Compare hybrid (**H**), DDGI (**C**)
-and one-bounce Split RC (**V**) in Sponza. **P** returns to the surface
-cache and then fixed probes. [The GI plan](m811-gi-review.md) pauses here
-before contact experiments, provider selection and M9.
+**[M9.0 world authoring is ready for design review](m90/README.md).**
+Try the [interactive bend study](m90/landscape-study.html) from a checkout
+or see the [journal screenshots](../journal/m90.md#trying-the-interaction).
+Review the [research](m90/research.md), [architecture](m90/architecture.md),
+[editor workflow](m90/editor.md) and [proposed budgets](measurements/m90-review.md).
+M9.1 implementation awaits a decision.
+
+Renderer work pauses after [M8.11.5](../journal/m8115.md). Keep the
+current provider defaults. The [GI plan](m811-gi-review.md) retains
+open questions for a future rendering review. In Sponza, compare
+hybrid (**H**), DDGI (**C**) and one-bounce Split RC (**V**).
+**P** returns to the surface cache and then fixed probes.
 
 For the [M8.10 shared renderer kit](../journal/m810.md),
 try [the same lighting controls](../guides/ngin-render-pipeline.md) in Sponza,
@@ -33,7 +40,7 @@ Briar and Mosslight remain independent stylized examples.
 | --- | --- |
 | What can I test today? | [M8.10 shared 3D rendering](../journal/m810.md), [M8.9.2 contact shadows](../journal/m892.md), [M8.9.1 colour transfer and AA](../journal/m891.md), [M8.9 After Hours](../journal/m89.md), [M8.8.3 exposure and colour](../journal/m883.md), [M8.8.2 indoor lighting](../journal/m882.md), [M8.8.1 tree lighting](../journal/m881.md), [M8.8 sun shadows](../journal/m88.md), [M8.7 editor and diagnostics](../journal/m87.md), [M8.6 diffuse GI](../journal/m86.md), [M8.5 near field](measurements/m85-review.md), [M8 large worlds](measurements/m8-review.md), [M7 lighting and weather](measurements/m7-review.md), [M6 Alder Reach](measurements/m6-review.md), [M5.1 editor review](measurements/m51-review.md) and [M5 Windows players](measurements/m5-review.md) |
 | What did we try and learn? | [Illustrated development journal](../journal/README.md) |
-| What comes next? | Review [After Hours](../journal/m892.md) before [M9 directed world authoring](ngin-authoring.md#directed-procedural-worlds). |
+| What comes next? | Review [M9.0](m90/README.md), then start with a CPU test for ownership, determinism and local regeneration if approved. |
 | How do tools, plugins and agents work together? | [Editor commands, authoring and networking](ngin-authoring.md) |
 | What should the new landscape look like and how will we measure it? | [Reference shots and rendering experiments](ngin-rendering-research.md) |
 | Where did the original plan go? | [M0–M5 engineering record](ngin-engine-foundations.md), including the original six changes and graphics tasks |
@@ -67,9 +74,9 @@ to an exact player, editor, content revision and machine.
 
 ## Delivery milestones
 
-M9 is the next proposed feature milestone. Each row
-ends with a reviewable build and a decision about what can safely become a
-shared contract. A failed gate stays open even when later experiments start.
+M9 begins with a design review. Implementation milestones end with a
+reviewable build and a decision about what can safely become a shared
+contract. A failed gate stays open even when later experiments start.
 
 | Stage | What becomes possible | Exit demonstration |
 | --- | --- | --- |
@@ -87,7 +94,9 @@ shared contract. A failed gate stays open even when later experiments start.
 | M8.9.1 · Indirect lighting and AA | Correct cooked occlusion, move a shadow caster, compare compute and inline traversal and test colour transfer. | Check the lamp-side view without fog, compare a white floor against Cycles and replay the moving bench at four AA settings. |
 | M8.9.2 · Shadow detail | Separate shadow resolution and softening from the reconstruction of indirect light. | Compare the sphere shadow to a disc light, measure the grid lines and check the workshop cost. |
 | M8.10 · Shared 3D rendering | Choose diffuse transport, local lighting, traversal, shadows and sampling per view. | Switch GI in Sponza and After Hours, check the unchanged controls, then save an editor light edit and replay it. |
-| M9 · World authoring | Shape roads, rivers, zones, habitats and landmarks with editable rules. | Reroute a road across tiles, preserve a hand-placed oak, undo and reproduce the cook from a clean checkout. |
+| M8.11 · Lighting comparisons | Compare cache, probe and screen-space methods, close walls and foliage. | [Indoor experiments](../journal/m8114.md), [wall study](../journal/m8114a.md) and [vertical canopy pass](../journal/m8115.md). Provider selection remains open. |
+| M9.0 · Design review | Choose how creators control generation. | Move a bend, inspect a rejected fern and keep a tree in the [design study](m90/landscape-study.html). No engine changes. |
+| M9.1–9.9 · World authoring | Shape terrain, roads, rivers, habitats and landmarks through editable rules. | Create a second landscape without C++ edits, preserve a planted maple and an oak hierarchy, undo and reproduce the cook from a clean checkout. |
 | M10 · Effects authoring | Build, debug and budget particle systems using reusable modules and a timeline. | Author windblown seeds, impact dust and waterfall spray. Turn effects off and replay identical gameplay. |
 | M11 · Networked game | Run an authoritative multiplayer scenario with optional client prediction. | Two clients interact across streaming boundaries, recover from loss and reconnect to consistent state. The offline game still runs without networking. |
 
@@ -199,7 +208,7 @@ memory limits, image comparisons and frame traces. The detailed landscape
 contains 474,244 logical trees on 15.73 km². A separate synthetic load
 uses ten million stems. Indexed rendering with clustered crowns remains
 the default. Check the [whole-map survey](../journal/m8/atlas.png)
-and the held-out ridges before designing the first M9 authoring zones.
+and the held-out ridges when evaluating the first M9.4 habitats.
 
 Retain the original targets below. Visual acceptance, scene diversity
 beyond woodland, independent budgets for additional resource types,
@@ -234,7 +243,8 @@ the mip range for each scan. Demand-driven texture streaming remains open.
 Review the blade-to-tuft handoff while walking down the hill, the motion
 of individual leaves against the sky, distant crown silhouettes and ridge
 detail. Keep visual approval separate from timing and coverage checks.
-Resolve these observations before starting the first M9 authoring zones.
+Repeat these observations during M9.4 habitat review. Keep unresolved art
+and performance questions visible when judging the final landscape.
 
 ### M8.6 Dynamic diffuse light
 
@@ -357,13 +367,48 @@ The [guide](../guides/ngin-render-pipeline.md) identifies the shared modules,
 the two remaining frame loops and the [Windows measurements](measurements/m810-win-4080.json).
 Meadow still limits bounce to four local point lights. Thin-wall visibility,
 selective relighting and testing physical hardware without inline ray
-queries remain open. The next milestone awaits review.
+queries remain open.
 
-### M9 through M11
+### M8.11 Lighting experiments
+
+The [first comparison](../journal/m811.md) led to
+[DDGI with screen-space contact detail](../journal/m8114.md), a
+[wall-distance investigation](../journal/m8114a.md) and the
+[close foliage fix](../journal/m8115.md). Revisit the foliage timing
+on a quiet machine before changing cost targets. These studies leave
+provider selection separate from world authoring.
+
+### M9 Directed world authoring
+
+**Exit test.** A creator opens a blank project, shapes a landscape at
+least as large as Alder Basin, arranges a playable route, and packages
+the result without editing engine or game C++. The second landscape
+must have its own layout, habitat transitions and landmarks. A clean
+checkout must reproduce the approved result. The stages below are
+proposals except for the M9.0 review package.
+
+| Stage | What the creator can review | Gate |
+| --- | --- | --- |
+| M9.0 · Research and design | [Compare workflows and try the bend](m90/README.md) | Decide how to identify, regenerate and edit a world. Stop before implementation. |
+| M9.1 · Generation foundations | Inspect a reproducible four-tile fixture with a simulated road footprint. | A v1 control, stable signed addresses, one owner per candidate, independent worker order, stale job rejection and full vs local equivalence. |
+| M9.2 · Terrain | Sculpt, smooth, flatten, erode and paint material masks in perspective and plan. | Review versioned persistence first. Save, reload and undo. Match sampled ground, walkable surface and seams. |
+| M9.3 · Splines and roads | Draw and reroute a path with profiles, shoulders, junctions and exclusions. | Restore the abandoned verge. Show impossible grades and crossing conflicts. Keep both authored landmarks. |
+| M9.4 · Habitats | Paint zones with falloff, priorities, environmental rules, gaps and age groups. | Explain an accepted tree and a missing fern. Preserve a sightline and distant cell contents. |
+| M9.5 · Water | Shape rivers, lakes, banks and crossings with connected drainage. | A moved outlet changes the correct catchments. A material edit stays local. |
+| M9.6 · Rule graph | Open a preset, inspect masks, replace a typed rule and reuse the recipe. | Graph and preset produce identical results. Reject cycles and incompatible units. |
+| M9.7 · Art direction | Keep or move one generated result, protect a pad and migrate overrides. | Survive reseeding and generator changes. Resolve orphaned references explicitly. |
+| M9.8 · Cook and package | Rebuild changed content and stream validated pages. | Identical clean and incremental bytes for pinned inputs, bounded disk use, cancellation recovery and a player without authoring tools. |
+| M9.9 · Independent landscape | Make and explore a second world from a blank recipe. | Native and command workflows, independent replay, held-out views, on-foot and aerial captures, package and performance review. |
+
+Use the [fixture, metrics and negative tests](measurements/m90-review.md)
+at each stage. The first editing tools must already support keyboard,
+pointer, commands and an optional MCP client. Introduce preset operations
+before the graph UI. Prove locality before adding a production cooker.
+
+### After M9
 
 | Later deliverable | Prepare now | Defer until there is a consumer |
 | --- | --- | --- |
-| [Directed procedural worlds](ngin-authoring.md#directed-procedural-worlds) | Keep authored overrides, stable generation keys, seeds, tile dependencies and game changes separate. Respect current [scene limits](../guides/ngin-scene.md#optional-landscape-edits-and-camera) and version any required behavior changes. | Full rule graph, local regeneration, terrain-aware routing, bridge and junction tools, biome and road presets. |
 | [Particle and effects editor](ngin-authoring.md#particle-and-effects-editor) | Share graph editing, curves, commands, preview and diagnostics. Give wind, light, depth and gameplay events explicit owners. | Multi-emitter timeline, CPU and GPU simulation, events, ribbons, mesh particles, local volumes and scalability controls. |
 | [Networking](ngin-authoring.md#networking-preparation) | Preserve ticked inputs, authority boundaries, save and restore, persistent identity and headless simulation. Keep editor commands separate from game messages. | Transport choice, replication, interest management, prediction, reconciliation and dedicated hosting. |
 

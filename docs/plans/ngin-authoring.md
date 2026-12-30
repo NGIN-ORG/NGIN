@@ -185,6 +185,12 @@ opening. A headless replay and the player must agree on passage and contacts.
 
 ## Directed procedural worlds
 
+The [M9.0 design review](m90/README.md) turns these goals into a proposed
+[evaluation model](m90/architecture.md) and [editor workflow](m90/editor.md).
+The [implementation audit](m90/current-world.md) distinguishes an oak
+mesh hierarchy from a planted tree and a generated site. The proposed
+operations below are future work.
+
 The daily workflow should start with a sketch. Draw a road between two anchors,
 paint a dry meadow on one side, protect the skyline, pin a single oak and ask
 why a fern appeared on the verge. Offer preset controls and immediate local

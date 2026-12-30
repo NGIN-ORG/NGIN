@@ -2,6 +2,11 @@
 
 29 December 2026 · Research and Windows measurements · [M8.10 hybrid trial](../journal/m810-hybrid.md) · [Roadmap](ngin-engine-forest.md)
 
+**30 December update.** Renderer work pauses after the
+[canopy study](../journal/m8115.md). [M9.0](m90/README.md) reviews world
+authoring with the existing defaults. The provider decision at the end
+of this plan remains open.
+
 **Decision proposed for review.** Keep surface GI as the Sponza default. Start
 work on cascaded irradiance fields and reopen the 3D Radiance Cascades
 experiment. Give them the same scenes, ray interface, comparison tools and
