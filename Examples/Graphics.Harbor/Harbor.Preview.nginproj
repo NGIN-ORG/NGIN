@@ -14,4 +14,7 @@
     <Source Include="src/Streaming.cpp" />
     <Source Include="preview/Preview.cpp" />
   </Build>
+  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
+    <File Include="content/*.asset.json" />
+  </Generate>
 </Library>

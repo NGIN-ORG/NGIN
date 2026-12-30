@@ -21,6 +21,7 @@ projects = {
     "Meadow": ("kit/alder", "kit/basin", "kit/mere", "kit/rowan", "sponza", "chapel"),
     "EffectsLab": ("seeds", "spillway", "weld", "burst", "dust", "shower"),
     "Quay": ("quay",),
+    "Harbor": ("harbor",),
     "Mixed": ("island",),
     "Woodland": ("glen",),
 }
@@ -28,14 +29,16 @@ projects = {
 
 def exercise(project, scene):
     provider = players / f"{project}.Preview/stage/plugins/{project}.Preview.dll"
-    pack = players / f"Engine.{project}/actions/generated/content.ngap"
+    product = "Graphics.Harbor" if project == "Harbor" else f"Engine.{project}"
+    owner = "Harbor.Preview" if project == "Harbor" else product
+    pack = players / owner / "actions/generated/content.ngap"
     if project == "Forest":
         provider = root / "build/editor/provider/stage/plugins/Briar.Preview.dll"
         pack = root / "build/editor/briar/briar.ngap"
     with tempfile.TemporaryDirectory(prefix="NGIN project play ") as folder:
         scratch = Path(folder)
         source = scratch / "play.scene.json"
-        source.write_bytes((root / f"Examples/Engine.{project}/content/{scene}.scene.json").read_bytes())
+        source.write_bytes((root / f"Examples/{product}/content/{scene}.scene.json").read_bytes())
         token = secrets.token_hex(16)
         mode = ["--2d"] if project == "Woodland" else []
         args = [editor, "--scene", source, "--pack", pack, "--" + api, "--preview-library", provider,

@@ -19,9 +19,6 @@
       <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
     </Uses>
   </When>
-  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
-    <File Include="content/*.asset.json" />
-  </Generate>
   <Stage>
     <File From="content/harbor.scene.json" To="harbor.scene.json" />
   </Stage>

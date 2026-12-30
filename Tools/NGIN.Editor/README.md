@@ -64,7 +64,7 @@ editor movement without the project's native module.
 | `Quay` | [Pier 07](../../Examples/Engine.Quay/README.md) |
 | `Mixed` | [Mosslight Island](../../Examples/Engine.Mixed/README.md), split renderer comparison during Play |
 | `Woodland` | [Mosslight](../../Examples/Engine.Woodland/README.md), the 2D platformer |
-| `Mixed` | [Mosslight Island](../../Examples/Engine.Mixed/README.md), a dual-view render comparison |
+| `Harbor` | [Porto Lume](../../Examples/Graphics.Harbor/README.md), the animated harbour tour |
 
 For [Alder Reach](../../Examples/Engine.Meadow/README.md), run
 `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Meadow -Api d3d12`.
@@ -80,7 +80,7 @@ builds the forest's preview pack in `build/editor/briar` and stages the
 lit renderer in `build/editor/provider`. Launch it again with
 `-NoBuild -Scene Briar`. Pass `-Lightweight` to skip the plugin. Once cooked,
 the forest is listed with the other projects. The launcher loads the
-renderer only when started with `-Scene Briar`.
+renderer when started with `-Scene Briar`, `-Scene Kingfisher` or `-Scene Review`.
 Saving writes `Examples/Engine.Forest/content/briar.scene.json`. The shipped
 game generates its detailed vegetation and lighting around the authored
 landmarks. The editor can switch between a lightweight cooked view and a

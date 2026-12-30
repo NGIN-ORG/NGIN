@@ -277,7 +277,7 @@ the map to `DepthWrite`, then call `BeginRendering({}, {}, shadowMap)`.
 The map determines the viewport and clears to 1 by default. Draw the
 casters, end rendering and transition the map to `FragmentRead` before
 sampling it. Use texture loads or nearest filtering for portable depth
-reads. The [harbor passes](../../Examples/Graphics.Harbor/src/Renderer.cpp)
+reads. The [harbor passes](../../Packages/NGIN.Renderer.Harbor/src/Renderer.cpp)
 declare these accesses to the graph and share one map across the reflected
 and main views.
 

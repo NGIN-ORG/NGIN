@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('3D', '2D', 'Briar', 'Kingfisher', 'Review', 'Meadow', 'Basin', 'Mere', 'Blank', 'AfterHours', 'Sponza', 'Chapel',
-                 'Bench', 'Bleed', 'Rowan', 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower', 'Quay', 'Mixed', 'Woodland')] [string] $Scene = '3D',
+                 'Bench', 'Bleed', 'Rowan', 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower', 'Quay', 'Mixed', 'Woodland', 'Harbor')] [string] $Scene = '3D',
     [ValidatePattern('^[a-zA-Z][a-zA-Z0-9_-]{0,47}$')] [string] $World,
     [ValidateSet('vulkan', 'd3d12')] [string] $Api = 'vulkan',
     [switch] $NoBuild,
@@ -66,19 +66,23 @@ try {
     }
     $effects = $Scene -in 'Weld', 'Spillway', 'Seeds', 'Dust', 'Burst', 'Shower'
     $interior = $Scene -in 'AfterHours', 'Bench', 'Bleed'
-    if ($effects -or $interior -or $Scene -in 'Quay', 'Mixed', 'Woodland', 'Meadow', 'Basin', 'Mere', 'Rowan', 'Blank', 'Sponza', 'Chapel') {
-        $demo = if ($Scene -in 'Quay', 'Mixed', 'Woodland') { $Scene } elseif ($effects) { 'EffectsLab' } elseif ($interior) { 'AfterHours' } else { 'Meadow' }
-        if (!$NoBuild -and $Scene -notin 'Quay', 'Mixed', 'Woodland' -and ($effects -or $Scene -in 'Bench', 'Rowan' -or !(Test-Path 'build/m10/programs/weld.fx'))) {
+    if ($effects -or $interior -or $Scene -in 'Quay', 'Mixed', 'Woodland', 'Harbor', 'Meadow', 'Basin', 'Mere', 'Rowan', 'Blank', 'Sponza', 'Chapel') {
+        $demo = if ($Scene -in 'Quay', 'Mixed', 'Woodland', 'Harbor') { $Scene } elseif ($effects) { 'EffectsLab' } elseif ($interior) { 'AfterHours' } else { 'Meadow' }
+        if (!$NoBuild -and $Scene -notin 'Quay', 'Mixed', 'Woodland', 'Harbor' -and ($effects -or $Scene -in 'Bench', 'Rowan' -or !(Test-Path 'build/m10/programs/weld.fx'))) {
             & ./Examples/Engine.EffectsLab/Stage.ps1 -Cli $cli -CookOnly
         }
         $products = Join-Path (Get-Location).Path 'build/players'
-        $player = Join-Path $products "Engine.$demo"
-        $pack = Join-Path $player 'actions/generated/content.ngap'
+        $product = if ($Scene -eq 'Harbor') { 'Graphics.Harbor' } else { "Engine.$demo" }
+        $player = Join-Path $products $product
         $preview = Join-Path $products "$demo.Preview"
-        $manifest = if ($demo -eq 'Mixed') { 'Examples/Engine.Mixed.nginproj' } else { "Examples/Engine.$demo/Engine.$demo.nginproj" }
+        # Porto Lume builds its player geometry from recipes. Only the editor uses the marker pack.
+        $packOwner = if ($Scene -eq 'Harbor') { $preview } else { $player }
+        $pack = Join-Path $packOwner 'actions/generated/content.ngap'
+        $manifest = if ($demo -eq 'Mixed') { 'Examples/Engine.Mixed.nginproj' } else { "Examples/$product/$product.nginproj" }
         $document = switch ($Scene) {
             'AfterHours' { 'after-hours' }
             'Quay'       { 'quay' }
+            'Harbor'     { 'harbor' }
             'Mixed'      { 'island' }
             'Woodland'   { 'glen' }
             'Bench'      { 'bench' }
@@ -92,16 +96,16 @@ try {
             'Chapel'     { 'chapel' }
             default      { 'kit/alder' }
         }
-        $course = Join-Path (Get-Location).Path "Examples/Engine.$demo/content/$document.scene.json"
-        $snapshot = Join-Path $output "Engine.$demo.json"
+        $course = Join-Path (Get-Location).Path "Examples/$product/content/$document.scene.json"
+        $snapshot = Join-Path $output "$product.json"
         if (!$NoBuild) {
             & $cli stage --project $manifest --configuration Release --output $player
-            if ($LASTEXITCODE) { throw "Cannot prepare Engine.$demo" }
+            if ($LASTEXITCODE) { throw "Cannot prepare $product" }
             $data = & $cli editor snapshot --project $manifest --configuration Release
-            if ($LASTEXITCODE) { throw "Cannot inspect Engine.$demo" }
+            if ($LASTEXITCODE) { throw "Cannot inspect $product" }
             $data | Set-Content -LiteralPath $snapshot -Encoding utf8NoBOM
-            if (!$Lightweight) {
-                & $cli stage --project "Examples/Engine.$demo/$demo.Preview.nginproj" --configuration Release --output $preview
+            if (!$Lightweight -or $Scene -eq 'Harbor') {
+                & $cli stage --project "Examples/$product/$demo.Preview.nginproj" --configuration Release --output $preview
                 if ($LASTEXITCODE) { throw "Cannot build $demo.Preview" }
             }
         }

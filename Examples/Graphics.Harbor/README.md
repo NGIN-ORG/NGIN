@@ -8,6 +8,35 @@ move independently. All geometry and material recipes ship in this project.
 
 ![A frame from the Vulkan renderer looking across the sailboats toward the lighthouse and quayside](docs/porto-lume.jpg)
 
+## Edit and play
+
+Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Harbor -Api d3d12` from
+the root in a Windows developer shell. Choose `-Api vulkan` to change API.
+Use `-NoBuild` on subsequent launches. Select the lighthouse or a boat
+in the hierarchy, move it and press **F5** for the animated camera tour.
+During the tour, use **Space** to hold the camera rail, left drag to orbit,
+wheel to zoom, **H** for shadows, **T** for streaming and **R** to restart.
+**F7** pauses game ticks, **F6** advances one tick and **F5** stops.
+
+The [document](content/harbor.scene.json) contains 18 houses, seven boats,
+a café, the bell tower and the lighthouse. The shoreline, bridge, docks,
+water, gulls and tour path remain procedural. Local transforms change the
+generated parts, including the pivots of moving boats. The editor uses a
+small marker pack from [Harbor.Preview](Harbor.Preview.nginproj) for its
+cooked fallback. The lit view and player share the
+[Harbor renderer](../../Packages/NGIN.Renderer.Harbor/README.md).
+
+Save with **Ctrl+S** and restage to refresh the standalone scene. To see
+the edit without staging again, pass the saved source explicitly.
+
+```powershell
+$app = 'build/players/Graphics.Harbor/stage/bin/Graphics.Harbor.exe'
+& $app --d3d12 --scene Examples/Graphics.Harbor/content/harbor.scene.json
+```
+
+With no explicit path the executable reads the staged `harbor.scene.json`
+when present. Unstaged runs without a document use the original layout.
+
 ## Run the demo
 
 From the repository root, with `ngin` on PATH, run the [project](Graphics.Harbor.nginproj).
@@ -58,22 +87,22 @@ quay. Use `--width`, `--height` and `--shadow-size` to change the initial
 
 ## Follow a frame
 
-The [renderer](src/Renderer.cpp) partitions opaque triangles into four-metre
+The [renderer](../../Packages/NGIN.Renderer.Harbor/src/Renderer.cpp) partitions opaque triangles into four-metre
 cells once. Animated bounds include the gulls' flight and the swing of the
 masts. Three sets of camera and indirect buffers rotate through the frame loop.
 
-1. Upload the camera and reset the draw count. A [compute pass](shaders/Cull.cs.hlsl)
+1. Upload the camera and reset the draw count. A [compute pass](../../Packages/NGIN.Renderer.Harbor/shaders/Cull.cs.hlsl)
    culls the cells against the frustum and compacts indexed draw arguments.
 2. Render opaque casters from the moving sun into a D32 depth-only target.
-   Off-camera objects can still cast shadows. The [lighting shader](shaders/Light.hlsli)
+   Off-camera objects can still cast shadows. The [lighting shader](../../Packages/NGIN.Renderer.Harbor/shaders/Light.hlsli)
    uses slope-dependent bias and weighted percentage-closer filtering.
 3. Render a half-resolution mirrored view clipped at sea level. The same
-   [vertex animation](shaders/Inputs.hlsli) drives the shadow, reflection and
+   [vertex animation](../../Packages/NGIN.Renderer.Harbor/shaders/Inputs.hlsli) drives the shadow, reflection and
    main views.
 4. Issue the counted draw, shade materials under direct light and sky fill,
-   and render the [water](shaders/Water.ps.hlsl) and sky. This pass uses
+   and render the [water](../../Packages/NGIN.Renderer.Harbor/shaders/Water.ps.hlsl) and sky. This pass uses
    RGBA16F color and reversed D32 depth with an infinite far plane.
-5. [Filter edges, shade contacts and tone map](shaders/Display.ps.hlsl) into
+5. [Filter edges, shade contacts and tone map](../../Packages/NGIN.Renderer.Harbor/shaders/Display.ps.hlsl) into
    the acquired image. Present once. Only offscreen captures copy pixels
    and the visibility count back to the CPU.
 
