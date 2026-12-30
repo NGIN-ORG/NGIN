@@ -10,7 +10,7 @@ places that product in `plugins/`. The [editor launcher](../../../Tools/NGIN.Edi
 stages the provider separately and [passes a specific library](../../../Tools/NGIN.Editor/Open-Editor.ps1#L123)
 to the application. This is a useful **delivery precedent**. Its
 [private v11 preview table](../../../Packages/NGIN.Editor/include/NGIN/Editor/Preview.hpp#L43)
-only addresses rendering. The [loader](../../../Tools/NGIN.Editor/src/ScenePreview.cpp#L10)
+serves the scene viewport, picking and play. The [loader](../../../Tools/NGIN.Editor/src/ScenePreview.cpp#L10)
 opens the native library before it can query the version. An ABI check
 therefore cannot establish trust.
 
