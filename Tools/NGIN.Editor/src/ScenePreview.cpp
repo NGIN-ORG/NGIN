@@ -148,10 +148,17 @@ namespace NGIN::Editor
                     selected.fixedResolution = saved->fixedResolution;
                     selected.shadowSize = saved->shadowSize;
                     selected.shadowBudget = saved->shadowBudget;
+                    if (saved->surface.model != Scene::SurfaceModel::Default)
+                    {
+                        if (selected.surface.model != saved->surface.model)
+                            throw std::runtime_error("Saved surface GI settings require a different receiver type");
+                        selected.surface = saved->surface;
+                    }
                     if (!(m_app.indirectMask & PreviewBit(selected.indirect)))
                         throw std::runtime_error("This preview cannot render " + saved->indirect);
                 }
                 m_app.previewRendering = selected;
+                m_app.Reflow();
                 m_saved = std::move(saved);
             }
             m_revision = revision;

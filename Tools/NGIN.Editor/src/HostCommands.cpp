@@ -433,6 +433,7 @@ namespace NGIN::Editor
                  .run=[=](Controller& app,const Arguments&) {
                      app.previewLighting = mode;
                      app.previewView = PreviewView::Lit;
+                     app.Reflow();
                      return lightingState(app);
                  }, .disabled=[=](const Controller& app) -> std::string {
                      if (mode == PreviewLighting::Patches && app.previewRendering.indirect != PreviewIndirect::Surface)
@@ -467,6 +468,7 @@ namespace NGIN::Editor
                      app.previewRendering.indirect = PreviewIndirect(mode);
                      app.previewLighting = PreviewLighting::Surface;
                      app.previewView = PreviewView::Lit;
+                     app.Reflow();
                      return renderingState(app);
                  }, .disabled=[=](const Controller& app) -> std::string {
                      if (const auto reason = renderDisabled(app); !reason.empty()) return reason;
@@ -480,6 +482,42 @@ namespace NGIN::Editor
                      app.previewRendering.aa = PreviewSampling(i);
                      return renderingState(app);
                  }, .disabled=renderDisabled});
+        const auto surfaceState = [](const Controller& app) {
+            const auto& q = app.previewRendering.surface;
+            if (q.model == Scene::SurfaceModel::Atlas)
+                return std::format(R"({{"model":"atlas","batches":{},"slices":{}}})", q.batches, q.slices);
+            return std::format(R"({{"model":"patches","filter":{},"rays":{},"history":{},"accumulation":{}}})",
+                               Quote(Scene::SurfaceFilters[unsigned(q.filter)]), q.rays, q.history,
+                               Quote(q.settle ? "settle" : "live"));
+        };
+        const auto surfaceDisabled = [=](const Controller& app) -> std::string {
+            if (const auto reason = renderDisabled(app); !reason.empty()) return reason;
+            if (app.previewRendering.indirect != PreviewIndirect::Surface) return "Select surface GI first";
+            if (app.previewRendering.surface.model == Scene::SurfaceModel::Default) return "No surface quality controls";
+            return "";
+        };
+        add({.id="view.surface", .label="Inspect surface GI settings",
+             .run=[=](Controller& app,const Arguments&) {return surfaceState(app);}, .disabled=surfaceDisabled});
+        add({.id="view.surface.controls", .label="Toggle surface GI controls", .access=Access::Edit,
+             .run=[](Controller& app,const Arguments&) {
+                 app.lighting.surfaceOpen = !app.lighting.surfaceOpen;
+                 app.Reflow();
+                 return std::format(R"({{"expanded":{}}})", app.lighting.surfaceOpen);
+             }, .disabled=surfaceDisabled});
+        for (unsigned i = 0; i < std::size(SurfaceChoices); ++i)
+        {
+            const auto item = LightItem(unsigned(LightItem::PatchOriginal) + i);
+            const auto model = item < LightItem::Batches4 ? Scene::SurfaceModel::Patches : Scene::SurfaceModel::Atlas;
+            add({.id=std::string(SurfaceChoices[i].command),
+                 .label="Surface GI / " + std::string(LightLabels[unsigned(item)]), .access=Access::Edit,
+                 .run=[=](Controller& app,const Arguments&) {
+                     SurfaceChoices[i].apply(app.previewRendering.surface);
+                     return surfaceState(app);
+                 }, .disabled=[=](const Controller& app) -> std::string {
+                     if (const auto reason = surfaceDisabled(app); !reason.empty()) return reason;
+                     return app.previewRendering.surface.model == model ? "" : "Requires a different surface GI provider";
+                 }});
+        }
         const auto shadowState = [](const Controller& app) {
             const auto& r = app.previewRendering;
             return std::format(R"({{"policy":"{}","size":{},"budget":{}}})",

@@ -541,6 +541,17 @@ namespace NGIN::Editor
             LiveLighting lighting(options, device);
             lighting.Update(app);
             Display display(device, G::Format::RGBA8, preview, lighting);
+            if (options.captureFrame)
+            {
+                if (!app.previewLit) throw std::runtime_error("A lit preview is required for a frame capture");
+                const auto& v = app.viewport;
+                std::cout << "Preview pixels " << std::lround(v.x) << ' ' << std::lround(v.y) << ' '
+                          << std::lround(v.x + v.width) - std::lround(v.x) << ' '
+                          << std::lround(v.y + v.height) - std::lround(v.y) << '\n';
+                // Advance the live renderer at an identical pose and simulation time.
+                for (UInt32 i = 1; i < options.captureFrame; ++i)
+                    (void)Capture(device, display, app, width, height);
+            }
             auto before = Capture(device, display, app, width, height);
             if (!options.capture.empty())
             {

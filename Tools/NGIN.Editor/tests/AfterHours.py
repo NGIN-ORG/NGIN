@@ -58,6 +58,11 @@ def exercise(client):
     check(client.call("view.shadows")["result"] == expected, "Shadow preview ignored settings")
     client.write("view.indirect.surface")
     client.write("view.aa.off")
+    check(client.call("view.surface")["result"] == {"model": "atlas", "batches": 8, "slices": 8},
+          "Unexpected atlas defaults")
+    client.write("view.surface.stable", fail=True)
+    client.write("view.surface.batches.4")
+    client.write("view.surface.slices.1")
     check(not client.state()["result"]["dirty"], "Temporary settings leaked into scene")
     client.write("scene.applyRendering")
     check(client.state()["result"]["dirty"], "Rendering profile was not recorded")
@@ -113,7 +118,8 @@ with tempfile.TemporaryDirectory(prefix="NGIN After Hours ") as folder:
           "Circuit changes lost")
 
     check(saved["renderProfile"] == {"indirect": "surface", "aa": "off", "shadowPolicy": "resolution",
-                                      "shadowSize": 512, "shadowBudget": 2}, "Missing view settings")
+                                      "shadowSize": 512, "shadowBudget": 2,
+                                      "surface": {"model": "atlas", "batches": 4, "slices": 1}}, "Missing view settings")
     player = pack.parent / "bin/Engine.AfterHours.exe"
 
     def report(*flags):

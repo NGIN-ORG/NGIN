@@ -137,6 +137,13 @@ namespace
             else if (arg == "--lights-panel") options.lightsPanel = true;
             else if (arg == "--terrain-layout") terrain = true;
             else if (arg == "--capture") options.capture = next();
+            else if (arg == "--capture-frame")
+            {
+                const std::string_view s = next();
+                auto r = std::from_chars(s.data(), s.data() + s.size(), options.captureFrame);
+                if (r.ec != std::errc{} || r.ptr != s.data() + s.size() || !options.captureFrame || options.captureFrame > 256)
+                    throw std::runtime_error("Choose a capture frame from 1 to 256");
+            }
             else if (arg == "--frames")
             {
                 const std::string_view s = next();
@@ -147,6 +154,8 @@ namespace
             else throw std::runtime_error("Unknown editor option " + std::string(arg));
         }
         const auto& commands = options.commands;
+        if (options.captureFrame && (options.capture.empty() || options.previewLibrary.empty() || options.verify))
+            throw std::runtime_error("Use --capture-frame with --capture and a preview library without verification");
         if (commands.stdio && (!commands.pipe.empty() || !options.shaderPath.empty() || !options.previewLibrary.empty()))
             throw std::runtime_error("Headless commands cannot load a live editor or preview");
         if (commands.stdio || !commands.pipe.empty())

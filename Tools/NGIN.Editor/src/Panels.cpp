@@ -1038,6 +1038,30 @@ namespace NGIN::Editor
                         active = on != 0;
                         label = std::format("Circuit {}   {}", circuit, !on ? "Off" : on == count ? "On" : "Mix");
                     }
+                    else if (item == SurfaceOptions)
+                    {
+                        const auto& q = app.previewRendering.surface;
+                        const bool patches = q.model == Scene::SurfaceModel::Patches;
+                        const auto summary = app.lighting.surfaceOpen
+                            ? std::string(patches ? "Surface patches" : "Surface atlas")
+                            : patches ? std::format("Patches   /   {}   /   {} rays   /   {}",
+                                                    Scene::SurfaceFilters[unsigned(q.filter)], q.rays,
+                                                    q.settle ? "settle" : "live")
+                                      : std::format("Atlas   /   {} batches   /   {} slices", q.batches, q.slices);
+                        Box(x,y,a,b,over ? Hover : Rail,2);
+                        const auto d = app.lighting.surfaceOpen ? -2.f : 2.f;
+                        Stroke(x+9,cy-d,x+13,cy+d,ink);
+                        Stroke(x+13,cy+d,x+17,cy-d,ink);
+                        Label(x+24,y+6,a-29,summary,accent,12,true);
+                        break;
+                    }
+                    else if (item >= PatchOriginal && item < ApplyRendering)
+                    {
+                        auto q = app.previewRendering.surface;
+                        SurfaceChoices[unsigned(item)-unsigned(PatchOriginal)].apply(q);
+                        active = q == app.previewRendering.surface;
+                        label = LightLabels[c.id];
+                    }
                     else if (item == Door)
                     {
                         const auto* door = SingleDoor(app.Document().Document());

@@ -100,6 +100,8 @@ namespace
             }
             renderer->SelectIndirect(mode);
             AfterHours::Frame frame = source.playing ? current : options.frame;
+            frame.surfaceBatches = source.rendering.surface.batches;
+            frame.surfaceSlices = source.rendering.surface.slices;
             if (!source.playing)
             {
                 for (unsigned i = 0; i < 3; ++i)
@@ -210,7 +212,10 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
         .supportsLocalLandscape = false,
         .supportsPostProcessing = true,
         .supportsSurfaceGI = true,
-        .supportsLights = true, .supportsRendering = true, .defaults = {.indirect = NGIN::Editor::PreviewIndirect::Probes}, .stop = Stop
+        .supportsLights = true, .supportsRendering = true,
+        .defaults = {.indirect = NGIN::Editor::PreviewIndirect::Probes,
+                     .surface = NGIN::Renderer::Interior::Providers.surface},
+        .stop = Stop, .indirectMask = NGIN::Renderer::Interior::Providers.mask
     };
     return &provider;
 }

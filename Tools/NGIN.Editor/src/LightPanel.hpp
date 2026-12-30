@@ -10,15 +10,48 @@ namespace NGIN::Editor
     enum class LightItem : unsigned
     {
         Previous, Next, Add, Remove, Enabled, Spot, Shadow, Door, Surface, Direct, Cache, Probes, Hybrid, DDGI, SplitRC, NoAA, Spatial, Quality, SSAA,
-        Coverage, Resolution, SmallMap, MediumMap, LargeMap, ApplyRendering,
+        Coverage, Resolution, SmallMap, MediumMap, LargeMap,
+        SurfaceOptions, PatchOriginal, PatchSpatial, PatchStable, Rays2, Rays4, Rays8,
+        History32, History64, History96, LiveGI, SettleGI, Batches4, Batches8, Batches32,
+        Slices1, Slices8, Slices16, ApplyRendering,
         Intensity, Range, Radius, Circuit, X, Y, Z, Red, Green, Blue,
         AimX, AimY, AimZ, Inner, Outer,
         // Circuit switch controls carry the 16-bit circuit ID in their low bits.
         Switch = 65536
     };
 
+    struct SurfaceChoice
+    {
+        std::string_view command;
+        void (*apply)(Scene::SurfaceQuality&);
+    };
+
+    inline constexpr SurfaceChoice SurfaceChoices[]{
+        {"view.surface.original", [](auto& q) { q.filter = Scene::SurfaceFilter::Original; }},
+        {"view.surface.spatial", [](auto& q) { q.filter = Scene::SurfaceFilter::Spatial; }},
+        {"view.surface.stable", [](auto& q) { q.filter = Scene::SurfaceFilter::Stable; }},
+        {"view.surface.rays.2", [](auto& q) { q.rays = 2; }},
+        {"view.surface.rays.4", [](auto& q) { q.rays = 4; }},
+        {"view.surface.rays.8", [](auto& q) { q.rays = 8; }},
+        {"view.surface.history.32", [](auto& q) { q.history = 32; }},
+        {"view.surface.history.64", [](auto& q) { q.history = 64; }},
+        {"view.surface.history.96", [](auto& q) { q.history = 96; }},
+        {"view.surface.live", [](auto& q) { q.settle = false; }},
+        {"view.surface.settle", [](auto& q) { q.settle = true; }},
+        {"view.surface.batches.4", [](auto& q) { q.batches = 4; }},
+        {"view.surface.batches.8", [](auto& q) { q.batches = 8; }},
+        {"view.surface.batches.32", [](auto& q) { q.batches = 32; }},
+        {"view.surface.slices.1", [](auto& q) { q.slices = 1; }},
+        {"view.surface.slices.8", [](auto& q) { q.slices = 8; }},
+        {"view.surface.slices.16", [](auto& q) { q.slices = 16; }}
+    };
+    static_assert(std::size(SurfaceChoices) == unsigned(LightItem::ApplyRendering) - unsigned(LightItem::PatchOriginal));
+
     constexpr auto LightCommand(LightItem item) -> std::string_view
     {
+        if (item == LightItem::SurfaceOptions) return "view.surface.controls";
+        if (item >= LightItem::PatchOriginal && item < LightItem::ApplyRendering)
+            return SurfaceChoices[unsigned(item)-unsigned(LightItem::PatchOriginal)].command;
         if (item >= LightItem::Switch) return "scene.setCircuit";
         if (item == LightItem::Door) return "scene.toggleDoor";
         if (item == LightItem::Surface) return "view.gi.surface";
@@ -50,8 +83,11 @@ namespace NGIN::Editor
 
     inline constexpr std::string_view LightLabels[]{
         "Previous", "Next", "Add", "Remove", "Enabled", "Spot", "Shadow", "Door", "Cached GI", "Direct",
-        "Surface", "Probes", "Hybrid", "DDGI", "Split RC", "AA off", "Spatial", "150%", "200%",
-        "More shadows", "Fixed size", "512 px", "1024 px", "2048 px", "Apply to scene",
+        "Surface", "Probes", "Hybrid", "DDGI", "Split RC", "AA off", "Spatial AA", "150%", "200%",
+        "More shadows", "Fixed size", "512 px", "1024 px", "2048 px",
+        "Surface quality", "Original", "Spatial", "Stable", "2 rays", "4 rays", "8 rays",
+        "32 frames", "64 frames", "96 frames", "Live", "Settle", "4 batches", "8 batches", "32 batches",
+        "1 slice", "8 slices", "16 slices", "Apply to scene",
         "Intensity", "Range (m)", "Radius (m)", "Circuit", "World X", "World Y", "World Z",
         "Red", "Green", "Blue", "Aim X", "Aim Y", "Aim Z", "Inner (deg)", "Outer (deg)"
     };
@@ -101,6 +137,7 @@ namespace NGIN::Editor
     struct LightTools
     {
         bool open{};
+        bool surfaceOpen{true};
         unsigned selected{};
         Containers::Vector<Scene::Light> preview;
         auto Index(std::span<const Scene::Light> lights) const -> UIntSize

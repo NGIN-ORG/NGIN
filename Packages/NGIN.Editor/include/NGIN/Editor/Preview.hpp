@@ -43,7 +43,7 @@ namespace NGIN::Editor
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 15;
+        static constexpr std::uint32_t Version = 16;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.

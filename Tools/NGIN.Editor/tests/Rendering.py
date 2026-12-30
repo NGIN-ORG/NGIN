@@ -18,6 +18,8 @@ provider = root / "build/players/Meadow.Preview/stage/plugins/Meadow.Preview.dll
 stage = root / "build/players/Engine.Meadow/stage"
 api = sys.argv[1] if len(sys.argv) > 1 else "d3d12"
 check(api in ("d3d12", "vulkan"), "Expected d3d12 or vulkan")
+defaults = {"model": "patches", "filter": "stable", "rays": 4, "history": 96, "accumulation": "live"}
+custom = {**defaults, "filter": "spatial", "rays": 8, "history": 64, "accumulation": "settle"}
 
 
 def exercise(client, name):
@@ -32,6 +34,16 @@ def exercise(client, name):
             time.sleep(.05)
 
     frame()
+    if name != "Alder Basin":
+        check(client.call("view.surface")["result"] == defaults, "Indoor Surface should default to Stable")
+        client.write("view.surface.batches.4", fail=True)
+        client.write("view.surface.controls")
+        client.write("view.surface.controls")
+        client.write("view.surface.original")
+        check(client.call("view.surface")["result"]["filter"] == "original", "Original unavailable")
+        client.write("view.surface.stable")
+    else:
+        client.write("view.surface.stable", fail=True)
     client.write("view.gi.direct")
     check(client.call("view.gi")["result"]["mode"] == "direct", "Missing direct view")
     for mode, aa in (("probes", "quality"), ("surface", "off"), ("probes", "spatial")):
@@ -67,6 +79,17 @@ def exercise(client, name):
     expect("probes")
     client.write("scene.save")
     if name != "Alder Basin":
+        client.write("view.indirect.surface")
+        for choice in ("spatial", "rays.8", "history.64", "settle"):
+            client.write("view.surface." + choice)
+        check(client.call("view.surface")["result"] == custom, "Incomplete patch configuration")
+        check(not client.state()["result"]["dirty"], "Preview quality dirtied the document")
+        client.write("scene.applyRendering")
+        client.write("scene.undo")
+        expect("probes")
+        client.write("scene.redo")
+        expect("surface")
+        check(client.call("view.surface")["result"] == custom, "Quality settings lost during redo")
         def lights():
             return client.call("scene.lights", {"limit": 100})["result"]["lights"]
         object_id = "211" if name == "Sponza" else "10003"
@@ -97,9 +120,13 @@ def exercise(client, name):
         client.write("scene.save")
         simulation = client.write("play.simulate", {"ticks": 2, "keys": "W"})["result"]
         check(simulation["project"] and simulation["tick"] == "2", simulation)
+        check("spatial / settle" in simulation["status"], simulation)
+        toggled = client.write("play.simulate", {"ticks": 1, "keys": "B"})["result"]
+        check("stable / settle" in toggled["status"], toggled)
         check_geometry(geometry + 3)
         client.write("play.toggle")
         check_geometry(geometry + 3)
+        check(client.call("view.surface")["result"] == custom, "Play changed the filter")
         check(not client.state()["result"]["dirty"], "Play changed saved architecture")
     print(api, name, "preview passed", flush=True)
 
@@ -123,7 +150,9 @@ for scene, label in (("sponza", "Sponza"), ("chapel", "Woodland chapel"), ("basi
                 host.terminate()
             host.wait(timeout=10)
         saved = json.loads(source.read_text())
-        check(saved["renderProfile"] == {"indirect": "probes", "aa": "spatial"}, saved.get("renderProfile"))
+        expected = {"indirect": "probes", "aa": "spatial"} if scene == "basin" else {
+            "indirect": "surface", "aa": "spatial", "surface": custom}
+        check(saved["renderProfile"] == expected, saved.get("renderProfile"))
         if scene != "basin":
             check(saved["meadow" + scene.capitalize()] and saved["lights"][0]["intensity"] == 0,
                   "Save lost the interior selector or lamp edit")
@@ -134,6 +163,14 @@ for scene, label in (("sponza", "Sponza"), ("chapel", "Woodland chapel"), ("basi
                 return next(obj["local"][11] for obj in doc["objects"] if obj.get(key) == part)
 
             check(abs(location(saved) - location(original) + .5) < 1e-5, "Part movement was not saved")
-            subprocess.run([stage / "bin/Engine.Meadow.exe", "--" + api, "--scene", source,
-                            "--width", "640", "--height", "360", "--capture", scratch / "saved.ppm"],
-                           cwd=scratch, check=True, stdout=subprocess.DEVNULL, timeout=90)
+            def report(*flags):
+                return subprocess.run([stage / "bin/Engine.Meadow.exe", "--" + api, "--scene", source,
+                                       "--width", "640", "--height", "360", "--sequence", "4",
+                                       "--capture", scratch / "saved.ppm", *flags],
+                                      cwd=scratch, check=True, capture_output=True, text=True, timeout=90).stdout
+
+            active = report()
+            check("rays 8, surface filter spatial, accumulation settle" in active and "history 64" in active, active)
+            override = report("--surface-filter", "original", "--surface-accumulation", "live", "--history", "32")
+            check("surface filter original, accumulation live" in override and "history 32" in override, override)
+            check(json.loads(source.read_text()) == saved, "Player modified the scene")

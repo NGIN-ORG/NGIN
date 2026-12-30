@@ -382,6 +382,24 @@ namespace NGIN::Editor
                 if (supportsSurfaceGI || supportsStreamLighting) row({Cache, Probes, Direct});
                 if (indirectMask & PreviewBit(PreviewIndirect::DDGI)) row({Hybrid, DDGI, SplitRC});
                 else if (indirectMask & PreviewBit(PreviewIndirect::Hybrid)) row({Hybrid});
+                const auto model = previewRendering.surface.model;
+                if (previewRendering.indirect == PreviewIndirect::Surface && model != Scene::SurfaceModel::Default &&
+                    previewLighting != PreviewLighting::Direct && previewLighting != PreviewLighting::Ambient)
+                {
+                    row({SurfaceOptions});
+                    if (lighting.surfaceOpen && model == Scene::SurfaceModel::Patches)
+                    {
+                        row({PatchOriginal, PatchSpatial, PatchStable});
+                        row({Rays2, Rays4, Rays8});
+                        row({History32, History64, History96});
+                        row({LiveGI, SettleGI});
+                    }
+                    else if (lighting.surfaceOpen)
+                    {
+                        row({Batches4, Batches8, Batches32});
+                        row({Slices1, Slices8, Slices16});
+                    }
+                }
                 row({NoAA, Spatial, Quality, SSAA});
                 if (supportsLights)
                 {

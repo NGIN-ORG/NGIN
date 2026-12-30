@@ -407,7 +407,9 @@ namespace NGIN::Editor
                     std::string(PreviewIndirectNames[unsigned(app.previewRendering.indirect)]),
                     std::string(PreviewSamplingNames[unsigned(app.previewRendering.aa)]),
                     app.previewRendering.fixedResolution, app.previewRendering.shadowSize,
-                    app.previewRendering.shadowBudget};
+                    app.previewRendering.shadowBudget,
+                    app.previewRendering.indirect == PreviewIndirect::Surface
+                        ? app.previewRendering.surface : Scene::SurfaceQuality{}};
             return Publish(app, app.m_scene->session.SetRendering(profile));
         }
 

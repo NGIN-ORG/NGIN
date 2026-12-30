@@ -36,6 +36,7 @@ namespace
         Meadow::RoomPicker picker;
         std::uint64_t roomRevision{};
         PreviewIndirect indirect{};
+        NGIN::Scene::SurfaceQuality surface{};
         bool loaded{}, streamed{}, rowan{}, restoreLighting{};
         std::filesystem::path directory;
         Meadow::ReachControls controls;
@@ -186,7 +187,8 @@ namespace
                 LoadRoom(layout, true);
             }
             if ((room || source.streamed) && !source.playing &&
-                (restoreLighting || source.lighting != lighting || indirect != source.rendering.indirect))
+                (restoreLighting || source.lighting != lighting || indirect != source.rendering.indirect ||
+                 surface != source.rendering.surface))
             {
                 using View = Meadow::LightingView;
                 Meadow::Lighting settings;
@@ -200,6 +202,8 @@ namespace
                 }
                 indirect = source.rendering.indirect;
                 settings.indirect = R::ParseIndirect(PreviewIndirectNames[unsigned(indirect)]);
+                surface = source.rendering.surface;
+                if (room) settings.SelectBudget({surface.rays, surface.history, surface.settle});
                 renderer.SetLighting(settings);
                 playLighting = settings;
                 lighting = source.lighting;
@@ -225,6 +229,8 @@ namespace
             frame.weather.localShadowBudget = source.rendering.shadowBudget;
             frame.weather.shadowPolicy = source.rendering.fixedResolution ? R::ShadowPolicy::Resolution : R::ShadowPolicy::Coverage;
             frame.weather.localMode = R::LocalMode::Clustered;
+            if (room && indirect == PreviewIndirect::Surface)
+                frame.weather.surfaceFilter = surface.filter;
             if (source.playing && (room || streamed))
             {
                 frame.weather.azimuth += playWeather.azimuth;
@@ -331,6 +337,7 @@ namespace
                 playLandscape = call.document->landscape;
                 playWeather = {};
                 playWeather.azimuth = 0;
+                if (sponza || chapel) playWeather.surfaceFilter = surface.filter;
                 overlay = 0;
                 if (rowan)
                 {
@@ -350,6 +357,8 @@ namespace
             }
             const auto changes = Meadow::AdjustLighting(input, call.elapsed, playLighting, playWeather,
                                                         overlay, sponza, chapel);
+            if (changes.provider && (sponza || chapel))
+                playLighting.SelectBudget({surface.rays, surface.history, surface.settle});
             if (changes.Rebind()) renderer.SetLighting(playLighting);
             if (chapel && input.Pressed(Key::O))
             {
@@ -369,6 +378,15 @@ namespace
                           sponza ? "Sponza   P surface/probes   H hybrid   C DDGI   V Split RC   I lighting" :
                           rowan ? "Rowan Mere   G walk   Space impact   Q/E altitude   R reset" :
                                   "WASD move   G walk   Q/E altitude   Shift fast   R reset";
+            if ((sponza || chapel) && playLighting.indirect == R::IndirectMode::SurfaceCache &&
+                playLighting.view == Meadow::LightingView::Surface)
+            {
+                status = chapel ? "Chapel   O door   L lamps" : "Sponza   P probes   H hybrid   C DDGI   V Split RC";
+                status += "   B filter   ";
+                status += NGIN::Scene::SurfaceFilters[unsigned(playWeather.surfaceFilter)];
+                status += playLighting.settle ? " / settle" : " / live";
+                call.status = status.c_str();
+            }
         }
 
         void Stop()
@@ -537,8 +555,9 @@ namespace
             p.supportsLocalLandscape = false;
             p.supportsWeather = p.supportsSunViews = p.supportsPostProcessing = true;
             p.supportsSurfaceGI = p.supportsLights = p.supportsRendering = true;
-            p.indirectMask |= PreviewBit(PreviewIndirect::Hybrid);
-            if (!chapel) p.indirectMask |= PreviewBit(PreviewIndirect::DDGI) | PreviewBit(PreviewIndirect::SplitRC);
+            const auto providers = R::Terrain::Providers(true, chapel);
+            p.indirectMask = providers.mask;
+            p.defaults.surface = providers.surface;
             p.weather = {chapel ? 116.f : 78.f, chapel ? 32.f : 69.f, 1, .18f,
                          chapel ? .58f : 0.f, 0, chapel ? 1.55f : 1.95f};
             return p;

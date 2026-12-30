@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NGIN/Scene/SurfaceQuality.hpp>
+
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -27,6 +29,7 @@ namespace NGIN::Editor
         PreviewSampling aa{PreviewSampling::Spatial};
         bool fixedResolution{};
         unsigned shadowSize{1024}, shadowBudget{512};
+        Scene::SurfaceQuality surface{};
         bool operator==(const PreviewRendering&) const = default;
     };
 

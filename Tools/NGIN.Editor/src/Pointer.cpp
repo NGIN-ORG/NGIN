@@ -324,6 +324,13 @@ namespace NGIN::Editor
             else if (item == LightItem::Shadow) tip.reason = "Request a map within the runtime shadow budget";
             else if (item == LightItem::Spot) tip.reason = "Switch between point and spot lighting";
             else if (item == LightItem::Enabled) tip.reason = "Switch only this light";
+            else if (item == LightItem::SurfaceOptions) tip.reason = "Expand or collapse surface quality settings";
+            else if (item >= LightItem::Rays2 && item <= LightItem::Rays8) tip.reason = "Base paths per patch. Adaptive sampling can vary this count";
+            else if (item >= LightItem::History32 && item <= LightItem::History96) tip.reason = "Maximum integration history in frames";
+            else if (item == LightItem::LiveGI) tip.reason = "Use normal motion-aware filtering even at rest";
+            else if (item == LightItem::SettleGI) tip.reason = "Average indirect light at rest. Resume live filtering on motion";
+            else if (item >= LightItem::Batches4 && item <= LightItem::Batches32) tip.reason = "Total atlas solves before sampling stops";
+            else if (item >= LightItem::Slices1 && item <= LightItem::Slices16) tip.reason = "Frames per refinement after the initial solve";
             break;
         }
         case Action::PostControl:
