@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <cmath>
+#include <format>
 #include <stdexcept>
 
 namespace Moss
@@ -99,6 +101,49 @@ namespace Moss
     }
 
     auto Level::Load(const IO::Path& path) -> Level { return Parse(Read(path).View()); }
+
+    auto Level::LoadScene(const IO::Path& path) -> Level
+    {
+        const auto scene = Scene::Parse(Read(path).View());
+        if (!scene) throw std::runtime_error(scene.error().CStr());
+        return FromTiles(World::World(*scene).Extract(), true);
+    }
+
+    auto Level::FromTiles(const World::Snapshot& snapshot, bool playing) -> Level
+    {
+        Level level;
+        for (const auto& item : snapshot.objects)
+        {
+            // Mesh IDs are the cooked tile palette, ordered like Brushes.
+            // The orthographic editor uses bottom-centered cell coordinates
+            // and Y up. Collision and terrain paint address cells from the top.
+            const auto brush = item.mesh.value - 7501;
+            const auto position = item.current.Translation();
+            const auto x = std::round(position.X()), y = std::round(position.Y());
+            const auto issue = [&](const char* reason) {
+                if (playing) throw std::runtime_error(std::format("Mosslight object {} {}", item.id, reason));
+            };
+            if (brush >= Brushes.size() - 1)
+            {
+                issue("needs a tile mesh from 7501 through 7510");
+                continue;
+            }
+            if (!(x >= 0 && y >= 0 && x < Columns && y < Rows))
+            {
+                issue("lies outside the 112 by 18 grid");
+                continue;
+            }
+            auto translation = Math::AffineMatrix3D{};
+            translation.SetTranslation(Math::Vector3D{position.X(), position.Y(), 0});
+            if (translation != item.current) issue("requires translation in XY only");
+            const auto row = Rows - 1 - int(y);
+            if (level.Get(int(x), row) != '.') issue("shares a cell with another tile");
+            level.Set(int(x), row, Brushes[brush]);
+        }
+        // Edits can temporarily remove a spawn, overlap cells or exceed
+        // the pickup limit. Apply the same rules as the workshop before play.
+        return playing ? Parse(level.Serialize().View()) : level;
+    }
 
     void Level::Save(const IO::Path& path) const
     {

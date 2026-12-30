@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Canvas" Version="0.1.0">
+  <Metadata>
+    <Description>Layered 2D pixel canvas with parallax, sprite lighting, masks and lettering.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Renderer.2D" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="Canvas" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Canvas" Name="NGIN::Renderer::Canvas" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

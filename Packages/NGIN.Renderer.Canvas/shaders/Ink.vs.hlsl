@@ -5,12 +5,12 @@ struct Pixel { float4 position : SV_Position; nointerpolation float4 color : TEX
 Pixel main(uint id : SV_VertexID, uint instance : SV_InstanceID)
 {
     Mark mark = marks[instance];
-    float2 virtualSize = view[0].zw;
     float2 size = view[1].xy;
-    float scale = min(size.x/virtualSize.x, size.y/virtualSize.y);
+    float4 mapping = view[6];
     float2 p = float2(mark.x,mark.y) + float2(id & 1, id >> 1) * float2(mark.w,mark.h);
     Pixel o;
-    o.position = float4((p - virtualSize * .5) * float2(2,-2) * scale / size,0,1);
+    float2 pixel = (p - mapping.zw) * view[7].x + mapping.xy;
+    o.position = float4((pixel / size - .5) * float2(2,-2),0,1);
     o.color = float4((mark.tint >> 16) & 255, (mark.tint >> 8) & 255, mark.tint & 255, mark.tint >> 24) / 255.0;
     return o;
 }

@@ -3,7 +3,9 @@ Texture2D<float4> art : register(t1);
 
 float4 Plane(int2 p, float scroll, int layer)
 {
-    return art.Load(int3(int(p.x + round(scroll)), p.y + 288 * layer, 0));
+    uint width, height;
+    art.GetDimensions(width, height);
+    return art.Load(int3(int(p.x + round(scroll)), p.y + int(height / 7) * layer, 0));
 }
 
 float4 main(Screen i) : SV_Target0

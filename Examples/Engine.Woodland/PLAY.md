@@ -13,6 +13,8 @@ F3 cycles through FPS and milliseconds, the frame-time graph and no counter.
 From the extracted directory run `bin/Engine.Woodland.exe --replay trail.run`
 to watch the included route. Add `--headless` to verify it without a window.
 Use `--d3d12` to switch from Vulkan to Direct3D 12 on Windows.
+The default authored document is `glen.scene.json`. Use `--scene <path>` for
+another editor document or `--level <path>` for a workshop map.
 
 The NGIN contributors authored the atlas, map, replay, sound effects and
 procedural woodland. See Examples/Engine.Woodland in the NGIN repository,

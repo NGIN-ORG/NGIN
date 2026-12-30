@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Library Name="Woodland.Preview" Kind="Plugin" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Base" Version="0.1"><Library Name="IO" /></Package>
+    <Package Name="NGIN.ECS" Version="0.4" />
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Editor" Version="0.1" />
+    <Package Name="NGIN.Renderer.Canvas" Version="0.1" />
+    <Package Name="NGIN.Platform" Version="0.1"><Library Name="Input" /></Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Game.cpp" />
+    <Source Include="src/Paint.cpp" />
+    <Source Include="src/Ink.cpp" />
+    <Source Include="src/Drawing.cpp" />
+    <Source Include="preview/Preview.cpp" />
+  </Build>
+</Library>

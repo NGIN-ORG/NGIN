@@ -20,7 +20,7 @@ Use `--d3d12` on Windows for Direct3D. `--allow-software` opts into a software a
 For a portable local copy of the running layout, copy the entire
 `build/players/Engine.Woodland/stage` directory. Launch `bin/Engine.Woodland` from
 the copied directory, using the `.exe` suffix on Windows. The staged game reads
-`content.ngap`, `glen.map` and optionally `trail.run` beside `bin`.
+`content.ngap`, `glen.scene.json` and optionally `trail.run` beside `bin`.
 Use `ngin publish` with the same project, configuration and output arguments
 to create `dist/Engine.Woodland-0.1.0-demo.zip`. Extract the archive in full.
 The packaged game locates its default map and pack relative to its executable.
@@ -45,14 +45,57 @@ and WinMM for short synthesized effects. Linux supports Xbox-style joydev
 controllers at `/dev/input/js0` and runs silently. The game has no music.
 Automated replay and bounded window runs also suppress playback.
 
-## Make a level
+## Open in the scene editor
+
+On Windows, run from the repository root with the usual native build
+environment. Add `-NoBuild` on later launches to skip staging.
+
+```powershell
+./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Woodland -Api d3d12
+```
+
+The [editable scene](content/glen.scene.json) has one object per occupied
+cell. Press **G** for grid lines and **F8** to switch between the lit
+scene and the cooked tile icons. Pan with right drag and zoom at the cursor
+with the wheel. Pick the fox and move it in XY to set a new spawn. The fox
+and shrine are hand-placed objects so a brush stroke cannot erase them.
+In **Assets**, choose a tile mesh and use **Tiles** to paint. The same
+operations are available as `scene.tiles.paint` and `scene.tiles.erase`.
+
+| Mesh | Tile | Mesh | Tile |
+|---|---|---|---|
+| 7501 | Rock | 7506 | Moving ferry |
+| 7502 | One-way branch | 7507 | Ember |
+| 7503 | Ramp up | 7508 | Lantern |
+| 7504 | Ramp down | 7509 | Fox spawn |
+| 7505 | Thorns | 7510 | Shrine |
+
+Coordinates use the bottom center of a cell, X from 0 to 111 and Y from
+0 to 17, increasing upwards. The game rounds translated positions to the
+nearest cell. Play checks for valid tile meshes, no rotation or scale,
+zero Z, no overlapping cells, one spawn with headroom, one shrine and at
+most 64 embers. Sprites 7401 through 7410 are animation frames. Use the
+tile meshes for gameplay. Color and opacity edits to the cooked icons
+affect the editing proxy only.
+
+Press **F5** for project play in the lit view. The editor runs two game
+ticks per simulation tick. **A/D** move, **Space** jumps, **R** restarts,
+**F7** pauses, **F6** steps and **Escape** restores the editing camera and
+document. The embedded game uses keyboard input and runs silently. Save
+with **Ctrl+S** and point the standalone player at the saved document with
+`--scene <path>`. The fully staged player uses its own copy by default.
+Run the launcher with `-Verify -Validation` for the offscreen integration
+check, including project play, pause, step, camera changes and cancellation.
+
+## In-game workshop
 
 Run with `--edit` or press Tab while playing. Use the arrow keys to pan to a
 distant tile. Drag to paint across chunk edges. A stroke takes one of 32 undo
 slots. Moving the fox or shrine relocates the existing marker. Press Tab to
 test from the new spawn. Changes stay in memory until you save.
 
-`--level <path>` chooses the initial map. `--save-level <path>` chooses where
+`--level <path>` loads a text map such as the original [glen.map](content/glen.map)
+in place of the scene document. `--save-level <path>` chooses where
 F5 writes and F9 reads, defaulting to `workshop.map` in the working directory.
 Use a path outside the stage for work you want to keep across clean builds.
 Saving validates the grid and spawn, then replaces the destination atomically.
@@ -109,7 +152,8 @@ paints the original woodland into seven fixed planes at startup. Changing a
 16-column strip repaints that strip and its border, rebuilds terrain normals and
 uploads the whole sheet. Playing with an unchanged map reuses the upload.
 
-The render graph combines parallax terrain, a painter-ordered
+The [Canvas renderer](../../Packages/NGIN.Renderer.Canvas/README.md)
+combines parallax terrain, a painter-ordered
 `NGIN.Renderer.2D` pass, four local lights with eight mask samples per
 shadow ray, foreground plants, particles and a pixel-font HUD. It uses no
 3D renderer. Camera origins snap once for the draw and mouse pick. The

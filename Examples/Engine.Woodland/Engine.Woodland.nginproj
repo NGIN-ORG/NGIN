@@ -5,14 +5,13 @@
       <Library Name="IO" />
     </Package>
     <Package Name="NGIN.ECS" Version="0.4" />
+    <Package Name="NGIN.World" Version="0.1" />
+    <Package Name="NGIN.Renderer.Canvas" Version="0.1" />
     <Package Name="NGIN.Assets" Version="0.1" />
     <Package Name="NGIN.Platform" Version="0.1" />
     <Package Name="NGIN.Renderer.Overlay" Version="0.1" />
     <Package Name="NGIN.Renderer.2D" Version="0.1" />
     <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
-    <Package Name="NGIN.ShaderCompiler" Version="0.1">
-      <Library Name="Bundle" />
-    </Package>
   </Uses>
   <When OS="windows">
     <Uses>
@@ -22,13 +21,10 @@
   <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
     <File Include="content/*.asset.json" />
   </Generate>
-  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
-    <File Include="shaders/*.hlsl" />
-    <File Include="shaders/*.hlsli" />
-  </Generate>
   <Stage>
     <File From="../../build/players/Engine.Woodland/actions/generated/content.ngap" To="content.ngap" />
     <File From="content/glen.map" To="glen.map" />
+    <File From="content/glen.scene.json" To="glen.scene.json" />
     <File From="content/trail.run" To="trail.run" />
     <File From="PLAY.md" To="PLAY.md" />
     <File From="../../LICENSE" To="LICENSE" />

@@ -3,6 +3,7 @@
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/ECS/World.hpp>
 #include <NGIN/IO/Path.hpp>
+#include <NGIN/World/World.hpp>
 
 #include <array>
 #include <string_view>
@@ -32,6 +33,8 @@ namespace Moss
         [[nodiscard]] auto Serialize() const -> Text::String;
         static auto Parse(std::string_view text) -> Level;
         static auto Load(const IO::Path& path) -> Level;
+        static auto LoadScene(const IO::Path& path) -> Level;
+        static auto FromTiles(const World::Snapshot& snapshot, bool playing) -> Level;
         void Save(const IO::Path& path) const;
         auto operator==(const Level&) const -> bool = default;
     };

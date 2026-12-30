@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.25)
+project(NGIN.Renderer.Canvas VERSION 0.1.0 LANGUAGES CXX)
+
+if(TARGET NGIN::Renderer::Canvas)
+    return()
+endif()
+if(NOT TARGET NGIN::Renderer::TwoD)
+    add_subdirectory("../NGIN.Renderer.2D" "${CMAKE_CURRENT_BINARY_DIR}/_sprites" EXCLUDE_FROM_ALL)
+endif()
+add_library(NGIN.Renderer.Canvas STATIC src/Canvas.cpp)
+add_library(NGIN::Renderer::Canvas ALIAS NGIN.Renderer.Canvas)
+target_compile_features(NGIN.Renderer.Canvas PUBLIC cxx_std_23)
+target_include_directories(NGIN.Renderer.Canvas PUBLIC include)
+target_link_libraries(NGIN.Renderer.Canvas PUBLIC NGIN::Renderer::TwoD)
+ngin_compile_shaders(NGIN.Renderer.Canvas BUNDLE CanvasShaders
+    shaders/Screen.vs.hlsl shaders/Glen.ps.hlsl shaders/Light.ps.hlsl shaders/Ink.vs.hlsl shaders/Ink.ps.hlsl)

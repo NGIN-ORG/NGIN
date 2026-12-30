@@ -52,7 +52,7 @@ try {
         $files = @(Get-ChildItem -LiteralPath $root -File -Recurse)
         $expected = @("bin/$product.exe", 'LICENSE', "share/cps/$product.cps")
         $expected += switch ($name) {
-            'Woodland' { 'content.ngap', 'glen.map', 'trail.run', 'PLAY.md' }
+            'Woodland' { 'content.ngap', 'glen.scene.json', 'glen.map', 'trail.run', 'PLAY.md' }
             'Forest' { 'briar.scene.json', 'review.scene.json', 'kingfisher.scene.json', 'PLAY.md' }
             default { 'content.ngap', 'scene.json' }
         }
@@ -86,7 +86,7 @@ try {
                 $broken = "$Destination/corrupt-$product"
                 New-Item -ItemType Directory -Path "$broken/bin" | Out-Null
                 Copy-Item -LiteralPath $player -Destination "$broken/bin"
-                if ($name -eq 'Woodland') { Copy-Item "$root/glen.map" $broken }
+                if ($name -eq 'Woodland') { Copy-Item "$root/glen.scene.json" $broken }
                 else { Copy-Item "$root/scene.json" $broken }
                 [IO.File]::WriteAllBytes("$broken/content.ngap", [byte[]](0, 1, 2))
                 & "$broken/bin/$product.exe" $verify *> "$log-corrupt.log"

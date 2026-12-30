@@ -115,6 +115,7 @@ namespace Moss
                 Card(m_w - 94, 6, 87, 20);
                 Label(m_w - 84, 13, pos, Paper);
             }
+            if (view.brush.x < 0 || view.brush.y < 0) return;
             const int a = view.brush.x * Tile - x, b = view.brush.y * Tile - y;
             Box(a, b, Tile, Tile, Mint, 77);
             for (int n : {0, 15})
@@ -157,7 +158,7 @@ namespace Moss
             Box(36 + 5 * i, 29, 4, 3, filled ? Gold : 0x405257);
         }
         Card(m_w - 82, 10, 72, 19);
-        Label(m_w - 75, 16, view.pad ? "BACK EDIT" : "TAB  EDIT", Mint);
+        Label(m_w - 75, 16, view.hosted ? "ESC  EDIT" : view.pad ? "BACK EDIT" : "TAB  EDIT", Mint);
 
         if (hero.won || view.paused)
         {
@@ -166,14 +167,16 @@ namespace Moss
             Card(m_w / 2 - 127, mid - 42, 254, 84);
             center(mid - 29, hero.won ? "THE SHRINE AWAKES" : "MOSSLIGHT", Gold, 2);
             center(mid - 3, hero.won ? std::format("{} EMBERS   {} FALLS", game.Count(), hero.deaths) :
-                                      (view.muted ? "PAUSED     M SOUND OFF" : "PAUSED     M SOUND ON"), Mint);
+                                      (view.hosted ? "PAUSED" : view.muted ? "PAUSED     M SOUND OFF" : "PAUSED     M SOUND ON"), Mint);
             center(mid + 19, hero.won ? (view.pad ? "Y  PLAY AGAIN" : "R  PLAY AGAIN") :
-                                        (view.pad ? "START RESUME    Y RESTART" : "P RESUME   R RESTART   ESC EXIT"), Paper);
+                                        (view.hosted ? "F7 RESUME   F6 STEP   ESC STOP" :
+                                         view.pad ? "START RESUME    Y RESTART" : "P RESUME   R RESTART   ESC EXIT"), Paper);
         }
         else if (!view.message.empty()) banner(view.message);
         else if (hero.hint) banner("BRING EVERY EMBER TO THE SHRINE");
         else if (hero.flash) banner(hero.checkpoint < 0 ? "BACK AT THE OLD OAK" : "BACK AT THE LANTERN");
         else if (game.Time() < 500 && hero.foot.x < 175)
-            banner(view.pad ? "STICK MOVE    A JUMP    START PAUSE" : "A D MOVE    SPACE JUMP    P PAUSE    R RESTART");
+            banner(view.hosted ? "A D MOVE    SPACE JUMP    F7 PAUSE    R RESTART" :
+                   view.pad ? "STICK MOVE    A JUMP    START PAUSE" : "A D MOVE    SPACE JUMP    P PAUSE    R RESTART");
     }
 }

@@ -24,6 +24,7 @@ namespace Moss
         G::DeviceDesc device{};
         bool d3d{}, verify{}, edit{}, hidden{}, zoom{}, headless{};
         const char* level{};
+        const char* scene{};
         IO::Path content;
         const char* save = "workshop.map";
         const char* capture{};
@@ -58,6 +59,7 @@ namespace Moss
             else if (flag == "--validation") o.device.validation = true;
             else if (flag == "--allow-software") o.device.allowSoftware = true;
             else if (flag == "--level") o.level = next();
+            else if (flag == "--scene") o.scene = next();
             else if (flag == "--save-level") o.save = next();
             else if (flag == "--capture") o.capture = next();
             else if (flag == "--replay") o.replay = next();
@@ -73,6 +75,7 @@ namespace Moss
         }
         if (bool(o.capture) + o.verify + bool(o.benchmark) + bool(o.frames) + o.headless > 1)
             throw std::runtime_error("Choose capture, verify, benchmark, headless or window frames");
+        if (o.level && o.scene) throw std::runtime_error("Choose --scene or --level");
         if (o.headless && !o.replay) throw std::runtime_error("Headless mode requires --replay");
         if (o.tick && (!o.replay || (!o.capture && !o.headless)))
             throw std::runtime_error("Use --tick with --replay and --capture or --headless");
@@ -290,7 +293,8 @@ namespace Moss
 
     void Run(const Options& o)
     {
-        const auto level = Level::Load(o.level ? IO::Path(o.level) : o.content.Join("glen.map"));
+        const auto level = o.level ? Level::Load(IO::Path(o.level)) :
+            Level::LoadScene(o.scene ? IO::Path(o.scene) : o.content.Join("glen.scene.json"));
         Game game(level);
         const auto input = o.replay ? ReadReplay(IO::Path(o.replay)) : Replay{};
         if (o.tick > input.Size()) throw std::runtime_error("Replay ends before requested tick");

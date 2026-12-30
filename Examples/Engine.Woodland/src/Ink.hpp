@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Workshop.hpp"
+#include <NGIN/Renderer/Canvas.hpp>
 
 namespace Moss
 {
@@ -12,13 +13,10 @@ namespace Moss
         bool editing{}, paused{}, muted{}, pad{}, hidden{};
         bool unshadowed{}, flatNormals{}, unlit{}; // Controlled comparisons in --verify.
         std::string_view message;
+        bool hosted{}, grid{true};
     };
 
-    struct Mark
-    {
-        int x, y, w, h;
-        unsigned tint;
-    };
+    using Mark = Renderer::Canvas::Mark;
 
     class Ink
     {

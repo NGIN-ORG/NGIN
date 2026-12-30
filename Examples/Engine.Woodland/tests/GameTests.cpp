@@ -52,6 +52,36 @@ namespace
 
     void Editing(const Level& level)
     {
+        Check(Level::LoadScene(IO::Path("glen.scene.json")) == level, "Scene changed authored cells");
+        World::Snapshot tiles;
+        const auto place = [&](UInt64 mesh, double x, double y) {
+            World::Instance instance{tiles.objects.Size() + 1, {mesh}};
+            instance.current.SetTranslation(Math::Vector3D{x, y, 0});
+            tiles.objects.PushBack(instance);
+        };
+        place(7509, 4, 5);
+        place(7510, 100, 5);
+        place(7507, 9.3, 5.2);
+        const auto sample = Level::FromTiles(tiles, true);
+        Check(sample.Get(4, 12) == 'P' && sample.Get(9, 12) == '*', "Wrong tile origin or rounding");
+        tiles.objects[2].current.SetTranslation(Math::Vector3D{11, 6, 0});
+        Check(Level::FromTiles(tiles, true).Get(11, 11) == '*', "Tile translation ignored");
+        const auto reject = [&] {
+            (void)Level::FromTiles(tiles, false);
+            try { (void)Level::FromTiles(tiles, true); }
+            catch (const std::runtime_error&) { return; }
+            throw std::runtime_error("Invalid tile scene allowed into play");
+        };
+        tiles.objects[2].current.SetTranslation(Math::Vector3D{4, 5, 0});
+        reject();
+        tiles.objects[2].current.SetTranslation(Math::Vector3D{115, 5, 0});
+        reject();
+        tiles.objects[2].current.SetTranslation(Math::Vector3D{16, 5, 0});
+        tiles.objects[2].mesh = {7401};
+        reject();
+        tiles.objects[2].mesh = {7509};
+        reject();
+
         Workshop edit(level);
         edit.Paint({14, 3}, '=');
         edit.Paint({18, 3}, '=');

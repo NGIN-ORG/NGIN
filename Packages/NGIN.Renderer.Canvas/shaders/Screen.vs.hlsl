@@ -7,5 +7,7 @@ Screen main(uint id : SV_VertexID)
     o.camera = view[0];
     o.output = view[1];
     [unroll] for (int i = 0; i < 4; ++i) o.lights[i] = view[i+2];
+    o.mapping = view[6];
+    o.surface = view[7];
     return o;
 }
