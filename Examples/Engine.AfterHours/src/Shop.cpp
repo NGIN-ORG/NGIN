@@ -4,6 +4,7 @@
 #include <fstream>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 
 namespace AfterHours
 {
@@ -50,6 +51,7 @@ namespace AfterHours
             {
                 auto& m = shop.materials.emplace_back();
                 read(label, 96);
+                const std::string_view material(label, std::find(label, label + sizeof(label), '\0'));
                 read(&m.width);
                 read(&m.height);
                 if (!m.width || !m.height || m.width > 4096 || m.height > 4096)
@@ -58,6 +60,15 @@ namespace AfterHours
                 {
                     pixels.resize(m.width * m.height * 4);
                     read(pixels.data(), pixels.size());
+                }
+                // These two opaque glTF diffusers enclose the actual filament.
+                // Give the cover a fraction of its fixture's emission in the
+                // raster and ray materials. The live circuit still owns power.
+                if (material == "hanging_industrial_lamp_glass" || material == "industrial_wall_lamp_glass")
+                {
+                    auto& arm = m.maps[2];
+                    for (std::size_t k = 3; k < arm.size(); k += 4)
+                        arm[k] = std::max(arm[k], static_cast<unsigned char>(42));
                 }
             }
             for (unsigned i = 0; i < parts; ++i)
@@ -406,7 +417,7 @@ namespace AfterHours
                 Place(pipe, -4.28f, 2.97f, -2.41f + 1.955f * i, {.pitch = 90, .first = 1, .count = 1});
             Place(strip, 2.41f, 2.59f, -3.36f, {.scale = 1.38f, .pitch = -90, .count = 2, .light = 3, .gain = 16});
             Place("hanging_industrial_lamp", -1.66f, 2.295f, .64f, {.light = 6, .gain = 1.5f});
-            Place("industrial_caged_sconce", -4.32f, 1.88f, 1.94f, {.yaw = 90, .count = 1, .light = 7, .gain = 5});
+            Place("industrial_caged_sconce", -4.39f, 1.88f, 1.94f, {.yaw = 90, .count = 1, .light = 7, .gain = 5});
             Place(strip, 3.85f, 3.6f, .37f, {.yaw = 90, .scale = 1.4f, .count = 2, .light = 10, .gain = 3});
 
             // Main repair bench. The hand lamp points inward over an open PCB.
