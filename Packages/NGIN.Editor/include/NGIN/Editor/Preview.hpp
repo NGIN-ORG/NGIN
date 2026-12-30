@@ -43,7 +43,7 @@ namespace NGIN::Editor
 
     struct PreviewProvider
     {
-        static constexpr std::uint32_t Version = 14;
+        static constexpr std::uint32_t Version = 15;
         std::uint32_t version;
         // A null return means success. Error strings are borrowed until the
         // next call. The module must stay loaded through destroy.
@@ -75,6 +75,8 @@ namespace NGIN::Editor
         const PreviewProvider* (*select)(const Scene::Document&){};
         PreviewStop stop{}; // Also called after a failed begin.
         unsigned indirectMask{PreviewBit(PreviewIndirect::Surface) | PreviewBit(PreviewIndirect::Probes)};
+        // A procedural world may require one stationary terrain mesh at the origin.
+        std::uint64_t originMesh{};
     };
     using GetPreviewProvider = const PreviewProvider* (*)() noexcept;
     inline constexpr char PreviewEntry[] = "NGIN_GetPreviewProvider";

@@ -146,6 +146,11 @@ namespace NGIN::Editor
         }
         while (in < inserted.Size()) objects.PushBack(inserted[in++].object);
         if (auto valid = Scene::Validate(next.m_document); !valid) return valid;
+        if (m_originMesh)
+        {
+            next.m_originId = m_originId;
+            if (auto pinned = next.RequireOriginMesh(m_originMesh); !pinned) return pinned;
+        }
         if (auto indexed = next.Index(); !indexed) return indexed;
         m_document.objects = std::move(objects);
         m_indices = std::move(next.m_indices);

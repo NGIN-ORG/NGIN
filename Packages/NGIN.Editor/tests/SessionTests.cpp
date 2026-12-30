@@ -204,6 +204,32 @@ namespace
               !Scene::Parse(R"({"version":1,"objects":[],"landscape":{"camera":[{}]}})"), "Malformed landscape");
     }
 
+    void OriginConstraint(Scratch& scratch, const Assets::PackView& pack)
+    {
+        Editor::Session session;
+        const auto scene = scratch.Write("terrain.json", R"({"version":1,"objects":[{"id":1,"mesh":102},{"id":2}]})");
+        Require(session.Open(scene, pack));
+        Check(!session.RequireOriginMesh(103), "Missing terrain reference accepted");
+        Require(session.RequireOriginMesh(102));
+        Require(session.Select(1));
+        Math::AffineMatrix3D translation{};
+        translation(0, 3) = 2;
+        Check(!session.SetLocal(translation) && !session.Delete() && !session.Duplicate() && !session.Reparent(2),
+              "Origin constraint bypassed");
+        Require(session.Select(2));
+        Require(session.BeginEdit());
+        const UInt64 both[]{2, 1};
+        Check(!session.PreviewGroup(both, translation), "Group moved fixed terrain");
+        Require(session.Cancel());
+        Check(!session.Dirty() && !session.CanUndo() && *session.WorldTransform(1) == Math::AffineMatrix3D{} &&
+              *session.WorldTransform(2) == Math::AffineMatrix3D{}, "Rejected edit leaked");
+        Require(session.SetLocal(translation));
+        Require(session.Undo());
+        Require(session.Open(scene, pack));
+        Require(session.Select(1));
+        Require(session.SetLocal(translation));
+    }
+
     void Transactions(Scratch& scratch, const Assets::PackView& pack)
     {
         Editor::Session session;
@@ -645,6 +671,7 @@ try
     auto pack = Assets::PackView::Open(file.Data());
     Check(pack.has_value(), "Invalid cooked pack");
     Scratch scratch;
+    OriginConstraint(scratch, *pack);
     Transactions(scratch, *pack);
     Savepoints(scratch, *pack);
     Failures(scratch, *pack);

@@ -94,6 +94,9 @@ namespace NGIN::Editor
                     throw std::runtime_error("Invalid document preview variant");
                 m_provider = variant;
             }
+            if (m_provider->originMesh)
+                if (auto valid = m_app.m_scene->session.RequireOriginMesh(m_provider->originMesh); !valid)
+                    throw std::runtime_error(valid.error().CStr());
             m_revision.reset();
             m_app.previewRendering = m_provider->defaults;
             m_app.projectPlayRequired = m_provider->play != nullptr;

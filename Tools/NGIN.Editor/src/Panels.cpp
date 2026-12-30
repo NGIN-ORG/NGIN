@@ -404,7 +404,8 @@ namespace NGIN::Editor
                 if (inside(85))
                 {
                     Box(p.x, y + 78, p.w, 1, Line);
-                    Label(x, y + 86, p.w - 126, app.Playing() ? "Live pose" : "Transform", White, 14, true);
+                    Label(x, y + 86, p.w - 126, app.Document().AtFixedOrigin(app.Document().Selected()) ? "Fixed origin" :
+                          app.Playing() ? "Live pose" : "Transform", White, 14, true);
                 }
                 const auto fields = TransformProperties(app.Properties().matrix);
                 for (UIntSize i = 0; i < fields.size(); i += 3)

@@ -308,6 +308,7 @@ namespace NGIN::Editor
 
     private:
         friend class SceneCommands;
+        friend class ScenePreview;
         friend class CommandRegistry;
         friend void RegisterHostCommands(CommandRegistry&);
         void Execute(Action action, UInt64 id);

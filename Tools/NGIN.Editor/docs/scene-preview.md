@@ -92,7 +92,11 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the editor for preview ABI 14.
+creating the context. Rebuild all providers with the editor for preview ABI 15.
+A project with a single stationary terrain reference may supply its mesh ID
+in `originMesh`. The session requires that root to remain at the origin.
+The inspector labels the transform as fixed. Transform commands, deletion,
+duplication and reparenting check the same rule before committing an edit.
 The host sends `PreviewFrame::weather` by value on each draw. A provider
 that implements those controls sets `PreviewProvider::supportsWeather`.
 The [weather commands](../../../docs/guides/ngin-editor-automation.md)

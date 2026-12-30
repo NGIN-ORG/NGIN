@@ -193,6 +193,7 @@ namespace NGIN::Editor
         else if (const auto p = Area(Panel::Inspector); p.w && doc.Selected())
         {
             const auto fields = Properties();
+            const bool fixed = doc.AtFixedOrigin(doc.Selected());
             const auto rows = fields.matrix ? 4u : 3u;
             const auto material = doc.Find(doc.Selected())->mesh.value != 0;
             const float pickerHeight = tintOwner ? 140.f : 0.f;
@@ -209,15 +210,15 @@ namespace NGIN::Editor
             else
             {
                 field(Action::Matrix, x + p.w - 120, y + 83, 58, 25, true);
-                field(Action::Reset, x + p.w - 58, y + 83, 30, 25, true);
+                field(Action::Reset, x + p.w - 58, y + 83, 30, 25, !fixed);
             }
             const auto stride = (p.w - 24) / 3;
             for (unsigned i = 0; i < rows * 3; ++i)
                 field(Action::Field, x + (i % 3) * stride, y + 140 + (i / 3) * 65,
-                      stride - 4, 30, edit, i);
+                      stride - 4, 30, edit && !fixed, i);
             const auto base = y + 160 + rows * 65;
-            field(Action::Assign, x, base, p.w - 66, 42, edit);
-            field(Action::ClearMesh, x + p.w - 58, base, 30, 42, edit && doc.Find(doc.Selected())->mesh.value);
+            field(Action::Assign, x, base, p.w - 66, 42, edit && !fixed);
+            field(Action::ClearMesh, x + p.w - 58, base, 30, 42, edit && !fixed && doc.Find(doc.Selected())->mesh.value);
             if (material)
             {
                 field(Action::Tint, x, base + 48, p.w - 28, 27, edit);
@@ -281,8 +282,10 @@ namespace NGIN::Editor
         if (const auto r = tree; r.w && !searching)
         {
             controls.PushBack({Action::Create, 0, {r.x + 8., r.y + 6., std::min(78., r.w - 143.), 28}, edit});
-            controls.PushBack({Action::Duplicate, 0, {r.x + r.w - 103., r.y + 6., 30, 28}, edit && Document().Selected()});
-            controls.PushBack({Action::Delete, 0, {r.x + r.w - 71., r.y + 6., 30, 28}, edit && Document().Selected()});
+            const auto selected = Document().Selected();
+            const auto editable = edit && selected && !Document().AtFixedOrigin(selected);
+            controls.PushBack({Action::Duplicate, 0, {r.x + r.w - 103., r.y + 6., 30, 28}, editable});
+            controls.PushBack({Action::Delete, 0, {r.x + r.w - 71., r.y + 6., 30, 28}, editable});
             controls.PushBack({Action::Reload, 0, {r.x + r.w - 39., r.y + 6., 30, 28}, edit});
         }
         list(Panel::Tree, Action::Select, scroll, m_scene->visibleRows.Size(), 41, 28,

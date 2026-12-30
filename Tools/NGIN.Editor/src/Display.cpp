@@ -379,7 +379,7 @@ namespace NGIN::Editor
             Platform::InputFrame input;
             input.focused = true;
             for (const auto& c : app.controls)
-                if (c.action == Action::Field && !c.id)
+                if (c.action == Action::Field && !c.id && c.enabled)
                     input.MoveTo(float(c.box.x + 12), float(c.box.y + 12));
             input.Set(Key::MouseLeft, true);
             app.Update(input, 0);
@@ -461,7 +461,7 @@ namespace NGIN::Editor
             }
             // Exercise live drag, repeated mesh updates and cancellation before switching
             // back to the cooked view. A provider may animate without an input change.
-            if (std::ranges::any_of(app.controls, [](const auto& c) { return c.action == Action::Field && !c.id; }))
+            if (std::ranges::any_of(app.controls, [](const auto& c) { return c.action == Action::Field && !c.id && c.enabled; }))
             {
                 std::cout << "Lit view | ";
                 CheckPreview(app, device, display);

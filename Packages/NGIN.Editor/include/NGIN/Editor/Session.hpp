@@ -26,6 +26,9 @@ namespace NGIN::Editor
         [[nodiscard]] auto CanUndo() const noexcept -> bool { return !Editing() && m_cursor != 0; }
         [[nodiscard]] auto CanRedo() const noexcept -> bool { return !Editing() && m_cursor < m_history.Size(); }
 
+        // Optional per-open-document constraint from a trusted native preview.
+        [[nodiscard]] auto RequireOriginMesh(UInt64 mesh) -> Result;
+        [[nodiscard]] auto AtFixedOrigin(UInt64 id) const -> bool { return id && id == m_originId; }
         [[nodiscard]] auto Select(UInt64 id) -> Result;
         [[nodiscard]] auto Create(std::string_view name = "Object", UInt64 parent = 0) -> Result;
         [[nodiscard]] auto CreateMesh(const Assets::PackView& pack, Assets::AssetId mesh, std::string_view name = "Mesh",
@@ -149,6 +152,7 @@ namespace NGIN::Editor
         Containers::Vector<UInt64> m_pending;
         Containers::Vector<Change> m_history;
         UIntSize m_cursor{}, m_savepoint{};
+        UInt64 m_originId{}, m_originMesh{};
         UInt64 m_selected{}, m_structureRevision{}, m_nextId{1};
         Change m_edit;
         Containers::Vector<UInt64> m_group;

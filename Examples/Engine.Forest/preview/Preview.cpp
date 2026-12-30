@@ -222,6 +222,6 @@ const NGIN::Editor::PreviewProvider* NGIN_GetPreviewProvider() noexcept
     using Provider = NGIN::Editor::PreviewProvider;
     static constexpr Provider provider{
         .version = Provider::Version, .create = Create, .draw = Draw, .destroy = Destroy,
-        .groundHeight = Forest::Height, .pick = Pick, .play = Play, .stop = Stop};
+        .groundHeight = Forest::Height, .pick = Pick, .play = Play, .stop = Stop, .originMesh = Forest::Woodland};
     return &provider;
 }

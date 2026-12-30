@@ -281,6 +281,23 @@ namespace NGIN::Editor
         return m_nodes[*index].world;
     }
 
+    auto Session::RequireOriginMesh(UInt64 mesh) -> Result
+    {
+        if (!mesh || Editing()) return Error("Expected an origin mesh in an idle scene");
+        UInt64 id{};
+        for (const auto& object : m_document.objects)
+        {
+            if (object.mesh.value != mesh) continue;
+            if (id || object.parent || object.local != Math::AffineMatrix3D{})
+                return Error("The project requires one unparented terrain reference at the world origin");
+            id = object.id;
+        }
+        if (!id || (m_originId && m_originId != id)) return Error("Missing required terrain reference");
+        m_originMesh = mesh;
+        m_originId = id;
+        return {};
+    }
+
     auto Session::Propagate(UInt64 id) -> Result
     {
         // Parent before children, visiting only the edited subtree without recursion.
@@ -291,6 +308,8 @@ namespace NGIN::Editor
             const auto index = m_indices.Get(m_pending[m_pending.Size() - 1]);
             m_pending.PopBack();
             const auto& object = m_document.objects[index];
+            if (AtFixedOrigin(object.id) && object.local != Math::AffineMatrix3D{})
+                return Error("The terrain reference must remain at the world origin");
             auto& node = m_nodes[index];
             node.world = object.parent ? m_nodes[m_indices.Get(object.parent)].world * object.local : object.local;
             for (UIntSize i = 0; i < 12; ++i)
