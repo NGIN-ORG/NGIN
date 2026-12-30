@@ -1,11 +1,17 @@
-#include "Renderer.hpp"
+#include <NGIN/Renderer/Harbor.hpp>
 
 #include <NGIN/RenderGraph/RenderGraph.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
+#include <algorithm>
 #include <iostream>
 #include <map>
 
-namespace Harbor
+namespace NGIN::ShaderCompiler
+{
+    auto HarborShaders() noexcept -> std::span<const Shader>;
+}
+
+namespace NGIN::Renderer::Harbor
 {
     namespace RG = NGIN::RenderGraph;
     namespace SC = NGIN::ShaderCompiler;
@@ -109,7 +115,7 @@ namespace Harbor
         QueuePoint uploadComplete;
         std::uint32_t frameNumber{}, groupCount{}, solidCount{}, seaCount{}, shadowSize;
         std::uint32_t width{}, height{}, pitch{};
-        bool rendered = false;
+        bool rendered = false, presented = false;
         Format format{};
         Pipeline cull, shadow, lit, mirror, sky, water, display;
         Texture shadowMap, reflected, reflectionDepth, radiance, depth, capture;
@@ -117,14 +123,14 @@ namespace Harbor
 
         auto Create(PipelineDesc desc) -> Pipeline
         {
-            Require(SC::ValidatePipeline(desc, device.Info().api));
+            Require(SC::ValidatePipeline(desc, device.Info().api, SC::HarborShaders()));
             return owned.Keep(device.CreatePipeline(desc));
         }
 
         auto Shader(std::string_view name) const -> std::span<const std::byte>
         {
             const auto shaderFormat = SC::FormatFor(device.Info().api);
-            return SC::FindShader(name, shaderFormat);
+            return SC::FindShader(name, shaderFormat, SC::HarborShaders());
         }
 
         auto Upload(CommandRecorder& cmd, std::span<const std::byte> bytes, Access access, const char* name) -> Buffer
@@ -193,7 +199,8 @@ namespace Harbor
             if (!width || format != output)
             {
                 const std::array layout{BindingLayout{0, BindingType::SampledTexture},
-                                        BindingLayout{1, BindingType::SampledTexture}, BindingLayout{2, BindingType::Sampler}};
+                                        BindingLayout{1, BindingType::SampledTexture}, BindingLayout{2, BindingType::Sampler},
+                                        BindingLayout{3, BindingType::ReadBuffer, sizeof(View)}};
                 display = Create({.vertex = Shader("Display.vs"), .fragment = Shader("Display.ps"),
                                   .bindings = layout, .colorFormat = output, .label = "Harbor display"});
             }
@@ -218,13 +225,17 @@ namespace Harbor
             }
         }
 
-        void Render(const Frame& frame, Texture output, Access initial)
+        void Render(const Frame& frame, Texture output, Access initial, Rect viewport = {})
         {
             auto& slot = slots[frameNumber % slots.size()];
             if (slot.done) Require(device.Wait(*slot.done));
             Require(device.Collect());
-            const auto packet = MakeView(frame.camera, frame.seconds, frame.shadows, float(width) / height,
-                                         float(width), float(height), groupCount);
+            const bool embedded = viewport.width != 0;
+            auto packet = MakeView(frame.camera, frame.seconds, frame.shadows, float(width) / height,
+                                   float(width), float(height), groupCount);
+            packet.forwardTan.w = frame.tanHalfFov;
+            packet.viewport[0] = float(viewport.x);
+            packet.viewport[1] = float(viewport.y);
             Require(device.Write(slot.upload, 0, std::as_bytes(std::span(&packet, 1))));
             const std::uint32_t zero = 0;
             Require(device.Write(slot.upload, sizeof(View), std::as_bytes(std::span(&zero, 1))));
@@ -308,15 +319,16 @@ namespace Harbor
                        }});
             graph.Add({"Display transform", Queue::Graphics,
                        {{indices, Access::IndexRead}, {radiance, Access::FragmentRead}, {depth, Access::FragmentRead},
-                        {output, Access::ColorAttachment}},
+                        {slot.view, Access::VertexRead}, {output, Access::ColorAttachment}},
                        [&](CommandRecorder& cmd, const RG::Resources&) {
-                           const std::array bindings{Binding{radiance}, Binding{depth}, Linear};
-                           Require(cmd.BeginRendering(output));
+                           const std::array bindings{Binding{radiance}, Binding{depth}, Linear, Binding{slot.view}};
+                           Require(cmd.BeginRendering(output, {.preserve = embedded}));
+                           if (embedded) Require(cmd.Scissor(viewport));
                            Require(cmd.SetIndexBuffer(indices));
                            Require(cmd.Bind(display, bindings));
                            Require(cmd.DrawIndexed(full));
                            return cmd.EndRendering();
-                       }});
+                       }, embedded});
 
             const auto finish = [](CommandRecorder&, const RG::Resources&) -> Result<void> { return {}; };
             if (capture.device)
@@ -330,7 +342,7 @@ namespace Harbor
                            }});
                 graph.Add({"Make capture visible", Queue::Graphics, {{pixels, Access::HostRead}}, finish, true});
             }
-            else graph.Add({"Present", Queue::Graphics, {{output, Access::Present}}, finish, true});
+            else if (!embedded) graph.Add({"Present", Queue::Graphics, {{output, Access::Present}}, finish, true});
 
             const auto plan = Require(graph.Compile());
             const auto points = Require(plan.Execute(device));
@@ -349,6 +361,14 @@ namespace Harbor
     {
         for (auto& slot : m_impl->slots)
             if (slot.done) Require(m_impl->device.Wait(*slot.done));
+        if (m_impl->presented && m_impl->device.Info().api == Api::Vulkan)
+        {
+            // Vulkan presentation enqueues a binary semaphore signal after
+            // the graph's last submission. Retire that work before teardown.
+            auto tail = Require(m_impl->device.Record(Queue::Graphics, "Retire harbor presentation"));
+            Require(m_impl->device.Wait(Require(m_impl->device.Submit(Require(tail.Close())))));
+            m_impl->presented = false;
+        }
         Require(m_impl->device.Collect());
     }
 
@@ -356,6 +376,15 @@ namespace Harbor
     {
         m_impl->Resize(image.desc.width, image.desc.height, image.desc.format, false);
         m_impl->Render(frame, image.texture, image.initial);
+        m_impl->presented = true;
+    }
+
+    void Renderer::DrawView(const Frame& frame, Texture target, Format format, Rect viewport)
+    {
+        if (!viewport.width || !viewport.height)
+            throw std::invalid_argument("Empty harbor viewport");
+        m_impl->Resize(viewport.width, viewport.height, format, false);
+        m_impl->Render(frame, target, Access::ColorAttachment, viewport);
     }
 
     auto Renderer::Capture(const Frame& frame, std::uint32_t width, std::uint32_t height) -> Image

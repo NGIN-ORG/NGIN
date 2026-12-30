@@ -12,11 +12,14 @@ float Luma(float3 c)
     return dot(c, float3(0.299, 0.587, 0.114));
 }
 
-float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0,
+            nointerpolation float2 origin : TEXCOORD1) : SV_Target0
 {
     uint w, h;
     hdr.GetDimensions(w, h);
     float2 pixel = 1.0 / float2(w, h);
+    position.xy -= origin;
+    uv = position.xy * pixel;
     float3 center = SampleScene(uv);
     float3 nw = SampleScene(uv - pixel);
     float3 ne = SampleScene(uv + pixel * float2(1, -1));

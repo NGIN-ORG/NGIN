@@ -6,8 +6,6 @@
 
 namespace Harbor
 {
-    struct Shot { Vec3 eye, target; };
-
     // A closed Catmull-Rom rail, with a second curve for the point of interest.
     // Positions are in metres. Time is in seconds.
     inline auto Flythrough(float seconds, float yaw = 0, float pitch = 0, float zoom = 0) -> Shot
@@ -43,27 +41,5 @@ namespace Harbor
                                 std::cos(azimuth) * horizontal};
         eye.y = std::max(eye.y, 1.3f);
         return {eye, target};
-    }
-
-    struct Row { Vec3 xyz; float w; };
-    struct View
-    {
-        Row eyeTime, forwardTan, rightAspect, upGroups, sunShadow, lightRight, lightUp;
-        std::array<float, 4> viewport;
-    };
-    static_assert(sizeof(View) == 128);
-
-    inline auto MakeView(Shot camera, float time, bool shadows, float aspect, float width, float height,
-                         std::uint32_t groupCount) -> View
-    {
-        const auto forward = Unit(camera.target - camera.eye);
-        const Vec3 top{0, 1, 0};
-        const auto right = Unit(Cross(forward, top));
-        const auto sun = Unit(Vec3{-0.68f + 0.18f * std::sin(time * 0.15707963f), 0.8f, 0.53f});
-        const auto lightRight = Unit(Cross(top, sun));
-        const auto lightUp = Cross(sun, lightRight);
-        return {{camera.eye, time}, {forward, std::tan(0.41015237f)}, {right, aspect},
-                {Cross(right, forward), static_cast<float>(groupCount)}, {sun, shadows ? 1.f : 0.f},
-                {lightRight, 1.f / 23.f}, {lightUp, 1.f / 23.f}, {width, height, 1.f / width, 1.f / height}};
     }
 }

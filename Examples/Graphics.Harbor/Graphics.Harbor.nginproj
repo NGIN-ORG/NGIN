@@ -3,9 +3,10 @@
   <Uses>
     <Package Name="NGIN.Graphics" Version="0.1" />
     <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
-    <Package Name="NGIN.RenderGraph" Version="0.1" />
-    <Package Name="NGIN.ShaderCompiler" Version="0.1">
-      <Library Name="Bundle" />
+    <Package Name="NGIN.Renderer.Harbor" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
     </Package>
   </Uses>
   <When OS="linux">
@@ -18,8 +19,10 @@
       <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
     </Uses>
   </When>
-  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
-    <File Include="shaders/**/*.hlsl" />
-    <File Include="shaders/**/*.hlsli" />
+  <Generate Using="NGIN.Assets/CookAssets" Version="0.1">
+    <File Include="content/*.asset.json" />
   </Generate>
+  <Stage>
+    <File From="content/harbor.scene.json" To="harbor.scene.json" />
+  </Stage>
 </Executable>

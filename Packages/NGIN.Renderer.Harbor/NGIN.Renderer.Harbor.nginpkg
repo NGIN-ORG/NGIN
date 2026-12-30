@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Harbor" Version="0.1.0">
+  <Metadata>
+    <Description>GPU-culled coastal meshes, moving sun, planar reflections and water with streamed detail maps.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Graphics" Version="0.1" Public="true" />
+    <Package Name="NGIN.RenderGraph" Version="0.1" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1"><Library Name="Bundle" /></Package>
+  </Uses>
+  <Library Name="Harbor" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Harbor" Name="NGIN::Renderer::Harbor" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Camera.hpp"
+#include <NGIN/Renderer/HarborScene.hpp>
 #include <NGIN/Graphics/Graphics.hpp>
 #include <stdexcept>
 
-namespace Harbor
+namespace NGIN::Renderer::Harbor
 {
     namespace G = NGIN::Graphics;
 
@@ -22,6 +22,7 @@ namespace Harbor
         float seconds;
         bool shadows;
         std::array<G::Texture, MapCount> materials;
+        float tanHalfFov{std::tan(0.41015237f)};
     };
 
     struct Image
@@ -36,6 +37,8 @@ namespace Harbor
         Renderer(G::Device&, Scene, std::uint32_t shadowSize);
         ~Renderer();
         void Present(const Frame&, const G::AcquiredImage&);
+        // Keep the surrounding pixels and leave the target in ColorAttachment.
+        void DrawView(const Frame&, G::Texture target, G::Format format, G::Rect viewport);
         auto Capture(const Frame&, std::uint32_t width, std::uint32_t height) -> Image;
         void Drain();
 
