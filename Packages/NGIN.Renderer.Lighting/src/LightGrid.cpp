@@ -44,17 +44,6 @@ namespace NGIN::Renderer::Detail
             return {p[0], p[1], p[2], w};
         }
 
-        auto Valid(const LightView& view) -> bool
-        {
-            const auto unit = [](Point p) { return std::abs(Dot(p, p) - 1) < .001f; };
-            return std::ranges::all_of(view.eye, [](float x) { return std::isfinite(x); }) &&
-                   unit(view.right) && unit(view.up) && unit(view.forward) &&
-                   std::abs(Dot(view.forward, view.up)) < .001f && std::abs(Dot(view.forward, view.right)) < .001f &&
-                   std::abs(Dot(view.right, view.up)) < .001f && view.aspect > 0 && view.tanHalfFov > 0 &&
-                   std::isfinite(1.f / view.tanHalfFov) && std::isfinite(1.f / (view.tanHalfFov * view.aspect)) &&
-                   std::isfinite(view.tanHalfFov * view.aspect);
-        }
-
         // Test the full light sphere against the two planes of each tile.
         // Over-inclusion for spots is conservative, even with no opaque depth.
         template<unsigned N> struct Planes
@@ -233,10 +222,21 @@ namespace NGIN::Renderer::Detail
                inside(Difference(face.forward, Scale(face.up, -1)));
     }
 
+    auto ValidLightView(const LightView& view) -> bool
+    {
+        const auto unit = [](Point p) { return std::abs(Dot(p, p) - 1) < .001f; };
+        return std::ranges::all_of(view.eye, [](float x) { return std::isfinite(x); }) &&
+               unit(view.right) && unit(view.up) && unit(view.forward) &&
+               std::abs(Dot(view.forward, view.up)) < .001f && std::abs(Dot(view.forward, view.right)) < .001f &&
+               std::abs(Dot(view.right, view.up)) < .001f && view.aspect > 0 && view.tanHalfFov > 0 &&
+               std::isfinite(1.f / view.tanHalfFov) && std::isfinite(1.f / (view.tanHalfFov * view.aspect)) &&
+               std::isfinite(view.tanHalfFov * view.aspect);
+    }
+
     void LightGrid::Build(std::span<const Scene::Light> lights, const LightView& view,
                           unsigned shadowBudget, bool bruteForce)
     {
-        if (shadowBudget > ShadowLimit || !Valid(view) || !Scene::ValidLights(lights))
+        if (shadowBudget > ShadowLimit || !ValidLightView(view) || !Scene::ValidLights(lights))
             throw std::invalid_argument("Invalid clustered lighting inputs");
         stats = {};
         faces.clear();

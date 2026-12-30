@@ -5,6 +5,11 @@ owns its grid, shadow atlas and caster geometry. Materials retain ownership of
 ambient light, indirect light, environment reflections, emission and compositing.
 Zero local lights contribute exactly zero.
 
+For larger worlds, [stream a per-view working set](LightStream.md) from
+64-bit world keys before calling `Prepare`. The optional CPU index reports
+the number of visible candidates dropped and the work left unresolved.
+Each active set still holds at most 512 lights.
+
 ## View configuration
 
 [ViewPipeline.hpp](include/NGIN/Renderer/ViewPipeline.hpp) defines the independent

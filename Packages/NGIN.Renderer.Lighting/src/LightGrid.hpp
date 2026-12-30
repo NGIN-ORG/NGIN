@@ -7,6 +7,7 @@ namespace NGIN::Renderer::Detail
 {
     using Point = std::array<float, 3>;
     using Row = std::array<float, 4>;
+    [[nodiscard]] auto ValidLightView(const LightView& view) -> bool;
     inline constexpr unsigned TilesX = 16, TilesY = 9, Slices = 16, Cells = TilesX * TilesY * Slices;
     inline constexpr unsigned TileSide = 512, ShadowLimit = Scene::MaxLights, MaxFaces = 6 * ShadowLimit;
     inline constexpr unsigned AtlasPixels = 96 * 1024 * 1024 / sizeof(float);
