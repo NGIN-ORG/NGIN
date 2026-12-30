@@ -6,7 +6,7 @@ project(NGIN.ExampleShaders VERSION 0.1.0 LANGUAGES CXX)
 if(NOT TARGET NGIN::ShaderCompiler::Bundle)
     add_subdirectory("../NGIN.ShaderCompiler" "${CMAKE_CURRENT_BINARY_DIR}/_shaders" EXCLUDE_FROM_ALL)
 endif()
-foreach(example IN ITEMS Meadow Quay AfterHours EffectsLab)
+foreach(example IN ITEMS Meadow Quay AfterHours)
     set(bundle NGIN.ExampleShaders.${example})
     file(GLOB_RECURSE sources CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/../../Examples/Engine.${example}/shaders/*.hlsl")
