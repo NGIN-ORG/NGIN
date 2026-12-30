@@ -65,6 +65,7 @@ namespace NGIN::Renderer::Terrain
         NGIN::Renderer::LocalMode localMode{NGIN::Renderer::LocalMode::Traced};
         unsigned localShadowSize{1024}, localShadowBudget{NGIN::Scene::MaxLights};
         bool softLocalShadows{true};
+        ShadowPolicy shadowPolicy{ShadowPolicy::Coverage};
         // An empty span uses the built-in fixtures. Nonempty spans replace them.
         std::span<const NGIN::Scene::Light> localLights{};
     };

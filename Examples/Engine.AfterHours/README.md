@@ -210,6 +210,7 @@ the player and plugin.
 | `--bench`, `--effects DIR` | Inspect the vice at a fixed camera or load DIR/weld.fx, independently. Both require the workshop without stress lights. The bench startup conflicts with a tour. |
 | `--door`, `--lamp X`, `--off N`, `--emergency`, `--blackout` | Set initial shutter, cart X coordinate, disabled circuit or power state |
 | `--shadow-budget 0..512` or `--shadows 0..512`, `--bounce 0..512` | Independent limits on shadowed lights and eligible indirect lights per spatial cell. Both default to 512 |
+| `--shadow-policy coverage` or `resolution` | Prefer more shadowed lights (default), or keep the requested face size and give shadows to the highest-priority lights that fit. Unselected lights still illuminate surfaces |
 | `--shadow-size 512`, `1024`, `2048` | Requested face size in texels. The default 1024 packs the 24 shop faces into 96 MiB. Denser layouts scale down within that cap. F3 reports the chosen base size |
 | `--fixed-shadows` | Replace distance-dependent softening with the fixed 3 × 3 filter |
 | `--linear-probes` | Use cheaper trilinear weights instead of smoothing across cell boundaries |

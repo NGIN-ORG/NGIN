@@ -162,7 +162,7 @@ namespace
             const auto xyz = [](Row v) { return Vec{v[0], v[1], v[2]}; };
             NGIN::Renderer::LightView view{xyz(camera.eye), xyz(camera.forward), xyz(camera.right), xyz(camera.up),
                                            camera.forward[3], camera.right[3], weather.localShadowSize,
-                                           weather.softLocalShadows};
+                                           weather.softLocalShadows, weather.shadowPolicy};
             bindings = grid.Prepare(cmd, lights, view, slot, weather.localShadowBudget);
         }
 

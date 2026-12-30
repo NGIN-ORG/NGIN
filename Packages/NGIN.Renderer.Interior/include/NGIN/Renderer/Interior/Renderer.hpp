@@ -44,6 +44,7 @@ namespace NGIN::Renderer::Interior
         Antialias aa{Antialias::Spatial};
         unsigned shadowResolution{1024};
         bool softShadows{true};
+        ShadowPolicy shadowPolicy{ShadowPolicy::Coverage};
         // Number of independent angular batches per unchanged lighting state. One freezes the first solve.
         unsigned surfaceBatches{8}, surfaceSlices{8};
         float surfaceLimit{8}; // Per-channel radiance cap before accumulation.

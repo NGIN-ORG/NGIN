@@ -175,6 +175,8 @@ namespace AfterHours
                     o.showcase = o.tour = true;
                 else if (flag == "--tour")
                     o.tour = true;
+                else if (flag == "--shadow-policy")
+                    o.pipeline.shadowPolicy = NGIN::Renderer::ParseShadowPolicy(next());
                 else if (flag == "--shadow-size")
                     o.pipeline.shadowResolution = Number(next(), 512u, 2048u);
                 else if (flag == "--fixed-shadows")
@@ -274,6 +276,7 @@ namespace AfterHours
             o.settings.compute = o.pipeline.traversal == Traversal::Compute;
             o.frame.shadows = o.pipeline.ShadowSlots();
             o.frame.shadowResolution = o.pipeline.shadowResolution;
+            o.frame.shadowPolicy = o.pipeline.shadowPolicy;
             o.frame.softShadows = o.pipeline.softShadows;
             const bool lab = scene.authoring.Annotation("afterHoursLab") == "true";
             const bool bench = scene.authoring.Annotation("afterHoursBench") == "true";

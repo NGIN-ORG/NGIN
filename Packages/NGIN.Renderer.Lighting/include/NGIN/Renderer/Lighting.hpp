@@ -2,6 +2,7 @@
 
 #include <NGIN/Graphics/Graphics.hpp>
 #include <NGIN/Scene/Light.hpp>
+#include <NGIN/Renderer/ViewPipeline.hpp>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -17,6 +18,7 @@ namespace NGIN::Renderer
         // face resolution, independently of the shadowed-light budget.
         unsigned shadowResolution{512};
         bool contactHardening{};
+        ShadowPolicy shadowPolicy{ShadowPolicy::Coverage};
     };
 
     struct LightStats

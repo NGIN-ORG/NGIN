@@ -219,6 +219,16 @@ namespace
         {
             for (auto& light : lights) light.spot = mode == 1 || (mode == 2 && light.id % 2);
             LightGrid grid;
+            for (unsigned size : {512u, 1024u, 2048u})
+            {
+                grid.Build(lights, {.shadowResolution = size, .shadowPolicy = ShadowPolicy::Resolution}, ShadowLimit, false);
+                const auto expected = AtlasPixels / (size * size) / (mode == 1 ? 1u : 6u);
+                Check(grid.stats.shadowed == expected && grid.stats.unshadowed == lights.size() - expected,
+                      "fixed-resolution policy lost its priority budget");
+                Check(grid.atlasWidth * grid.atlasHeight <= AtlasPixels, "fixed atlas exceeded budget");
+                for (const auto& face : grid.faces)
+                    Check(face.Rect().width == size, "fixed-resolution face shrank");
+            }
             for (unsigned count : {1u, 6u, 9u, 16u, 17u, 24u, 32u, 64u, 128u, 256u, 512u})
             {
                 grid.Build(std::span(lights).first(count), {.shadowResolution = 2048}, ShadowLimit, false);

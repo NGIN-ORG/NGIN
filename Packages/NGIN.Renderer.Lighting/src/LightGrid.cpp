@@ -140,8 +140,11 @@ namespace NGIN::Renderer::Detail
             bool packed;
         };
 
-        auto Plan(std::span<const Scene::Light> lights, unsigned budget, unsigned requested) -> Layout
+        auto Plan(std::span<const Scene::Light> lights, unsigned& budget, const LightView& view) -> Layout
         {
+            const auto requested = view.shadowResolution;
+            if (view.shadowPolicy != ShadowPolicy::Resolution && view.shadowPolicy != ShadowPolicy::Coverage)
+                throw std::invalid_argument("Unknown shadow allocation policy");
             if (requested != 512 && requested != 1024 && requested != 2048)
                 throw std::invalid_argument("Invalid shadow resolution");
             unsigned cubes = 0, spots = 0;
@@ -151,6 +154,18 @@ namespace NGIN::Renderer::Detail
             spots = std::min(spots, budget - cubes);
             const unsigned faces = cubes * 6 + spots, slots = cubes + spots;
             if (!faces) return {1, 1, 1, false};
+            if (view.shadowPolicy == ShadowPolicy::Resolution)
+            {
+                // Reserve for the most expensive mix of lights that can win
+                // priority. Camera motion can then reuse the same allocation.
+                const unsigned capacity = AtlasPixels / (requested * requested);
+                const unsigned points = std::min(cubes, capacity / 6);
+                const unsigned singles = std::min(spots, capacity - points * 6);
+                budget = points + singles;
+                const auto count = points * 6 + singles;
+                const unsigned columns = std::min(count, 6144u / requested);
+                return {requested, columns, (count + columns - 1) / columns, true};
+            }
             if (requested > TileSide && faces <= 24)
             {
                 const unsigned side = faces <= 6 ? requested : 1024;
@@ -243,7 +258,7 @@ namespace NGIN::Renderer::Detail
         faceSlots.clear();
         const auto count = unsigned(std::ranges::count_if(lights, Active));
         const auto groups = (count + 63) / 64;
-        const auto layout = Plan(lights, shadowBudget, view.shadowResolution);
+        const auto layout = Plan(lights, shadowBudget, view);
         atlasWidth = layout.columns * layout.side;
         atlasHeight = layout.rows * layout.side;
         const auto slots = Select(lights, view, shadowBudget, residentIds);

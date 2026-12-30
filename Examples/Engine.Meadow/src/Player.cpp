@@ -319,6 +319,8 @@ namespace Meadow
                     o.lighting.probeDensity = Number(next(), 1u, 2u);
                 else if (flag == "--probe-rays")
                     o.lighting.probeRays = Number(next(), 16u, 512u);
+                else if (flag == "--shadow-policy")
+                    pipeline.shadowPolicy = R::ParseShadowPolicy(next());
                 else if (flag == "--shadow-size")
                     pipeline.shadowResolution = Number(next(), 512u, 2048u);
                 else if (flag == "--shadow-budget")
@@ -807,6 +809,7 @@ namespace Meadow
                 throw std::runtime_error("Use hybrid GI in Sponza or the chapel without reference or repair");
             o.weather.localMode = pipeline.local;
             o.weather.localShadowSize = pipeline.shadowResolution;
+            o.weather.shadowPolicy = pipeline.shadowPolicy;
             o.weather.localShadowBudget = pipeline.ShadowSlots();
             o.weather.softLocalShadows = pipeline.softShadows;
             if (!o.weather.display.post.Valid())

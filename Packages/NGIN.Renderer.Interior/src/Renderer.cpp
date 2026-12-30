@@ -545,7 +545,7 @@ namespace NGIN::Renderer::Interior
                 shadows.Barrier(s.packet, Access::CopyDest, update ? Access::ComputeRead : Access::VertexRead));
             auto b = lighting.Prepare(shadows, f.lights,
                                       {f.eye, f.forward, XYZ(c.rightAspect), XYZ(c.upDoor), f.tanHalfFov,
-                                       c.rightAspect[3], f.shadowResolution, f.softShadows},
+                                       c.rightAspect[3], f.shadowResolution, f.softShadows, f.shadowPolicy},
                                       next, f.shadows, f.shutter, f.brute, XYZ(c.options));
             stats.local = b.stats;
             stats.bounced = rays ? assignment.used : 0;

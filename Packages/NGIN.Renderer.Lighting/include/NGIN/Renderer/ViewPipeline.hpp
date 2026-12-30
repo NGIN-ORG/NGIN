@@ -11,6 +11,14 @@ namespace NGIN::Renderer
     enum class IndirectMode { Off, SurfaceCache, IrradianceProbes, Hybrid, DDGI, SplitRC };
     enum class LocalMode { Off, Traced, Clustered };
     enum class Traversal { Automatic, Compute, Hardware };
+    enum class ShadowPolicy { Coverage, Resolution };
+    [[nodiscard]] constexpr auto ParseShadowPolicy(std::string_view value) -> ShadowPolicy
+    {
+        if (value == "coverage") return ShadowPolicy::Coverage;
+        if (value == "resolution") return ShadowPolicy::Resolution;
+        throw std::invalid_argument("Choose --shadow-policy coverage or resolution");
+    }
+
     enum class Antialias { Off, Spatial, Quality, Supersample };
 
     [[nodiscard]] constexpr auto RenderSize(unsigned extent, Antialias aa) -> unsigned
@@ -75,6 +83,7 @@ namespace NGIN::Renderer
         Antialias aa{Antialias::Spatial};
         unsigned shadowResolution{1024}, shadowBudget{Scene::MaxLights};
         bool softShadows{true}, traceReflections{};
+        ShadowPolicy shadowPolicy{ShadowPolicy::Coverage};
 
         [[nodiscard]] constexpr auto NeedsRays() const -> bool
         {
@@ -82,6 +91,8 @@ namespace NGIN::Renderer
         }
         [[nodiscard]] constexpr auto ShadowSlots() const -> unsigned
         {
+            if (shadowPolicy != ShadowPolicy::Coverage && shadowPolicy != ShadowPolicy::Resolution)
+                throw std::invalid_argument("Invalid shadow allocation policy");
             if (shadowBudget > Scene::MaxLights || (shadowResolution != 512 && shadowResolution != 1024 && shadowResolution != 2048))
                 throw std::invalid_argument("Choose 0-512 shadow slots and a 512, 1024 or 2048 face size");
             return local == LocalMode::Clustered ? shadowBudget : 0;
