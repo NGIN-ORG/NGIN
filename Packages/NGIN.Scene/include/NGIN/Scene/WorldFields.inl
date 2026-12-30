@@ -24,7 +24,7 @@ namespace NGIN::Scene
         // River and lake boundaries are polylines. All consumers use the
         // same fixed subdivision independent of camera or page resolution.
         template<class Visit>
-        inline void Pieces(const Anchor& a, const Anchor& b, RouteKind kind, Visit visit)
+        inline void Pieces(const Anchor& a, const Anchor& b, RouteKind kind, Visit&& visit)
         {
             const auto dx = b.x - a.x, dz = b.z - a.z;
             if (kind != RouteKind::Road || dx == 0 || dz == 0)
@@ -33,13 +33,18 @@ namespace NGIN::Scene
                 return;
             }
             const bool alongX = std::abs(dx) * 2 >= std::abs(dz);
+            // Progress measured along the straight chord is monotone and
+            // cannot exceed distance travelled. The anchor grade bound
+            // therefore holds even at the tightest part of a curved span.
+            const F32 xWeight = dx * dx / (dx * dx + dz * dz);
             Anchor p = a;
             constexpr int Steps = 24;
             for (int i = 1; i <= Steps; ++i)
             {
                 const F32 t = F32(i) / Steps, e = Ease(t);
-                const Anchor q{0, std::lerp(a.x, b.x, alongX ? t : e),
-                               std::lerp(a.z, b.z, alongX ? e : t), std::lerp(a.y, b.y, t)};
+                const F32 u = alongX ? t : e, v = alongX ? e : t;
+                const Anchor q{i == Steps ? b.id : 0, std::lerp(a.x, b.x, u), std::lerp(a.z, b.z, v),
+                               std::lerp(a.y, b.y, std::lerp(v, u, xWeight))};
                 visit(p, q);
                 p = q;
             }
@@ -82,6 +87,15 @@ namespace NGIN::Scene
         }
     }
 
+    template<class Visit>
+    inline void Route::VisitSegments(Visit&& visit) const
+    {
+        for (UIntSize i = 1; i < points.Size(); ++i)
+            FieldDetail::Pieces(points[i - 1], points[i], kind, visit);
+        if (kind == RouteKind::Lake && points.Size() > 2)
+            visit(points[points.Size() - 1], points[0]);
+    }
+
     inline auto Route::Distance(F32 x, F32 z) const -> F32
     {
         return FieldDetail::Project(*this, x, z).distance;
@@ -89,6 +103,7 @@ namespace NGIN::Scene
 
     inline auto Zone::Evaluate(F32 px, F32 pz, F32* values) const -> F32
     {
+        if (ruleVersion != 1) return 0;
         const F32 weight = FieldDetail::Disc(px - x, pz - z, radius, falloff);
         if (!rules.Size()) return weight * density * moisture;
         if (rules.Size() > 32) return 0;
@@ -114,6 +129,10 @@ namespace NGIN::Scene
                 case RuleOp::Minimum: result = std::min(read(r.a), read(r.b)); break;
                 case RuleOp::Invert: result = 1 - read(r.a); break;
                 case RuleOp::Threshold: result = read(r.a) >= r.value ? 1.f : 0.f; break;
+                case RuleOp::Smoothstep:
+                    if (r.value < 1)
+                        result = FieldDetail::Ease(std::clamp((read(r.a) - r.value) / (1 - r.value), 0.f, 1.f));
+                    break;
             }
             values[i] = result;
         }
@@ -150,51 +169,49 @@ namespace NGIN::Scene
                     break;
             }
         }
-        Int32 priority = -4097, fernPriority = -4097;
+        const Zone *forest = nullptr, *fern = nullptr;
         for (const auto& area : zones)
         {
-            const F32 w = FieldDetail::Disc(x - area.x, z - area.z, area.radius, area.falloff);
-            if (w == 0) continue;
-            if (area.fern)
-            {
-                if (area.priority < fernPriority) continue;
-                fernPriority = area.priority;
-                s.fern = area.Evaluate(x, z);
-                s.fernZone = area.id;
-                if (!s.zone || priority == -4097)
-                {
-                    s.zone = area.id;
-                    s.score = s.fern;
-                    s.moisture = area.moisture;
-                }
-                continue;
-            }
-            if (area.priority < priority) continue;
-            priority = area.priority;
-            s.zone = area.id;
-            s.forestZone = area.id;
-            s.moisture = area.moisture;
-            s.score = area.Evaluate(x, z);
-            s.age = std::lerp(1.f, area.age, w);
-            s.spacing = area.spacing;
-            s.biome = area.biome;
-            s.biomeWeight = w;
+            auto& winner = area.fern ? fern : forest;
+            if (winner && area.priority < winner->priority) continue;
+            const F32 dx = x - area.x, dz = z - area.z;
+            if (dx * dx + dz * dz < area.radius * area.radius) winner = &area;
         }
-        for (const auto& path : routes)
+        if (fern)
         {
+            s.zone = s.fernZone = fern->id;
+            s.moisture = fern->moisture;
+            s.score = s.fern = fern->Evaluate(x, z);
+        }
+        if (forest)
+        {
+            s.zone = s.forestZone = forest->id;
+            s.moisture = forest->moisture;
+            s.score = forest->Evaluate(x, z);
+            s.biomeWeight = FieldDetail::Disc(x - forest->x, z - forest->z, forest->radius, forest->falloff);
+            s.age = std::lerp(1.f, forest->age, s.biomeWeight);
+            s.spacing = forest->spacing;
+            s.biome = forest->biome;
+        }
+        // Water establishes the bed first. A conforming crossing raises
+        // its centre to a shallow ford. Explicit profiles retain their Y.
+        // Order within each group still resolves overlapping edits.
+        const auto applyPath = [&](const Route& path) {
             const F32 halfWidth = path.width * .5f, limit = halfWidth + path.shoulder;
             const auto p = FieldDetail::Project(path, x, z, limit);
-            if (p.distance > limit) continue;
+            if (p.distance > limit) return;
             const F32 weight = p.distance <= halfWidth ? 1.f :
                 FieldDetail::Ease((limit - p.distance) / path.shoulder);
-            if (weight <= 0) continue;
+            if (weight <= 0) return;
             s.exclude = true;
             s.fern = 0;
             s.route = path.id;
             if (path.kind == RouteKind::Road)
             {
                 s.road = std::max(s.road, weight);
-                const F32 centre = path.conform ? s.raise : p.height - baseHeight;
+                F32 centre = path.conform ? s.raise : p.height - baseHeight;
+                if (path.conform && path.crossing && s.water > 0)
+                    centre = std::lerp(centre, s.waterHeight - .1f - baseHeight, s.water);
                 s.raise = std::lerp(s.raise, centre - p.distance * path.crossfall, weight);
             }
             else
@@ -204,7 +221,9 @@ namespace NGIN::Scene
                 const F32 bed = p.height - std::clamp(path.width * .15f, .35f, 4.f);
                 s.raise = std::lerp(s.raise, bed - baseHeight, weight);
             }
-        }
+        };
+        for (const auto& path : routes) if (path.kind != RouteKind::Road) applyPath(path);
+        for (const auto& path : routes) if (path.kind == RouteKind::Road) applyPath(path);
         for (const auto& p : protections)
         {
             const F32 dx = p.x - x, dz = p.z - z;

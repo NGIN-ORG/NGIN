@@ -200,6 +200,14 @@ namespace
         const auto copy = Read(saved->View());
         Check(copy.landscape.world == world && copy.landscape.trees[0].appearance == UINT32_MAX &&
               Scene::Serialize(copy)->View() == saved->View(), "Scene v2 canonical round trip");
+        Scene::Document assigned;
+        assigned = copy;
+        Check(copy.landscape.world == world && assigned.landscape.world == world,
+              "Copy assignment moved nested route points or rule nodes out of a scene");
+        assigned.landscape.world.routes[0].points[0].x += 1;
+        assigned.landscape.world.zones[0].rules[0].op = Scene::RuleOp::Falloff;
+        Check(copy.landscape.world == world && assigned.landscape.world != world,
+              "Preview edits leaked back into the authored recipe");
         Check(land.Sample(17, 3).raise == 0 && land.Sample(17, 6).raise > 0, "Fixed landmark did not protect pad");
         Check(land.Sample(2, -8).road == 1 && land.Sample(2, 8).fern == .6f, "Original bend and habitat");
         auto& bend = world.routes[0].points[2];
@@ -257,10 +265,19 @@ namespace
         Check(w.Valid() && s.forestZone == 102 && s.fernZone == 103 && s.fern == .4f && s.score == .5f &&
               s.spacing == 2.75f && s.biome == Biome::Spruce && zone.Evaluate(10, 0, trace) == .5f &&
               trace[2] == .6f && zone.Evaluate(12, 0) == 0, "Field graph, priority or falloff");
+        graph.PushBack({16, RuleOp::Smoothstep, 11, 0, .5f});
+        Check(w.Valid() && zone.Evaluate(10, 0) == .5f &&
+              ParseWorld(SerializeWorld(w)->View()).value() == w, "Parameterized habitat ramp");
+        zone.ruleVersion = 2;
+        Check(!w.Valid() && !SerializeWorld(w) && zone.Evaluate(10, 0) == 0, "Executed unsupported rules");
+        zone.ruleVersion = 1;
+        graph[5].value = 1;
+        Check(!w.Valid(), "Accepted empty smoothstep interval");
+        graph[5].value = .5f;
         graph[0] = {11, RuleOp::Invert, 15};
         Check(!w.Valid(), "Accepted cyclic graph");
         graph[0] = {11, RuleOp::Constant, 0, 0, .6f};
-        for (UInt32 i = 16; i <= 42; ++i) graph.PushBack({i, RuleOp::Invert, i - 1});
+        for (UInt32 i = 17; i <= 42; ++i) graph.PushBack({i, RuleOp::Invert, i - 1});
         Check(w.Valid(), "Rejected 32-node graph");
         graph.PushBack({43, RuleOp::Threshold, 42, 0, .8f});
         Check(!w.Valid(), "Unbounded graph");
@@ -281,6 +298,16 @@ namespace
         w.routes[0].grade = .05f;
         Check(!w.Valid(), "Ignored grade limit");
         w.routes[0].grade = .15f;
+        auto incline = road;
+        incline.points[1] = {2, 8, 24, 6};
+        int pieces{};
+        incline.VisitSegments([&](const Anchor& a, const Anchor& b) {
+            Check(std::abs(a.y - b.y) <= incline.grade * std::hypot(a.x - b.x, a.z - b.z) + 1e-5f,
+                  "Curve exceeded grade between anchors");
+            Check(incline.Distance(b.x, b.z) < 1e-5f, "Displayed and projected curves disagree");
+            ++pieces;
+        });
+        Check(pieces > 1, "Curved span dropped");
         Route stream{.id = 2, .kind = RouteKind::River, .outlet = 3};
         stream.points.PushBack({1, 0, -16, 5});
         stream.points.PushBack({2, 0, 16, 1});
@@ -295,6 +322,16 @@ namespace
         const auto bank = land.Sample(0, 22, 10);
         Check(w.Valid() && bank.exclude && bank.water == 1 && bank.waterHeight == 1 && bank.raise < -9 &&
               land.Sample(0, -8).waterHeight == 4, "Joined stream and lake interior");
+        Check(land.Sample(0, 0).raise == 2.5f, "Road crossing missed the explicit vertical profile");
+        w.routes[0].conform = true;
+        std::swap(w.routes[1], w.routes[0]);
+        const auto ford = land.Sample(0, 0);
+        std::swap(w.routes[1], w.routes[0]);
+        Check(ford.raise == 2.9f && ford.waterHeight == 3 && ford.road == 1 && ford.raise == land.Sample(0, 0).raise,
+              "Crossing depended on water insertion order");
+        int edges{};
+        pond.VisitSegments([&](const Anchor&, const Anchor&) { ++edges; });
+        Check(edges == 3, "Lake missing closing edge");
         w.routes[0].crossing = false;
         Check(!w.Valid(), "Missed crossing between anchors");
         w.routes[0].crossing = true;
@@ -306,6 +343,9 @@ namespace
         w.routes[2].points[0].y = 1;
         w.routes[2].outlet = 3;
         Check(!w.Valid(), "Drainage cycle");
+        w.routes[2].outlet = 0;
+        w.routes[2].points.PushBack({4, -5, 6, 1});
+        Check(w.Diagnostic().contains("crosses itself"), "Accepted intersecting lake boundary");
     }
 
     void SiteDecisions()
@@ -372,6 +412,7 @@ namespace
             R"({"id":1,"id":2})",
             R"({"id":1,"sculpts":[{"id":1,"mode":"raise","x":0}]})",
             R"({"id":1,"zones":[{"id":1,"x":1,"z":1,"unknown":0}]})",
+            R"({"id":1,"zones":[{"id":1,"x":1,"z":1,"ruleVersion":2}]})",
             R"({"id":1,"zones":[{"id":1,"x":1,"z":1,"rules":[{"id":1,"op":"minimum","a":2}]}]})",
             R"({"id":1,"zones":[{"id":1,"x":1,"z":1,"spacing":3.1}]})",
             R"({"id":1,"routes":[{"id":1,"points":[{"id":1,"x":1,"z":1},{"id":1,"x":2,"z":3}]}]})",

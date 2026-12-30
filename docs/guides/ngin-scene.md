@@ -183,9 +183,15 @@ layer IDs. A caller sampling only occupancy may omit both heights.
   in which case anchor heights set the profile. `grade` limits rise per
   horizontal metre between anchors to 0–2 (default 0.15). `crossfall`
   specifies drop per lateral metre, from −0.5 to 0.5 (default 0).
-  Roads need `crossing: true` to intersect a watercourse.
+  `Route::VisitSegments` walks the same subdivided centreline as the
+  terrain sampler. On bends, profile height follows progress along the
+  anchor chord to preserve the grade limit.
+  Roads need `crossing: true` to intersect a watercourse. Water establishes
+  its bed first. A conforming crossing forms a ford 10 cm below the water
+  surface at its centre. An explicit crossing keeps the road profile.
 - A `river` follows a nonascending polyline. A `lake` closes the last
-  point to the first at constant Y. Width controls bank extent and bed
+  point to the first at constant Y without self-intersections.
+  Width controls bank extent and bed
   depth. Optional `outlet` identifies another water route at or below
   the last point. Disconnected outlets and drainage cycles are rejected.
 
@@ -204,11 +210,27 @@ zone controls understory independently of the forest zone.
 | `spacing` | 0 | 0–3 m, compares eligible neighbours by stable priority |
 
 Optional `rules` replace the default score with the last result of at
-most 32 nodes. Each has a unique positive unsigned 32-bit `id` and an
+most 32 nodes. The only supported `ruleVersion` is 1, also the default.
+Each node has a unique positive unsigned 32-bit `id` and an
 `op`. Sources are `density`, `moisture`, `falloff` and `constant`.
 `multiply`, `minimum` and `maximum` read earlier node IDs `a` and `b`.
-`invert` and `threshold` read only `a`. Constants and thresholds use
-`value` from 0 to 1. Use `Zone::Evaluate` with a 32-float scratch array
+`invert`, `threshold` and `smoothstep` read only `a`. Constants and thresholds
+use `value` from 0 to 1. The reusable `smoothstep` operation starts a
+cubic ramp at `value` (0 inclusive to 1 exclusive) and reaches 1 at
+input 1. For example, a threshold of 0.5 maps 75% moisture to a score
+of 0.5 with a gradual transition into drier patches.
+
+```json
+{
+  "id": 27, "x": 12, "z": 4, "moisture": 0.75, "ruleVersion": 1,
+  "rules": [
+    {"id": 1, "op": "moisture"},
+    {"id": 2, "op": "smoothstep", "a": 1, "value": 0.5}
+  ]
+}
+```
+
+Use `Zone::Evaluate` with a 32-float scratch array
 to inspect each result in order.
 
 `protections` holds up to 256 disks. Each has a planted tree ID and its

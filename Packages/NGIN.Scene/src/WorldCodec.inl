@@ -7,8 +7,8 @@ namespace NGIN::Scene
         constexpr std::array<std::string_view,3> Bases{"basin","hills","level"};
         constexpr std::array<std::string_view,7> Brushes{"raise","smooth","flatten","erode","soil","rock","grass"};
         constexpr std::array<std::string_view,3> Kinds{"road","river","lake"};
-        constexpr std::array<std::string_view,9> Operations{
-            "constant","density","moisture","falloff","multiply","maximum","minimum","invert","threshold"};
+        constexpr std::array<std::string_view,10> Operations{
+            "constant","density","moisture","falloff","multiply","maximum","minimum","invert","threshold","smoothstep"};
         constexpr std::array<std::string_view,5> Habitats{"natural","meadow","spruce","birch","autumn"};
 
         template<class Archive, class Record>
@@ -50,7 +50,8 @@ namespace NGIN::Scene
                            io.Scalar("falloff", value.falloff) && io.Scalar("density", value.density) &&
                            io.Scalar("moisture", value.moisture) && io.Scalar("age", value.age) &&
                            io.Scalar("priority", value.priority) && io.Scalar("spacing", value.spacing) &&
-                           io.Scalar("fern", value.fern) && io.Rows("rules", value.rules, 32);
+                           io.Scalar("fern", value.fern) && io.Scalar("ruleVersion", value.ruleVersion) &&
+                           io.Rows("rules", value.rules, 32);
                 }
             }
         }

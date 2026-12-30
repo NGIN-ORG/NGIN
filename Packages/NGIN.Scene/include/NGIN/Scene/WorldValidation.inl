@@ -39,13 +39,26 @@ namespace NGIN::Scene
                     for (UIntSize j = 0; j < i; ++j) if (zone.rules[j].id == ref) return true;
                     return false;
                 };
-                const bool unary = rule.op == RuleOp::Invert || rule.op == RuleOp::Threshold;
+                const bool unary = rule.op == RuleOp::Invert || rule.op == RuleOp::Threshold ||
+                                   rule.op == RuleOp::Smoothstep;
                 const bool binary = rule.op >= RuleOp::Multiply && rule.op <= RuleOp::Minimum;
-                if (!(rule.op <= RuleOp::Threshold && rule.value >= 0 && rule.value <= 1 &&
+                if (!(rule.op <= RuleOp::Smoothstep && rule.value >= 0 && rule.value <= 1 &&
+                      (rule.op != RuleOp::Smoothstep || rule.value < 1) &&
                       ((unary || binary) ? earlier(rule.a) : !rule.a) && (binary ? earlier(rule.b) : !rule.b)))
                     return false;
             }
             return true;
+        }
+
+        inline auto SegmentsMeet(const Anchor& a, const Anchor& b, const Anchor& c, const Anchor& d) -> bool
+        {
+            if (std::min(a.x, b.x) > std::max(c.x, d.x) || std::min(c.x, d.x) > std::max(a.x, b.x) ||
+                std::min(a.z, b.z) > std::max(c.z, d.z) || std::min(c.z, d.z) > std::max(a.z, b.z))
+                return false;
+            const auto side = [](const Anchor& p, const Anchor& q, const Anchor& r) {
+                return (F64(q.x) - p.x) * (F64(r.z) - p.z) - (F64(q.z) - p.z) * (F64(r.x) - p.x);
+            };
+            return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
         }
 
         inline auto RouteError(const Route& route) -> std::string_view
@@ -71,6 +84,12 @@ namespace NGIN::Scene
                 if (route.kind == RouteKind::River && b.y > a.y)
                     return "River must descend towards its outlet";
                 if (lake && b.y != a.y) return "Lake surface must be level";
+                if (lake)
+                    for (UIntSize j = i + 2; j < points.Size(); ++j)
+                    {
+                        if (!i && j == points.Size() - 1) continue; // Shared end of the closing edge.
+                        if (SegmentsMeet(a, b, points[j - 1], points[j])) return "Lake boundary crosses itself";
+                    }
                 area += F64(a.x) * b.z - F64(b.x) * a.z;
             }
             if (lake && std::abs(area) < .01) return "Lake must enclose a surface";
@@ -82,16 +101,23 @@ namespace NGIN::Scene
         inline auto Crosses(const Route& road, const Route& water) -> bool
         {
             const auto limit = (road.width + water.width) * .5f;
-            for (const auto& a : road.points) if (water.Distance(a.x, a.z) < limit) return true;
-            for (const auto& a : water.points) if (road.Distance(a.x, a.z) < limit) return true;
-            const auto side = [](const Anchor& a, const Anchor& b, const Anchor& c) {
-                return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
-            };
+            // All interpolated points lie in their anchor bounds. Disjoint
+            // spans need no tessellation, even on a long water network.
+            const auto x = std::ranges::minmax(water.points, {}, &Anchor::x);
+            const auto z = std::ranges::minmax(water.points, {}, &Anchor::z);
+            for (const auto& a : water.points)
+                if (Project(road, a.x, a.z, limit).distance < limit) return true;
             const auto edgeCount = water.points.Size() - (water.kind == RouteKind::Lake ? 0 : 1);
             for (UIntSize i = 1; i < road.points.Size(); ++i)
             {
+                const auto& p = road.points[i - 1];
+                const auto& q = road.points[i];
+                if (std::max(p.x, q.x) + limit < x.min.x || std::min(p.x, q.x) - limit > x.max.x ||
+                    std::max(p.z, q.z) + limit < z.min.z || std::min(p.z, q.z) - limit > z.max.z)
+                    continue;
+                if (Project(water, p.x, p.z, limit).distance < limit) return true;
                 bool overlap = false;
-                Pieces(road.points[i - 1], road.points[i], road.kind, [&](const Anchor& a, const Anchor& b) {
+                Pieces(p, q, road.kind, [&](const Anchor& a, const Anchor& b) {
                     if (overlap || Project(water, b.x, b.z, limit).distance < limit)
                     {
                         overlap = true;
@@ -101,7 +127,7 @@ namespace NGIN::Scene
                     {
                         const auto& c = water.points[j];
                         const auto& d = water.points[(j + 1) % water.points.Size()];
-                        if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0)
+                        if (SegmentsMeet(a, b, c, d))
                         {
                             overlap = true;
                             return;
@@ -126,8 +152,12 @@ namespace NGIN::Scene
             if (!(FieldDetail::Coordinate(s.x, s.z) && s.mode <= SculptMode::Grass && s.radius >= .05f &&
                   s.radius <= 4096 && std::abs(s.value) <= 4096 && s.strength >= 0 && s.strength <= 1))
                 return "Invalid sculpt layer";
-        for (const auto& z : zones) if (!FieldDetail::ValidZone(z))
-            return "Invalid habitat or rule graph. Inputs must reference earlier nodes";
+        for (const auto& z : zones)
+        {
+            if (z.ruleVersion != 1) return "Unsupported habitat rule version";
+            if (!FieldDetail::ValidZone(z))
+                return "Invalid habitat or rule graph. Inputs must reference earlier nodes";
+        }
         for (UIntSize i = 0; i < protections.Size(); ++i)
         {
             const auto& a = protections[i];

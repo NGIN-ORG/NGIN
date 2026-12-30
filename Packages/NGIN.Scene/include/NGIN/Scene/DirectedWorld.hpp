@@ -14,7 +14,10 @@ namespace NGIN::Scene
     enum class BaseTerrain : UInt8 { Basin, Hills, Level };
     enum class SculptMode : UInt8 { Raise, Smooth, Flatten, Erode, Soil, Rock, Grass };
     enum class RouteKind : UInt8 { Road, River, Lake };
-    enum class RuleOp : UInt8 { Constant, Density, Moisture, Falloff, Multiply, Maximum, Minimum, Invert, Threshold };
+    enum class RuleOp : UInt8
+    {
+        Constant, Density, Moisture, Falloff, Multiply, Maximum, Minimum, Invert, Threshold, Smoothstep
+    };
 
     struct Sculpt
     {
@@ -45,6 +48,10 @@ namespace NGIN::Scene
                    grade == b.grade && crossfall == b.crossfall && conform == b.conform &&
                    crossing == b.crossing && outlet == b.outlet && std::ranges::equal(points, b.points);
         }
+        // The same centreline used for projection, including the closing edge of a lake.
+        // Synthetic subdivision points have no persistent ID.
+        template<class Visit>
+        void VisitSegments(Visit&& visit) const;
         [[nodiscard]] auto Distance(F32 x, F32 z) const -> F32;
     };
 
@@ -66,12 +73,13 @@ namespace NGIN::Scene
         Containers::Vector<Rule> rules;
         F32 spacing{};
         bool fern{};
+        UInt32 ruleVersion{1};
         auto operator==(const Zone& b) const -> bool
         {
             return id == b.id && biome == b.biome && x == b.x && z == b.z && radius == b.radius &&
                    falloff == b.falloff && density == b.density && moisture == b.moisture &&
                    age == b.age && priority == b.priority && spacing == b.spacing && fern == b.fern &&
-                   std::ranges::equal(rules, b.rules);
+                   ruleVersion == b.ruleVersion && std::ranges::equal(rules, b.rules);
         }
         // Optional scratch holds one value per node in topological order (maximum 32).
         [[nodiscard]] auto Evaluate(F32 x, F32 z, F32* values = nullptr) const -> F32;
