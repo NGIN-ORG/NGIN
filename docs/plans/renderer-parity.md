@@ -41,3 +41,53 @@ Rendering algorithms belong in engine libraries. Scene layouts, placement rules,
 actions and seeds belong in game code or documents. Editor adapters may own view
 lifetime and input mapping. Keep device resources, render passes and shading out
 of those adapters. A shader package alone does not meet the criterion.
+
+## Review outcome
+
+[The journal](../journal/m1010.md) contains editor captures, test scope and
+the conclusions from the transport experiments. The
+[launcher table](../../Tools/NGIN.Editor/README.md#launch-a-demo) lists the
+scene names. Keep the two decisions below separate when adding a game.
+
+1. The developer chooses engine packages and supplies the compatible scene
+   inputs. The [neutral host](../../Examples/Renderer.Providers/README.md)
+   selects Interior, Terrain or an application factory for the same static
+   triangle input. The [view guide](../guides/ngin-render-pipeline.md)
+   describes richer inputs. No example executable is a dependency of a package.
+2. Within a compatible view the designer can compare techniques and save
+   a [render profile](../guides/ngin-scene.md#optional-render-profile).
+   The trusted module binds project content and Play to the appropriate
+   engine APIs. A document cannot load arbitrary native code or convert
+   a game's custom materials and simulation to a different format.
+
+| Product | Optional renderer | What stays with the project |
+| --- | --- | --- |
+| [After Hours](../../Examples/Engine.AfterHours/README.md) | [Interior](../../Packages/NGIN.Renderer.Interior/) | Workshop, inspection lab, cart and shutter, bench effects |
+| [Meadow](../../Examples/Engine.Meadow/README.md) | [Terrain](../../Packages/NGIN.Renderer.Terrain/) | World recipe, tile producer, Sponza groups, chapel layout and game |
+| [Forest](../../Examples/Engine.Forest/README.md) | [Woodland](../../Packages/NGIN.Renderer.Woodland/) | Trees, route, ambience, voxel game |
+| [Effects Lab](../../Examples/Engine.EffectsLab/README.md) | [EffectStage](../../Packages/NGIN.Renderer.EffectStage/) | Six effect scenes and their triggers |
+| [Pier 07](../../Examples/Engine.Quay/README.md) | [Waterfront](../../Packages/NGIN.Renderer.Waterfront/) | Pier layout, door and walking controls |
+| [Mosslight Island](../../Examples/Engine.Mixed/README.md) | [Comparison](../../Packages/NGIN.Renderer.Comparison/) | Island layout and interactive comparison |
+| [Mosslight](../../Examples/Engine.Woodland/README.md) | [Canvas](../../Packages/NGIN.Renderer.Canvas/) | Orthographic tile map and platform game |
+| [Porto Lume](../../Examples/Graphics.Harbor/README.md) | [Harbor](../../Packages/NGIN.Renderer.Harbor/) | Village and boat recipes, material streaming and camera rail |
+
+The generic Engine.Scene documents retain their existing 2D and 3D
+pipelines. Command-line replays, cookers, test fixtures and Hello.Graphics
+backend conformance checks are outside the playable scene list.
+
+### Decisions after measurement
+
+- Keep the Interior surface refinement enabled when that method is selected.
+  Keep probes as the workshop default. Compare [clipping and residual
+  bias](measurements/m1011-reference.md) before increasing the default limit.
+- Keep the per-hit [reservoir experiment](measurements/m1011-sampling.md)
+  optional. It can reduce visibility work in the overlap case. We have
+  insufficient data to select it automatically or justify temporal reuse.
+- Keep coverage as the default [shadow policy](measurements/m1011-shadows.md).
+  Use fixed resolution for scenes that depend on fine blockers near the eye.
+  Measure motion and cache invalidation before investing in virtual pages.
+- A project can opt into [world-light selection](../../Packages/NGIN.Renderer.Lighting/LightStream.md).
+  A single scene document and active view still support 512 lights each.
+  Streaming cells, rebuilding the index and selecting per camera are explicit
+  application responsibilities. Automatic authoring across many cells,
+  virtual shadow maps and full spatiotemporal ReSTIR DI remain open work.

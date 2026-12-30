@@ -1,0 +1,469 @@
+{
+  "backend": "vulkan",
+  "width": 640,
+  "height": 360,
+  "cases": {
+    "blackout": {
+      "flags": "--blackout",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 0 lights, 0 peak, 0 memberships, 0 occupied, 0 mask bytes | 0 shadowed, 0 unshadowed, 0 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 0 caster tests, 4 atlas bytes, 0 cube size | 0 indirect, 64 rays, 0 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.0,
+      "peak": 0.0,
+      "sha256": "daf29ea1257d411cb9aacaee8a15ce5ad016c082cce6b159387d2325a1c35f80"
+    },
+    "closed": {
+      "flags": "--scene isolated.json --shot 620",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 2 caster tests, 4194304 atlas bytes, 1024 cube size | 1 indirect, 64 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.0,
+      "peak": 0.0,
+      "sha256": "daf29ea1257d411cb9aacaee8a15ce5ad016c082cce6b159387d2325a1c35f80"
+    },
+    "open": {
+      "flags": "--scene isolated.json --shot 620 --door",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 2 caster tests, 4194304 atlas bytes, 1024 cube size | 1 indirect, 64 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.007077296783337025,
+      "peak": 29.453125,
+      "sha256": "6360f5d9d5f771f873ac5ccb792f584265eb066d6915678d632cee0e390b6dc2"
+    },
+    "moved": {
+      "flags": "--scene isolated.json --shot 620 --door --lamp 3.25",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 2 caster tests, 4194304 atlas bytes, 1024 cube size | 1 indirect, 64 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.005777888887786065,
+      "peak": 29.234375,
+      "sha256": "503937d4823a040468acb66a323c43e492cc32ec6d82c021aaf4b9cd5f84830e"
+    },
+    "movedCompute": {
+      "flags": "--scene isolated.json --shot 620 --door --lamp 3.25 --traversal compute",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | compute traversal | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 2 caster tests, 4194304 atlas bytes, 1024 cube size | 1 indirect, 64 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.005777888876575701,
+      "peak": 29.234375,
+      "sha256": "87feb87987fda9a561bad22c658618d7e6b7455f229cc247e593737182defd0a"
+    },
+    "cached": {
+      "flags": "--shot 0",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.11204768873164775,
+      "peak": 20.328125,
+      "sha256": "21a62ea03f1c6d7ec6f7859d4f230299e206dec830b061a4d84d450c2083c490"
+    },
+    "still": {
+      "flags": "--shot 0",
+      "frames": 9,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.11204768873164775,
+      "peak": 20.328125,
+      "sha256": "21a62ea03f1c6d7ec6f7859d4f230299e206dec830b061a4d84d450c2083c490"
+    },
+    "noBloom": {
+      "flags": "--shot 0 --bloom 0",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.11204768873164775,
+      "peak": 20.328125,
+      "sha256": "21a62ea03f1c6d7ec6f7859d4f230299e206dec830b061a4d84d450c2083c490"
+    },
+    "signOff": {
+      "flags": "--shot 0 --off 1",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 11 lights, 7 peak, 9732 memberships, 1872 occupied, 36864 mask bytes | 8 shadowed, 0 unshadowed, 18 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 44 caster tests, 100663296 atlas bytes, 1024 cube size | 11 indirect, 64 rays, 7 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.03701135197119718,
+      "peak": 20.328125,
+      "sha256": "e5a16837d6c30bd533a6a23bf8d2a5d52d2c666f0e7ca45c24b7fb63f1e8bac7"
+    },
+    "direct": {
+      "flags": "--shot 0 --gi off",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.1091140884740485,
+      "peak": 20.3125,
+      "sha256": "8dcc3837a1216e9544883a87702300d12dc9821fd07a7a0e90f9ae590c645437"
+    },
+    "reference": {
+      "flags": "--shot 0 --gi reference",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 512 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.11207300007101838,
+      "peak": 20.328125,
+      "sha256": "b71b6ac635f17d1614a1540e5f91ada4922a8e80f2f8d1d4284c82026cc1cff4"
+    },
+    "compute": {
+      "flags": "--shot 0 --traversal compute",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | compute traversal | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.11204779300666241,
+      "peak": 20.328125,
+      "sha256": "4e775f1d6eb6daafd23828239cd3d732ac0636ca4a8b5a7cd35b7defb125e808"
+    },
+    "reverse": {
+      "flags": "--scene reverse.json",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.11204768848605454,
+      "peak": 20.328125,
+      "sha256": "401b9cbf00e2386e2f7a2d39613c2dbbab408ff7ca79828ad90ea54c9c6481f1"
+    },
+    "budget": {
+      "flags": "--bounce 1",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 13 indirect, 64 rays, 1 peak per cell, 216 clipped cells, 1 probe updates",
+      "rgb_mean": 0.11031311710227143,
+      "peak": 20.328125,
+      "sha256": "dbf9e9795319abd2a0151afc146b18b0f2c406644c5e8b425f1a5348150300b3"
+    },
+    "red": {
+      "flags": "--lab --gi reference",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.28554261561431404,
+      "peak": 100.25,
+      "sha256": "d0faff4192ab89457f44796657972a8dd9889233a05194edee30120466274ea2"
+    },
+    "neutral": {
+      "flags": "--lab --gi reference --neutral-ball",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.2932012631732074,
+      "peak": 100.25,
+      "sha256": "dedefb7a355e3bb72fd4ad9711112ba787b748febe092dd0577e67ccb02dcbc6"
+    },
+    "matte": {
+      "flags": "--lab --gi reference --no-reflections",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.2735980502140053,
+      "peak": 93.3125,
+      "sha256": "be5349d5a6ecd65f4f1af69eaca18cc81cc30bc7420b3cbec79fb9534fc754ac"
+    },
+    "single": {
+      "flags": "--lab --gi reference --bounces 1",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 1 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.26797682807858414,
+      "peak": 100.1875,
+      "sha256": "700a5810d16c7cf45cfc617b96ab4d39ee1548231f019d70a82f2c35ab916670"
+    },
+    "right": {
+      "flags": "--lab --gi reference --ball 0.52 --traversal compute",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | compute traversal | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.2862105822087162,
+      "peak": 15.859375,
+      "sha256": "efd66e5bccb1f80f0e4a9a2800000beaa521fe45dc9cdc9b0a7c5712ea4f5449"
+    },
+    "surfaceShop": {
+      "flags": "--shot 0 --indirect surface",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates | 41813 surface patches | 3 batches",
+      "rgb_mean": 0.11157343887241074,
+      "peak": 20.328125,
+      "sha256": "61e70f9f48a1c4bc2085c8890d5c3affe243800cb5463a44c9764a67f395ace7"
+    },
+    "fullBatches": {
+      "flags": "--indirect surface --surface-batches 4 --surface-slices 1",
+      "frames": 4,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates | 41813 surface patches | 4 batches",
+      "rgb_mean": 0.11157974535357897,
+      "peak": 20.328125,
+      "sha256": "8d3f6c39265c44038e890333320dc3b1186d28b875fc4d26b507394604fabfab"
+    },
+    "sliced": {
+      "flags": "--indirect surface --surface-batches 4 --surface-slices 8",
+      "frames": 25,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates | 41813 surface patches | 4 batches",
+      "rgb_mean": 0.11157974535357897,
+      "peak": 20.328125,
+      "sha256": "8d3f6c39265c44038e890333320dc3b1186d28b875fc4d26b507394604fabfab"
+    },
+    "frozen": {
+      "flags": "--indirect surface --surface-batches 1",
+      "frames": 4,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates | 41813 surface patches | 1 batches",
+      "rgb_mean": 0.11159448836688642,
+      "peak": 20.328125,
+      "sha256": "0a47f69590e6d909ed818d07c24c8301c8a5e3f8e3c3b62921ef463f0d46411a"
+    },
+    "cold": {
+      "flags": "--indirect surface",
+      "frames": 1,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 24 redrawn, 24 shadow draws, 4488514 shadow triangles, 13449 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates | 41813 surface patches | 1 batches",
+      "rgb_mean": 0.11159448836688642,
+      "peak": 20.328125,
+      "sha256": "0a47f69590e6d909ed818d07c24c8301c8a5e3f8e3c3b62921ef463f0d46411a"
+    },
+    "sampled": {
+      "flags": "--indirect surface --bounce-sampling reservoir",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 11235 memberships, 1872 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates | 41813 surface patches | 3 batches",
+      "rgb_mean": 0.11156990702781412,
+      "peak": 20.328125,
+      "sha256": "a54d43e3efa4f75dcc8cda8649027345659c7372f355fca7613c5f0094479294"
+    },
+    "surfaceClosed": {
+      "flags": "--scene isolated.json --shot 620 --indirect surface",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 1 lights, 1 peak, 1872 memberships, 1872 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 1 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 2 caster tests, 4194304 atlas bytes, 1024 cube size | 1 indirect, 64 rays, 1 peak per cell, 0 clipped cells, 1 probe updates | 41813 surface patches | 3 batches",
+      "rgb_mean": 0.0,
+      "peak": 0.0,
+      "sha256": "daf29ea1257d411cb9aacaee8a15ce5ad016c082cce6b159387d2325a1c35f80"
+    },
+    "surfaceRed": {
+      "flags": "--lab --gi reference --indirect surface",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates | 14087 surface patches | 3 batches",
+      "rgb_mean": 0.29122695539922766,
+      "peak": 100.25,
+      "sha256": "434c943dd3d5b23622cb93ee900addcce1c37377daed2c489dec2703a7fc2835"
+    },
+    "surfaceNeutral": {
+      "flags": "--lab --gi reference --indirect surface --neutral-ball",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates | 14087 surface patches | 3 batches",
+      "rgb_mean": 0.2992486815435674,
+      "peak": 100.25,
+      "sha256": "85dfd05ab9afc7501bbd8cf2fc7570c42dfa5a520133a110e2c3ce24f0bd008a"
+    },
+    "surfaceOne": {
+      "flags": "--lab --gi reference --indirect surface --bounces 1",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 1 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates | 14087 surface patches | 3 batches",
+      "rgb_mean": 0.2725027660408954,
+      "peak": 100.1875,
+      "sha256": "36dfe5cde604ac04baef4093fadda901e6e982d9ca81353b6dcd1872039ba8c9"
+    },
+    "surfaceCoarse": {
+      "flags": "--lab --gi reference --indirect surface --patch-size 0.16",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 512 rays, 1 peak per cell, 0 clipped cells, 1 probe updates | 3771 surface patches | 3 batches",
+      "rgb_mean": 0.29124501129224273,
+      "peak": 100.25,
+      "sha256": "82b815abcf0e8fd1f55cc01e5104e13e206d54e16cabce50e23af3fb53029d6a"
+    },
+    "surfaceRight": {
+      "flags": "--lab --indirect surface --ball 0.52 --no-reflections",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 64 rays, 1 peak per cell, 0 clipped cells, 1 probe updates | 14087 surface patches | 3 batches",
+      "rgb_mean": 0.27964514341938346,
+      "peak": 15.8515625,
+      "sha256": "d2f63a86db93f47b0d8e08a37d28b59bc8531f6d23d87d65d8bb5698b2f7b0ae"
+    },
+    "surfaceCompute": {
+      "flags": "--lab --indirect surface --ball 0.52 --no-reflections --traversal compute",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | compute traversal | surface | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 1 indirect, 64 rays, 1 peak per cell, 0 clipped cells, 1 probe updates | 14087 surface patches | 3 batches",
+      "rgb_mean": 0.27964514437968047,
+      "peak": 15.8515625,
+      "sha256": "b0dbc970083841f74808051b39be96d6a98f252f22b4d6a60175309102c3ea47"
+    },
+    "directOnly": {
+      "flags": "--lab --indirect off --ball 0.52 --no-reflections",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "6 draws, 27082 triangles, 0 MiB textures | 1 lights, 1 peak, 2304 memberships, 2304 occupied, 36864 mask bytes | 1 shadowed, 0 unshadowed, 6 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 9 caster tests, 25165824 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.2120416858422363,
+      "peak": 15.703125,
+      "sha256": "c8378f9f3f1a7e7b3e2ff19922a6a2ed1f45e11fedb483e0e169d77cced4180d"
+    },
+    "bin": {
+      "flags": "--scene inspection.json --no-fog",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 10 peak, 10026 memberships, 1728 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.044295551538795094,
+      "peak": 42.625,
+      "sha256": "426b3edff734410f41f54ae74a3a814c83a29a78277d42b37b9b078151620040"
+    },
+    "window": {
+      "flags": "--shot 1100",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "122 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 5 peak, 7650 memberships, 1728 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.060070871961199576,
+      "peak": 8.75,
+      "sha256": "048ce0c59bd847481043d9661578d5ab1b93151a3c2b15b6a702171280b3dc84"
+    },
+    "noGlass": {
+      "flags": "--shot 1100 --no-glass",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 2 diffuse passes",
+      "stats": "60 draws, 1501144 triangles, 2032 MiB textures | 15 lights, 5 peak, 7650 memberships, 1728 occupied, 36864 mask bytes | 9 shadowed, 0 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 66 caster tests, 100663296 atlas bytes, 1024 cube size | 15 indirect, 64 rays, 11 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.06264862963067437,
+      "peak": 9.7578125,
+      "sha256": "9f7c9dc23cba847ca5e12dc9b5716a39fb8897ceaa82cd969b16107224ec1d7a"
+    },
+    "coverage": {
+      "flags": "--stress 512 --no-reflections --gi off --shadow-budget 512 --shadow-size 1024 --shadow-policy coverage",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 427 peak, 254126 memberships, 1440 occupied, 294912 mask bytes | 512 shadowed, 0 unshadowed, 3072 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 6144 caster tests, 95344128 atlas bytes, 88 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.011311516383731807,
+      "peak": 0.446044921875,
+      "sha256": "52fc60a7e895f0eb389a4cd04c39f206580855bef11cd4a1c9fe67b64f8b6dcd"
+    },
+    "resolution": {
+      "flags": "--stress 512 --no-reflections --gi off --shadow-budget 512 --shadow-size 1024 --shadow-policy resolution",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 427 peak, 254126 memberships, 1440 occupied, 294912 mask bytes | 4 shadowed, 508 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.011311669269645656,
+      "peak": 0.446044921875,
+      "sha256": "4661562d84f625a172d814a12a09c1f26c43756d7091c68c7c1f02d45c2edadf"
+    },
+    "indirect512": {
+      "flags": "--stress 512 --overlap --no-reflections --shadows 0 --bounces 1",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | ray queries | probes | AA SPATIAL | 1 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 512 peak, 811008 memberships, 1584 occupied, 294912 mask bytes | 0 shadowed, 512 unshadowed, 0 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 0 caster tests, 4 atlas bytes, 0 cube size | 512 indirect, 64 rays, 512 peak per cell, 0 clipped cells, 1 probe updates",
+      "rgb_mean": 0.0052415366160372895,
+      "peak": 0.0845947265625,
+      "sha256": "a698ad21bff2e93ad75d3c4878191fe06c173a89a718fe4e71539ec147d46a9b"
+    },
+    "distributed32": {
+      "flags": "--stress 32 --gi off --no-reflections --shadows 4",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 28 peak, 16137 memberships, 1440 occupied, 36864 mask bytes | 4 shadowed, 28 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.010360080246572142,
+      "peak": 0.195068359375,
+      "sha256": "1f0b3e2bb09abedaf6d01fb47cdf363652bd3ff7cebe363b52256827fc662b58"
+    },
+    "distributed32Brute": {
+      "flags": "--stress 32 --gi off --no-reflections --shadows 4 --brute",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | brute force | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 28 peak, 16137 memberships, 1440 occupied, 36864 mask bytes | 4 shadowed, 28 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.010360080246572142,
+      "peak": 0.195068359375,
+      "sha256": "1f0b3e2bb09abedaf6d01fb47cdf363652bd3ff7cebe363b52256827fc662b58"
+    },
+    "overlap32": {
+      "flags": "--stress 32 --gi off --no-reflections --shadows 4 --overlap",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 32 peak, 50688 memberships, 1584 occupied, 36864 mask bytes | 4 shadowed, 28 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.005154154405549721,
+      "peak": 0.0775146484375,
+      "sha256": "35cd64999b2508f49f5b2a78099c990fa773b50ed4eab1b2eb81384f4ac9f555"
+    },
+    "overlap32Brute": {
+      "flags": "--stress 32 --gi off --no-reflections --shadows 4 --overlap --brute",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | brute force | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 32 lights, 32 peak, 50688 memberships, 1584 occupied, 36864 mask bytes | 4 shadowed, 28 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.005154154405549721,
+      "peak": 0.0775146484375,
+      "sha256": "35cd64999b2508f49f5b2a78099c990fa773b50ed4eab1b2eb81384f4ac9f555"
+    },
+    "distributed128": {
+      "flags": "--stress 128 --gi off --no-reflections --shadows 4",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 128 lights, 106 peak, 65173 memberships, 1440 occupied, 73728 mask bytes | 4 shadowed, 124 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.011728295441027041,
+      "peak": 0.4326171875,
+      "sha256": "0180082bc083fa5357a322dc03f205e89620c29f39b1ff625250eab6ef2a916f"
+    },
+    "overlap128": {
+      "flags": "--stress 128 --gi off --no-reflections --shadows 4 --overlap",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 128 lights, 128 peak, 202752 memberships, 1584 occupied, 73728 mask bytes | 4 shadowed, 124 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.005120700679857422,
+      "peak": 0.0841064453125,
+      "sha256": "e785be37a498c5251c33b7f9fa2df67708521eccd8ce326f1671c6cf6f2e9e7e"
+    },
+    "distributed512": {
+      "flags": "--stress 512 --gi off --no-reflections --shadows 4",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 427 peak, 254126 memberships, 1440 occupied, 294912 mask bytes | 4 shadowed, 508 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.011311669269645656,
+      "peak": 0.446044921875,
+      "sha256": "4661562d84f625a172d814a12a09c1f26c43756d7091c68c7c1f02d45c2edadf"
+    },
+    "overlap512": {
+      "flags": "--stress 512 --gi off --no-reflections --shadows 4 --overlap",
+      "frames": 3,
+      "device": "After Hours | NVIDIA GeForce RTX 4080 | Vulkan | agx | clustered | rays off | GI off | AA SPATIAL | 2 diffuse passes",
+      "stats": "62 draws, 1501144 triangles, 2032 MiB textures | 512 lights, 512 peak, 811008 memberships, 1584 occupied, 294912 mask bytes | 4 shadowed, 508 unshadowed, 24 faces, 0 redrawn, 0 shadow draws, 0 shadow triangles, 48 caster tests, 100663296 atlas bytes, 1024 cube size | 0 indirect, 0 rays, 0 peak per cell, 0 clipped cells, 0 probe updates",
+      "rgb_mean": 0.005115818406834646,
+      "peak": 0.0845947265625,
+      "sha256": "4fd0f6622c12c1f26988affc8a1358a7a38ae8327b54d89b6d0189173d942348"
+    }
+  },
+  "cached_reference_mae": 0.0006703660340496787,
+  "direct_reference_mae": 0.0029589342467348885,
+  "compute_mae": 1.310060421625773e-07,
+  "order_mae": 9.078670431066442e-10,
+  "floor": {
+    "red": [
+      0.023868387395685368,
+      0.0151095910505815,
+      0.008090634779496626
+    ],
+    "neutral": [
+      0.023868387395685368,
+      0.017617000233043325,
+      0.01023428656838157
+    ],
+    "moved": [
+      0.500244140625,
+      0.4470059481534091,
+      0.43919677734375
+    ]
+  },
+  "surface_floor": {
+    "red": [
+      0.026307435469193893,
+      0.012668522921475496,
+      0.005239954861727627
+    ],
+    "neutral": [
+      0.026307435469193893,
+      0.019073521007191053,
+      0.01150088743730025
+    ]
+  },
+  "surface_compute_mae": 1.1589792039659288e-09,
+  "bin": [
+    0.0025504480594049687,
+    0.0008275756970494723,
+    0.0005239997801536816
+  ]
+}

@@ -1,9 +1,17 @@
 # NGIN engine roadmap
 
-**[M10.10 and M10.11](renderer-parity.md) are in progress.**
+**[M10.10 and M10.11](renderer-parity.md) are ready for review.**
+Open the [example scenes](../../Tools/NGIN.Editor/README.md#launch-a-demo)
+and press **F5** for project Play. See the [journal](../journal/m1010.md)
+for captures, the [lighting controls](../guides/ngin-render-pipeline.md)
+for comparisons and the [CPU reference](measurements/m1011-reference.md)
+for evidence from the dark corner and colour lab.
+
+**M10.1 through M10.9**
+
 Try the [native studio](../guides/ngin-effects-studio.md), launch the
 [playable examples](../../Examples/Engine.EffectsLab/README.md) or inspect
-the [timings and tradeoffs](measurements/m10-review.md). Work stops here for review.
+the [timings and tradeoffs](measurements/m10-review.md).
 
 [M9.10.9](../journal/m910.md) remains the native extension baseline.
 Try [the six Windows workspaces](../guides/ngin-editor-extensions.md#try-the-samples)
@@ -15,8 +23,7 @@ Try [the crossing in the native editor](../guides/ngin-editor-world.md),
 or inspect the [Windows measurements](measurements/m99-review.md).
 The [M9.0 design study](m90/README.md) records the original decisions.
 
-Renderer work pauses after [M8.11.5](../journal/m8115.md). Keep the
-current provider defaults. The [GI plan](m811-gi-review.md) retains
+[M8.11.5](../journal/m8115.md) records the foliage baseline. The [GI plan](m811-gi-review.md) retains
 open questions for a future rendering review. In Sponza, compare
 hybrid (**H**), DDGI (**C**) and one-bounce Split RC (**V**).
 **P** returns to the surface cache and then fixed probes.
