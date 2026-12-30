@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="AfterHours.Reference" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Renderer.Interior" Version="0.1" />
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+    </Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Shop.cpp" />
+    <Source Include="tests/Reference.cpp" />
+  </Build>
+</Executable>
