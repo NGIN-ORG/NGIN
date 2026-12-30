@@ -42,10 +42,33 @@ checkout without the developer shell or a build, use one of these commands.
 .\Tools\NGIN.Editor\Open-Editor.ps1 -NoBuild -Api d3d12
 ```
 
+## Launch a demo
+
+Choose a `-Scene` value on [Open-Editor.ps1](Open-Editor.ps1). Leave off
+`-NoBuild` the first time and after a provider ABI change. For example,
+`./Tools/NGIN.Editor/Open-Editor.ps1 -Scene AfterHours -Api d3d12`
+opens the workshop. Press **F5** for project Play in a lit preview,
+**F7** to pause or resume and **F6** for one tick. **F5** or **Esc**
+returns to Edit. Use `-Lightweight` for the generic cooked preview and
+editor movement without the project's native module.
+
+| Scene | What opens |
+|---|---|
+| `3D`, `2D` | The built-in project examples with generic editor movement |
+| `Briar` | [Bell Crossing](../../Examples/Engine.Forest/README.md) with the trail game and voxel play |
+| `Meadow`, `Basin`, `Mere`, `Rowan` | Alder Reach, streamed terrain and the Rowan Mere effects variant |
+| `Blank -World Northwater` | A named terrain document, created on first use |
+| `Sponza`, `Chapel` | Architectural lighting scenes from [Meadow](../../Examples/Engine.Meadow/README.md) |
+| `AfterHours`, `Bench`, `Bleed` | The workshop, welding bench and colour lab. [Prepare the assets first](../../Examples/Engine.AfterHours/tools/README.md). |
+| `Weld`, `Spillway`, `Seeds`, `Dust`, `Burst`, `Shower` | [Effects Lab](../../Examples/Engine.EffectsLab/README.md) clips |
+| `Quay` | [Pier 07](../../Examples/Engine.Quay/README.md) |
+| `Woodland` | [Mosslight](../../Examples/Engine.Woodland/README.md), the 2D platformer |
+| `Mixed` | [Mosslight Island](../../Examples/Engine.Mixed/README.md), a dual-view render comparison |
+
 For [Alder Reach](../../Examples/Engine.Meadow/README.md), run
 `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Meadow -Api d3d12`.
 Use **F5** to play, **WASD** to walk, the arrows to look, **E** for the
-gate and **J** to jump. **Space** pauses. The [material and mesh
+gate and **Space** or **J** to jump. The [material and mesh
 guide](../../docs/guides/ngin-editor-assets.md) uses the gate for its
 examples. Rebuild once without `-NoBuild` for each scene using a native
 preview module after changing the private provider interface.
@@ -207,7 +230,7 @@ to start with the terrain layout and ignore saved preferences.
    scale in the inspector. Save and click the reload arrow in **Hierarchy**.
    A reload starts new history at the saved pose.
 3. Edit another value and undo it. Make an unsaved change and press **F5**.
-   Move with the arrows, pause with **Space**, then hold an arrow and
+   Move with the arrows, pause with **F7**, then hold an arrow and
    tap **F6** to advance one tick. Select another object to inspect and
    move its live pose. With play paused, **Keep pose** in the inspector
    stops and copies just that object's local transform into one undo step.
@@ -243,8 +266,8 @@ to start with the terrain layout and ignore saved preferences.
 | F4 | Save a [diagnostic report](../../Examples/Engine.Meadow/README.md#frame-times-and-issue-reports) locally. |
 | F8 | Switch between the cooked mesh and lit rendering when a scene preview provider is available. |
 | F, G | Frame the selected mesh or scene, toggle the work grid. |
-| F5, Space, F6 | Start or stop play, pause or resume, pause and advance one tick. |
-| Arrows, W and S in play | Move the selected object along X, Y and Z. With no selection the first mesh moves. |
+| F5, F7, F6 | Start or stop play, pause or resume, pause and advance one tick. Generic editor movement also accepts Space to pause. |
+| Arrows, W and S in generic play | Move the selected object along X, Y and Z. With no selection the first mesh moves. |
 
 Rotation uses degrees and the local rotation matrix `Rz × Ry × Rx`. Sheared
 or singular transforms fall back to matrix fields. A singular parent prevents

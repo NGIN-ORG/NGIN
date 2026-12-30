@@ -128,14 +128,21 @@ the complete live sequence.
 | --- | --- |
 | `view.rendering` | Read the selected cache and sampling, e.g. `{"indirect":"probes","aa":"spatial"}`. |
 | `view.indirect.surface`, `view.indirect.probes` | Select a cache, return to lit view and show its contribution. |
+| `view.indirect.hybrid` | Combine probes with surface detail in Sponza or the chapel. |
+| `view.indirect.ddgi`, `view.indirect.splitrc` | Try scrolling irradiance fields or Split RC in Sponza. |
 | `view.aa.off`, `view.aa.spatial`, `view.aa.quality`, `view.aa.ssaa` | Choose native, native with edge filtering, 150% or 200% rendering. |
+| `scene.applyRendering` | Write the current indirect method and AA to the scene in one undoable edit. |
+| `scene.resetRendering` | Remove the scene override and return to project defaults. |
 | `view.gi.direct`, `view.gi.surface` | Compare direct light with the selected cache enabled. Read the comparison mode using `view.gi`. |
 
 Sponza, the chapel and After Hours start in `view.gi` mode `surface`.
 That mode uses the selected GI provider, including probes. Use both queries
 to distinguish a direct comparison from the provider that will be restored.
 Basin starts with ambient sky. Only sampling is switchable on the small
-playable Meadow course. All choices reset when opening a document.
+playable Meadow course. Preview choices are transient until applied.
+Save after applying or resetting the rendering profile. The direct-only
+comparison remains a view setting. Unsupported methods report a disabled
+reason in the command catalogue.
 See the [shared rendering guide](ngin-render-pipeline.md) for player controls.
 
 ## Inspect a streamed world
@@ -157,6 +164,8 @@ arguments as in the [live test](../../Tools/NGIN.Editor/tests/Basin.py).
 | `view.overlay` | `{"index":2}` | Select lit (0), LOD (1), blend (2), projected error (3) or normals (4) in Basin. Providers with `supportsSunViews` also offer raw sun visibility (5) and cascades (6). |
 | `view.gi` | `{}` | Read the selected lighting mode, initially `{"mode":"ambient"}`. |
 | `view.gi.surface`, `view.gi.ambient` | `{}` | Compare the selected GI provider with ambient sky. |
+| `scene.applyRendering` | Write the current indirect method and AA to the scene in one undoable edit. |
+| `scene.resetRendering` | Remove the scene override and return to project defaults. |
 | `view.gi.direct`, `view.gi.indirect`, `view.gi.patches` | `{}` | Inspect direct illumination, indirect illumination or cache patches. Patches require the surface provider. |
 
 In the native editor press **F1** and type **GI** for the same commands.

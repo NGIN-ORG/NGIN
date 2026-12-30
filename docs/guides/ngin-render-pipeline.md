@@ -31,7 +31,7 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 | --- | --- | --- |
 | `--indirect` | `off`, `surface`, `probes` | Select diffuse bounce. Disabling it leaves direct light and independently enabled reflections. |
 | `--local` | `off`, `clustered` | Clustered forward shading supports 512 point or spot lights. Meadow also accepts the existing four-source `traced` path. |
-| `--shadow-budget` | 0 to 8 | Slots follow eligible scene order. Further lights still shade receivers. This budget applies to clustered local lights. |
+| `--shadow-budget` | 0 to 512 | Clustered local shadows. When oversubscribed, active lights take priority. Range, camera position, brightness and recent residency affect the ranking. Unselected lights still shade receivers. |
 | `--shadow-size` | 512, 1024, 2048 | The 96 MiB cap may lower the actual resolution. Use `--fixed-shadows` to replace contact hardening with fixed PCF. |
 | `--traversal` | `auto`, `compute`, `hardware` | Automatic chooses inline ray queries when available. Compute traverses a software BVH on the GPU. An explicit unsupported hardware request fails. |
 | `--aa` | `off`, `spatial`, `quality`, `ssaa` | Native, edge filter, 150% and 200% per axis. The larger sizes shade about 2.25× and 4× the pixels. No temporal image history for AA. |
@@ -40,8 +40,8 @@ $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
 For the [Sponza hybrid experiment](../journal/m810-hybrid.md), start the
 Meadow player with `--demo sponza --indirect hybrid --probe-density 2`.
 Press **P** once for surface, twice for probes and **H** for hybrid at
-the same position. This additional mode is local to the Sponza and chapel
-players. Editor documents and After Hours retain the existing choices.
+the same position. Both scenes also expose hybrid in the editor. The
+workshop and colour lab support surface cache and probes.
 
 In Sponza and the three [test rooms](../journal/m811.md), press **C** or use
 `--indirect ddgi --probe-budget 4096` to try the scrolling irradiance fields.
@@ -62,8 +62,9 @@ direct light. Patch diagnostics require a live surface cache, including in hybri
 mode. Select surface alone for repair and reference.
 On After Hours use `--gi cached` or `--gi reference` to select 64 or 512
 directions. The latter is a high-sample real-time comparison. Use the
-offline Cycles renders for error measurements. `--gi off` overrides the
-diffuse selection in After Hours.
+[offline diffuse reference](../plans/measurements/m1011-reference.md)
+for independent error measurements. `--gi off` overrides the diffuse
+selection in After Hours.
 
 - **Meadow** keeps surface GI in its indoor demos and ambient sky for Basin
   until requested. The probe field fits the building. A second 8 m grid
@@ -79,6 +80,11 @@ diffuse selection in After Hours.
   controls up to 512 local sources per cell. Light and moving-object changes
   can refresh the entire solution. `--switch-gi` prepares both providers
   and enables **P**. Omit it for a single provider.
+  Use `--surface-batches 1` for the fixed estimate, or allow more
+  angular samples over subsequent frames. `--surface-slices 8` spreads
+  each additional batch across eight frames. `--surface-limit` caps
+  each incoming RGB channel before accumulation. Higher limits can
+  retain energy from bright paths at the cost of more visible outliers.
 - **No ray geometry** in After Hours requires `--indirect off --no-reflections`.
   On Meadow use `--local clustered --indirect off` to retain sky fill and
   avoid ray-traced local shadows. Choosing compute still runs ray traversal
@@ -90,9 +96,16 @@ Open **03** for Sponza, **07** for the chapel, **09** for Basin or **12**
 for the workshop. **Window > Lights** opens the same controls. Switch
 **Surface**, **Probes**, **Direct** and AA in the inspector. Use the
 [command host](ngin-editor-automation.md#inspect-local-lights) to automate
-the same choices. Lighting comparisons and AA apply to the preview.
-Light positions, colours, circuits, camera keys and post processing belong
-to the scene. The indoor building meshes are fixed. The scene selector
+the same choices. `view.indirect.hybrid` is available in Sponza and
+the chapel. Sponza also offers `view.indirect.ddgi` and
+`view.indirect.splitrc`. Unsupported commands expose a disabled reason.
+
+Changing a view leaves the document alone. Use **Apply to scene**
+in the Lights panel or `scene.applyRendering` to store the selected indirect method
+and AA in one undoable edit. `scene.resetRendering` removes the saved
+override. Save the document for the player to pick up the profile.
+Explicit `--indirect` and `--aa` arguments override individual fields.
+Direct-only inspection stays local to the viewport. The scene selector
 chooses a known variant inside a trusted module.
 
 Save a light edit in **03** and run **04** to see it in the player.
@@ -106,7 +119,7 @@ loaded with `--scene`. Use one of those two entry points at a time.
 & $meadow --d3d12 --scene Examples/Engine.Meadow/content/sponza.scene.json --aa quality
 ```
 
-Rebuild the editor and provider together for private preview ABI 11.
+Rebuild the editor and provider together for private preview ABI 13.
 On first use let the script refresh the project snapshot so it includes
 the new staged scene files. Afterwards `-NoBuild` reuses it.
 
@@ -122,9 +135,9 @@ reflection recording, Fresnel helpers and sorted transparency.
 colour transforms and spatial AA. A 2D product can continue to omit those
 3D services.
 
-The [Meadow frame](../../Examples/Engine.Meadow/src/Renderer.cpp) schedules
+The [Terrain renderer](../../Packages/NGIN.Renderer.Terrain/src/Renderer.cpp) schedules
 streaming, terrain, wind, sun, water and its screen-driven surface cache.
-The [workshop frame](../../Examples/Engine.AfterHours/src/Renderer.cpp)
+The [Interior renderer](../../Packages/NGIN.Renderer.Interior/src/Renderer.cpp)
 schedules room geometry, motion, its [surface atlas](../../Packages/NGIN.Renderer.Lighting/SurfacePatches.md),
 glossy captures, rain glass and local fog. These two frame loops still
 own different geometry, materials and descriptor layouts. Each adapts its
