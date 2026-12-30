@@ -1,6 +1,7 @@
 #pragma once
 
-#include "Frame.hpp"
+#include "Grove.hpp"
+#include <NGIN/Renderer/Woodland/Frame.hpp>
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Engine/Engine.hpp>
 #include <NGIN/Platform/Input.hpp>

@@ -16,6 +16,7 @@ Output main(uint id : SV_VertexID, uint instance : SV_InstanceID)
     o.uv = float2(id & 1, id >> 1);
     float2 pixel = g.rect.xy + g.rect.zw * o.uv;
     o.position = float4(pixel / view[0].viewport.xy * float2(2,-2) + float2(-1,1),0,1);
+    o.position.xy = o.position.xy * view[0].region.xy + view[0].region.zw;
     o.masks = uint2(g.bits,g.tail);
     float3 color = float3(g.rgb >> 16,(g.rgb >> 8) & 255,g.rgb & 255)/255;
 #ifdef SC_RGB

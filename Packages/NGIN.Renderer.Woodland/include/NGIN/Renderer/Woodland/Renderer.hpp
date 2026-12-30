@@ -1,13 +1,14 @@
 #pragma once
 
 #include "Frame.hpp"
+#include "DiagnosticFormat.hpp"
 #include <NGIN/Graphics/Graphics.hpp>
 #include <NGIN/Containers/Vector.hpp>
 #include <NGIN/Memory/SmartPointers.hpp>
 #include <stdexcept>
 #include <optional>
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     namespace G = NGIN::Graphics;
 
@@ -18,7 +19,7 @@ namespace Forest
         return std::move(result).value();
     }
 
-    struct Mesh;
+    struct Geometry;
 
     struct Image
     {
@@ -35,12 +36,13 @@ namespace Forest
         ~Renderer();
         void SetStreamWorkers(unsigned count);
         void FreezeStream();
-        void Load(const Mesh &, bool probes = false, std::optional<Vec3> firstCut = {});
-        auto UpdateLandmarks(const Mesh &) -> bool;
+        void Load(const Geometry &, bool probes = false, std::optional<Vec3> firstCut = {});
+        auto UpdateLandmarks(const Geometry &) -> bool;
         void Present(const Frame &, const G::AcquiredImage &);
         void Preview(const Frame &, const G::AcquiredImage &, G::Rect region);
         auto Capture(const Frame &, unsigned width, unsigned height) -> Image;
-        void WriteDiagnostics(const Frame &, unsigned width, unsigned height, const char* directory);
+        void WriteDiagnostics(const Frame &, unsigned width, unsigned height, const char* directory,
+                              const std::array<Diagnostics::Camera, Diagnostics::Shots.size()>& cameras);
         auto Resident() const -> Residency;
         auto MeshPath() const -> bool;
         auto PyramidBytes() const -> std::uint64_t;

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.Woodland" Version="0.1.0">
+  <Metadata>
+    <Description>Paged woodland and voxel rendering with project-supplied geometry.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Renderer.Visibility" Version="0.1" Public="true" />
+    <Package Name="NGIN.Scene" Version="0.1" Public="true" />
+    <Package Name="NGIN.Base" Version="0.1" Public="true">
+      <Library Name="Execution" />
+    </Package>
+    <Package Name="NGIN.ShaderCompiler" Version="0.1">
+      <Library Name="Bundle" />
+    </Package>
+  </Uses>
+  <Library Name="Woodland" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="Woodland" Name="NGIN::Renderer::Woodland" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

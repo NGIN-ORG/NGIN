@@ -14,8 +14,12 @@ the shutter, switch circuits or drag a light parameter. Use **Post FX** to
 grade the image. Save the document with Ctrl+S. The custom provider loads
 the shop from staged materials and meshes. The regular scene pack holds a
 linear 16 × 16 swatch of Rob Tuytel's Metal Plate scan, averaged from the
-2048 × 2048 base color. With **F8** or `-Lightweight` only the transform
-node and editing grid remain available.
+2048 × 2048 base color. Select an object in the lit view to edit its transform. **F8** or
+`-Lightweight` shows the cooked fallback and grid. Press **F5** for the
+player, **O** for the shutter, **Tab** to select a lamp, **Space** to
+toggle it and **1�5** to switch circuits. **B** and **M** toggle blackout
+and emergency power. Stop to discard these play-only changes. Use
+`-Scene Bench` for the welding bench or `-Scene Bleed` for the color lab.
 
 Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Meadow -Api d3d12` to
 open [Alder Reach](../../../Examples/Engine.Meadow/README.md). Its
@@ -25,6 +29,9 @@ for play, **WASD** to walk, arrows to look, **E** to lift the gate and
 **Space** or **J** to jump. **F7** pauses the simulation, **F6** advances
 one tick and **F5** or **Esc** stops play. Scenes using generic editor
 movement retain **Space** as an additional pause shortcut.
+The same project also provides `-Scene Basin`, `-Scene Mere`, `-Scene Rowan`,
+`-Scene Sponza` and `-Scene Chapel`. The last two need the staged architectural
+assets. Rowan adds the cooked effects to Mere. Press **Space** for an impact.
 
 Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Briar` in a developer
 shell to build the player-independent `Briar.Preview` plugin, stage it
@@ -38,7 +45,10 @@ materials and display transform as the player. It draws directly into
 the editor target. Moving or tinting landmarks updates the changed mesh
 and cluster bounds. Terrain strokes and edits that change mesh size rebuild
 the preview. Its indirect light cache includes the static woodland only.
-Gameplay, HUD and sound stay in the standalone player.
+Press **F5** to play with the same game, HUD and ambience as the standalone
+player. **Tab** toggles the guide, **V** switches to voxel play, **M** toggles
+sound and **F** toggles flight. Voxel edits are temporary. Stopping play
+restores the editable woodland and releases the audio session.
 
 Pass `--preview-library` with the absolute path of a trusted native library
 built with the same C++ ABI, package versions and configuration as the
@@ -78,7 +88,7 @@ See the [shared header](../../../Packages/NGIN.Editor/include/NGIN/Editor/Previe
 and [test module](../tests/PreviewFixture.cpp). Export
 `NGIN_GetPreviewProvider` with C linkage. Return a versioned table with
 module-owned storage. The host checks the version and callbacks before
-creating the context. Rebuild all providers with the host for version 10.
+creating the context. Rebuild all providers with the host for version 12.
 The host sends `PreviewFrame::weather` by value on each draw. A provider
 that implements those controls sets `PreviewProvider::supportsWeather`.
 The [weather commands](../../../docs/guides/ngin-editor-automation.md)

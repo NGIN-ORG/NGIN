@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Grove.hpp"
+#include "Types.hpp"
 #include <array>
 #include <span>
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     // Borrowed snapshot. The consumer must finish copying before the next extraction.
     struct Sprite

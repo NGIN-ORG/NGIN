@@ -2,7 +2,7 @@
 #include "../src/Ambience.hpp"
 #include "../src/Game.hpp"
 #include "../src/Mesh.hpp"
-#include "../src/Renderer.hpp"
+#include <NGIN/Renderer/Woodland/Renderer.hpp>
 #include "../src/Selection.hpp"
 #include <algorithm>
 #include <cmath>
@@ -22,7 +22,7 @@ namespace
         Route route;
         Game game;
         Ambience ambience;
-        bool muted{}, listen{}, reload{};
+        bool muted{}, listen{}, reload{}, replacedMesh{};
         std::string status;
 
         explicit Session(const PreviewStep& call)
@@ -71,7 +71,7 @@ namespace
         {
             // Voxel edits belong to the game. Reload the authored forest if
             // the game switched away from the editor's landmark mesh.
-            if (play && (play->game.Voxel() || play->reload)) grove.Reset();
+            if (play && (play->replacedMesh || play->reload)) grove.Reset();
             play.reset();
         }
 
@@ -121,6 +121,7 @@ namespace
                 auto& game = play->game;
                 if (play->reload)
                 {
+                    play->replacedMesh = true;
                     renderer.Load(Mesh(game.World(), game.Voxel(), game.Landmarks()), !game.Voxel());
                     play->reload = false;
                 }

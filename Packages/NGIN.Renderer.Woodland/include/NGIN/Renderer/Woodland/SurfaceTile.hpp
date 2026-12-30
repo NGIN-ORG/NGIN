@@ -2,7 +2,7 @@
 
 #include "Foliage.hpp"
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     // Wrap in integral lattice space so the grain, fissures and litter
     // survive bilinear filtering across the tile boundaries. R = bark,

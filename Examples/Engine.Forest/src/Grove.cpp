@@ -1,5 +1,5 @@
 #include "Grove.hpp"
-#include "Butterfly.hpp"
+#include <NGIN/Renderer/Woodland/Butterfly.hpp>
 
 #include <algorithm>
 #include <limits>

@@ -1,10 +1,10 @@
-#include "../src/Probes.hpp"
+#include <NGIN/Renderer/Woodland/Probes.hpp>
 #include <array>
 #include <iostream>
 
 int main()
 {
-    using namespace Forest;
+    using namespace NGIN::Renderer::Woodland;
     constexpr auto below = Probe::Index(16, 2, 16), above = Probe::Index(16, 4, 16);
     const auto plane = [](unsigned material) {
         const auto corner = [&](float x, float z) {

@@ -2,7 +2,7 @@
 #include <array>
 #include <stdexcept>
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     namespace
     {

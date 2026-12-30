@@ -5,7 +5,7 @@
 #include <array>
 #include <cmath>
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     // One tile, two independent masks. The adjacent channels carry a
     // midrib, vein and edge light value. Interpolate those through empty

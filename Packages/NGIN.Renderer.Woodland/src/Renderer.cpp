@@ -1,6 +1,6 @@
 #include "Renderer.hpp"
 #include "DiagnosticCapture.hpp"
-#include "Mesh.hpp"
+#include "Geometry.hpp"
 #include "SurfaceTile.hpp"
 #include "Probes.hpp"
 #include "Stream.hpp"
@@ -12,7 +12,12 @@
 #include <iostream>
 #include <optional>
 
-namespace Forest
+namespace NGIN::ShaderCompiler
+{
+    auto WoodlandShaders() noexcept -> std::span<const Shader>;
+}
+
+namespace NGIN::Renderer::Woodland
 {
     namespace RG = NGIN::RenderGraph;
     namespace SC = NGIN::ShaderCompiler;
@@ -219,21 +224,21 @@ namespace Forest
 
         auto Create(PipelineDesc desc) -> Pipeline
         {
-            Require(SC::ValidatePipeline(desc, device.Info().api));
+            Require(SC::ValidatePipeline(desc, device.Info().api, SC::WoodlandShaders()));
             return owned.Keep(device.CreatePipeline(desc));
         }
 
         auto Shader(std::string_view name) const -> std::span<const std::byte>
         {
             const auto shaderFormat = SC::FormatFor(device.Info().api);
-            return SC::FindShader(name, shaderFormat);
+            return SC::FindShader(name, shaderFormat, SC::WoodlandShaders());
         }
 
         auto Upload(CommandRecorder &cmd, std::span<const std::byte> bytes, Access access, const char *name,
                     unsigned extra = 0) -> Buffer
         {
-            const auto staging = Require(device.CreateBuffer({bytes.size(), Memory::Upload, name}));
-            const auto gpu = scene.Keep(device.CreateBuffer({bytes.size() + extra, Memory::Device, name}));
+            const auto staging = Require(device.CreateBuffer({bytes.size(), G::Memory::Upload, name}));
+            const auto gpu = scene.Keep(device.CreateBuffer({bytes.size() + extra, G::Memory::Device, name}));
             Require(device.Write(staging, 0, bytes));
             Require(cmd.Barrier(gpu, Access::Undefined, Access::CopyDest));
             Require(cmd.CopyBuffer(staging, 0, gpu, 0, bytes.size()));
@@ -242,7 +247,7 @@ namespace Forest
             return gpu;
         }
 
-        void Load(const Mesh &data, bool bake, std::optional<Vec3> firstCut)
+        void Load(const Geometry &data, bool bake, std::optional<Vec3> firstCut)
         {
             const auto total = data.groups.Size() + (data.wilderness ? Stream::Pages : 0u);
             if (!data.groups.Size() || total > device.Info().maxDrawCount)
@@ -346,7 +351,7 @@ namespace Forest
             mesh = Upload(cmd, std::as_bytes(std::span(compact)), Access::VertexRead, "Scene geometry",
                           data.wilderness ? (Stream::HorizonVertices + 9) * sizeof(PackedVertex) : 0);
             const auto arena = [&](unsigned size, const char* name) {
-                auto buffer = scene.Keep(device.CreateBuffer({(data.wilderness ? size : 1u) * sizeof(PackedVertex), Memory::Device, name}));
+                auto buffer = scene.Keep(device.CreateBuffer({(data.wilderness ? size : 1u) * sizeof(PackedVertex), G::Memory::Device, name}));
                 Require(cmd.Barrier(buffer, Access::Undefined, Access::VertexRead));
                 return buffer;
             };
@@ -358,14 +363,14 @@ namespace Forest
                 // Preserve the nine helper indices for the fullscreen triangle and
                 // sprites. Leave matching padding in the vertex arena.
                 const auto offset = unsigned(data.indices.Size());
-                stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape, useProbes, streamWorkers);
+                stream = NGIN::Memory::MakeScoped<Stream>(offset, data.generate, data.landscape, useProbes, streamWorkers);
                 if (destination)
                 {
                     destination->mesh = Upload(cmd, std::as_bytes(std::span(compact)), Access::VertexRead, "Cut geometry",
                                                (Stream::HorizonVertices + 9) * sizeof(PackedVertex));
                     destination->woods = arena(Stream::FarVertices, "Cut canopy");
                     destination->understory = arena(Stream::NearVertices, "Cut understory");
-                    destination->stream = NGIN::Memory::MakeScoped<Stream>(offset, data.landscape, useProbes, streamWorkers);
+                    destination->stream = NGIN::Memory::MakeScoped<Stream>(offset, data.generate, data.landscape, useProbes, streamWorkers);
                 }
                 NGIN::Containers::Vector<unsigned> expanded;
                 expanded.Reserve(offset + Stream::Vertices);
@@ -378,15 +383,15 @@ namespace Forest
             {
                 frame.bounds = Upload(cmd, std::as_bytes(std::span(data.groups)), Access::ComputeRead,
                                       "Cluster bounds", stream ? CellBytes : 0);
-                frame.visible = scene.Keep(device.CreateBuffer({groupCount * 4ull, Memory::Device, "Cluster lengths"}));
+                frame.visible = scene.Keep(device.CreateBuffer({groupCount * 4ull, G::Memory::Device, "Cluster lengths"}));
                 frame.arguments = scene.Keep(device.CreateBuffer(
-                    {maxVisible * (meshPath ? 8 : sizeof(DrawIndexedArguments)), Memory::Device, "Compacted draws"}));
-                frame.count = scene.Keep(device.CreateBuffer({sizeof(Counters), Memory::Device, "Visibility counters"}));
+                    {maxVisible * (meshPath ? 8 : sizeof(DrawIndexedArguments)), G::Memory::Device, "Compacted draws"}));
+                frame.count = scene.Keep(device.CreateBuffer({sizeof(Counters), G::Memory::Device, "Visibility counters"}));
                 for (auto& arguments : frame.casterArgs)
                     arguments = scene.Keep(device.CreateBuffer(
-                        {groupCount * sizeof(DrawIndexedArguments), Memory::Device, "Shadow casters"}));
+                        {groupCount * sizeof(DrawIndexedArguments), G::Memory::Device, "Shadow casters"}));
                 for (auto& count : frame.casterCounts)
-                    count = scene.Keep(device.CreateBuffer({4, Memory::Device, "Caster count"}));
+                    count = scene.Keep(device.CreateBuffer({4, G::Memory::Device, "Caster count"}));
                 frame.countState = Access::Undefined;
             }
             const auto uploaded = Require(device.Submit(Require(cmd.Close())));
@@ -415,7 +420,7 @@ namespace Forest
                 else
                 {
                     ++traversal.coldCuts;
-                    stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Landscape(), useProbes, streamWorkers);
+                    stream = NGIN::Memory::MakeScoped<Stream>(solidCount + 9, stream->Generator(), stream->Landscape(), useProbes, streamWorkers);
                 }
             }
             // Ready pages share a fenced upload buffer. Record the copies only
@@ -449,7 +454,7 @@ namespace Forest
                 const auto bytes = std::as_bytes(vertices);
                 const auto length = bytes.size() + (page ? sizeof(*page) : 0);
                 const auto upload = transfer.startup
-                    ? Require(device.CreateBuffer({length, Memory::Upload, "Initial forest page"}))
+                    ? Require(device.CreateBuffer({length, G::Memory::Upload, "Initial forest page"}))
                     : transfer.staging;
                 const auto at = transfer.startup ? 0 : transfer.cursor;
                 Require(device.Write(upload, at, bytes));
@@ -499,7 +504,7 @@ namespace Forest
                 owned.handles.PushBack(texture);
                 const auto length = side >> i;
                 const auto pitch = (length * 4 + 255) & ~255u;
-                const auto staging = Require(device.CreateBuffer({pitch * length, Memory::Upload, name}));
+                const auto staging = Require(device.CreateBuffer({pitch * length, G::Memory::Upload, name}));
                 const auto bytes = std::as_bytes(std::span(masks[i]));
                 if (pitch == length * 4) Require(device.Write(staging, 0, bytes));
                 else
@@ -520,13 +525,13 @@ namespace Forest
             for (auto &frame : slots)
             {
                 frame.pageUpload = owned.Keep(
-                    device.CreateBuffer({Stream::ByteLimit, Memory::Upload, "Forest streaming staging"}));
+                    device.CreateBuffer({Stream::ByteLimit, G::Memory::Upload, "Forest streaming staging"}));
                 frame.upload = owned.Keep(
                     device.CreateBuffer({CameraBytes + sizeof(Counters) + SpriteBytes + HudBytes + CellBytes,
-                                         Memory::Upload, "Frame staging"}));
-                frame.view = owned.Keep(device.CreateBuffer({CameraBytes, Memory::Device, "View"}));
-                frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, Memory::Device, "Impostors"}));
-                frame.hud = owned.Keep(device.CreateBuffer({HudBytes, Memory::Device, "HUD instances"}));
+                                         G::Memory::Upload, "Frame staging"}));
+                frame.view = owned.Keep(device.CreateBuffer({CameraBytes, G::Memory::Device, "View"}));
+                frame.sprites = owned.Keep(device.CreateBuffer({SpriteBytes, G::Memory::Device, "Impostors"}));
+                frame.hud = owned.Keep(device.CreateBuffer({HudBytes, G::Memory::Device, "HUD instances"}));
             }
             LoadTile(leaves, FoliageTile{}, "Woodland cutouts");
             LoadTile(materialsTile, SurfaceTile{}, "Bark, moss and litter");
@@ -709,14 +714,14 @@ namespace Forest
                 haveLayers = false;
                 layerPitch = (w * 8 + 511) & ~511u;
                 layerReadback = targets.Keep(device.CreateBuffer(
-                    {4ull * layerPitch * h, Memory::Readback, "Linear HDR, motion and hit diagnostics"}));
+                    {4ull * layerPitch * h, G::Memory::Readback, "Linear HDR, motion and hit diagnostics"}));
             }
             capture = {};
             if (offscreen)
             {
                 capture = texture(w, h, output, "Captured forest");
                 pixels = targets.Keep(
-                    device.CreateBuffer({std::uint64_t(pitch) * h + sizeof(Counters), Memory::Readback, "Capture and visibility"}));
+                    device.CreateBuffer({std::uint64_t(pitch) * h + sizeof(Counters), G::Memory::Readback, "Capture and visibility"}));
             }
         }
 
@@ -1127,7 +1132,8 @@ namespace Forest
     }
     Renderer::~Renderer() = default;
 
-    void Renderer::WriteDiagnostics(const Frame& scene, unsigned width, unsigned height, const char* directory)
+    void Renderer::WriteDiagnostics(const Frame& scene, unsigned width, unsigned height, const char* directory,
+                              const std::array<Diagnostics::Camera, Diagnostics::Shots.size()>& cameras)
     {
         namespace D = Diagnostics;
         auto& r = *m_impl;
@@ -1136,7 +1142,6 @@ namespace Forest
         const D::FS::path root(directory);
         D::FS::create_directories(root);
         if (!D::FS::is_empty(root)) throw std::runtime_error("Diagnostic output directory must be empty");
-        const auto cameras = D::Cameras();
         const auto& info = r.device.Info();
         std::ostringstream metadata;
         metadata << D::Version << ' ' << width << ' ' << height << ' ' << D::Frames << ' ' << D::Poster << '\n'
@@ -1223,14 +1228,14 @@ namespace Forest
         m_impl->frozen = true;
     }
 
-    void Renderer::Load(const Mesh &mesh, bool probes, std::optional<Vec3> firstCut)
+    void Renderer::Load(const Geometry &mesh, bool probes, std::optional<Vec3> firstCut)
     {
         m_impl->frozen = false;
         Drain();
         m_impl->Load(mesh, probes, firstCut);
     }
 
-    auto Renderer::UpdateLandmarks(const Mesh &sites) -> bool
+    auto Renderer::UpdateLandmarks(const Geometry &sites) -> bool
     {
         auto& r = *m_impl;
         if (!r.stream || r.hiz || r.destination || sites.vertices.Size() != r.landmarkVertices) return false;
@@ -1243,7 +1248,7 @@ namespace Forest
         for (auto& group : groups) group.first += first;
         auto cmd = Require(r.device.Record(Queue::Graphics, "Move Briar landmarks"));
         const auto replace = [&](Buffer dst, Access access, std::size_t offset, std::span<const std::byte> bytes) {
-            const auto src = Require(r.device.CreateBuffer({bytes.size(), Memory::Upload, "Landmark update"}));
+            const auto src = Require(r.device.CreateBuffer({bytes.size(), G::Memory::Upload, "Landmark update"}));
             Require(r.device.Write(src, 0, bytes));
             Require(cmd.Barrier(dst, access, Access::CopyDest));
             Require(cmd.CopyBuffer(src, 0, dst, offset, bytes.size()));
@@ -1283,8 +1288,8 @@ namespace Forest
     {
         const auto w = image.desc.width, h = image.desc.height;
         if (!region.width || !region.height || region.width > w || region.height > h ||
-            region.x > w - region.width || region.y > h - region.height || !frame.hud.empty())
-            throw std::runtime_error("Invalid forest preview region or overlay");
+            region.x > w - region.width || region.y > h - region.height)
+            throw std::runtime_error("Invalid forest preview region");
         m_impl->Resize(region.width, region.height, image.desc.format, false);
         m_impl->Render(frame, image.texture, image.initial, region, w, h);
     }

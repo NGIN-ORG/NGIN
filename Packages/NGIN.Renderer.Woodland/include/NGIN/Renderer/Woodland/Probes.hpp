@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Mesh.hpp"
+#include "Geometry.hpp"
 #include <array>
 #include <span>
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     // Two-metre spacing. The static route occupies the middle four cells
     // per axis. The first probe centre is (-31, -3, -31).

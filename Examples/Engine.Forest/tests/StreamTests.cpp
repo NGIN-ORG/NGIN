@@ -1,7 +1,9 @@
-#include "../src/Stream.hpp"
-#include "../src/Foliage.hpp"
-#include "../src/SurfaceTile.hpp"
-#include "../src/Butterfly.hpp"
+#include "../src/Route.hpp"
+#include <memory>
+#include <NGIN/Renderer/Woodland/Stream.hpp>
+#include <NGIN/Renderer/Woodland/Foliage.hpp>
+#include <NGIN/Renderer/Woodland/SurfaceTile.hpp>
+#include <NGIN/Renderer/Woodland/Butterfly.hpp>
 #include <bit>
 #include <chrono>
 #include <cstdio>
@@ -168,7 +170,11 @@ namespace
 
     void Streaming()
     {
-        Stream stream(123, {}, true);
+        bool rejected = false;
+        try { (void)std::make_unique<Stream>(123, nullptr); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        Check(rejected, "Missing cell generator accepted");
+        Stream stream(123, Grow, {}, true);
         const auto upload = [](void*, unsigned first, std::span<const PackedVertex> vertices, const ProbePage* page) {
             Check(first >= 123 && first + vertices.size() <= 123 + Stream::Vertices, "Page crossed arena boundary");
             if (page)
@@ -227,7 +233,7 @@ namespace
             Check(active >= Stream::FarPages + Stream::NearPages + 300, "Missing distant terrain");
         }
         Check(stream.Cut({0, 0, 10}), "Distant teleport bypassed prewarm");
-        Stream trail(123);
+        Stream trail(123, Grow);
         trail.Update({0, 0, 10}, upload, nullptr);
         Check(!trail.Cut({0, 0, -18}) && !trail.Update({0, 0, -18}, upload, nullptr) &&
               !trail.Update({0, 0, 10}, upload, nullptr), "Trail restart regenerated wilderness");

@@ -11,33 +11,10 @@
 #include <sstream>
 #include <vector>
 
-namespace Forest::Diagnostics
+namespace NGIN::Renderer::Woodland::Diagnostics
 {
     namespace FS = std::filesystem;
     static_assert(std::endian::native == std::endian::little);
-
-    struct Camera
-    {
-        Vec3 eye, direction;
-        float halfFovTangent, daylight, speed;
-    };
-
-    inline auto Cameras() -> std::array<Camera, Shots.size()>
-    {
-        // Anchor to the unedited landscape. A sculpting change in a candidate
-        // scene must move the ground, never the reference eye.
-        const auto raised = [](float x, float z, float offset) {
-            return Vec3{x, Height(x, z, {}) + offset, z};
-        };
-        const auto maple = raised(Trail(-3.f) + 3.3f, -3.f, 1.52f);
-        return {{
-            {maple + Vec3{-1.14f,-.2f,-1.15f}, {.87f,.095f,1}, .43f, .8f, .14f},
-            {maple + Vec3{-.42f,.08f,2.38f}, {-.37f,.54f,-.82f}, .48f, .3f, .28f},
-            {raised(144,-109,1.65f), {1,-.07f,0}, .59f, .81f, .84f},
-            {{-.46f,2.33f,-16.4f}, {.15f,1.56f,-1}, .65f, .62f, .24f},
-            {raised(-291,74,15.8f), {.965f,-.21f,-.257f}, .55f, .85f, 2.4f}
-        }};
-    }
 
     inline auto Pose(Frame scene, const Camera& camera, int tick) -> Frame
     {

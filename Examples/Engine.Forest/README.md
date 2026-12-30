@@ -19,6 +19,11 @@ the view above the canopy. **R** returns to the trail. Watch for
 
 ## Play
 
+Run `./Tools/NGIN.Editor/Open-Editor.ps1 -Scene Briar -Api d3d12` from the
+repository root and press **F5**. The project supplies gameplay, terrain
+generation and landmark placement to the [Woodland renderer](../../Packages/NGIN.Renderer.Woodland/README.md).
+**F7** pauses, **F6** steps and **F5** stops. Voxel edits last for one session.
+
 For image review, run `Engine.Forest --d3d12 --width 1280 --height 720
 --diagnostics captures` with a new directory. Open the local
 [frame viewer](tools/Review.html) and select the captures folder.

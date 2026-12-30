@@ -1,6 +1,7 @@
 #pragma once
 
-#include "Frame.hpp"
+#include "Grove.hpp"
+#include <NGIN/Renderer/Woodland/Frame.hpp>
 #include <NGIN/Sync/Mutex.hpp>
 #include <array>
 #include <cstdint>

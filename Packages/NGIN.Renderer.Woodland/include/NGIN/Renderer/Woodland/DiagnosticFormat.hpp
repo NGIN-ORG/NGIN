@@ -1,11 +1,18 @@
 #pragma once
 
+#include "Types.hpp"
 #include <array>
 #include <string>
 #include <string_view>
 
-namespace Forest::Diagnostics
+namespace NGIN::Renderer::Woodland::Diagnostics
 {
+    struct Camera
+    {
+        Vec3 eye, direction;
+        float halfFovTangent, daylight, speed;
+    };
+
     // One second of display frames per shot. The middle frame also has
     // scene-linear, ownership, motion and depth planes.
     inline constexpr unsigned Frames = 24, Poster = Frames / 2;

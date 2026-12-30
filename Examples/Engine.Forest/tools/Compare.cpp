@@ -1,4 +1,4 @@
-#include "../src/DiagnosticFormat.hpp"
+#include <NGIN/Renderer/Woodland/DiagnosticFormat.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -15,7 +15,7 @@
 namespace
 {
     namespace FS = std::filesystem;
-    namespace D = Forest::Diagnostics;
+    namespace D = NGIN::Renderer::Woodland::Diagnostics;
     static_assert(std::endian::native == std::endian::little);
     constexpr std::array Layers{"display", "linear", "depth", "objects", "motion", "clip"};
 

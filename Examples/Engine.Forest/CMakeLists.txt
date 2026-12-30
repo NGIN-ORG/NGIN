@@ -5,11 +5,11 @@ option(NGIN_FOREST_WINDOW "Exercise interactive presentation" OFF)
 option(NGIN_FOREST_VALIDATION "Enable GPU validation in tests" OFF)
 enable_testing()
 set(packages "${CMAKE_CURRENT_LIST_DIR}/../../Packages")
-foreach(package Graphics RenderGraph ShaderCompiler Graphics.Backend.Vulkan Engine Platform World Renderer.Visibility Renderer.Overlay)
+foreach(package Graphics RenderGraph ShaderCompiler Graphics.Backend.Vulkan Engine Platform World Renderer.Visibility Renderer.Overlay Renderer.Woodland)
     add_subdirectory("${packages}/NGIN.${package}" "${package}")
 endforeach()
-add_library(ForestRoute STATIC src/Grove.cpp src/Route.cpp src/Stream.cpp src/Probes.cpp)
-target_link_libraries(ForestRoute PUBLIC NGIN::World NGIN::Base::IO NGIN::Base::Execution)
+add_library(ForestRoute STATIC src/Grove.cpp src/Route.cpp)
+target_link_libraries(ForestRoute PUBLIC NGIN::World NGIN::Base::IO NGIN::Base::Execution NGIN::Renderer::Woodland)
 configure_file(content/briar.scene.json briar.scene.json COPYONLY)
 configure_file(content/review.scene.json review.scene.json COPYONLY)
 add_executable(ForestRouteAssets EXCLUDE_FROM_ALL tools/RouteAssets.cpp)
@@ -25,9 +25,9 @@ add_custom_command(OUTPUT "${previewPack}" BYPRODUCTS ${previewInputs}
     COMMAND ngin_asset_cooker --output "${previewPack}" ${previewInputs}
     DEPENDS ForestRouteAssets ngin_asset_cooker VERBATIM)
 add_custom_target(ForestRoutePack DEPENDS "${previewPack}")
-add_executable(Engine.Forest src/main.cpp src/Renderer.cpp src/Game.cpp src/Ambience.cpp)
+add_executable(Engine.Forest src/main.cpp src/Game.cpp src/Ambience.cpp)
 add_executable(ForestCompare tools/Compare.cpp)
-target_compile_features(ForestCompare PRIVATE cxx_std_23)
+target_link_libraries(ForestCompare PRIVATE NGIN::Renderer::Woodland)
 target_link_libraries(Engine.Forest PRIVATE ForestRoute)
 target_link_libraries(Engine.Forest PRIVATE NGIN::Engine NGIN::Platform NGIN::RenderGraph NGIN::Graphics::Vulkan NGIN::Renderer::Visibility)
 target_link_libraries(Engine.Forest PRIVATE NGIN::Base::Serialization NGIN::Renderer::Overlay)
@@ -43,25 +43,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(NGIN_FOREST_OPENGL)
         add_subdirectory("${packages}/NGIN.Graphics.Backend.OpenGL" opengl)
         target_link_libraries(Engine.Forest PRIVATE NGIN::Graphics::OpenGL)
-        set(shader_options OPENGL)
         # GLX also needs a display for offscreen tests.
         if(NGIN_FOREST_WINDOW)
             list(APPEND apis opengl)
         endif()
     endif()
 endif()
-ngin_compile_shaders(Engine.Forest ${shader_options}
-    shaders/Cull.cs.hlsl shaders/Compact.cs.hlsl shaders/CompactMesh.cs.hlsl
-    shaders/Shadow.vs.hlsl shaders/Contact.vs.hlsl shaders/Forest.vs.hlsl shaders/Forest.ps.hlsl
-    shaders/MeshCull.cs.hlsl shaders/Forest.ms.hlsl shaders/Shadow.ps.hlsl
-    shaders/Occluders.vs.hlsl shaders/DepthCull.cs.hlsl shaders/DepthMeshCull.cs.hlsl
-    shaders/Sky.vs.hlsl shaders/Sky.ps.hlsl shaders/Display.vs.hlsl shaders/Region.vs.hlsl shaders/Display.ps.hlsl
-    shaders/Glow.ps.hlsl shaders/Blur.ps.hlsl shaders/Lights.cs.hlsl
-    shaders/Water.vs.hlsl shaders/Water.ps.hlsl
-    shaders/Motion.vs.hlsl shaders/Motion.ms.hlsl shaders/Motion.ps.hlsl shaders/Temporal.ps.hlsl shaders/DisplayTemporal.ps.hlsl
-    shaders/Diagnostic.vs.hlsl shaders/Diagnostic.ms.hlsl shaders/Diagnostic.ps.hlsl
-    shaders/DisplayHdr.ps.hlsl shaders/DisplayTemporalHdr.ps.hlsl shaders/HudHdr.vs.hlsl
-    shaders/Sprite.vs.hlsl shaders/Sprite.ps.hlsl shaders/Hud.vs.hlsl shaders/Hud.ps.hlsl)
 if(WIN32)
     add_subdirectory("${packages}/NGIN.Graphics.Backend.D3D12" d3d12)
     target_link_libraries(Engine.Forest PRIVATE NGIN::Graphics::D3D12)
@@ -153,7 +140,7 @@ if(WIN32)
     endif()
 endif()
 add_executable(ForestGroveTests tests/GroveTests.cpp src/Grove.cpp)
-target_link_libraries(ForestGroveTests PRIVATE NGIN::Scene)
+target_link_libraries(ForestGroveTests PRIVATE NGIN::Renderer::Woodland)
 target_compile_features(ForestGroveTests PRIVATE cxx_std_23)
 add_test(NAME Forest.Grove COMMAND ForestGroveTests)
 add_executable(ForestProbeTests tests/ProbeTests.cpp)
@@ -170,7 +157,7 @@ add_executable(ForestStreamTests tests/StreamTests.cpp)
 target_link_libraries(ForestStreamTests PRIVATE ForestRoute)
 add_test(NAME Forest.Stream COMMAND ForestStreamTests --survey)
 add_executable(ForestRunRecordTests tests/RunRecordTests.cpp)
-target_link_libraries(ForestRunRecordTests PRIVATE NGIN::Base::Serialization NGIN::Graphics NGIN::Scene)
+target_link_libraries(ForestRunRecordTests PRIVATE NGIN::Base::Serialization NGIN::Graphics NGIN::Renderer::Woodland)
 add_test(NAME Forest.RunRecord COMMAND ForestRunRecordTests)
 add_test(NAME Forest.RecordNeedsBenchmark COMMAND Engine.Forest --record invalid.json)
 set_tests_properties(Forest.RecordNeedsBenchmark PROPERTIES WILL_FAIL TRUE)

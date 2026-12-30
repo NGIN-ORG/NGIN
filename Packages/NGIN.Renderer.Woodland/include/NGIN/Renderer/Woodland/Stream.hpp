@@ -6,8 +6,9 @@
 #include <atomic>
 #include <exception>
 #include <span>
+#include <stdexcept>
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     // Each grid is indexed in a separate range. One range per storage
     // buffer keeps each binding below the portable 128 MiB limit.
@@ -30,10 +31,11 @@ namespace Forest
         // vertex ordinals in the renderer's arena, including its static prefix.
         // A far geometry page and its optional lighting page publish together.
         using Upload = void (*)(void*, unsigned, std::span<const PackedVertex>, const ProbePage*);
-        explicit Stream(unsigned offset, const NGIN::Scene::Landscape& landscape = {}, bool probes = false,
+        explicit Stream(unsigned offset, CellGenerator generate, const NGIN::Scene::Landscape& landscape = {}, bool probes = false,
                         unsigned workers = Workers)
-            : m_offset(offset), m_landscape(landscape), m_probes(probes), m_workers(workers, InFlight)
+            : m_offset(offset), m_generate(generate), m_landscape(landscape), m_probes(probes), m_workers(workers, InFlight)
         {
+            if (!generate) throw std::invalid_argument("Woodland streaming requires a cell generator");
             m_stats.arenaBytes = Vertices * (sizeof(PackedVertex) + sizeof(unsigned));
             m_stats.workers = workers;
         }
@@ -42,6 +44,7 @@ namespace Forest
         auto Batches() const -> std::span<const Group> { return m_batches; }
         auto Stats() const -> const Residency& { return m_stats; }
         auto Starting() const -> bool { return m_startup; }
+        auto Generator() const -> CellGenerator { return m_generate; }
         auto Landscape() const -> const NGIN::Scene::Landscape& { return m_landscape; }
 
       private:
@@ -60,10 +63,11 @@ namespace Forest
             bool busy{};
             std::exception_ptr failure;
             std::atomic<bool> ready{};
-            void Build(const NGIN::Scene::Landscape& landscape, bool bake);
+            void Build(const NGIN::Scene::Landscape& landscape, bool bake, CellGenerator generate);
         };
 
         unsigned m_offset, m_tick{};
+        CellGenerator m_generate;
         NGIN::Scene::Landscape m_landscape;
         bool m_probes{};
         bool m_startup{true};

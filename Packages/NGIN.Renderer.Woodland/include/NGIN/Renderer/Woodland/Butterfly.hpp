@@ -1,9 +1,9 @@
 #pragma once
 
-#include "Grove.hpp"
+#include "Types.hpp"
 #include <iterator>
 
-namespace Forest::Butterfly
+namespace NGIN::Renderer::Woodland::Butterfly
 {
     constexpr unsigned Body = 18, Forewing = 19, Hindwing = 20;
     // Conservative range of Flight in Butterfly.hlsli, including the wings.

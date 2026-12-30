@@ -12,11 +12,7 @@
     <Package Name="NGIN.Engine" Version="0.1" />
     <Package Name="NGIN.Graphics" Version="0.1" />
     <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />
-    <Package Name="NGIN.RenderGraph" Version="0.1" />
-    <Package Name="NGIN.Renderer.Visibility" Version="0.1" />
-    <Package Name="NGIN.ShaderCompiler" Version="0.1">
-      <Library Name="Bundle" />
-    </Package>
+    <Package Name="NGIN.Renderer.Woodland" Version="0.1" />
   </Uses>
   <When OS="linux">
     <Uses>
@@ -28,11 +24,6 @@
       <Package Name="NGIN.Graphics.Backend.D3D12" Version="0.1" />
     </Uses>
   </When>
-  <Generate Using="NGIN.ShaderCompiler/CompileShaders" Version="0.1">
-    <Option Name="OpenGL" Value="true" />
-    <File Include="shaders/**/*.hlsl" />
-    <File Include="shaders/**/*.hlsli" />
-  </Generate>
   <Stage>
     <File From="content/briar.scene.json" To="briar.scene.json" />
     <File From="content/review.scene.json" To="review.scene.json" />

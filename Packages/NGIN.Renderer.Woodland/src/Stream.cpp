@@ -2,7 +2,7 @@
 #include "Butterfly.hpp"
 #include <stdexcept>
 
-namespace Forest
+namespace NGIN::Renderer::Woodland
 {
     namespace
     {
@@ -48,7 +48,7 @@ namespace Forest
         }
     }
 
-    void Stream::Job::Build(const NGIN::Scene::Landscape& landscape, bool bake)
+    void Stream::Job::Build(const NGIN::Scene::Landscape& landscape, bool bake, CellGenerator generate)
     {
         const bool horizon = page >= FarPages + NearPages;
         const bool detailed = !horizon && page >= FarPages;
@@ -86,7 +86,7 @@ namespace Forest
                 weights >>= 8;
             }
         };
-        result.population = Grow(result.cell, detailed, emit, &writer, landscape, true, horizon);
+        result.population = generate(result.cell, detailed, emit, &writer, landscape, true, horizon);
         if (!vertices.Size())
         {
             result.group = {};
@@ -160,7 +160,7 @@ namespace Forest
             job.result.cell = cell;
             if (m_startup)
             {
-                job.Build(m_landscape, m_probes);
+                job.Build(m_landscape, m_probes, m_generate);
                 publish(job);
                 return;
             }
@@ -169,7 +169,7 @@ namespace Forest
             ++m_stats.pending;
             m_stats.peakPending = std::max(m_stats.peakPending, m_stats.pending);
             if (!m_workers.Execute(NGIN::Execution::WorkItem([this, &job]() noexcept {
-                try { job.Build(m_landscape, m_probes); }
+                try { job.Build(m_landscape, m_probes, m_generate); }
                 catch (...) { job.failure = std::current_exception(); }
                 job.ready.store(true, std::memory_order_release);
             }))) throw std::runtime_error("Unable to schedule a forest cell");
