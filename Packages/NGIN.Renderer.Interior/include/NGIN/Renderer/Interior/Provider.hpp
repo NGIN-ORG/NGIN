@@ -49,6 +49,8 @@ namespace NGIN::Renderer::Interior
                         .shadowResolution = m_pipeline.shadowResolution, .softShadows = m_pipeline.softShadows,
                         .shadowPolicy = m_pipeline.shadowPolicy,
                         .reflections = false, .fog = false, .glass = false};
+            frame.surfaceBatches = m_pipeline.surface.batches;
+            frame.surfaceSlices = m_pipeline.surface.slices;
             m_renderer.Draw(frame, f.target.texture, f.target.desc.width, f.target.desc.height, f.region, f.target.initial);
         }
         void Drain() override { m_renderer.Drain(); }
@@ -60,10 +62,10 @@ namespace NGIN::Renderer::Interior
 
     inline auto StaticProvider() -> Provider
     {
-        return {"interior", Bit(IndirectMode::Off) | Bit(IndirectMode::SurfaceCache) | Bit(IndirectMode::IrradianceProbes),
+        return {"interior", Bit(IndirectMode::Off) | Providers.mask,
                 Bit(LocalMode::Off) | Bit(LocalMode::Clustered), true, true, false,
                 [](const ViewSource& s, const ViewPipeline& p) -> std::unique_ptr<SceneView> {
                     return std::make_unique<StaticView>(s, p);
-                }};
+                }, Providers.surface};
     }
 }

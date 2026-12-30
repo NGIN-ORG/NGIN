@@ -48,6 +48,12 @@ namespace
         Reject([&] { registry.Add({}); });
         Reject([&] { (void)registry.Create("invalid", source, {}); });
         Reject([&] { (void)registry.Create("interior", source, {.indirect = IndirectMode::Hybrid}); });
+        const auto patches = Terrain::StaticProvider().Resolve({.indirect = IndirectMode::SurfaceCache}, false);
+        if (patches.surface.model != NGIN::Scene::SurfaceModel::Patches ||
+            patches.surface.filter != NGIN::Scene::SurfaceFilter::Stable)
+            throw std::runtime_error("Missing surface GI defaults");
+        Reject([&] { (void)Interior::StaticProvider().Resolve(patches, false); });
+        Reject([&] { (void)Terrain::StaticProvider().Resolve({.surface = patches.surface}, false); });
         Reject([&] { (void)registry.Create("small", source, {.local = LocalMode::Traced}); });
         Reject([&] { (void)Terrain::StaticProvider().Resolve({.traversal = Traversal::Hardware}, false); });
         if (Interior::StaticProvider().Resolve({.indirect = IndirectMode::SurfaceCache}, false).traversal != Traversal::Compute)

@@ -39,6 +39,7 @@ namespace NGIN::Renderer::Terrain
             settings.trace = pipeline.traversal;
             settings.view = pipeline.indirect == IndirectMode::Off ? LightingView::Ambient : LightingView::Surface;
             settings.indirect = pipeline.indirect;
+            settings.SelectBudget({pipeline.surface.rays, pipeline.surface.history, pipeline.surface.settle});
             settings.tracedLocal = false;
             m_renderer.SetLighting(settings);
         }
@@ -52,6 +53,7 @@ namespace NGIN::Renderer::Terrain
             frame.weather.softLocalShadows = m_pipeline.softShadows;
             frame.weather.shadowPolicy = m_pipeline.shadowPolicy;
             frame.weather.reflections = false;
+            frame.weather.surfaceFilter = m_pipeline.surface.filter;
             m_renderer.Preview(frame, f.target, f.region);
         }
         void Drain() override { m_renderer.Drain(); }
@@ -64,11 +66,11 @@ namespace NGIN::Renderer::Terrain
 
     inline auto StaticProvider() -> Provider
     {
-        return {"terrain", Bit(IndirectMode::Off) | Bit(IndirectMode::SurfaceCache) | Bit(IndirectMode::IrradianceProbes) |
-                Bit(IndirectMode::Hybrid) | Bit(IndirectMode::DDGI) | Bit(IndirectMode::SplitRC),
+        constexpr auto methods = Providers(true, false);
+        return {"terrain", Bit(IndirectMode::Off) | methods.mask,
                 Bit(LocalMode::Off) | Bit(LocalMode::Clustered), true, true, false,
                 [](const ViewSource& s, const ViewPipeline& p) -> std::unique_ptr<SceneView> {
                     return std::make_unique<StaticView>(s, p);
-                }};
+                }, methods.surface};
     }
 }

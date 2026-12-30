@@ -89,6 +89,7 @@ namespace Meadow
             Weather weather;
             std::optional<R::Antialias> sampling;
             Lighting lighting;
+            SurfaceBudget patches, other;
             std::string_view giProfile{"balanced"};
             bool sponza{}, timings{}, disableTimings{};
             std::optional<StatsView> stats;
@@ -225,8 +226,12 @@ namespace Meadow
             bool explicitDetail{}, explicitDoor{}, ddgiOptions{}, splitOptions{};
             R::ViewPipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
                                                ? R::LocalMode::Clustered : R::LocalMode::Traced};
+            const auto providers = Providers(o.Demo(), o.world);
+            auto surface = providers.surface;
+            bool explicitFilter{}, explicitAccumulation{}, explicitHistory{}, explicitProfile{}, explicitAA{};
             if (const auto profile = doc.Rendering())
             {
+                surface = providers.Resolve(profile->surface);
                 pipeline.shadowResolution = profile->shadowSize;
                 pipeline.shadowBudget = profile->shadowBudget;
                 pipeline.shadowPolicy = profile->fixedResolution ? R::ShadowPolicy::Resolution : R::ShadowPolicy::Coverage;
@@ -365,6 +370,7 @@ namespace Meadow
                     o.lighting.trace = R::ParseTraversal(next());
                 else if (flag == "--gi-profile")
                 {
+                    explicitProfile = true;
                     o.giProfile = next();
                     if (!overrideResolution)
                         o.lighting.quarterResolution = o.giProfile == "performance";
@@ -390,17 +396,26 @@ namespace Meadow
                 else if (flag == "--adaptive")
                     o.lighting.adaptive = choice("on", "off");
                 else if (flag == "--history")
+                {
+                    explicitHistory = true;
                     o.lighting.history = Number(next(), 1u, 96u);
+                }
                 else if (flag == "--filter")
                     o.lighting.adaptiveFilter = choice("adaptive", "fixed");
                 else if (flag == "--surface-filter")
                 {
+                    explicitFilter = true;
                     const std::string_view mode = next();
                     using Filter = Weather::SurfaceFilter;
                     if (mode == "stable") o.weather.surfaceFilter = Filter::Stable;
                     else if (mode == "spatial") o.weather.surfaceFilter = Filter::Spatial;
                     else if (mode == "original") o.weather.surfaceFilter = Filter::Original;
                     else throw std::runtime_error("Choose original, spatial or stable for --surface-filter");
+                }
+                else if (flag == "--surface-accumulation")
+                {
+                    explicitAccumulation = true;
+                    o.lighting.settle = choice("settle", "live");
                 }
                 else if (flag == "--patch-detail")
                     o.lighting.adaptiveDetail = choice("adaptive", "fixed");
@@ -677,6 +692,7 @@ namespace Meadow
                     o.weather.cullRegions = false;
                 else if (flag == "--aa")
                 {
+                    explicitAA = true;
                     const std::string_view mode = next();
                     o.sampling.reset();
                     if (mode == "native")
@@ -754,8 +770,10 @@ namespace Meadow
             if (const auto profile = doc.Rendering())
             {
                 if (!indirect) indirect = R::ParseIndirect(profile->indirect);
-                if (!o.sampling && !o.supersample) o.sampling = R::ParseAntialias(profile->aa);
+                if (!explicitAA && !o.supersample) o.sampling = R::ParseAntialias(profile->aa);
             }
+            else if (authoredRoom && !explicitAA && !o.supersample)
+                o.sampling = R::Antialias::Spatial;
             if (o.sampling && o.supersample)
                 throw std::runtime_error("Choose a single --aa mode or --supersample");
             if (indirect)
@@ -785,15 +803,15 @@ namespace Meadow
                 throw std::runtime_error("Use --door with --demo chapel or --probe-room divider");
             if (splitOptions && indirect != R::IndirectMode::SplitRC)
                 throw std::runtime_error("Split options require --indirect splitrc");
+            if (!providers.Supports(o.lighting.indirect))
+                throw std::runtime_error("This view lacks the receivers or volume for the requested indirect method");
             if (indirect == R::IndirectMode::SplitRC &&
-                (!o.sponza || explicitBounces > 1 || (!o.lighting.splitMerge && o.lighting.giDiagnostic > 40)))
+                (explicitBounces > 1 || (!o.lighting.splitMerge && o.lighting.giDiagnostic > 40)))
                 throw std::runtime_error("Split RC supports one bounce in Sponza or its rooms. Interval views require merging");
             if (o.lighting.splitContact && (!o.lighting.splitMerge || o.lighting.giDiagnostic))
                 throw std::runtime_error("Adaptive short rays require merged Split RC without diagnostics");
             if (ddgiOptions && indirect != R::IndirectMode::DDGI)
                 throw std::runtime_error("Cascade probe options require --indirect ddgi");
-            if (indirect == R::IndirectMode::DDGI && !o.sponza)
-                throw std::runtime_error("Use DDGI with Sponza or its diagnostic rooms");
             if (auto& debug = o.lighting.giDiagnostic; debug)
             {
                 if (indirect == R::IndirectMode::DDGI && debug == 8)
@@ -925,11 +943,22 @@ namespace Meadow
             if (o.weather.traceContact && o.lighting.view != LightingView::Surface &&
                 o.lighting.view != LightingView::Direct)
                 throw std::runtime_error("Use --contact-trace with --gi surface or direct");
-            if (o.weather.surfaceFilter != Weather::SurfaceFilter::Original &&
-                (!o.Demo() || o.lighting.indirect != R::IndirectMode::SurfaceCache || !o.lighting.adaptiveFilter ||
-                 !o.lighting.stochasticGather || o.lighting.history < 8 ||
-                 (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect)))
+            o.other = {o.lighting.rays, o.lighting.history};
+            o.patches = o.other;
+            const bool indoor = surface.model == NGIN::Scene::SurfaceModel::Patches;
+            if (indoor && !explicitProfile && !o.lighting.stillRays) o.patches.rays = surface.rays;
+            if (indoor && !explicitHistory) o.patches.history = surface.history;
+            const bool adaptive = indoor && o.lighting.adaptiveFilter && o.lighting.stochasticGather &&
+                                  o.patches.history >= 8;
+            const bool filtered = adaptive && o.lighting.indirect == R::IndirectMode::SurfaceCache &&
+                                  (o.lighting.view == LightingView::Surface || o.lighting.view == LightingView::Indirect);
+            o.patches.settle = explicitAccumulation ? o.lighting.settle : adaptive && surface.settle;
+            if (o.lighting.settle && !filtered)
+                throw std::runtime_error("Stationary accumulation requires filtered indoor surface GI");
+            if (o.weather.surfaceFilter != Weather::SurfaceFilter::Original && !filtered)
                 throw std::runtime_error("Use --surface-filter with indoor adaptive surface GI, stochastic gather and history >= 8");
+            if (adaptive && !explicitFilter) o.weather.surfaceFilter = surface.filter;
+            o.lighting.SelectBudget(o.patches, o.other);
             if (o.weather.contact >= Weather::Contact::Filtered &&
                 (o.lighting.indirect != R::IndirectMode::DDGI || o.lighting.giDiagnostic || o.overlay ||
                  (o.lighting.view != LightingView::Surface && o.lighting.view != LightingView::Indirect)))
@@ -1525,6 +1554,7 @@ namespace Meadow
                         {
                             const auto changes = AdjustLighting(input, float(dt), o.lighting, o.weather, o.overlay,
                                                                 o.sponza, o.stream.chapel, !o.probeRoom.empty());
+                            if (changes.provider) o.lighting.SelectBudget(o.patches, o.other);
                             if (changes.Rebind()) renderer.SetLighting(o.lighting);
                             if (changes.emission)
                                 G::DiagnosticLog::Current().Record("lighting", NGIN::Log::LogLevel::Info,
@@ -1799,6 +1829,9 @@ namespace Meadow
                               << ", detail " << config.hybridDetail << '\n';
                 std::cout << "Surface cache | " << (hardware ? "hardware" : "compute") << " | patches "
                           << config.capacity << ", rays " << (live ? config.rays : config.StillPaths(hardware));
+                if (options.Demo() && config.indirect == R::IndirectMode::SurfaceCache)
+                    std::cout << ", surface filter " << NGIN::Scene::SurfaceFilters[unsigned(options.weather.surfaceFilter)]
+                              << ", accumulation " << (live ? config.settle ? "settle" : "live" : "single");
                 if (live && config.WarmupPaths(hardware))
                 {
                     if (options.weather.surfaceFilter == Weather::SurfaceFilter::Stable)

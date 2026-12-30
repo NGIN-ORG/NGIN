@@ -1,4 +1,5 @@
 #pragma once
+#include <NGIN/Renderer/IndirectProviders.hpp>
 
 #include <NGIN/Renderer/Display.hpp>
 #include <NGIN/Renderer/Lighting.hpp>
@@ -6,6 +7,8 @@
 
 namespace NGIN::Renderer::Interior
 {
+    inline constexpr auto Providers = SelectIndirectProviders({.atlas = true, .probes = true});
+
     namespace G = NGIN::Graphics;
     using Vec = std::array<float, 3>;
     using NGIN::Renderer::Antialias;

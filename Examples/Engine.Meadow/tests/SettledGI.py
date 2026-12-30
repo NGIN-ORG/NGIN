@@ -27,6 +27,29 @@ def capture(args, mode, temp):
     return {"flags": flags, "sha256": hashlib.sha256(raw).hexdigest(), "heldFlicker": flicker}
 
 
+def reset(args, temp, change):
+    """The first post-cut or relit frame must match ordinary live sampling."""
+    w, h, count = 640, 360, 96
+    header = f"P6\n{w} {h}\n255\n".encode()
+    path = temp / "change.ppm"
+    outputs = []
+    for mode in ("live", "settle"):
+        command = [args.game, "--" + args.api, "--demo", "sponza", "--shot", "emission", "--gi", "indirect",
+                   "--surface-accumulation", mode, "--width", str(w), "--height", str(h),
+                   "--sequence", str(count), "--capture", path, *change.split()]
+        subprocess.run(command, check=True, timeout=120, stdout=subprocess.DEVNULL)
+        stride = len(header) + w*h*3
+        with path.open("rb") as stream:
+            stream.seek(stride * (count//2-1))
+            samples = np.frombuffer(stream.read(4*stride), dtype=np.uint8).reshape(4, stride)
+            outputs.append(samples[:, len(header):].astype(np.int16))
+    live, settle = outputs
+    if np.array_equal(settle[0], live[0]) or abs(settle[1]-settle[0]).mean() < 1:
+        raise RuntimeError(f"No observable stationary integration or change for {change}")
+    if not np.array_equal(settle[1:], live[1:]):
+        raise RuntimeError(f"Stale indirect light after {change}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
@@ -35,7 +58,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     args.out.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
-        results = {m: capture(args, m, Path(temp)) for m in ("surface", "stable", "ddgi4096", "ssilvb")}
+        results = {m: capture(args, m, Path(temp)) for m in ("surface", "stable", "settle", "ddgi4096", "ssilvb")}
+        reset(args, Path(temp), "--switch-emission")
+        reset(args, Path(temp), "--slide 0.6 --sequence-path cut")
     args.out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     if results["stable"]["heldFlicker"][-1] >= results["surface"]["heldFlicker"][-1]:
         raise RuntimeError("The converged surface filter did not reduce held-frame changes")
+    if results["settle"]["heldFlicker"][-1] >= results["stable"]["heldFlicker"][-1]:
+        raise RuntimeError("Stationary integration did not further reduce held-frame changes")

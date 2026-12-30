@@ -188,8 +188,8 @@ namespace
         }
     };
 
-#include "DDGI.inl"
-#include "SplitRC.inl"
+    using Indirect::DDGI;
+    using Indirect::SplitRC;
 
     struct SurfaceCache
     {
@@ -209,6 +209,7 @@ namespace
         unsigned capacity{}, frame{}, generation{}, step{}, density{}, fieldAge{};
         bool hardware{};
         Camera previous{};
+        StationaryHistory stationary{};
         std::unique_ptr<CacheScreen> screen;
         std::unique_ptr<RayRegion> rays;
         std::array<int, 2> loading{};
@@ -216,29 +217,33 @@ namespace
         std::shared_ptr<const NGIN::Scene::Landscape> recipe, pendingRecipe;
         Lighting prior{};
 
-        SurfaceCache(G::Device& device, const Lighting& settings, bool hasRooms)
+        SurfaceCache(G::Device& device, const Lighting& settings, bool hasRooms, bool streamed)
             : gpu(device), arena(device), capacity(settings.capacity), step(settings.quarterResolution ? 4u : 2u),
               density(settings.probeDensity)
         {
             hardware = NGIN::Renderer::UseRayQueries(settings.trace, gpu.Info().rayQueries);
             reference = settings.view == LightingView::Reference;
             using Mode = NGIN::Renderer::IndirectMode;
+            if (!Providers(hasRooms, streamed).Supports(settings.indirect))
+                throw std::invalid_argument("Indirect lighting requires compatible architectural receivers and bounds");
+            const Indirect::CascadeLayout layout{sizeof(CacheConstants), sizeof(RayTriangle), sizeof(RayNode),
+                                                  sizeof(CanopyColumn), hardware};
+            auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api), SC::TerrainShaders()); };
+            auto pipeline = [&](G::PipelineDesc desc)
+            {
+                Check(SC::ValidatePipeline(desc, gpu.Info().api, SC::TerrainShaders()));
+                return arena.Keep(gpu.CreatePipeline(desc));
+            };
+            const auto create = [&](std::string_view name, std::span<const BindingLayout> bindings, const char* label)
+            {
+                return pipeline({.compute = code(name), .bindings = bindings, .label = label});
+            };
             if (settings.indirect == Mode::DDGI)
-            {
-                if (!hasRooms)
-                    throw std::invalid_argument("DDGI requires architectural receivers");
-                ddgi = std::make_unique<DDGI>(gpu, hardware);
-            }
+                ddgi = std::make_unique<DDGI>(arena, layout, create);
             if (settings.indirect == Mode::SplitRC)
-            {
-                if (!hasRooms)
-                    throw std::invalid_argument("Split RC requires architectural receivers");
-                splitRC = std::make_unique<SplitRC>(gpu, hardware, settings.giDiagnostic == 40);
-            }
+                splitRC = std::make_unique<SplitRC>(arena, layout, create, settings.giDiagnostic == 40);
             cascades = ddgi || splitRC;
             hybrid = settings.indirect == Mode::Hybrid;
-            if (hybrid && !hasRooms)
-                throw std::invalid_argument("Hybrid GI requires architectural receivers");
             probes = !reference && (hybrid || settings.indirect == Mode::IrradianceProbes);
             patches = !reference && (hybrid || settings.indirect == Mode::SurfaceCache);
             indoor = hasRooms && patches;
@@ -246,12 +251,6 @@ namespace
                 throw std::runtime_error("Probe ray count must be between 16 and 512");
             if ((reference || settings.repair) && !hardware)
                 throw std::runtime_error("Inline ray queries unavailable on the selected device");
-            auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api), SC::TerrainShaders()); };
-            auto pipeline = [&](G::PipelineDesc desc)
-            {
-                Check(SC::ValidatePipeline(desc, gpu.Info().api, SC::TerrainShaders()));
-                return arena.Keep(gpu.CreatePipeline(desc));
-            };
             constexpr BindingLayout params{0, BindingType::ReadBuffer, sizeof(CacheConstants)};
             constexpr BindingLayout depth{1, BindingType::SampledTexture}, surface{2, BindingType::SampledTexture};
             constexpr std::array writable{BindingLayout{0, BindingType::WriteBuffer, 4},
@@ -493,6 +492,7 @@ namespace
                          config.bounceCache == prior.bounceCache && config.stochasticGather == prior.stochasticGather &&
                          config.rays == prior.rays && config.AdaptivePaths(hardware) == prior.AdaptivePaths(hardware) &&
                          config.history == prior.history && config.adaptiveFilter == prior.adaptiveFilter &&
+                         config.settle == prior.settle &&
                          config.guiding == prior.guiding && config.adaptiveDetail == prior.adaptiveDetail &&
                          (!patches || config.leafTransmission == prior.leafTransmission) &&
                          config.bounces == prior.bounces && config.lights == prior.lights && config.view == prior.view;
@@ -514,10 +514,18 @@ namespace
             const bool retrace = indoor && config.repair && generation && !regionChanged &&
                                  (config.view == LightingView::Surface || config.view == LightingView::Indirect ||
                                   config.view == LightingView::Missing);
+            // eye.w is elapsed time. Only identical spatial samples can
+            // bypass reprojection, even for very slow subpixel motion.
+            const bool fixed = config.settle && reproject && !hybrid && camera.forward == previous.forward &&
+                               camera.right == previous.right && camera.up == previous.up &&
+                               camera.eye[0] == previous.eye[0] && camera.eye[1] == previous.eye[1] &&
+                               camera.eye[2] == previous.eye[2];
+            const auto samples = stationary.Advance(fixed, config.history);
             const Row displacement{camera.eye[0] - previous.eye[0], camera.eye[1] - previous.eye[1],
                                    camera.eye[2] - previous.eye[2], float(unsigned(reproject) | (unsigned(retrace) << 1) |
                                                                       (unsigned(stable) << 2) |
-                                                                      (unsigned(stable && (features & 32u)) << 3))};
+                                                                      (unsigned(stable && (features & 32u)) << 3) |
+                                                                      (samples << 4))};
             // The field only follows lighting and geometry. An indoor pan,
             // resize, projection change or camera cut leaves its samples alone.
             const bool shifted = probes && atlas->Track(rays->cell, camera.eye[1]);
@@ -565,9 +573,12 @@ namespace
                 fieldAge = refresh ? 0u : std::min(fieldAge + 1, 96u);
             data.cascade[7] = {float(regionChanged), float(config.giDiagnostic), float(fieldAge), config.leafTransmission};
             if (ddgi)
-                ddgi->Prepare(camera, config, data, lightingChanged, still);
+                ddgi->Prepare({camera.eye, camera.forward, camera.right, camera.up, {field[0], field[1]}},
+                              {config.probeLevels, config.probeBudget, config.probeRays, config.giDiagnostic,
+                               config.probeRelocate, config.probeClassify, config.probeDirectional,
+                               config.probeScroll, config.probeRefine}, data.cascade, lightingChanged, still);
             if (splitRC)
-                splitRC->Prepare(camera, config, data, lightingChanged, still);
+                splitRC->Prepare(data.cascade, config.splitRays, config.bounces, config.giDiagnostic, config.splitContact);
             // A still may be used to settle streamed geometry before live
             // capture. Its higher path count must never seed the live cache.
             if (!still)
@@ -611,10 +622,26 @@ namespace
             }
             if (patches || reference || cascades)
                 Check(cmd.Barrier(s.irradiance, s.first ? Access::Undefined : Access::FragmentRead, Access::ComputeWrite));
+            const Indirect::CascadeInputs receivers{s.width, s.height, target.depth, s.normal, s.irradiance,
+                                                  rays->hits, rays->canopy, rays->trace};
             if (ddgi)
-                ddgi->Record(cmd, uniforms, target, s, *rays, camera, config, data, lightingChanged, still, slot, finishPass);
+            {
+                auto& work = slot.ddgiSchedule;
+                if (!ddgi->selected.empty())
+                    work.Update(slot.arena, cmd, std::as_bytes(std::span(ddgi->selected)), sizeof(unsigned));
+                Indirect::ContactInputs detail{};
+                if ((features >> 7) >= 2 && !config.giDiagnostic)
+                {
+                    const bool first = !s.contact.device;
+                    if (first)
+                        s.contact = s.arena.Keep(gpu.CreateTexture({(s.width+1)/2, (s.height+1)/2, Format::RGBA32Float,
+                                                                   "Local GI and coverage", true}));
+                    detail = {target.hdr, s.diffuse, s.contact, first};
+                }
+                ddgi->Record(cmd, uniforms, receivers, work.gpu, detail, finishPass);
+            }
             else if (splitRC)
-                splitRC->Record(cmd, uniforms, target.depth, s, *rays, camera, config, data, lightingChanged, still, finishPass);
+                splitRC->Record(cmd, uniforms, receivers, config.quarterResolution, finishPass);
             else if (reference)
             {
                 Check(cmd.Bind(estimate, std::array{args, depth, normal, Binding{rays->hits}, Binding{rays->trace},

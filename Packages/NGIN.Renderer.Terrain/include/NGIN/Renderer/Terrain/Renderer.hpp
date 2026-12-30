@@ -11,12 +11,19 @@
 #include <span>
 #include <NGIN/Renderer/Display.hpp>
 #include <NGIN/Renderer/Lighting.hpp>
+#include <NGIN/Renderer/IndirectProviders.hpp>
 #include <NGIN/Renderer/ViewPipeline.hpp>
 #include <string_view>
 #include <vector>
 
 namespace NGIN::Renderer::Terrain
 {
+    constexpr auto Providers(bool architecture, bool streamed) -> IndirectProviders
+    {
+        return SelectIndirectProviders({.receivers = true, .architecture = architecture,
+                                        .boundedVolume = !streamed, .probes = true});
+    }
+
     struct Geometry;
     struct Model;
     struct StreamStats;
@@ -60,7 +67,8 @@ namespace NGIN::Renderer::Terrain
         SpatialFilter spatial{SpatialFilter::Edge};
         bool traceContact{};
         enum class Contact { Off, GTAO, Filtered, Visibility, SSILVB } contact{};
-        enum class SurfaceFilter { Original, Spatial, Stable } surfaceFilter{};
+        using SurfaceFilter = Scene::SurfaceFilter;
+        SurfaceFilter surfaceFilter{};
         NGIN::Renderer::DisplaySettings display{};
         NGIN::Renderer::LocalMode localMode{NGIN::Renderer::LocalMode::Traced};
         unsigned localShadowSize{1024}, localShadowBudget{NGIN::Scene::MaxLights};

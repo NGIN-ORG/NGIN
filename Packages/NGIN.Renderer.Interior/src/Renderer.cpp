@@ -298,8 +298,7 @@ namespace NGIN::Renderer::Interior
         {
             if (reflectionSize != 128 && reflectionSize != 256)
                 throw std::invalid_argument("Invalid reflection resolution");
-            if (settings.indirect == IndirectMode::Hybrid || settings.indirect == IndirectMode::DDGI ||
-                settings.indirect == IndirectMode::SplitRC)
+            if (!Providers.Supports(settings.indirect))
                 throw std::invalid_argument("This indirect mode requires a different rendering provider");
             if (settings.switchable && settings.indirect == IndirectMode::Off)
                 throw std::invalid_argument("Live GI selection requires an initial diffuse provider");
@@ -513,7 +512,9 @@ namespace NGIN::Renderer::Interior
                 !(f.surfaceLimit >= 1 && f.surfaceLimit <= 1024))
                 throw std::invalid_argument("Surface slices must be a power of two up to 32 and limit in [1, 1024]");
             c.refinement = {f.surfaceLimit, float(f.surfaceSlices), 0, 0};
-            stats.rebuilt = traceEnabled && (changed || !ready || lastMode != active.mode || !last.SameCache(c));
+            stats.rebuilt = traceEnabled && (changed || !ready || lastMode != active.mode || !last.SameCache(c) ||
+                                             (patches && (active.batches > f.surfaceBatches ||
+                                                          (active.batches == f.surfaceBatches && active.slice))));
             if (stats.rebuilt) active.batches = active.slice = 0;
             stats.refined = patches && rays && !stats.rebuilt && active.batches < f.surfaceBatches;
             const bool update = stats.rebuilt || stats.refined;

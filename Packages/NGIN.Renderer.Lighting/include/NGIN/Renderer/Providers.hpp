@@ -1,4 +1,5 @@
 #pragma once
+#include <NGIN/Renderer/IndirectProviders.hpp>
 
 #include <NGIN/Graphics/Graphics.hpp>
 #include <NGIN/Renderer/ViewPipeline.hpp>
@@ -69,11 +70,16 @@ namespace NGIN::Renderer
         unsigned indirect{}, local{};
         bool compute{}, hardware{}, reflections{};
         std::unique_ptr<SceneView> (*create)(const ViewSource&, const ViewPipeline&){};
+        Scene::SurfaceQuality surface{};
 
         [[nodiscard]] auto Resolve(ViewPipeline request, bool rayQueries) const -> ViewPipeline
         {
             if (unsigned(request.indirect) > unsigned(IndirectMode::SplitRC) || !(indirect & Bit(request.indirect)))
                 throw std::invalid_argument(id + " does not support this indirect mode");
+            if (request.indirect == IndirectMode::SurfaceCache)
+                request.surface = IndirectProviders{indirect, surface}.Resolve(request.surface);
+            else if (request.surface != Scene::SurfaceQuality{})
+                throw std::invalid_argument("Surface settings require surface GI");
             if (unsigned(request.local) > unsigned(LocalMode::Clustered) || !(local & Bit(request.local)))
                 throw std::invalid_argument(id + " does not support this local lighting mode");
             if (request.traceReflections && !reflections)
@@ -98,7 +104,8 @@ namespace NGIN::Renderer
     public:
         void Add(Provider provider)
         {
-            if (!provider.create || provider.id.empty() || !provider.indirect || !provider.local)
+            if (!provider.create || provider.id.empty() || !provider.indirect || !provider.local || !provider.surface.Valid() ||
+                (provider.surface.model != Scene::SurfaceModel::Default && !(provider.indirect & Bit(IndirectMode::SurfaceCache))))
                 throw std::invalid_argument("Incomplete renderer provider");
             for (const auto& entry : m_providers)
                 if (entry.id == provider.id) throw std::invalid_argument("Duplicate renderer " + provider.id);

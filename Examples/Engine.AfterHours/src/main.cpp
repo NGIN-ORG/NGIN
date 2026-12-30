@@ -74,7 +74,7 @@ namespace AfterHours
         auto Parse(int argc, char** argv, const Path& directory, S::Document& scene) -> Options
         {
             Options o;
-            bool explicitAA{}, explicitGI{}, explicitSlices{}, explicitSize{}, explicitBudget{}, explicitPolicy{};
+            bool explicitAA{}, explicitGI{}, explicitSlices{}, explicitBatches{}, explicitSize{}, explicitBudget{}, explicitPolicy{};
 
             std::vector<std::pair<std::string_view, std::string_view>> overrides;
             for (int i = 1; i < argc; ++i)
@@ -169,7 +169,10 @@ namespace AfterHours
                 else if (flag == "--surface-limit")
                     o.frame.surfaceLimit = Number(next(), 1.f, 1024.f);
                 else if (flag == "--surface-batches")
+                {
+                    explicitBatches = true;
                     o.frame.surfaceBatches = Number(next(), 1u, 256u);
+                }
                 else if (flag == "--bounces")
                     o.frame.bounces = Number(next(), 1u, 2u);
                 else if (flag == "--profile")
@@ -261,15 +264,17 @@ namespace AfterHours
             scene = Load(o.scene);
             if (const auto profile = scene.Rendering())
             {
+                const auto surface = NGIN::Renderer::Interior::Providers.Resolve(profile->surface);
+                if (!explicitBatches) o.frame.surfaceBatches = surface.batches;
+                if (!explicitSlices && (o.device.presentation || profile->surface.model == NGIN::Scene::SurfaceModel::Atlas))
+                    o.frame.surfaceSlices = surface.slices;
                 if (!explicitGI) o.pipeline.indirect = ParseIndirect(profile->indirect);
                 if (!explicitAA) o.frame.aa = ParseAntialias(profile->aa);
                 if (!explicitSize) o.pipeline.shadowResolution = profile->shadowSize;
                 if (!explicitBudget) o.pipeline.shadowBudget = profile->shadowBudget;
                 if (!explicitPolicy) o.pipeline.shadowPolicy = profile->fixedResolution ? ShadowPolicy::Resolution : ShadowPolicy::Coverage;
             }
-            if (o.pipeline.indirect == NGIN::Renderer::IndirectMode::Hybrid ||
-                o.pipeline.indirect == NGIN::Renderer::IndirectMode::DDGI ||
-                o.pipeline.indirect == NGIN::Renderer::IndirectMode::SplitRC)
+            if (!NGIN::Renderer::Interior::Providers.Supports(o.pipeline.indirect))
                 throw std::invalid_argument("After Hours supports --indirect off, surface or probes");
             if (!o.frame.rays) o.pipeline.indirect = IndirectMode::Off;
             if (o.pipeline.indirect == IndirectMode::Off) o.frame.rays = 0;

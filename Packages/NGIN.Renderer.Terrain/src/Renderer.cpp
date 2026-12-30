@@ -7,6 +7,8 @@
 
 #include <NGIN/Assets/Mip.hpp>
 #include <NGIN/Renderer/Reflection.hpp>
+#include <NGIN/Renderer/Indirect/DDGI.hpp>
+#include <NGIN/Renderer/Indirect/SplitRC.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 
 namespace NGIN::ShaderCompiler
@@ -916,7 +918,9 @@ namespace NGIN::Renderer::Terrain
                                detail ? 8.f : 0.f};
             if (split)
                 camera.shadow[3] = 8;
-            const auto filter = frame.weather.surfaceFilter;
+            const auto filter = lighting.indirect == IndirectMode::SurfaceCache &&
+                                (lighting.view == LightingView::Surface || lighting.view == LightingView::Indirect)
+                ? frame.weather.surfaceFilter : Weather::SurfaceFilter::Original;
             const auto contact = frame.weather.contact;
             const bool contactDetail = lighting.indirect == IndirectMode::DDGI && !lighting.giDiagnostic &&
                                        (lighting.view == LightingView::Surface || lighting.view == LightingView::Indirect);
@@ -963,7 +967,8 @@ namespace NGIN::Renderer::Terrain
             if (transport.view != LightingView::Ambient && !frame.debug)
             {
                 if (!cache)
-                    cache = std::make_unique<SurfaceCache>(device, transport, !tiles || tiles->settings.dynamicArchitecture);
+                    cache = std::make_unique<SurfaceCache>(device, transport, !tiles || tiles->settings.dynamicArchitecture,
+                                                           bool(tiles));
                 cache->Prepare(architecture, tiles ? &tiles->settings : nullptr, frame, width, height,
                                tiles ? tiles->stream->Landscape() : nullptr);
             }

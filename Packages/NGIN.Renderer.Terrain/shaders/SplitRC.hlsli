@@ -1,6 +1,6 @@
 // One-bounce 3D split radiance experiment. Level zero sits on visible
 // surfaces. Each step covers four times the cell width and quarter-sized
-// solid angles. These constants also define the storage budget in SplitRC.inl.
+// solid angles. These constants also define the storage budget in Indirect/SplitRC.hpp.
 static const uint RcInvalid=0xffffffffu;
 static const uint RcWays=8;
 static const uint RcCells=65536+16384+4096;

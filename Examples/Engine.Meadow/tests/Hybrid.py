@@ -17,9 +17,10 @@ views = {
     "gallery": ("--shot gallery", (365, 155, 592, 358)),
 }
 modes = {
-    "surface": "--indirect surface",
+    "surface": "--indirect surface --surface-filter original",
     "spatial": "--indirect surface --surface-filter spatial",
     "stable": "--indirect surface --surface-filter stable",
+    "settle": "--indirect surface --surface-filter stable --surface-accumulation settle",
     "probes": "--indirect probes",
     "hybrid": "--indirect hybrid",
     "quarter": "--indirect hybrid --gi-resolution quarter",
@@ -60,7 +61,7 @@ def capture(args, scratch, name, mode, slide):
     flags = f"--demo sponza {pose} {modes[mode]}"
     if args.one_bounce:
         flags += " --bounces 1"
-    frames = 65 if slide else 1 if mode == "reference" else 4 if mode == "direct" else 48
+    frames = 65 if slide else 1 if mode == "reference" else 4 if mode == "direct" else args.hold
     if slide:
         flags += " --slide .35 --sequence-path reverse"
     if frames > 1:
@@ -100,7 +101,7 @@ def measure(args, scratch, name):
             direct = held[-1]
             continue
         slide, result["motion"] = capture(args, scratch, name, mode, True)
-        delta = abs(np.diff(held[16:], axis=0))
+        delta = abs(np.diff(held[args.warmup:], axis=0))
         pairs = abs(slide[12:30] - slide[35:53][::-1])
         diff = abs(held[-1]-ref)
         result.update(
@@ -128,12 +129,16 @@ def measure(args, scratch, name):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--hold", type=int, default=48, help="Stationary frames per technique")
+    parser.add_argument("--warmup", type=int, default=16, help="Ignore these initial frames in the flicker score")
     parser.add_argument("--game", type=Path, default=game)
     parser.add_argument("--api", choices=("d3d12", "vulkan"), default="d3d12")
     parser.add_argument("--views", nargs="+", choices=views, default=list(views))
     parser.add_argument("--modes", nargs="+", choices=list(modes)[:-2], default=["surface", "hybrid", "dense"])
     parser.add_argument("--one-bounce", action="store_true", help="Match the Split RC bounce limit in the reference")
     args = parser.parse_args()
+    if args.warmup < 0 or args.hold < args.warmup + 2:
+        parser.error("Leave at least two stationary frames after warmup")
     if any("--indirect splitrc" in modes[mode] for mode in args.modes) and not args.one_bounce:
         parser.error("Use --one-bounce for comparisons including Split RC")
     args.out.mkdir(exist_ok=True, parents=True)

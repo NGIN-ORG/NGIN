@@ -7,6 +7,18 @@ float3 ReprojectLight(float3 value,float3 n,float z,float3 ray,float2 pixel,floa
                       float4 displacement,float4 oldF,float4 oldR,float3 oldU,float confidence)
 {
     if(!(uint(displacement.w)&1u)) return value;
+    // Exact-pixel integration of diffuse irradiance only. Keep the world
+    // estimator live. Reject disocclusions and uncovered history texels.
+    uint samples=uint(displacement.w)>>4;
+    if(samples>1)
+    {
+        int2 q=int2(pixel);
+        float4 old=roomHistory.Load(int3(q,0));
+        float4 geometry=roomGeometry.Load(int3(q,0));
+        if(old.w>0 && abs(old.w-z)<.001+.001*z && IsStone(geometry.w) &&
+           dot(n,GeometryNormal(geometry))>.99)
+            return lerp(old.rgb,value,rcp(float(samples)));
+    }
     float3 pos=ray*z+displacement.xyz;
     float depth=dot(pos,oldF.xyz);
     if(depth<.045) return value;

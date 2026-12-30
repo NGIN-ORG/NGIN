@@ -11,9 +11,10 @@ import numpy as np
 from Hybrid import game
 
 profiles = {
-    "surface": "--indirect surface",
+    "surface": "--indirect surface --surface-filter original",
     "spatial": "--indirect surface --surface-filter spatial",
     "stable": "--indirect surface --surface-filter stable",
+    "settle": "--indirect surface --surface-filter stable --surface-accumulation settle",
     "hybrid": "--indirect hybrid",
     "split": "--indirect splitrc --split-rays 8",
     "short": "--indirect splitrc --split-rays 8 --split-contact on",

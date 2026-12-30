@@ -1,6 +1,7 @@
 #pragma once
 
 #include <NGIN/Scene/Light.hpp>
+#include <NGIN/Scene/SurfaceQuality.hpp>
 #include <stdexcept>
 #include <string_view>
 
@@ -84,6 +85,7 @@ namespace NGIN::Renderer
         unsigned shadowResolution{1024}, shadowBudget{Scene::MaxLights};
         bool softShadows{true}, traceReflections{};
         ShadowPolicy shadowPolicy{ShadowPolicy::Coverage};
+        Scene::SurfaceQuality surface{};
 
         [[nodiscard]] constexpr auto NeedsRays() const -> bool
         {

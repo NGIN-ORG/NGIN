@@ -35,6 +35,14 @@ namespace NGIN::Renderer::Terrain
         bool operator==(const LocalLight&) const = default;
     };
 
+    // Keep an independent budget for each method while switching in a live
+    // view. A patch override must not change the surface leg of Hybrid.
+    struct SurfaceBudget
+    {
+        unsigned rays{4}, history{96};
+        bool settle{};
+    };
+
     struct Lighting
     {
         LightingView view{LightingView::Ambient};
@@ -55,7 +63,15 @@ namespace NGIN::Renderer::Terrain
         bool bounceCache{true}, stochasticGather{true};
         bool adaptive{true}, adaptiveFilter{true}, adaptiveDetail{true}, guiding{true}, interleave{true};
         bool quarterResolution{}, repair{};
+        bool settle{};
         std::array<LocalLight, 4> lights{};
+        void SelectBudget(SurfaceBudget patches, SurfaceBudget other = {})
+        {
+            const auto budget = indirect == IndirectMode::SurfaceCache ? patches : other;
+            rays = budget.rays;
+            history = budget.history;
+            settle = budget.settle;
+        }
         auto StillPaths(bool hardware) const -> unsigned { return stillRays ? stillRays : hardware ? 32u : 8u; }
         auto AdaptivePaths(bool hardware) const -> bool
         {
