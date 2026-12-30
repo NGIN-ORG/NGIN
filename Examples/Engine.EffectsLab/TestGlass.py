@@ -27,7 +27,7 @@ def coefficients(path, target):
     return tuple(tuple(map(float, c.split(","))) for c in match.groups())
 
 
-scene = LAB / "shaders/Scene.ps.hlsl"
+scene = LAB.parents[1] / "Packages/NGIN.Renderer.EffectStage/shaders/Scene.ps.hlsl"
 particles = LAB.parents[1] / "Packages/NGIN.Renderer.Effects/shaders/Particle.ps.hlsl"
 transmission, reflection = coefficients(scene, "color")
 tint, offset = coefficients(particles, "light")

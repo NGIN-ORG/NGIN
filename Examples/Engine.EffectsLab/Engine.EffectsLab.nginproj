@@ -3,7 +3,7 @@
   <Uses>
     <Package Name="NGIN.Effects" Version="0.1" />
     <Package Name="NGIN.Renderer.Effects" Version="0.1" />
-    <Package Name="NGIN.ExampleShaders" Version="0.1"><Library Name="EffectsLab" /></Package>
+    <Package Name="NGIN.Renderer.EffectStage" Version="0.1" />
     <Package Name="NGIN.Renderer.Overlay" Version="0.1" />
     <Package Name="NGIN.Graphics" Version="0.1" />
     <Package Name="NGIN.Graphics.Backend.Vulkan" Version="0.1" />

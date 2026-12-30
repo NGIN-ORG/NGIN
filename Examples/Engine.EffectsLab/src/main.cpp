@@ -1,4 +1,4 @@
-#include "Canvas.hpp"
+#include <NGIN/Renderer/EffectStage/Canvas.hpp>
 #include "Shower.hpp"
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32

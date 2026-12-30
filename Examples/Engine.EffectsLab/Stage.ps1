@@ -1,6 +1,6 @@
 # Run in a Windows x64 developer PowerShell session with clang-cl available.
 [CmdletBinding()]
-param([string] $Cli = 'build/dev/Tools/NGIN.CLI/ngin.exe')
+param([string] $Cli = 'build/dev/Tools/NGIN.CLI/ngin.exe', [switch] $CookOnly)
 $ErrorActionPreference = 'Stop'
 Push-Location (Resolve-Path "$PSScriptRoot/../..")
 try {
@@ -18,6 +18,7 @@ try {
     }
     & "$root/cook/stage/bin/EffectCook.exe" --cook "Examples/Engine.EffectsLab/content/shower.effect.json" "$root/programs/shower.fx"
     if ($LASTEXITCODE) { throw 'Shower cook failed' }
+    if ($CookOnly) { return }
     & $Cli stage --project Examples/Engine.EffectsLab/Engine.EffectsLab.nginproj --configuration Release --output "$root/lab"
     if ($LASTEXITCODE) { throw 'Effects player stage failed' }
 } finally {

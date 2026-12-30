@@ -3,7 +3,12 @@
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 #include <memory>
 
-namespace Lab
+namespace NGIN::ShaderCompiler
+{
+    auto EffectStageShaders() noexcept -> std::span<const Shader>;
+}
+
+namespace NGIN::Renderer::EffectStage
 {
     template <class T> auto Check(G::Result<T> r) -> T
     {
@@ -49,7 +54,8 @@ namespace Lab
         G::Device &m_gpu;
         Resources m_resources;
         std::unique_ptr<Particles::Layer> m_layer, m_detail;
-        unsigned m_width, m_height;
+        unsigned m_width, m_height, m_fullWidth;
+        bool m_split;
         Target m_targets[2]{};
         G::Buffer m_info{}, m_indices{};
         G::Pipeline m_scene{}, m_finish{}, m_composite{}, m_volume{};
@@ -111,10 +117,19 @@ namespace Lab
             Check(cmd.Barrier(m_atlas, A::CopyDest, A::FragmentRead));
         }
         void View(const Fx::Program &program, const Fx::Frame &frame, const Shot &shot, unsigned index,
-                  Particles::Stream extra, std::span<const Particles::Sample> additive)
+                  Particles::Stream extra, std::span<const Particles::Sample> additive, G::Rect viewport,
+                  const Particles::View *view)
         {
             auto &target = m_targets[index];
             auto camera = MakeCamera(shot, m_width, m_height, frame.tick, index != 0);
+            camera.viewport = {float(viewport.x), float(viewport.y), float(viewport.width), float(viewport.height)};
+            if (view && !index)
+            {
+                camera.view.eyeTime = XYZW(XYZ(view->eyeTime), camera.view.eyeTime[3]);
+                camera.view.forwardTan = view->forwardTan;
+                camera.view.rightAspect = XYZW(XYZ(view->rightAspect), camera.view.rightAspect[3]);
+                camera.view.upOrtho = view->upOrtho;
+            }
             auto cmd = Begin("Backdrop");
             if (shot.split)
             {
@@ -200,8 +215,12 @@ namespace Lab
 
       public:
         Canvas(G::Device &gpu, unsigned w, unsigned h, Format format, bool split)
-            : m_gpu(gpu), m_resources(gpu), m_width(split ? w / 2 : w), m_height(h)
+            : m_gpu(gpu), m_resources(gpu), m_width(split ? w / 2 : w), m_height(h), m_fullWidth(w), m_split(split)
         {
+            if (!m_width || !m_height)
+            {
+                throw std::invalid_argument("Empty effects view");
+            }
             for (unsigned i = 0; i < 1u + split; ++i)
             {
                 m_targets[i].hdr =
@@ -217,11 +236,12 @@ namespace Lab
             constexpr std::array display{background[0], L{1, T::SampledTexture}, L{2, T::Sampler},
                                          L{3, T::SampledTexture}};
             constexpr std::array extra{G::ColorTarget{Format::R32Float}};
+            const auto shaders = ShaderCompiler::EffectStageShaders();
             auto code = [&](auto name)
-            { return NGIN::ShaderCompiler::FindShader(name, NGIN::ShaderCompiler::FormatFor(gpu.Info().api)); };
+            { return ShaderCompiler::FindShader(name, ShaderCompiler::FormatFor(gpu.Info().api), shaders); };
             auto pipeline = [&](G::PipelineDesc desc)
             {
-                Check(NGIN::ShaderCompiler::ValidatePipeline(desc, gpu.Info().api));
+                Check(ShaderCompiler::ValidatePipeline(desc, gpu.Info().api, shaders));
                 return m_resources.Keep(gpu.CreatePipeline(desc));
             };
             m_scene = pipeline({.vertex = code("Screen.vs"),
@@ -254,17 +274,30 @@ namespace Lab
         auto Draws() const -> unsigned { return m_draws; }
         void Render(const Fx::Program &program, const Fx::Frame &frame, const Shot &shot, G::Texture image, A initial,
                     bool present, G::Buffer capture = {}, unsigned pitch = 0, Particles::Stream extra = {},
-                    std::span<const Particles::Sample> additive = {})
+                    std::span<const Particles::Sample> additive = {}, G::Rect viewport = {},
+                    const Particles::View *view = nullptr)
         {
+            if (!viewport.width && !viewport.height)
+            {
+                viewport = {0, 0, m_fullWidth, m_height};
+            }
+            if (viewport.width != m_fullWidth || viewport.height != m_height || shot.split != m_split)
+            {
+                throw std::invalid_argument("Recreate the effects canvas after resizing or changing split view");
+            }
             m_draws = 0;
-            View(program, frame, shot, 0, extra, additive);
+            View(program, frame, shot, 0, extra, additive, viewport, view);
             if (shot.split)
             {
-                View(program, frame, shot, 1, extra, additive);
+                View(program, frame, shot, 1, extra, additive, viewport, view);
             }
             auto cmd = Begin("Display");
-            Check(cmd.Barrier(image, initial, A::ColorAttachment));
-            Check(cmd.BeginRendering(image));
+            if (initial != A::ColorAttachment)
+            {
+                Check(cmd.Barrier(image, initial, A::ColorAttachment));
+            }
+            Check(cmd.BeginRendering(image, {.preserve = initial == A::ColorAttachment}));
+            Check(cmd.Scissor(viewport));
             Check(cmd.Bind(m_finish, std::array{G::Binding{m_info}, G::Binding{m_targets[0].hdr},
                                                 G::Binding{{}, G::Filter::Linear},
                                                 G::Binding{m_targets[shot.split ? 1 : 0].hdr}}));
@@ -284,4 +317,4 @@ namespace Lab
             Submit(cmd);
         }
     };
-} // namespace Lab
+} // namespace NGIN::Renderer::EffectStage

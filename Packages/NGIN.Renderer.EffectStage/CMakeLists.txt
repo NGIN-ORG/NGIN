@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.25)
+project(NGIN.Renderer.EffectStage VERSION 0.1.0 LANGUAGES CXX)
+
+if(TARGET NGIN::Renderer::EffectStage)
+    return()
+endif()
+if(NOT TARGET NGIN::Effects)
+    add_subdirectory("../NGIN.Effects" "${CMAKE_CURRENT_BINARY_DIR}/_effects" EXCLUDE_FROM_ALL)
+endif()
+if(NOT TARGET NGIN::Renderer::Effects)
+    add_subdirectory("../NGIN.Renderer.Effects" "${CMAKE_CURRENT_BINARY_DIR}/_particles" EXCLUDE_FROM_ALL)
+endif()
+add_library(NGIN.Renderer.EffectStage STATIC)
+add_library(NGIN::Renderer::EffectStage ALIAS NGIN.Renderer.EffectStage)
+target_include_directories(NGIN.Renderer.EffectStage PUBLIC include)
+target_compile_features(NGIN.Renderer.EffectStage PUBLIC cxx_std_23)
+target_link_libraries(NGIN.Renderer.EffectStage PUBLIC NGIN::Renderer::Effects NGIN::Effects NGIN::ShaderCompiler::Bundle)
+ngin_compile_shaders(NGIN.Renderer.EffectStage BUNDLE EffectStageShaders
+    shaders/Screen.vs.hlsl shaders/Scene.ps.hlsl shaders/Finish.ps.hlsl
+    shaders/Upsample.ps.hlsl shaders/Volume.ps.hlsl)

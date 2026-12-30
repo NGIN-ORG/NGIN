@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns:cmake="urn:ngin:adapter:cmake" Name="NGIN.Renderer.EffectStage" Version="0.1.0">
+  <Metadata>
+    <Description>HDR effect stage with procedural backdrops, particle and volume views.</Description>
+    <License>Apache-2.0</License>
+  </Metadata>
+  <Uses>
+    <Package Name="NGIN.Effects" Version="0.1" Public="true" />
+    <Package Name="NGIN.Renderer.Effects" Version="0.1" Public="true" />
+    <Package Name="NGIN.ShaderCompiler" Version="0.1" Public="true"><Library Name="Bundle" /></Package>
+  </Uses>
+  <Library Name="EffectStage" Default="true" />
+  <Adapters>
+    <cmake:AddSubdirectory Source=".">
+      <cmake:Target Export="EffectStage" Name="NGIN::Renderer::EffectStage" />
+    </cmake:AddSubdirectory>
+  </Adapters>
+</Package>

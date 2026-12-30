@@ -1,6 +1,6 @@
 #pragma once
 #include "Scene.hpp"
-namespace Lab
+namespace NGIN::Renderer::EffectStage
 {
     // One fixed industrial burst in an eight-metre cube. A slice occupies a
     // 32x32 tile. Keep the CPU and shader addressing in agreement.
@@ -103,4 +103,4 @@ namespace Lab
             return result;
         }
     };
-} // namespace Lab
+} // namespace NGIN::Renderer::EffectStage

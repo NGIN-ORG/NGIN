@@ -4,20 +4,16 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
 #include <stdexcept>
 #include <vector>
 
-namespace Lab
+namespace NGIN::Renderer::EffectStage
 {
     namespace G = NGIN::Graphics;
     namespace Fx = NGIN::Effects;
     namespace Particles = NGIN::Renderer::Particles;
     using Vec = Fx::Vec3;
     using V4 = Particles::Vector;
-    using Path = std::filesystem::path;
-    constexpr std::array Names{"weld", "spillway", "seeds", "dust", "burst"};
     inline auto Dot(Vec a, Vec b) -> float
     {
         return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -50,6 +46,7 @@ namespace Lab
     {
         Particles::View view;
         V4 options;
+        V4 viewport;
     };
 
     inline auto MakeCamera(const Shot &s, unsigned w, unsigned h, unsigned tick, bool second = false) -> Camera
@@ -77,16 +74,6 @@ namespace Lab
         float light = s.off ? 0.f : s.scene == 4 ? std::exp(-float(tick) * .04f) * 4.f : 1.f;
         c.options = {float(s.scene), light, float(s.pole), s.exposure};
         return c;
-    }
-
-    inline auto Load(const Path &path) -> Fx::Program
-    {
-        std::ifstream in(path, std::ios::binary);
-        if (!in || std::filesystem::file_size(path) > Fx::MaxBytes * 4)
-        {
-            throw std::runtime_error("Missing or oversized effect: " + path.string());
-        }
-        return Fx::LoadProgram(std::string(std::istreambuf_iterator<char>(in), {}));
     }
 
     // One stream can have several outputs. Keep the stable emitter and birth order on depth ties.
@@ -176,4 +163,4 @@ namespace Lab
                          { return depth(XYZ(a.positionSize)) > depth(XYZ(b.positionSize)); });
         return data;
     }
-} // namespace Lab
+} // namespace NGIN::Renderer::EffectStage
