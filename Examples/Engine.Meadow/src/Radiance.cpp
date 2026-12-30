@@ -24,6 +24,21 @@ namespace Meadow
         auto Reflectance(const Model& m, const Vertex& a, const Vertex& b, const Vertex& c) -> Point
         {
             Point tint{(a.r + b.r + c.r) / 3, (a.g + b.g + c.g) / 3, (a.b + b.b + c.b) / 3};
+            // Directed ground carries material weights, not reflected RGB.
+            if (m.id == 115 && a.u >= 1.5f)
+            {
+                const float stone = tint[0], bank = tint[1], dry = tint[2];
+                const float path = std::clamp((a.u + b.u + c.u) / 3 - 2, 0.f, 1.f);
+                const float litter = (a.v + b.v + c.v) / 3;
+                tint = {.034f + .047f * dry, .076f + .037f * dry, .012f + .005f * dry};
+                auto blend = [&](Point color, float weight) {
+                    for (int i = 0; i < 3; ++i) tint[i] = std::lerp(tint[i], color[i], weight);
+                };
+                blend({.078f, .05f, .023f}, litter);
+                blend({.112f, .07f, .031f}, path);
+                blend({.11f, .087f, .06f}, bank);
+                blend({.135f, .129f, .12f}, stone);
+            }
             if (m.albedo.empty())
                 return tint;
             if (m.albedo.size() != 512 * 512 * 4)

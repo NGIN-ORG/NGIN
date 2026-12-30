@@ -120,6 +120,25 @@ namespace NGIN::Scene
             return sample;
         }
 
+        // The plan, height query and cooker must smooth against the same
+        // unmodified terrain, regardless of the resolution of their grids.
+        template<class Height>
+        [[nodiscard]] auto SampleWorld(F32 x, F32 z, Height&& base, F32* elevation = nullptr) const -> Surface
+        {
+            const F32 h = base(x, z);
+            F32 average = h;
+            for (const auto& layer : world.sculpts)
+                if ((layer.mode == SculptMode::Smooth || layer.mode == SculptMode::Erode) &&
+                    std::abs(x - layer.x) <= layer.radius && std::abs(z - layer.z) <= layer.radius)
+                {
+                    average = .25f * (base(x - 2, z) + base(x + 2, z) + base(x, z - 2) + base(x, z + 2));
+                    break;
+                }
+            const auto result = Sample(x, z, h, average);
+            if (elevation) *elevation = h + result.raise;
+            return result;
+        }
+
         [[nodiscard]] auto CameraAt(F64 tick) const -> CameraKey
         {
             if (!camera.Size()) return {};

@@ -1,4 +1,6 @@
 #include "Canopy.hpp"
+#include "WorldPage.hpp"
+#include <NGIN/Scene/Placement.hpp>
 #include "Basin.hpp"
 #include "Chapel.hpp"
 #include "Radiance.hpp"
@@ -61,10 +63,19 @@ namespace Meadow
             unsigned key, count;
             Biome biome{Biome::Natural};
             float scale{1};
+            bool directed{};
+            float slopeX{}, slopeZ{};
         };
+
+        auto FromRecord(const WorldTree& t) -> Site
+        {
+            return {t.x, t.y, t.z, t.key, unsigned(t.scale > 0), t.biome, t.scale, true, t.slopeX, t.slopeZ};
+        }
 
         auto Sample(int i, int j, bool stress, bool chapel, const Landscape* edits) -> Site
         {
+            if (edits && edits->world.id)
+                return FromRecord(SampleTree(i, j, *edits));
             const auto key = Mix(unsigned(i) * 0x5bc80b93u ^ unsigned(j) * 0x79a653d1u ^ 0x75fb677eu);
             Dice random{key};
             const float x = 4 * i + random.Roll(.32f, 3.68f), z = 4 * j + random.Roll(.32f, 3.68f);
@@ -84,6 +95,8 @@ namespace Meadow
         // Use the entire persistent ID so moving a tree preserves its shape.
         auto Plant(const NGIN::Scene::TreePlacement& t, const Landscape& edits) -> Site
         {
+            if (edits.world.id)
+                return FromRecord(PlantedTree(t, edits));
             const auto key = Mix(unsigned(t.id) ^ Mix(unsigned(t.id >> 32) + 0x7ad23f59u));
             const auto biome = t.species == NGIN::Scene::Tree::Spruce ? Biome::Spruce
                                : t.species == NGIN::Scene::Tree::Birch ? Biome::Birch
@@ -91,17 +104,33 @@ namespace Meadow
             return {t.x, BasinHeight(t.x, t.z, edits), t.z, key, 1, biome, t.scale};
         }
 
+        template<class Visit> void OrderedPlants(const Tile& tile, std::span<const WorldTree> trees, Visit visit)
+        {
+            std::vector<const WorldTree*> plants;
+            for (const auto& t : trees)
+                if (t.planted && t.x >= tile.x && t.x < tile.x + tile.size &&
+                    t.z >= tile.z && t.z < tile.z + tile.size)
+                    plants.push_back(&t);
+            std::ranges::sort(plants, {}, &WorldTree::planted);
+            for (const auto* t : plants) visit(FromRecord(*t));
+        }
+
         // The same half-open owner is used by every raster LOD and the ray scene.
         template <class Visit> void Planted(const Tile& tile, const Landscape* edits, Visit visit)
         {
             if (!edits)
                 return;
+            std::vector<WorldTree> records;
             for (const auto& t : edits->trees)
             {
                 if (t.x < tile.x || t.x >= tile.x + tile.size || t.z < tile.z || t.z >= tile.z + tile.size)
                     continue;
-                visit(Plant(t, *edits));
+                if (edits->world.id)
+                    records.push_back(PlantedTree(t, *edits));
+                else
+                    visit(Plant(t, *edits));
             }
+            if (!records.empty()) OrderedPlants(tile, records, visit);
         }
 
         auto Unit(V v) -> V
@@ -354,7 +383,7 @@ namespace Meadow
             }
         }
 
-        void Mature(Stand& meshes, const Tree& tree, bool close, const Landscape* edits)
+        void Mature(Stand& meshes, const Tree& tree, const Site& site, bool close, const Landscape* edits)
         {
             const auto& [root, tint, bark, lean, h, r, turn, age, species, key] = tree;
             const bool oak = species == Species::Oak, alder = species == Species::Alder;
@@ -391,7 +420,9 @@ namespace Meadow
             }
             if (close)
             {
-                auto ground = [edits](V p) {
+                auto ground = [&](V p) {
+                    if (site.directed)
+                        return site.y + (p.X() - site.x) * site.slopeX + (p.Z() - site.z) * site.slopeZ;
                     return BasinHeight(p.X(), p.Z()) + (edits ? edits->Sample(p.X(), p.Z()).raise : 0.f);
                 };
                 // Root flares bend down to the actual slope. Older trees
@@ -626,7 +657,7 @@ namespace Meadow
         {
             const auto tree = Sapling(site, false);
             if (tile.level < 2)
-                Mature(meshes, tree, tile.level == 0, edits);
+                Mature(meshes, tree, site, tile.level == 0, edits);
             else
             {
                 Envelope bounds;
@@ -663,6 +694,22 @@ namespace Meadow
         }
     } // namespace
 
+    auto SampleTree(int i, int j, const Landscape& edits) -> WorldTree
+    {
+        const auto d = NGIN::Scene::EvaluateSite(edits, i, j);
+        if (!d.accepted) return {};
+        return PlantedTree({0, d.site.x, d.site.z, d.species, d.scale, d.site.appearance}, edits);
+    }
+
+    auto PlantedTree(const NGIN::Scene::TreePlacement& t, const Landscape& edits) -> WorldTree
+    {
+        const auto plane = GroundAt(t.x, t.z, edits);
+        const auto key = t.appearance ? t.appearance : Mix(unsigned(t.id) ^ Mix(unsigned(t.id >> 32) + 0x7ad23f59u));
+        const auto biome = t.species == NGIN::Scene::Tree::Spruce ? Biome::Spruce
+                           : t.species == NGIN::Scene::Tree::Birch ? Biome::Birch : Biome::Autumn;
+        return {t.x, plane.height, t.z, key, biome, t.scale, t.id, plane.slopeX, plane.slopeZ};
+    }
+
     void BuildPlantedTree(const Tile& tile, Geometry& geometry, CrownMode mode, const NGIN::Scene::TreePlacement& tree,
                           const Landscape& edits)
     {
@@ -685,49 +732,59 @@ namespace Meadow
 
     // One static proxy per occupied planting cell. Preserve the gaps that let
     // indirect light through the fringe, even in the synthetic stress world.
+    static void AddProxy(Model* trunks, CanopyGrid& canopy, const Tree& tree)
+    {
+        const float h = tree.height;
+        const auto centre = tree.root + Up * (h * .66f) + tree.lean * .43f;
+        if (trunks)
+            Stem(*trunks, tree.root, centre, V{1, 0, 0}, V{.115f, .09f, .067f}, .022f * h, .007f * h, 4);
+
+        // Integrate an ellipsoid along Y. Taper the density at its
+        // perimeter so the last occupied column casts no hard outline.
+        const float r = tree.radius;
+        const float cx = centre.X() - canopy.x - .5f, cz = centre.Z() - canopy.z - .5f;
+        const int last = int(canopy.side) - 1;
+        const float density = tree.species == Species::Spruce ? .41f : tree.species == Species::Alder ? .22f : .31f;
+        for (int z = std::max(0, int(std::ceil(cz - r))); z <= std::min(last, int(cz + r)); ++z)
+            for (int x = std::max(0, int(std::ceil(cx - r))); x <= std::min(last, int(cx + r)); ++x)
+            {
+                const float chord = 1 - ((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (r * r);
+                if (chord <= 0)
+                    continue;
+                const float half = .34f * h * std::sqrt(chord);
+                auto& column = canopy.columns[z * canopy.side + x];
+                const float bottom = centre.Y() - half, top = centre.Y() + half;
+                column.bottom = column.opticalDepth > 0 ? std::min(column.bottom, bottom) : bottom;
+                column.top = column.opticalDepth > 0 ? std::max(column.top, top) : top;
+                column.opticalDepth += density * (2 * half) * chord;
+                column.extinction = column.opticalDepth / std::max(.01f, column.top - column.bottom);
+            }
+    }
+
+    void BuildWorldProxy(const Tile& tile, Model* trunks, CanopyGrid& canopy, std::span<const WorldTree> trees)
+    {
+        for (const auto& t : trees)
+            if (!t.planted) AddProxy(trunks, canopy, Sapling(FromRecord(t), false));
+        OrderedPlants(tile, trees, [&](const Site& site) { AddProxy(trunks, canopy, Sapling(site, false)); });
+    }
+
     void BuildCanopyProxy(const Tile& tile, Model* trunks, CanopyGrid& canopy, bool stress, bool chapel,
                           const Landscape* edits)
     {
-        auto add = [&](const Tree& tree) {
-            const float h = tree.height;
-            const auto centre = tree.root + Up * (h * .66f) + tree.lean * .43f;
-            if (trunks)
-                Stem(*trunks, tree.root, centre, V{1, 0, 0}, V{.115f, .09f, .067f}, .022f * h, .007f * h, 4);
-
-            // Integrate an ellipsoid along Y. Taper the density at its
-            // perimeter so the last occupied column casts no hard outline.
-            const float r = tree.radius;
-            const float cx = centre.X() - canopy.x - .5f, cz = centre.Z() - canopy.z - .5f;
-            const int last = int(canopy.side) - 1;
-            const float density = tree.species == Species::Spruce ? .41f : tree.species == Species::Alder ? .22f : .31f;
-            for (int z = std::max(0, int(std::ceil(cz - r))); z <= std::min(last, int(cz + r)); ++z)
-                for (int x = std::max(0, int(std::ceil(cx - r))); x <= std::min(last, int(cx + r)); ++x)
-                {
-                    const float chord = 1 - ((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (r * r);
-                    if (chord <= 0)
-                        continue;
-                    const float half = .34f * h * std::sqrt(chord);
-                    auto& column = canopy.columns[z * canopy.side + x];
-                    const float bottom = centre.Y() - half, top = centre.Y() + half;
-                    column.bottom = column.opticalDepth > 0 ? std::min(column.bottom, bottom) : bottom;
-                    column.top = column.opticalDepth > 0 ? std::max(column.top, top) : top;
-                    column.opticalDepth += density * (2 * half) * chord;
-                    column.extinction = column.opticalDepth / std::max(.01f, column.top - column.bottom);
-                }
-        };
         const int x0 = int(tile.x) / 4, z0 = int(tile.z) / 4, width = int(tile.size) / 4;
         for (int z = 0; z < width; ++z)
             for (int x = 0; x < width; ++x)
             {
                 const auto site = Sample(x0 + x, z0 + z, stress, chapel, edits);
                 if (site.count)
-                    add(Sapling(site, stress));
+                    AddProxy(trunks, canopy, Sapling(site, stress));
             }
-        Planted(tile, edits, [&](const Site& site) { add(Sapling(site, false)); });
+        Planted(tile, edits, [&](const Site& site) { AddProxy(trunks, canopy, Sapling(site, false)); });
     }
 
-    auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress, CanopyStats* stats, bool chapel,
-                     const Landscape* edits) -> unsigned
+    template<class ReadSite, class ReadPlanted>
+    static auto AssembleCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress, CanopyStats* stats,
+                               const Landscape* edits, ReadSite read, ReadPlanted placed) -> unsigned
     {
         Stand meshes;
         CanopyStats counters;
@@ -750,7 +807,7 @@ namespace Meadow
                 for (int j = 0; j < group; ++j)
                     for (int i = 0; i < group; ++i)
                     {
-                        const auto site = Sample(x0 + x + i, z0 + z + j, stress, chapel, edits);
+                        const auto site = read(x0 + x + i, z0 + z + j);
                         if (!site.count)
                             continue;
                         total += site.count;
@@ -763,7 +820,7 @@ namespace Meadow
                         const auto tree = Sapling(site, stress);
                         if (!stress && tile.level < 2)
                         {
-                            Mature(meshes, tree, tile.level == 0, edits);
+                            Mature(meshes, tree, site, tile.level == 0, edits);
                             ++counters.individual;
                             continue;
                         }
@@ -785,7 +842,7 @@ namespace Meadow
                     ++counters.proxies;
                 }
             }
-        Planted(tile, edits, [&](const Site& site) {
+        placed([&](const Site& site) {
             PlantedGeometry(meshes, site, tile, mode, edits);
             ++total;
             if (tile.level < 2)
@@ -797,5 +854,33 @@ namespace Meadow
         if (stats)
             *stats = counters;
         return total;
+    }
+
+    auto BuildCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, bool stress, CanopyStats* stats, bool chapel,
+                     const Landscape* edits) -> unsigned
+    {
+        return AssembleCanopy(tile, geometry, mode, stress, stats, edits,
+                              [&](int i, int j) { return Sample(i, j, stress, chapel, edits); },
+                              [&](auto visit) { Planted(tile, edits, visit); });
+    }
+
+    auto BuildWorldCanopy(const Tile& tile, Geometry& geometry, CrownMode mode, CanopyStats* stats,
+                          std::span<const WorldTree> trees) -> unsigned
+    {
+        const int x0 = int(tile.x) / 4, z0 = int(tile.z) / 4, width = int(tile.size) / 4;
+        std::vector<const WorldTree*> cells(width * width);
+        for (const auto& t : trees)
+        {
+            if (t.planted) continue;
+            const int x = NGIN::Scene::HomeCell(t.x) - x0, z = NGIN::Scene::HomeCell(t.z) - z0;
+            if (x >= 0 && z >= 0 && x < width && z < width)
+                cells[z * width + x] = &t;
+        }
+        auto read = [&](int i, int j) {
+            const auto* t = cells[(j - z0) * width + i - x0];
+            return t ? FromRecord(*t) : Site{};
+        };
+        auto placed = [&](auto visit) { OrderedPlants(tile, trees, visit); };
+        return AssembleCanopy(tile, geometry, mode, false, stats, nullptr, read, placed);
     }
 } // namespace Meadow

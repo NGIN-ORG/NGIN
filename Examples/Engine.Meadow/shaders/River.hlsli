@@ -68,7 +68,8 @@ float4 River(Pixel p,float3 eye,float distance)
     float2 edge=min(st,1-st);
     spec=lerp(spec,skyMap.SampleLevel(clampLinear,st,0).rgb,
               smoothstep(0,.08,min(edge.x,edge.y))*step(.001,projected));
-    if(skyView.params.y==0)
+    // The planar capture is mirrored about sea level only.
+    if(skyView.params.y==0 && abs(p.world.y)<.001)
     {
         float2 uv=p.position.xy/p.viewport + float2(n.x,n.z)*float2(.048,.15);
         float4 mirror=reflectionMap.SampleLevel(clampLinear,uv,0);

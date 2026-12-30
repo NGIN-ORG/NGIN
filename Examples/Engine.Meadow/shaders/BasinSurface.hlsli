@@ -52,6 +52,16 @@ void BasinGround(Pixel p,float3 dx,float3 dy,inout float3 base,inout float3 n,in
     float fleck=Noise(pos*.74)-.5;
     float season=Noise(pos*.083+.41*fleck);
     float3 tint=base;
+    // Legacy Basin uses U in [0,1]. Recipe pages carry a transferable
+    // bank and mineral mask even on high lakes and flat, painted ground.
+    bool directed=p.surface.x==115 && p.uv.x>=1.5;
+    if(directed)
+    {
+        rock=saturate(p.color.r);
+        wetBank=saturate(p.color.g);
+        tint=lerp(float3(.034,.076,.012),float3(.081,.113,.017),p.color.b);
+        tint=lerp(tint,float3(.135,.129,.12),rock);
+    }
     SampledSoil soil=(SampledSoil)0;
     [branch] if (rock<1)
     {
@@ -62,7 +72,8 @@ void BasinGround(Pixel p,float3 dx,float3 dy,inout float3 base,inout float3 n,in
         soil.color*=float3(.59,.68,.81);
         float lush=Noise(pos*.19)+.46*Noise(pos*.8);
         soil.color*=lerp(float3(.59,.75,.91),float3(1.08,1.03,1),smoothstep(.27,1.3,lush));
-        float path=saturate(p.uv.x+(fleck*.96)*p.uv.x*(1-p.uv.x));
+        float trail=directed ? p.uv.x-2 : p.uv.x;
+        float path=saturate(trail+(fleck*.96)*trail*(1-trail));
         float litter=saturate(p.uv.y+(.5-season+fleck)*p.uv.y*(1-p.uv.y));
         [branch] if (litter>.005 && wetBank<1)
         {

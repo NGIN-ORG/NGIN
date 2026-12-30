@@ -1,4 +1,5 @@
 #include "Basin.hpp"
+#include "WorldPage.hpp"
 #include "Chapel.hpp"
 #include "Geometry.hpp"
 #include "Tile.hpp"
@@ -8,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
 
 namespace Meadow
 {
@@ -888,6 +890,8 @@ namespace Meadow
 
     } // namespace
 
+#include "WorldGround.inl"
+
     auto BasinHeight(float x, float z) -> float
     {
         return Valley(x).Height(z);
@@ -895,6 +899,7 @@ namespace Meadow
 
     auto BasinHeight(float x, float z, const Landscape& edits) -> float
     {
+        if (edits.world.id) return GroundAt(x, z, edits).height;
         const float i = std::floor(x), j = std::floor(z);
         const Valley west(i), east(i + 1);
         return TriangleHeight(west.Height(j, &edits), east.Height(j, &edits), east.Height(j + 1, &edits),
@@ -969,6 +974,16 @@ namespace Meadow
 
     void BuildBasin(const Tile& tile, Geometry& geometry, GrassGrid* grid, bool chapel, const Landscape* edits)
     {
+        if (edits && edits->world.id)
+        {
+            std::array<WorldVertex, 33 * 33> data;
+            const float step = tile.size / 32;
+            for (int j = 0; j <= 32; ++j)
+                for (int i = 0; i <= 32; ++i)
+                    data[j * 33 + i] = SampleGround(tile.x + i * step, tile.z + j * step, *edits);
+            BuildWorldGround(tile, geometry, grid, data);
+            return;
+        }
         // Do not share PRNG state between jobs. A tile rebuilt after eviction
         // must agree with the original regardless of its neighbours' order.
         geometry.models.reserve(geometry.models.size() + 7);
