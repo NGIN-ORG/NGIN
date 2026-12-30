@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace Meadow
+namespace NGIN::Renderer::Terrain
 {
     struct TileMesh
     {
@@ -116,4 +116,4 @@ namespace Meadow
         }
         return result;
     }
-} // namespace Meadow
+} // namespace NGIN::Renderer::Terrain

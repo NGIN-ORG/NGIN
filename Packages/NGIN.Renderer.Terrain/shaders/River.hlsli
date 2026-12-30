@@ -1,4 +1,4 @@
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Reflection.hlsli"
 
 // Weathering follows strata in metres. The projection uses a different
 // horizontal axis on the return faces of a cliff to avoid vertical streaks.

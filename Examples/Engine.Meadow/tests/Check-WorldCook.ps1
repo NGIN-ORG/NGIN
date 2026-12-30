@@ -19,7 +19,7 @@ try {
     & clang-cl @flags "$tests/BakedPlayer.cpp" "$src/BakedWorld.cpp" "/Fo$out/" "/Fe$out/BakedPlayer.exe"
     if ($LASTEXITCODE) { throw 'Standalone reader introduced a dependency' }
 
-    $flags += @('/IPackages/NGIN.Graphics/include', '/IPackages/NGIN.Scene/include',
+    $flags += @('/IPackages/NGIN.Renderer.Terrain/include', '/IPackages/NGIN.Graphics/include', '/IPackages/NGIN.Scene/include',
         '/IPackages/NGIN.Assets/include', '/IPackages/NGIN.Renderer.Lighting/include')
     & clang-cl @flags "$tests/WorldCookTest.cpp" "$out/BakedWorld.obj" "$src/WorldCook.cpp" "$src/Basin.cpp" `
         "$src/Canopy.cpp" "$src/TileStream.cpp" @libs Synchronization.lib "/Fo$out/" "/Fe$out/WorldCookTest.exe"

@@ -5,9 +5,9 @@ SamplerState linearClamp : register(s2);
 Texture2D<float> depth : register(t3);
 Texture2D<float> shadowMap : register(t4);
 
-#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Color.hlsli"
+#include "../../NGIN.Renderer.PostProcessing/shaders/Color.hlsli"
 
-#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Antialias.hlsli"
+#include "../../NGIN.Renderer.PostProcessing/shaders/Antialias.hlsli"
 
 float Luma(float3 c)
 {

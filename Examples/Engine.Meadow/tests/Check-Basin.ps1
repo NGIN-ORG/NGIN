@@ -17,7 +17,7 @@ try {
 
     $flags = @('/nologo', '/std:c++latest', '/O2', '/EHsc', '/MD', '/DNDEBUG', '-fuse-ld=lld',
         '/DNGIN_BASE_CAPTURE_EXCEPTION_STACKTRACE=0', '/DNOMINMAX', "/I$src",
-        '/IDependencies/NGIN/NGIN.Base/include', '/IPackages/NGIN.Graphics/include',
+        '/IDependencies/NGIN/NGIN.Base/include', '/IPackages/NGIN.Renderer.Terrain/include', '/IPackages/NGIN.Graphics/include',
         '/IPackages/NGIN.Scene/include', '/IPackages/NGIN.Assets/include',
         '/IPackages/NGIN.Renderer.Lighting/include')
     # Give the implementation its own name to avoid colliding with tests/Basin.cpp.

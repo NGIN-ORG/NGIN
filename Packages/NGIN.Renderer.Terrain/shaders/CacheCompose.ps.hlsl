@@ -5,11 +5,11 @@
 #define NGIN_PROBE_DIAGNOSTICS
 #endif
 #include "ProbeMap.hlsli"
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
 #endif
 
 Texture2D<float> depthMap : register(t1);
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
 Texture2D<float4> normalMap : register(t2);
 Texture2D<float4> albedo : register(t3);
 Texture2D<float4> direct : register(t4);

@@ -1,11 +1,11 @@
-#include "../src/TileMesh.hpp"
+#include <NGIN/Renderer/Terrain/TileMesh.hpp>
 
 #include <cstdio>
 #include <numeric>
 
 namespace
 {
-    using namespace Meadow;
+    using namespace NGIN::Renderer::Terrain;
 
     void Check(bool success, const char* message)
     {

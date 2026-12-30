@@ -16,7 +16,7 @@ try {
     if ($libs.Count -ne 4) { throw 'Stage Engine.Meadow in Release with clang-cl first.' }
     $flags = @('/nologo', '/std:c++latest', '/O2', '/EHsc', '/MD', '/DNDEBUG', '-fuse-ld=lld',
         '/DNGIN_BASE_CAPTURE_EXCEPTION_STACKTRACE=0', '/DNOMINMAX', "/I$src", '/IDependencies/NGIN/NGIN.Base/include',
-        '/IPackages/NGIN.Graphics/include', '/IPackages/NGIN.Scene/include',
+        '/IPackages/NGIN.Renderer.Terrain/include', '/IPackages/NGIN.Graphics/include', '/IPackages/NGIN.Scene/include',
         '/IPackages/NGIN.Assets/include', '/IPackages/NGIN.Renderer.Lighting/include')
     & clang-cl @flags "$tests/Generation.cpp" "/Fo$out/" "/Fe$out/Generation.exe"
     if ($LASTEXITCODE) { throw 'Cannot compile generation fixture' }

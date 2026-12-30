@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Tile.hpp"
+#include <NGIN/Renderer/Terrain/Tile.hpp>
 #include <NGIN/Scene/Landscape.hpp>
 #include <algorithm>
 #include <utility>
@@ -8,6 +8,7 @@
 
 namespace Meadow
 {
+    using namespace NGIN::Renderer::Terrain;
     // Both the live stream and the cooker consume this ordered projection of
     // one immutable document. Wind and the camera path are playback state.
     [[nodiscard]] inline auto SameInputs(const NGIN::Scene::Landscape& a, const NGIN::Scene::Landscape& b) -> bool

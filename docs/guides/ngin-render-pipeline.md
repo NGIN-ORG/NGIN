@@ -112,7 +112,7 @@ the new staged scene files. Afterwards `-NoBuild` reuses it.
 
 ## Ownership and extension points
 
-[Pipeline.hpp](../../Packages/NGIN.Renderer.Lighting/include/NGIN/Renderer/Pipeline.hpp)
+[ViewPipeline.hpp](../../Packages/NGIN.Renderer.Lighting/include/NGIN/Renderer/ViewPipeline.hpp)
 holds per-view policy and size calculation. The optional
 [lighting package](../../Packages/NGIN.Renderer.Lighting/README.md) owns
 cluster masks, local shadow caching, light evaluation, ray intersection

@@ -1,6 +1,6 @@
 #include "../src/Basin.hpp"
 #include "../src/Canopy.hpp"
-#include "../src/Tile.hpp"
+#include <NGIN/Renderer/Terrain/Tile.hpp>
 
 #include <algorithm>
 #include <array>

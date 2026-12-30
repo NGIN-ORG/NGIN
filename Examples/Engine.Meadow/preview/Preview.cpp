@@ -1,10 +1,10 @@
 #include "../src/Architecture.hpp"
 #include "../src/Chapel.hpp"
 #include "../src/Sponza.hpp"
-#include "../src/Renderer.hpp"
+#include <NGIN/Renderer/Terrain/Renderer.hpp>
 #include "../src/PlayControls.hpp"
 #include "../src/Basin.hpp"
-#include "../src/TileStream.hpp"
+#include "../src/WorldView.hpp"
 #include <NGIN/Editor/Preview.hpp>
 
 #include <chrono>
@@ -128,7 +128,7 @@ namespace
                     {
                         Meadow::StreamSettings settings;
                         settings.chapel = true;
-                        renderer.OpenWorld(kit, settings, &models);
+                        Meadow::OpenWorld(renderer, kit, settings, &models);
                     }
                     else renderer.Load(models);
                     for (const auto& m : models.models)
@@ -140,7 +140,7 @@ namespace
                     Meadow::StreamSettings settings;
                     settings.size = rowan ? Meadow::LandscapeSize::Sector : Meadow::LandscapeSize::Reach;
                     settings.authored = true;
-                    renderer.OpenWorld(kit, settings);
+                    Meadow::OpenWorld(renderer, kit, settings);
                 }
                 else
                 {

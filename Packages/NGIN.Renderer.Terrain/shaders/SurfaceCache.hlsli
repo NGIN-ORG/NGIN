@@ -31,7 +31,7 @@ StructuredBuffer<Settings> settings : register(t0);
 Texture2D<float> depthMap : register(t1);
 Texture2D<float4> normalMap : register(t2);
 
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/SurfacePatch.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/SurfacePatch.hlsli"
 
 struct SamplePoint
 {

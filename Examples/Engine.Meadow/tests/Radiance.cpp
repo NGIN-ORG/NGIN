@@ -1,4 +1,4 @@
-#include "../src/Radiance.hpp"
+#include <NGIN/Renderer/Terrain/Radiance.hpp>
 #include "../src/Geometry.hpp"
 #include <cassert>
 #include <cmath>
@@ -18,7 +18,7 @@ int main()
         m.indices.insert(m.indices.end(), {3 * i, 3 * i + 1, 3 * i + 2});
     }
     m.indices.insert(m.indices.end(), {0, 0, 0});
-    Meadow::RayScene tree;
+    NGIN::Renderer::Terrain::RayScene tree;
     tree.Append(data);
     m.id = 300;
     tree.Append(data);

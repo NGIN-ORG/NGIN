@@ -4,10 +4,11 @@
 #include <filesystem>
 #include <string_view>
 
+#include <NGIN/Renderer/Terrain/Tiles.hpp>
+
 namespace Meadow
 {
-    struct Geometry;
-
+    using namespace NGIN::Renderer::Terrain;
     // The foundation on the eastern meadow stands clear of the highest corner of the site.
     inline constexpr float ChapelX = 263.f, ChapelY = 68.82f, ChapelZ = 256.f;
 

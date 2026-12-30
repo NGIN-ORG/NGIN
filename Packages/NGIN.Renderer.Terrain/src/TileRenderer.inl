@@ -87,7 +87,7 @@ namespace
                 image = arena.Keep(device.CreateTexture({w, h, Format::RGBA16Float, "Basin temporal history"}));
         }
 
-        void SetCamera(const Camera& c, std::vector<Row>& masks, const StreamSettings& settings)
+        void SetCamera(const Camera& c, std::vector<Row>& masks, const StreamConfig& settings)
         {
             constexpr std::array<std::array<float, 2>, 8> sequence = {{{0, -.166667f},
                                                                        {-.25f, .166667f},
@@ -172,8 +172,8 @@ namespace
         Chain crown, leaf, grass;
         Surfaces surfaces;
         Field field;
-        StreamSettings settings;
-        TileStream stream;
+        StreamConfig settings;
+        std::unique_ptr<TileProvider> stream;
         StreamStats stats;
         Camera camera{};
         std::vector<Row> masks;
@@ -209,16 +209,14 @@ namespace
                                    BindingLayout{15, BindingType::SampledTexture, 0, Surfaces::Count},
                                    BindingLayout{42, BindingType::ReadBuffer, 4}};
 
-        TileRenderer(G::Device& gpu, const std::filesystem::path& kit, StreamSettings config)
-            : device(gpu), arena(gpu), settings(config), stream([&] {
-                  settings.mesh &= SupportsTileMesh(gpu.Info());
-                  return settings;
-              }()),
-              masks(stream.Capacity() + 6)
+        TileRenderer(G::Device& gpu, const std::filesystem::path& kit, StreamConfig config,
+                     std::unique_ptr<TileProvider> source, const Model& crownMap, const Model& bladesMap)
+            : device(gpu), arena(gpu), settings(std::move(config)), stream(std::move(source)), masks(stream->Capacity() + 6)
         {
-            auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
+            settings.mesh &= SupportsTileMesh(gpu.Info());
+            auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api), SC::TerrainShaders()); };
             auto pipeline = [&](G::PipelineDesc spec) {
-                Check(SC::ValidatePipeline(spec, gpu.Info().api));
+                Check(SC::ValidatePipeline(spec, gpu.Info().api, SC::TerrainShaders()));
                 return arena.Keep(gpu.CreatePipeline(spec));
             };
             caster = pipeline({.vertex = code("TileShade.vs"),
@@ -287,12 +285,9 @@ namespace
                                    .label = "Basin history rejection",
                                    .additionalColors = std::span(debugTarget).first(settings.historyView ? 1 : 0)});
             }
-            auto trees = TreeKit(kit);
-            Model bladesMap;
-            GrassMap(bladesMap);
             auto cmd = Check(device.Record(G::Queue::Graphics, "Landscape material kit"));
             field.Init(arena, cmd, code, pipeline, settings.grass);
-            crown = Texture(arena, cmd, trees.models.back().albedo, false, true);
+            crown = Texture(arena, cmd, crownMap.albedo, false, true);
             grass = Texture(arena, cmd, bladesMap.albedo, false, true);
             Check(device.Wait(Check(device.Submit(Check(cmd.Close())))));
             surfaces.Load(arena, kit.parent_path(), settings.textureMiB);
@@ -336,18 +331,18 @@ namespace
                             Check(device.Record(G::Queue::Graphics, "Landscape initial pages")));
                     return std::make_unique<LandscapePage>(device, *uploads, src);
                 };
-                const auto done = stream.Step(std::span(views).first(viewCount), 0, install, true);
+                const auto done = stream->Step(std::span(views).first(viewCount), 0, install, true);
                 if (uploads)
                 {
                     Check(device.Wait(Check(device.Submit(Check(uploads->Close())))));
                     Check(device.Collect());
                 }
-                if (done || (first && settings.cold && !frame.settle && !stream.Draws().empty()))
+                if (done || (first && settings.cold && !frame.settle && !stream->Draws().empty()))
                     break;
                 if (std::chrono::steady_clock::now() - start > std::chrono::seconds(60))
                     throw std::runtime_error("Landscape pages did not settle");
                 if (!uploads)
-                    stream.WaitForPage();
+                    stream->WaitForPage();
             }
             first = false;
             refresh = false;
@@ -356,18 +351,18 @@ namespace
         void Update(G::CommandRecorder& cmd, Slot& slot, LightingView lighting)
         {
             if (!settling)
-                stream.Step(
+                stream->Step(
                     std::span(views).first(viewCount), delta,
                     [&](const TilePayload& src) { return std::make_unique<LandscapePage>(device, cmd, src); }, false);
-            stats = stream.Stats();
+            stats = stream->Stats();
             stats.surfaceBytes = surfaces.bytes;
-            field.Prepare(cmd, slot, camera, stream.Draws());
+            field.Prepare(cmd, slot, camera, stream->Draws());
             masks[0] = camera.eye;
             // Tile surface flags. Bit 0 isolates direct light. Bit 1
             // supersamples ambiguous leaf cutouts in the camera pass.
             masks[0][3] = float(unsigned(lighting == LightingView::Direct) | (unsigned(settings.leafAA) << 1));
             draws.clear();
-            for (const auto& selected : stream.Draws())
+            for (const auto& selected : stream->Draws())
             {
                 masks[6 + selected.index] = {selected.lower, selected.upper, float(selected.level), selected.error};
                 const auto* page = static_cast<const LandscapePage*>(selected.storage);

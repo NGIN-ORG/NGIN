@@ -7,7 +7,7 @@
 #ifdef HARDWARE_TRACE
 #define NGIN_INLINE_QUERY
 #endif
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/Trace.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/Trace.hlsli"
 
 struct Triangle
 {

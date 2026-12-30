@@ -1,6 +1,6 @@
 #include "Daylight.hlsli"
 #define POST_VERTEX
-#include "../../../Packages/NGIN.Renderer.PostProcessing/shaders/Display.hlsli"
+#include "../../NGIN.Renderer.PostProcessing/shaders/Display.hlsli"
 
 StructuredBuffer<Camera> view : register(t0);
 struct Resolve

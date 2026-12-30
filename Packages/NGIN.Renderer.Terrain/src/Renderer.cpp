@@ -1,16 +1,18 @@
 #include "Renderer.hpp"
 #include <iostream>
 #include "Geometry.hpp"
-#include "Basin.hpp"
-#include "BakedWorld.hpp"
-#include "WorldPage.hpp"
-#include "TileStream.hpp"
+#include "Tiles.hpp"
 #include <chrono>
 #include <thread>
 
 #include <NGIN/Assets/Mip.hpp>
 #include <NGIN/Renderer/Reflection.hpp>
 #include <NGIN/ShaderCompiler/Graphics.hpp>
+
+namespace NGIN::ShaderCompiler
+{
+    auto TerrainShaders() noexcept -> std::span<const Shader>;
+}
 
 #include <algorithm>
 #include <array>
@@ -27,7 +29,7 @@
 #include <string>
 #include <utility>
 
-namespace Meadow
+namespace NGIN::Renderer::Terrain
 {
     namespace G = NGIN::Graphics;
     namespace SC = NGIN::ShaderCompiler;
@@ -745,13 +747,13 @@ namespace Meadow
 
         auto Create(G::PipelineDesc desc) -> G::Pipeline
         {
-            Check(SC::ValidatePipeline(desc, device.Info().api));
+            Check(SC::ValidatePipeline(desc, device.Info().api, SC::TerrainShaders()));
             return arena.Keep(device.CreatePipeline(desc));
         }
 
         auto Shader(std::string_view name) const -> std::span<const std::byte>
         {
-            const auto code = SC::FindShader(name, SC::FormatFor(device.Info().api));
+            const auto code = SC::FindShader(name, SC::FormatFor(device.Info().api), SC::TerrainShaders());
             if (code.empty())
                 throw std::runtime_error("Missing Meadow shader " + std::string(name));
             return code;
@@ -813,7 +815,7 @@ namespace Meadow
             if (tiles)
             {
                 triangles += tiles->Draw(cmd, slot, *targets, pass, clustered.get());
-                if (!tiles->settings.authored && !tiles->settings.chapel)
+                if (!tiles->settings.authored && !tiles->settings.dynamicArchitecture)
                     return;
             }
             const bool casting = pass == Pass::Detail || pass == Pass::Near || pass == Pass::Wide;
@@ -920,7 +922,7 @@ namespace Meadow
                                   (unsigned(filter == Weather::SurfaceFilter::Stable) << 5) |
                                   (unsigned(frame.weather.display.cut) << 6) |
                                   unsigned(frame.weather.traceContact) | (unsigned(contact == Weather::Contact::GTAO) << 1) |
-                                  (unsigned((!tiles || tiles->settings.chapel) &&
+                                  (unsigned((!tiles || tiles->settings.dynamicArchitecture) &&
                                             lighting.view != LightingView::Patches) << 3);
             const auto spatial = !explicitAA ? weather.spatial
                                  : aa == Antialias::Spatial ? SpatialFilter::Shared
@@ -958,15 +960,15 @@ namespace Meadow
             if (transport.view != LightingView::Ambient && !frame.debug)
             {
                 if (!cache)
-                    cache = std::make_unique<SurfaceCache>(device, transport, !tiles || tiles->settings.chapel);
+                    cache = std::make_unique<SurfaceCache>(device, transport, !tiles || tiles->settings.dynamicArchitecture);
                 cache->Prepare(architecture, tiles ? &tiles->settings : nullptr, frame, width, height,
-                               tiles ? tiles->stream.Landscape() : nullptr);
+                               tiles ? tiles->stream->Landscape() : nullptr);
             }
             else
                 cache.reset();
             if (tiles)
                 tiles->receivers = bool(cache);
-            if (!cache && tiles && tiles->history && tiles->settings.chapel && !stoneMotion.device)
+            if (!cache && tiles && tiles->history && tiles->settings.dynamicArchitecture && !stoneMotion.device)
             {
                 constexpr std::array extra{G::ColorTarget{Format::RGBA16Float}};
                 stoneMotion = Create({.vertex = Shader("Meadow.vs"),
@@ -987,11 +989,11 @@ namespace Meadow
             {
                 if (!clustered)
                     clustered = std::make_unique<ClusteredPass>(device);
-                const NGIN::Renderer::Pipeline policy{.local = weather.localMode,
+                const NGIN::Renderer::ViewPipeline policy{.local = weather.localMode,
                                                       .shadowResolution = weather.localShadowSize,
                                                       .shadowBudget = weather.localShadowBudget};
                 clustered->Casters(architecture, tiles ? &tiles->settings : nullptr,
-                                   tiles ? tiles->stream.Landscape() : nullptr, lights, policy.ShadowSlots());
+                                   tiles ? tiles->stream->Landscape() : nullptr, lights, policy.ShadowSlots());
             }
             else
                 clustered.reset();
@@ -1227,7 +1229,7 @@ namespace Meadow
     void Renderer::ReplaceArchitecture(const Geometry& data)
     {
         auto& r = *m_impl;
-        if (!r.tiles || !r.tiles->settings.chapel)
+        if (!r.tiles || !r.tiles->settings.dynamicArchitecture)
             throw std::runtime_error("Door changes require a loaded chapel");
         auto landscape = std::move(r.tiles);
         auto cache = std::move(r.cache);
@@ -1235,7 +1237,7 @@ namespace Meadow
         landscape->history.reset();
         r.tiles = std::move(landscape);
         if (cache)
-            cache->MoveDoors(r.architecture);
+            cache->MoveDoors(r.architecture, r.tiles->settings.occluders);
         r.cache = std::move(cache);
     }
 
@@ -1253,14 +1255,14 @@ namespace Meadow
     void Renderer::SetLighting(const Lighting& settings)
     {
         auto& r = *m_impl;
-        if (settings.probeDensity != 1 && (settings.probeDensity != 2 || (r.tiles && !r.tiles->settings.chapel)))
+        if (settings.probeDensity != 1 && (settings.probeDensity != 2 || (r.tiles && !r.tiles->settings.dynamicArchitecture)))
             throw std::invalid_argument("Expected probe density 1, or 2 for an indoor field");
         if (settings.probeRays < 16 || settings.probeRays > 512)
             throw std::invalid_argument("Expected 16 to 512 rays per irradiance probe");
         if (!(settings.leafTransmission >= 0 && settings.leafTransmission <= 1))
             throw std::invalid_argument("Expected leaf transmission from 0 to 1");
         if (settings.indirect == IndirectMode::Hybrid &&
-            ((r.tiles && !r.tiles->settings.chapel) || settings.view == LightingView::Reference || settings.repair ||
+            ((r.tiles && !r.tiles->settings.dynamicArchitecture) || settings.view == LightingView::Reference || settings.repair ||
              !(settings.hybridDetail >= 0 && settings.hybridDetail <= 1)))
             throw std::invalid_argument("Hybrid GI needs an interior, detail 0 to 1 and no reference or repair");
         if ((settings.indirect == IndirectMode::IrradianceProbes || settings.indirect == IndirectMode::DDGI ||
@@ -1298,7 +1300,7 @@ namespace Meadow
         auto& world = m_impl->tiles;
         if (!world || !world->settings.authored)
             throw std::runtime_error("Landscape edits require an authored streamed world");
-        if (world->stream.SetLandscape(edits))
+        if (world->stream->SetLandscape(edits))
         {
             world->refresh = true;
             world->history.reset();
@@ -1308,16 +1310,17 @@ namespace Meadow
     auto Renderer::PickTree(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
                             std::array<double, 3>& position) const -> std::uint64_t
     {
-        return m_impl->tiles ? m_impl->tiles->stream.PickTree(origin, direction, position) : 0;
+        return m_impl->tiles ? m_impl->tiles->stream->PickTree(origin, direction, position) : 0;
     }
 
-    void Renderer::OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings, const Geometry* extra)
+    void Renderer::OpenWorld(const std::filesystem::path& kit, StreamConfig settings,
+                             std::unique_ptr<TileProvider> stream, const Model& crown, const Model& blades,
+                             const Geometry& geometry)
     {
-        auto next = std::make_unique<TileRenderer>(m_impl->device, kit, settings);
-        if (extra)
-            Load(*extra);
-        else
-            Load(settings.authored ? LoadGeometry(kit) : Geometry{});
+        if (!stream || !settings.occluders)
+            throw std::invalid_argument("A world needs a tile provider and occluders");
+        auto next = std::make_unique<TileRenderer>(m_impl->device, kit, std::move(settings), std::move(stream), crown, blades);
+        Load(geometry);
         m_impl->tiles = std::move(next);
     }
 
@@ -1431,4 +1434,4 @@ namespace Meadow
                 Check(gpu.Read(pixels, std::uint64_t(y) * pitch, bytes.subspan(std::size_t(y) * width * 4, width * 4)));
         return result;
     }
-} // namespace Meadow
+} // namespace NGIN::Renderer::Terrain

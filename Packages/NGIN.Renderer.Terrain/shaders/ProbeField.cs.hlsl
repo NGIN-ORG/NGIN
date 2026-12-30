@@ -16,7 +16,7 @@ float3 TraceProbe(float3 p,float3 d,uint sampleIndex,out float distance,out floa
     distance=min(distance,2.5*length(activeSpacing));
     return L;
 }
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeIntegrate.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/ProbeIntegrate.hlsli"
 
 [numthreads(64,1,1)]
 void main(uint3 group : SV_GroupID,uint lane : SV_GroupIndex)

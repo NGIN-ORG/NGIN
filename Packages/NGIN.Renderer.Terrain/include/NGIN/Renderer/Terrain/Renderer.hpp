@@ -11,15 +11,17 @@
 #include <span>
 #include <NGIN/Renderer/Display.hpp>
 #include <NGIN/Renderer/Lighting.hpp>
-#include <NGIN/Renderer/Pipeline.hpp>
+#include <NGIN/Renderer/ViewPipeline.hpp>
 #include <string_view>
 #include <vector>
 
-namespace Meadow
+namespace NGIN::Renderer::Terrain
 {
     struct Geometry;
+    struct Model;
     struct StreamStats;
-    struct StreamSettings;
+    struct StreamConfig;
+    class TileProvider;
 
     enum class ShadowMode
     {
@@ -61,7 +63,7 @@ namespace Meadow
         enum class SurfaceFilter { Original, Spatial, Stable } surfaceFilter{};
         NGIN::Renderer::DisplaySettings display{};
         NGIN::Renderer::LocalMode localMode{NGIN::Renderer::LocalMode::Traced};
-        unsigned localShadowSize{1024}, localShadowBudget{8};
+        unsigned localShadowSize{1024}, localShadowBudget{NGIN::Scene::MaxLights};
         bool softLocalShadows{true};
         // An empty span uses the built-in fixtures. Nonempty spans replace them.
         std::span<const NGIN::Scene::Light> localLights{};
@@ -116,8 +118,9 @@ namespace Meadow
         ~Renderer();
         void SetDisplayDirectory(const std::filesystem::path& directory);
         void Load(const Geometry&);
-        void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings,
-                       const Geometry* extra = nullptr);
+        void OpenWorld(const std::filesystem::path& kit, StreamConfig settings,
+                       std::unique_ptr<TileProvider> stream, const Model& crown, const Model& blades,
+                       const Geometry& geometry);
         void SetLighting(const Lighting&);
         void SetSceneLayer(SceneLayer* layer);
         void SetAntialias(NGIN::Renderer::Antialias);
@@ -145,4 +148,4 @@ namespace Meadow
         struct Impl;
         std::unique_ptr<Impl> m_impl;
     };
-} // namespace Meadow
+} // namespace NGIN::Renderer::Terrain

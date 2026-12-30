@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer.hpp"
+#include <NGIN/Renderer/Terrain/Renderer.hpp>
 
 #include <NGIN/Effects/Runtime.hpp>
 #include <NGIN/Renderer/ParticleLayer.hpp>
@@ -15,6 +15,7 @@
 
 namespace Meadow
 {
+    using namespace NGIN::Renderer::Terrain;
     namespace Fx = NGIN::Effects;
     namespace Particles = NGIN::Renderer::Particles;
 

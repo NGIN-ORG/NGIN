@@ -3,8 +3,8 @@
 #include <NGIN/Scene/Placement.hpp>
 #include "Basin.hpp"
 #include "Chapel.hpp"
-#include "Radiance.hpp"
-#include "Tile.hpp"
+#include <NGIN/Renderer/Terrain/Radiance.hpp>
+#include <NGIN/Renderer/Terrain/Tile.hpp>
 
 #include <NGIN/Math/Vector.hpp>
 #include <algorithm>
@@ -17,6 +17,7 @@
 
 namespace Meadow
 {
+    using namespace NGIN::Renderer::Terrain;
     namespace
     {
         using V = NGIN::Math::Vector3F;

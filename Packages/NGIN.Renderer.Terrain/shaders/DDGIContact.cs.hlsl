@@ -3,7 +3,7 @@
 // not the full hemisphere beyond a silhouette. Fixed slices keep the
 // sample pattern identical across frames without a temporal resolve.
 #include "SurfaceCache.hlsli"
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
 
 Texture2D<float4> diffuseMap : register(t3);
 Texture2D<float4> directMap : register(t4);

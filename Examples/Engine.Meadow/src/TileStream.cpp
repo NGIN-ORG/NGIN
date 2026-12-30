@@ -136,12 +136,6 @@ namespace Meadow
         };
     } // namespace
 
-    auto TilePayload::Bytes() const -> std::uint64_t
-    {
-        return vertices.size() * sizeof(TileVertex) + (indices.size() + mesh.words.size()) * sizeof(unsigned) +
-               (grass ? sizeof(GrassGrid) : 0);
-    }
-
     struct TileStream::Impl
     {
         StreamSettings settings;

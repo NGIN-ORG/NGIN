@@ -3,10 +3,10 @@
 #include "FrameProfile.hpp"
 #include "Game.hpp"
 #include "Geometry.hpp"
-#include "Renderer.hpp"
+#include <NGIN/Renderer/Terrain/Renderer.hpp>
 #include "Ravine.hpp"
 #include "Basin.hpp"
-#include "TileStream.hpp"
+#include "WorldView.hpp"
 #include "WorldCook.hpp"
 #include "PlayControls.hpp"
 #include "Chapel.hpp"
@@ -38,6 +38,7 @@
 
 namespace Meadow
 {
+    using namespace NGIN::Renderer::Terrain;
     namespace
     {
         namespace G = NGIN::Graphics;
@@ -222,7 +223,7 @@ namespace Meadow
             bool overrideResolution{}, explicitView{}, explicitContact{};
             std::optional<R::IndirectMode> indirect;
             bool explicitDetail{}, explicitDoor{}, ddgiOptions{}, splitOptions{};
-            R::Pipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
+            R::ViewPipeline pipeline{.local = (authoredRoom || !o.weather.localLights.empty())
                                                ? R::LocalMode::Clustered : R::LocalMode::Traced};
             StreamSettings preset;
             unsigned presetShadow = o.shadow;
@@ -321,7 +322,7 @@ namespace Meadow
                 else if (flag == "--shadow-size")
                     pipeline.shadowResolution = Number(next(), 512u, 2048u);
                 else if (flag == "--shadow-budget")
-                    pipeline.shadowBudget = Number(next(), 0u, 8u);
+                    pipeline.shadowBudget = Number(next(), 0u, unsigned(NGIN::Scene::MaxLights));
                 else if (flag == "--fixed-shadows")
                     pipeline.softShadows = false;
                 else if (flag == "--gi")
@@ -1741,10 +1742,10 @@ namespace Meadow
             if (options.sponza)
                 renderer.Load(models);
             else
-                renderer.OpenWorld(directory / "trees.bin", options.stream, &models);
+                Meadow::OpenWorld(renderer, directory / "trees.bin", options.stream, &models);
         }
         else if (options.world)
-            renderer.OpenWorld(directory / "trees.bin", options.stream);
+            Meadow::OpenWorld(renderer, directory / "trees.bin", options.stream);
         else
             renderer.Load(options.weather.ravine ? LoadRavine(directory / "trees.bin")
                                                  : LoadGeometry(directory / "trees.bin"));

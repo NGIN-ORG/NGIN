@@ -1,12 +1,12 @@
 #pragma once
 
-#include <NGIN/Renderer/Pipeline.hpp>
+#include <NGIN/Renderer/ViewPipeline.hpp>
 
 #include <array>
 #include <span>
 #include <vector>
 
-namespace Meadow
+namespace NGIN::Renderer::Terrain
 {
     struct Geometry;
     using Point = std::array<float, 3>;
@@ -120,4 +120,4 @@ namespace Meadow
         void Build();
         [[nodiscard]] auto Vertices() const -> std::vector<Point>;
     };
-} // namespace Meadow
+} // namespace NGIN::Renderer::Terrain

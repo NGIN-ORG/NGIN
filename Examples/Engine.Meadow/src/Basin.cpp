@@ -2,7 +2,7 @@
 #include "WorldPage.hpp"
 #include "Chapel.hpp"
 #include "Geometry.hpp"
-#include "Tile.hpp"
+#include <NGIN/Renderer/Terrain/Tile.hpp>
 
 #include <NGIN/Math/Vector.hpp>
 #include <algorithm>
@@ -13,6 +13,7 @@
 
 namespace Meadow
 {
+    using namespace NGIN::Renderer::Terrain;
     namespace
     {
         using V = NGIN::Math::Vector3F;

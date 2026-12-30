@@ -5,7 +5,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace Meadow
+namespace NGIN::Renderer::Terrain
 {
     namespace
     {
@@ -149,4 +149,4 @@ namespace Meadow
         }
         return result;
     }
-} // namespace Meadow
+} // namespace NGIN::Renderer::Terrain

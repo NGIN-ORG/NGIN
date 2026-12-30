@@ -10,7 +10,7 @@ float ClearSegment(float3 p,float3 to,float3 geometric)
     return TraceScene(p+geometric*.002,delta/d,limit)==Miss ? 1 : 0;
 }
 #define NGIN_PROBE_SEGMENT(p,q,n) ClearSegment(p,q,n)
-#include "../../../Packages/NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
+#include "../../NGIN.Renderer.Lighting/shaders/ProbeLookup.hlsli"
 Texture2D<float4> probes : register(t3);
 RWTexture2D<float4> result : register(u8);
 

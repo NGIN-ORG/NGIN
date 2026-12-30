@@ -1,6 +1,6 @@
 // Exercise the real tile workers with a CPU stand-in for the upload.
 #include "../src/TileStream.hpp"
-#include "../src/Radiance.hpp"
+#include <NGIN/Renderer/Terrain/Radiance.hpp>
 
 #include <algorithm>
 #include <chrono>

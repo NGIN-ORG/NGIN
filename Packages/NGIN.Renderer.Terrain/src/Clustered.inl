@@ -89,7 +89,7 @@ namespace
         // group of tiles or the landscape changes. Architecture stays at full
         // precision, including the chapel doors. Lamp shells would shadow the
         // light at their centre, so omit them as well as porous leaf cards.
-        void Casters(const RayScene& architecture, const StreamSettings* world,
+        void Casters(const RayScene& architecture, const StreamConfig* world,
                      std::shared_ptr<const NGIN::Scene::Landscape> edits, std::span<const SceneLight> lights,
                      unsigned budget)
         {
@@ -135,11 +135,10 @@ namespace
             {
                 // Use the stable terrain and trunk proxies from the GI scene.
                 // Exclude the river and cutouts from the opaque atlas.
-                const Meadow::Tile tile{x * 32.f, z * 32.f, 32, 1};
+                const NGIN::Renderer::Terrain::Tile tile{x * 32.f, z * 32.f, 32, 1};
                 Geometry land;
                 CanopyGrid empty;
-                LandscapeOccluders(tile, &land, empty, world->size == LandscapeSize::Stress, world->chapel,
-                                   edits.get(), world->baked.get());
+                world->occluders(tile, &land, empty, edits.get());
                 for (const auto& model : land.models)
                 {
                     if (model.id == 117)
@@ -185,7 +184,7 @@ namespace
                     {"ClusterTile.ps", "ClusterTileMotion.ps", "ClusterGroundGI.ps"},
                     {"ClusterField.ps", "ClusterFieldMotion.ps", "ClusterGrassGI.ps"}};
                 auto code = [&](std::string_view name) {
-                    return SC::FindShader(name, SC::FormatFor(arena.device.Info().api));
+                    return SC::FindShader(name, SC::FormatFor(arena.device.Info().api), SC::TerrainShaders());
                 };
                 std::array<BindingLayout, N + 2> inputs{};
                 std::copy_n(layout.begin(), count, inputs.begin());
@@ -201,7 +200,7 @@ namespace
                     desc.mesh = code("Tile.ms");
                 else
                     desc.vertex = code(vertex[index]);
-                Check(SC::ValidatePipeline(desc, arena.device.Info().api));
+                Check(SC::ValidatePipeline(desc, arena.device.Info().api, SC::TerrainShaders()));
                 pipeline = arena.Keep(arena.device.CreatePipeline(desc));
             }
             std::array<Binding, N + 2> args{};

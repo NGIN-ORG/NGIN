@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Geometry.hpp"
-#include "Radiance.hpp"
+#include <NGIN/Renderer/Terrain/Radiance.hpp>
 
 #include <NGIN/Scene/Landscape.hpp>
 
@@ -9,6 +9,7 @@
 
 namespace Meadow
 {
+    using namespace NGIN::Renderer::Terrain;
     namespace
     {
         [[nodiscard]] auto ProbeRoomCamera() -> NGIN::Scene::CameraKey

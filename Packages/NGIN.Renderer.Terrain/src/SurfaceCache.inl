@@ -54,39 +54,11 @@ namespace
         }
     };
 
-    // Both light systems use the level-zero terrain samples, without herbs
-    // or water. Never regenerate a second forest behind baked geometry.
-    void LandscapeOccluders(const Meadow::Tile& tile, Geometry* land, CanopyGrid& canopy, bool stress, bool chapel,
-                            const NGIN::Scene::Landscape* edits, const BakedWorld* baked)
-    {
-        auto trunks = [&]() -> Model* {
-            if (!land) return nullptr;
-            std::erase_if(land->models, [](const Model& m) { return m.id == 117; });
-            auto& bark = land->models.emplace_back();
-            bark.worldSpace = true;
-            return &bark;
-        };
-        if (baked)
-        {
-            const auto reach = baked->Revision().reach;
-            if (std::abs(tile.x + 16) > (reach ? 1536 : 512) || std::abs(tile.z + 16) > (reach ? 2560 : 512))
-                return;
-            const auto page = baked->Read(int(tile.x), int(tile.z), 0);
-            if (land) BuildWorldGround(tile, *land, nullptr, page.ground);
-            BuildWorldProxy(tile, trunks(), canopy, page.trees);
-        }
-        else
-        {
-            if (land) BuildBasin(tile, *land, nullptr, chapel, edits);
-            BuildCanopyProxy(tile, trunks(), canopy, stress, chapel, edits);
-        }
-    }
-
-    auto PrepareRays(RayScene scene, std::array<int, 2> cell, bool landscape, bool stress, bool chapel, bool hardware,
-                     std::shared_ptr<const NGIN::Scene::Landscape> edits = {}, std::shared_ptr<const BakedWorld> baked = {})
+    auto PrepareRays(RayScene scene, std::array<int, 2> cell, Occluders occluders, bool hardware,
+                     std::shared_ptr<const NGIN::Scene::Landscape> edits)
         -> RayScene
     {
-        if (landscape)
+        if (occluders)
         {
             // Fixed, camera-independent terrain samples at one metre spacing.
             // Retain stone and deadwood but never send animated blades to the BVH.
@@ -103,11 +75,11 @@ namespace
                     Tile tile{32.f * (cell[0] + i), 32.f * (cell[1] + j), 32, 1};
                     if (std::abs(i) == 2 || std::abs(j) == 2)
                     {
-                        LandscapeOccluders(tile, nullptr, field, stress, chapel, edits.get(), baked.get());
+                        occluders(tile, nullptr, field, edits.get());
                         continue;
                     }
                     Geometry geometry;
-                    LandscapeOccluders(tile, &geometry, field, stress, chapel, edits.get(), baked.get());
+                    occluders(tile, &geometry, field, edits.get());
                     scene.Append(geometry);
                 }
         }
@@ -274,10 +246,10 @@ namespace
                 throw std::runtime_error("Probe ray count must be between 16 and 512");
             if ((reference || settings.repair) && !hardware)
                 throw std::runtime_error("Inline ray queries unavailable on the selected device");
-            auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api)); };
+            auto code = [&](std::string_view name) { return SC::FindShader(name, SC::FormatFor(gpu.Info().api), SC::TerrainShaders()); };
             auto pipeline = [&](G::PipelineDesc desc)
             {
-                Check(SC::ValidatePipeline(desc, gpu.Info().api));
+                Check(SC::ValidatePipeline(desc, gpu.Info().api, SC::TerrainShaders()));
                 return arena.Keep(gpu.CreatePipeline(desc));
             };
             constexpr BindingLayout params{0, BindingType::ReadBuffer, sizeof(CacheConstants)};
@@ -418,7 +390,7 @@ namespace
                                 .additionalColors = extra});
         }
 
-        void Prepare(const RayScene& architecture, const StreamSettings* world, const Frame& f, unsigned w, unsigned h,
+        void Prepare(const RayScene& architecture, const StreamConfig* world, const Frame& f, unsigned w, unsigned h,
                      const std::shared_ptr<const NGIN::Scene::Landscape>& edits)
         {
             if (recipe != edits)
@@ -441,8 +413,8 @@ namespace
                 atlas = std::make_unique<ProbeAtlas>(gpu, architecture, world != nullptr, probes, density);
             const std::array<int, 2> cell =
                 world ? std::array{int(std::floor(f.eye[0] / 32)), int(std::floor(f.eye[2] / 32))} : std::array{0, 0};
-            const bool stress = world && world->size == LandscapeSize::Stress;
-            const bool chapel = world && world->chapel;
+            const auto source = world ? world->occluders : Occluders{};
+            const bool chapel = world && world->dynamicArchitecture;
             if (pending.valid() && pending.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
             {
                 auto data = pending.get();
@@ -459,8 +431,7 @@ namespace
             }
             if (!rays || (f.settle && cell != rays->cell))
             {
-                auto data = PrepareRays(architecture, cell, world != nullptr, stress, chapel, hardware, recipe,
-                                        world ? world->baked : nullptr);
+                auto data = PrepareRays(architecture, cell, source, hardware, recipe);
                 rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, chapel);
                 regionChanged = true;
             }
@@ -468,12 +439,11 @@ namespace
             {
                 loading = cell;
                 pendingRecipe = recipe;
-                pending = std::async(std::launch::async, PrepareRays, architecture, cell, true, stress, chapel,
-                                     hardware, pendingRecipe, world ? world->baked : nullptr);
+                pending = std::async(std::launch::async, PrepareRays, architecture, cell, source, hardware, pendingRecipe);
             }
         }
 
-        void MoveDoors(const RayScene& architecture)
+        void MoveDoors(const RayScene& architecture, const Occluders& source)
         {
             // Do not publish a background region that used the old door state.
             if (pending.valid())
@@ -481,7 +451,7 @@ namespace
             if (rays)
             {
                 const auto cell = rays->cell;
-                auto data = PrepareRays(architecture, cell, true, false, true, hardware);
+                auto data = PrepareRays(architecture, cell, source, hardware, recipe);
                 rays = std::make_unique<RayRegion>(gpu, data, hardware, cell, true, rays.get());
                 regionChanged = true;
             }

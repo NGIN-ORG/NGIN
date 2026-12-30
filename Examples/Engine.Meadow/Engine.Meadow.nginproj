@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Executable Name="Engine.Meadow" Version="0.1.0">
   <Uses>
+    <Package Name="NGIN.Renderer.Terrain" Version="0.1" />
     <Package Name="NGIN.Renderer.Lighting" Version="0.1" />
     <Package Name="NGIN.Effects" Version="0.1" />
     <Package Name="NGIN.Renderer.Effects" Version="0.1" />
     <Package Name="NGIN.Scene" Version="0.1" />
-    <Package Name="NGIN.ExampleShaders" Version="0.1">
-      <Library Name="Meadow" />
-    </Package>
     <Package Name="NGIN.Renderer.PostProcessing" Version="0.1" />
     <Package Name="NGIN.Base" Version="0.1">
       <Library Name="Serialization" />
@@ -35,8 +33,6 @@
     <Source Include="src/Ground.cpp" />
     <Source Include="src/main.cpp" />
     <Source Include="src/Geometry.cpp" />
-    <Source Include="src/Renderer.cpp" />
-    <Source Include="src/Radiance.cpp" />
     <Source Include="src/Chapel.cpp" />
     <Source Include="src/Sponza.cpp" />
     <Source Include="src/Basin.cpp" />
@@ -50,6 +46,8 @@
     <File Include="content/kit/*.asset.json" />
   </Generate>
   <Stage>
+    <File From="content/kit/rowan.scene.json" To="rowan.scene.json" />
+    <Directory From="../../build/m10/programs" To="programs" />
     <File From="../../Packages/NGIN.Renderer.PostProcessing/NOTICE.md" To="PostProcessing-NOTICE.md" />
     <File From="../../Packages/NGIN.Renderer.PostProcessing/data/agx.rgba16f" To="agx.rgba16f" />
     <File From="../../Packages/NGIN.Renderer.PostProcessing/data/aces2.rgba16f" To="aces2.rgba16f" />

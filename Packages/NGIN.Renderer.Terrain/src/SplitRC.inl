@@ -26,9 +26,9 @@ struct SplitRC
 
         auto create = [&](std::string_view name, std::span<const BindingLayout> layout, const char* label)
         {
-            G::PipelineDesc desc{.compute = SC::FindShader(name, SC::FormatFor(gpu.Info().api)),
+            G::PipelineDesc desc{.compute = SC::FindShader(name, SC::FormatFor(gpu.Info().api), SC::TerrainShaders()),
                                  .bindings = layout, .label = label};
-            Check(SC::ValidatePipeline(desc, gpu.Info().api));
+            Check(SC::ValidatePipeline(desc, gpu.Info().api, SC::TerrainShaders()));
             return arena.Keep(gpu.CreatePipeline(desc));
         };
         constexpr BindingLayout params{0, BindingType::ReadBuffer, sizeof(CacheConstants)};

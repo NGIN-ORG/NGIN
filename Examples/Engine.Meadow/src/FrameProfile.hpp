@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer.hpp"
+#include <NGIN/Renderer/Terrain/Renderer.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +13,7 @@
 
 namespace Meadow
 {
+    using namespace NGIN::Renderer::Terrain;
     // Match completed timestamps to the exact submission, never to whichever
     // frame happens to be on screen when the GPU finishes. Other command lists
     // on the same device (asset uploads, acceleration structures) are excluded.
