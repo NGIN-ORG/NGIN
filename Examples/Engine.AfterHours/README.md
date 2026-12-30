@@ -5,14 +5,16 @@ then look back through a rain-streaked shop window. The [M8.9 journal](../../doc
 records the original lighting experiments. [M8.9.1](../../docs/journal/m891.md)
 follows the shaded side of the bin through the material cook and the indirect
 lighting passes. [M8.9.2](../../docs/journal/m892.md) examines shadow
-resolution and visible probe boundaries. The example uses its own player and a native
-[preview provider](preview/Preview.cpp). Neither runtime depends on the editor.
+resolution and visible probe boundaries. The [player](src/Player.hpp) runs in
+the standalone executable and the editor's [preview provider](preview/Preview.cpp).
+Both submit scene geometry to [NGIN.Renderer.Interior](../../Packages/NGIN.Renderer.Interior).
 
 ## Inspect a weld
 
 Stage the workshop as below. The optional weld also needs
 [the cooked effects](../../docs/guides/ngin-effects.md#cook-a-program).
-The original workshop, lab and native editor preview need no effects files.
+The workshop and colour lab run without any effect programs. The welding
+bench in Play expects the staged weld program.
 
 ```powershell
 $shop = 'build/players/Engine.AfterHours/stage/bin/Engine.AfterHours.exe'
@@ -39,8 +41,8 @@ inserting a light or triggering a new probe solve on each birth.
 
 The bench and vice use simplified collision surfaces. The pass has no
 per-fragment ordering with glass, secondary reflection or shadow from
-the moving particles. The rig is available in this player only. Use the
-separate effects lab to examine smoke crossing one glass pane.
+the moving particles. Use the separate effects lab to examine smoke crossing
+one glass pane.
 
 ## Choose the rendering passes
 
@@ -129,10 +131,31 @@ launcher opens the source document. The player reads the staged copy unless
 given `--scene Examples/Engine.AfterHours/content/after-hours.scene.json`.
 The packaged editor and workshop share the copy in the review kit.
 
-The room layout and fixture associations are fixed in [Shop.cpp](src/Shop.cpp).
-The editable document owns the camera, light records, shutter lift and grade.
-The kit swatch is a small stock asset pack for the generic editor. To see the
-full room use the lit provider. The lightweight viewport only has the shutter node.
+## Edit the room
+
+The [workshop](content/after-hours.scene.json), [welding bench](content/bench.scene.json)
+and [colour lab](content/bleed.scene.json) each own their layout. Select a
+named part in the hierarchy or click the actual surface in the lit viewport.
+Move, rotate, scale, duplicate, reparent or delete it. Save with Ctrl+S and
+use F5 to run the scene. The standalone player accepts the same file with
+`--scene`. The three documents are independent, so editing one workshop
+doesn't move the furniture in the other.
+
+[Shop.cpp](src/Shop.cpp) reads the project-specific `shop` annotation
+preserved by NGIN.Scene. Each mesh specifies a staged cook name, a pivot in
+mesh coordinates and optionally a range of parts. Panels carry a normal axis
+and texture coordinates for two corners. The standard scene transform owns
+position, orientation and scale. The picker, raster geometry, shadow casters
+and ray geometry come from those same transformed vertices. The lightweight
+editor can inspect the nodes, but needs the provider for the scanned surfaces.
+
+Committing a geometry edit reloads the room and rebuilds its lighting data.
+The preview retains the previous geometry during a drag. Lights, the shutter
+lift and display settings can change without reloading the scans. Keep the
+shutter in the axis-aligned divider opening. Its local Y controls lift. The
+cart and lab ball each use a single rigid translation in their own scene.
+Light positions, arc origin and weld collision surfaces are separate from
+the mesh transforms. Moving a fixture mesh alone leaves its light in place.
 
 ## Build on Windows
 
@@ -152,6 +175,14 @@ $env:CC = $env:CXX = 'clang-cl'
 $ngin = './build/dev/Tools/NGIN.CLI/ngin.exe'
 & $ngin stage --project Examples/Engine.AfterHours/Engine.AfterHours.nginproj --configuration Release --output build/players/Engine.AfterHours
 ./Tools/NGIN.Editor/Open-Editor.ps1 -Scene AfterHours -Api d3d12
+```
+
+The CPU placement tests use the tracked sign and lab geometry. Pass the
+staged player directory to exercise both full sets of scanned assets too.
+
+```powershell
+& $ngin stage --project Examples/Engine.AfterHours/AfterHours.ContentTests.nginproj --configuration Release --output build/m1010/content
+& ./build/m1010/content/stage/bin/AfterHours.ContentTests.exe build/players/Engine.AfterHours/stage
 ```
 
 After staging, `python -B Examples/Engine.AfterHours/tools/Review.py` assembles

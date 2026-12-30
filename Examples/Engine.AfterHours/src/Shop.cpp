@@ -1,4 +1,8 @@
 #include "Shop.hpp"
+#include <NGIN/Serialization/JSON/JsonParser.hpp>
+#include <bit>
+#include <functional>
+#include <limits>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -109,11 +113,153 @@ namespace AfterHours
             return p;
         }
 
+        namespace Math = NGIN::Math;
+        namespace JSON = NGIN::Serialization::JSON;
+        using Objects = std::span<const NGIN::Scene::Object>;
+
+        struct Placement
+        {
+            std::string asset;
+            std::array<float, 5> panel{}; // Normal axis, UV at low and high corners.
+            Vec pivot{};
+            unsigned first{}, count{}, light{}, surface{};
+            float gain{};
+            bool isPanel{}, sphere{}, mobile{}, divider{};
+        };
+
+        // This is private scene metadata, preserved by NGIN.Scene alongside
+        // the editable name, parent and transform. An asset is a single cook
+        // identifier, never a path obtained from the scene.
+        auto Decode(std::string_view text, std::uint64_t id) -> Placement
+        {
+            Placement p;
+            const auto invalid = [&] {
+                throw std::runtime_error("Invalid shop placement on object " + std::to_string(id));
+            };
+            const auto json = JSON::Parse(text);
+            if (!json || !json->Root().IsObject())
+                invalid();
+            const auto fields = *json->Root().TryObject();
+            for (const auto member : fields)
+            {
+                const auto key = member.Key();
+                const auto value = member.Value();
+                if (key == "asset")
+                    p.asset = value.TryString().value_or(std::string_view{});
+                else if (key == "panel" || key == "pivot")
+                {
+                    p.isPanel |= key == "panel";
+                    const auto array = value.TryArray();
+                    auto out = key == "panel" ? std::span<float>(p.panel) : std::span<float>(p.pivot);
+                    if (!array || array->Size() != out.size())
+                        invalid();
+                    for (unsigned i = 0; i < out.size(); ++i)
+                    {
+                        const auto n = (*array)[i].TryDouble();
+                        if (!n || !(std::abs(*n) <= 1e6))
+                            invalid();
+                        out[i] = float(*n);
+                    }
+                }
+                else if (key == "sphere" || key == "mobile" || key == "divider")
+                {
+                    const auto flag = value.TryBool();
+                    if (!flag)
+                        invalid();
+                    (key == "sphere" ? p.sphere : key == "mobile" ? p.mobile : p.divider) = *flag;
+                }
+                else if (key == "gain")
+                {
+                    const auto gain = value.TryDouble();
+                    if (!gain || !(*gain >= 0 && *gain <= 65504))
+                        invalid();
+                    p.gain = float(*gain);
+                }
+                else
+                {
+                    const auto n = value.TryUInt64();
+                    if (!n || *n > 65535)
+                        invalid();
+                    if (key == "first") p.first = unsigned(*n);
+                    else if (key == "count") p.count = unsigned(*n);
+                    else if (key == "light" && *n < 16) p.light = unsigned(*n);
+                    else if (key == "surface" && *n <= 2) p.surface = unsigned(*n);
+                    else invalid();
+                }
+            }
+            if (p.asset.empty() || p.asset.size() > 96 ||
+                p.asset.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789") != std::string::npos ||
+                (p.isPanel && (p.sphere || p.mobile || (p.panel[0] != 0 && p.panel[0] != 1 && p.panel[0] != 2))) ||
+                (p.divider && !p.isPanel))
+                invalid();
+            return p;
+        }
+
+        // Scene transforms use double precision. Only narrow to the GPU
+        // format after composing the hierarchy and transforming a vertex.
+        struct Pose
+        {
+            Math::AffineMatrix3D world;
+            Math::Matrix3D normal;
+
+            explicit Pose(Math::AffineMatrix3D matrix) : world(matrix)
+            {
+                const auto inverse = Math::TryInverse(matrix.Linear());
+                if (!inverse)
+                    throw std::runtime_error("Singular shop object transform");
+                normal = Math::Transpose(*inverse);
+            }
+
+            auto Position(Vec p, Vec pivot = {}) const -> Vec
+            {
+                const auto v = Math::TransformPoint(
+                    world, Math::Vector3D{double(p[0]) - pivot[0], double(p[1]) - pivot[1], double(p[2]) - pivot[2]});
+                if (!(std::abs(v.X()) <= 1e6 && std::abs(v.Y()) <= 1e6 && std::abs(v.Z()) <= 1e6))
+                    throw std::runtime_error("Shop vertex outside supported world bounds");
+                return {float(v.X()), float(v.Y()), float(v.Z())};
+            }
+
+            auto Normal(Vec n) const -> Vec
+            {
+                const auto v = normal * Math::Vector3D{n[0], n[1], n[2]};
+                return Unit({float(v.X()), float(v.Y()), float(v.Z())});
+            }
+        };
+
+        // Recreate editor selection only at the same boundaries as uploads.
+        // The shutter has a fixed frame and independently moving slats.
+        void AddPicking(ShopPicker& picker, std::uint64_t id, const Shop& shop, unsigned base,
+                        std::span<const unsigned> indices)
+        {
+            for (unsigned i = 0; i < indices.size(); i += 3)
+            {
+                const auto& a = shop.vertices[base + indices[i]];
+                const float motion = a.tags[3];
+                if (picker.ranges.empty() || picker.ranges.back().object != id || picker.ranges.back().motion != motion)
+                    picker.ranges.push_back({id, unsigned(picker.triangles.size()), 0, motion, a.position, a.position});
+                auto& range = picker.ranges.back();
+                for (auto index : indices.subspan(i, 3))
+                {
+                    const auto& p = shop.vertices[base + index].position;
+                    picker.triangles.push_back(p);
+                    for (unsigned j = 0; j < 3; ++j)
+                    {
+                        range.low[j] = std::min(range.low[j], p[j]);
+                        range.high[j] = std::max(range.high[j], p[j]);
+                    }
+                }
+                range.count += 3;
+            }
+        }
+
         struct Workshop
         {
             Shop& shop;
             std::filesystem::path directory;
             bool needsRays;
+            ShopPicker* picker{};
+            std::uint64_t object{};
+            std::vector<Math::AffineMatrix3D> divider;
             std::map<std::string, Asset> assets;
             std::map<unsigned, std::vector<unsigned>> groups;
             std::vector<Vec> moving, cartCasters;
@@ -132,6 +278,8 @@ namespace AfterHours
             // representation. Small reflectors use the authored UVs as well.
             void Add(unsigned mat, std::span<const unsigned> indices, unsigned base, Vec center)
             {
+                if (picker)
+                    AddPicking(*picker, object, shop, base, indices);
                 const auto& vertices = shop.vertices;
                 const Row tag = vertices[base].tags;
                 if (tag[0] == 2)
@@ -197,51 +345,23 @@ namespace AfterHours
                 }
             }
 
-            struct Placement
+            void Place(const Placement& p, const Pose& pose)
             {
-                float yaw{}, scale{1}, width{1}, pitch{};
-                unsigned first{}, count{}, light{};
-                float gain{}, shutter{};
-            };
-            // Dimensions and orientation come from the source mesh. Placement
-            // uses the centre of its footprint, at its lowest contact.
-            void Place(const char* id, float x, float y, float z, Placement p)
-            {
-                const auto& data = Load(id);
+                const auto& data = Load(p.asset);
                 if (p.first >= data.parts.size() || p.count > data.parts.size() - p.first)
-                    throw std::runtime_error(std::string("Missing part in ") + id);
+                    throw std::runtime_error("Missing part in " + p.asset);
                 auto parts = std::span(data.parts).subspan(p.first);
                 if (p.count)
                     parts = parts.first(p.count);
-                Vec lo{1e6f, 1e6f, 1e6f}, hi{-1e6f, -1e6f, -1e6f};
-                const float s = std::sin(p.yaw * Pi / 180), c = std::cos(p.yaw * Pi / 180);
-                const float a = std::sin(p.pitch * Pi / 180), b = std::cos(p.pitch * Pi / 180);
-                const auto turn = [&](Vec v, float width) -> Vec {
-                    const float t = a * v[1] + b * v[2];
-                    return {c * v[0] * width + s * t, b * v[1] - a * v[2], c * t - s * v[0] * width};
-                };
-                for (auto& part : parts)
-                    for (auto& vertex : part.points)
-                    {
-                        Vec q = turn(vertex.p, p.width);
-                        for (int i = 0; i < 3; i++)
-                        {
-                            lo[i] = std::min(lo[i], q[i]);
-                            hi[i] = std::max(hi[i], q[i]);
-                        }
-                    }
-                for (auto& part : parts)
+                const auto center = pose.Position({});
+                const bool shutter = object == 9001;
+                const Row tag{0, float(p.light), p.gain, shutter ? 1.f : p.mobile ? -1.f : 0.f};
+                for (const auto& part : parts)
                 {
-                    unsigned start = unsigned(shop.vertices.size());
-                    for (auto& v : part.points)
-                    {
-                        auto q = turn(v.p, p.width);
-                        q = {x + p.scale * (q[0] - (lo[0] + hi[0]) * .5f), y + p.scale * (q[1] - lo[1]),
-                             z + p.scale * (q[2] - (lo[2] + hi[2]) * .5f)};
-                        shop.vertices.push_back(
-                            {q, Unit(turn(v.n, 1 / p.width)), v.u, v.v, {0, float(p.light), p.gain, p.shutter}});
-                    }
-                    if (p.shutter > 0)
+                    const unsigned start = unsigned(shop.vertices.size());
+                    for (const auto& v : part.points)
+                        shop.vertices.push_back({pose.Position(v.p, p.pivot), pose.Normal(v.n), v.u, v.v, tag});
+                    if (shutter)
                     {
                         // Split headbox and rails from the wide horizontal
                         // slats using their authored, unscaled dimensions.
@@ -261,61 +381,63 @@ namespace AfterHours
                                 shop.vertices.push_back(v);
                             }
                         }
-                        Add(part.material, split, start, {x, y, z});
+                        Add(part.material, split, start, center);
                         continue;
                     }
-                    Add(part.material, part.indices, start, {x, y, z});
+                    Add(part.material, part.indices, start, center);
+                }
+                if (shutter)
+                {
+                    // Fill sub-texel gaps behind the slats in the shadow pass.
+                    for (const auto uv : std::array{0, 1, 2, 2, 1, 3})
+                        moving.push_back(pose.Position({uv & 1 ? .51f : -.51f, uv & 2 ? 2.376f : -.01f, -.01f}));
                 }
             }
 
-            // Architecture uses metre-calibrated scans with continuous UVs.
-            void Panel(const char* id, float repeat, Vec lo, Vec hi, float surface = 0)
+            // The local unit quad carries UVs calibrated to the source scans.
+            // Scaling or rotating a panel carries those UVs with its surface.
+            void Panel(const Placement& p, const Pose& pose)
             {
-                unsigned d = lo[0] == hi[0] ? 0 : lo[1] == hi[1] ? 1 : 2;
-                unsigned u = d == 0 ? 2 : 0, v = d == 1 ? 2 : 1;
+                const unsigned d = unsigned(p.panel[0]);
+                const unsigned u = d == 0 ? 2 : 0, v = d == 1 ? 2 : 1;
                 Vec normal{};
                 normal[d] = 1;
                 const unsigned base = unsigned(shop.vertices.size());
                 for (unsigned i = 0; i < 4; ++i)
                 {
-                    Vec p = lo;
-                    if (i & 1)
-                        p[u] = hi[u];
-                    if (i & 2)
-                        p[v] = hi[v];
-                    shop.vertices.push_back({p, normal, p[u] / repeat, -p[v] / repeat, {surface}});
+                    Vec q{};
+                    q[u] = i & 1 ? .5f : -.5f;
+                    q[v] = i & 2 ? .5f : -.5f;
+                    shop.vertices.push_back({pose.Position(q), pose.Normal(normal), p.panel[i & 1 ? 3 : 1],
+                                             p.panel[i & 2 ? 4 : 2], {float(p.surface)}});
                 }
-                Add(Load(id).first, std::array{0u, 1u, 2u, 2u, 1u, 3u}, base,
-                    {(lo[0] + hi[0]) * .5f, (lo[1] + hi[1]) * .5f, (lo[2] + hi[2]) * .5f});
+                Add(Load(p.asset).first, std::array{0u, 1u, 2u, 2u, 1u, 3u}, base, pose.Position({}));
+                if (p.divider)
+                    divider.push_back(pose.world);
             }
-            void Build(bool weldingRig);
-            void Lab(bool neutral);
-        };
-        // Open-front colour-bleeding control. Dimensions, albedo and emitter
-        // match tools/Cycles.py. It uses the same material, shadow and probe
-        // paths as the shop, including the independent translating mesh.
-        void Workshop::Lab(bool neutral)
-        {
-            const auto swatch = [&](const char* name, unsigned char r, unsigned char g, unsigned char b,
-                                    unsigned char rough = 209, unsigned char metal = 0) {
-                unsigned id = unsigned(shop.materials.size());
-                Material m{1, 1};
-                m.maps[0] = {r, g, b, 255};
-                m.maps[1] = {128, 128, 255, 255};
-                m.maps[2] = {255, rough, metal, 0};
-                shop.materials.push_back(std::move(m));
-                assets.emplace(name, Asset{id});
-                return id;
-            };
-            swatch("white", 214, 214, 214);
-            swatch("red", 181, 47, 37);
-            swatch("green", 47, 157, 72);
-            Panel("white", 1, {-2, 0, -2}, {2, 0, 2});
-            Panel("white", 1, {-2, 3.5f, -2}, {2, 3.5f, 2});
-            Panel("white", 1, {-2, 0, -2}, {2, 3.5f, -2});
-            Panel("red", 1, {-2, 0, -2}, {-2, 3.5f, 2});
-            Panel("green", 1, {2, 0, -2}, {2, 3.5f, 2});
-            const auto sphere = [&](Vec center, float radius, unsigned material, bool movable) {
+
+            void Swatches(bool neutral)
+            {
+                const auto swatch = [&](const char* name, unsigned char r, unsigned char g, unsigned char b,
+                                        unsigned char rough = 209, unsigned char metal = 0) {
+                    unsigned id = unsigned(shop.materials.size());
+                    Material m{1, 1};
+                    m.maps[0] = {r, g, b, 255};
+                    m.maps[1] = {128, 128, 255, 255};
+                    m.maps[2] = {255, rough, metal, 0};
+                    shop.materials.push_back(std::move(m));
+                    assets.emplace(name, Asset{id});
+                };
+                swatch("white", 214, 214, 214);
+                swatch("red", 181, 47, 37);
+                swatch("green", 47, 157, 72);
+                swatch("ball", 220, neutral ? 220 : 32, neutral ? 220 : 28);
+                swatch("polished", 200, 200, 200, 41, 255);
+                swatch("rough", 200, 200, 200, 161, 255);
+            }
+
+            void Sphere(const Placement& p, const Pose& pose)
+            {
                 constexpr unsigned slices = 96, rows = slices / 2;
                 std::vector<unsigned> indices;
                 const unsigned base = unsigned(shop.vertices.size());
@@ -328,10 +450,7 @@ namespace AfterHours
                         float u = float(x) / slices;
                         float b = 2 * Pi * u;
                         Vec n{std::sin(a) * std::cos(b), std::cos(a), std::sin(a) * std::sin(b)};
-                        Vec p = center;
-                        for (int i = 0; i < 3; ++i)
-                            p[i] += radius * n[i];
-                        shop.vertices.push_back({p, n, u, v, {0, 0, 0, movable ? -1.f : 0.f}});
+                        shop.vertices.push_back({pose.Position(n), pose.Normal(n), u, v, {0, 0, 0, p.mobile ? -1.f : 0.f}});
                         if (y == rows)
                             continue;
                         const unsigned k = y * slices + x, l = y * slices + (x + 1) % slices;
@@ -341,200 +460,157 @@ namespace AfterHours
                             indices.insert(indices.end(), {l, l + slices, k + slices});
                     }
                 }
-                Add(material, indices, base, center);
-            };
-            sphere({-.52f, .62f, .48f}, .62f, swatch("ball", 220, neutral ? 220 : 32, neutral ? 220 : 28), true);
-            sphere({.88f, .55f, -.56f}, .55f, swatch("polished", 200, 200, 200, 41, 255), false);
-            sphere({-1.11f, .40f, -1.05f}, .40f, swatch("rough", 200, 200, 200, 161, 255), false);
-        }
-
-        void Workshop::Build(bool weldingRig)
-        {
-            constexpr auto brick = "factory_brick", concrete = "dirty_concrete", iron = "rusty_painted_metal";
-            constexpr auto pipe = "modular_industrial_pipes_01", wires = "modular_electric_cables";
-            constexpr auto strip = "mounted_fluorescent_lights", rack = "steel_frame_shelves_01";
-            constexpr auto box = "cardboard_box_01", can = "metal_jerrycan", radio = "vintage_radio_transceiver";
-            constexpr auto spray = "lubricant_spray", desk = "metal_office_desk";
-            Panel("concrete_floor_worn_001", 3, {-4.5f, 0, -7}, {9, 0, 4.8f}, 1);
-            Panel(concrete, 3, {-4.5f, 3.65f, -7}, {4.5f, 3.65f, 4.8f});
-            Panel(brick, 1.5f, {-4.5f, 0, -7}, {4.5f, 3.65f, -7});
-            Panel(brick, 1.5f, {-4.5f, 0, -7}, {-4.5f, 3.65f, 4.8f});
-            Panel(brick, 1.5f, {-4.5f, 0, 4.8f}, {4.5f, 3.65f, 4.8f});
-            Panel(brick, 1.5f, {-4.5f, 0, -3.45f}, {1.4f, 3.65f, -3.45f});
-            Panel(brick, 1.5f, {3.4f, 0, -3.45f}, {4.5f, 3.65f, -3.45f});
-            Panel(brick, 1.5f, {1.4f, 2.38f, -3.45f}, {3.4f, 3.65f, -3.45f});
-            Place("rollershutter_door", 2.4f, -.005f, -3.292f, {.scale = 1.01f, .width = 2, .count = 1, .shutter = 1});
-            Panel("metal_plate", .5f, {1.3f, .003f, -3.78f}, {3.5f, .003f, -3.05f}, 1);
-            Panel("rubber_tiles", 2, {-3.1f, .004f, -3.44f}, {.79f, .004f, -.93f});
-
-            // Opaque backing between the tracks. The source shutter has
-            // narrow manufacturing gaps below the shadow map's texel size.
-            moving.insert(moving.end(), {{1.37f, -.01f, -3.46f},
-                                         {3.43f, -.01f, -3.46f},
-                                         {1.37f, 2.4f, -3.46f},
-                                         {1.37f, 2.4f, -3.46f},
-                                         {3.43f, -.01f, -3.46f},
-                                         {3.43f, 2.4f, -3.46f}});
-            // The bay looks across a service lane. A partly lowered shutter
-            // and two rain-streaked sheets share the same sight line.
-            Panel(brick, 1.5f, {4.5f, 0, -7}, {4.5f, 3.65f, -1.7f});
-            Panel(brick, 1.5f, {4.5f, 0, 2.6f}, {4.5f, 3.65f, 4.8f});
-            Panel(concrete, 3, {4.5f, 0, -1.7f}, {4.5f, .58f, 2.6f});
-            Panel(iron, 2.2f, {4.5f, 2.95f, -1.7f}, {4.5f, 3.65f, 2.6f});
-            Panel("rain_glass", 1.3f, {4.51f, .57f, -1.7f}, {4.51f, 2.96f, 2.6f}, 2);
-            Panel("rain_glass", 2.2f, {4.42f, .57f, -1.7f}, {4.42f, 2.96f, 2.6f}, 2);
-            Panel(iron, 2.2f, {4.19f, .58f, -1.76f}, {4.65f, .58f, 2.68f});
-            for (float z : {-1.7f, -.27f, 1.16f, 2.59f})
-                Panel(iron, 2.2f, {4.4f, .55f, z - .035f}, {4.4f, 3.1f, z + .035f});
-            Place("rollershutter_door", 4.74f, 2.36f, .42f, {.yaw = -90, .width = 4, .first = 1, .count = 1});
-            for (int i = -1; i <= 1; i++)
-                for (int j = 0; j < 2; j++)
-                    Place("modular_factory_facade", 8.65f, j * 3.f, i * 3.f + .5f,
-                          {.yaw = -90, .first = j ? 152u : 140u, .count = 1});
-            Place("open", 8.54f, 1.55f, .5f, {.yaw = -90, .scale = 1.45f, .light = 8, .gain = 2});
-            Place("industrial_wall_lamp", 8.49f, 2.2f, 2.3f, {.yaw = -90, .light = 9, .gain = 4});
-            Place("metal_trash_can", 8.08f, 0, -.55f, {.yaw = -123, .count = 4});
-            Place("metal_trash_can", 7.91f, 0, -1.38f, {.yaw = -67, .first = 4});
-
-            // Enamel sign, aged conduit, power distribution and service bell.
-            Place("relay", -1.02f, 2.09f, -3.37f, {.scale = 2.63f, .light = 1, .gain = 4});
-            Place("service", -1.02f, 1.78f, -3.36f, {.scale = 2.37f, .light = 2, .gain = 2.4f});
-            Place("vintage_telephone_wall_clock", .89f, 1.92f, -3.34f, {});
-            Place("power_box_01", -2.8f, 1.58f, -3.23f, {});
-            Place("fire_alarm", 3.77f, 1.46f, -3.4f, {});
-            Place("korean_fire_extinguisher_01", 3.8f, .3f, -3.23f, {});
-            Place("utility_box_01", -4.26f, 1.18f, .61f, {90});
-            for (float x : {-2.85f, -2.73f, 3.92f})
-            {
-                Place(wires, x, 2.05f, -3.42f, {.scale = 1.27f, .first = 22, .count = 1});
-                Place(wires, x, 2.82f, -3.42f, {.scale = 1.27f, .first = 22, .count = 1});
+                Add(Load(p.asset).first, indices, base, pose.Position({}));
             }
-            Place(wires, 1.18f, 1.02f, -3.39f, {.first = 48, .count = 1});
-            for (float y : {3.16f, 3.42f})
-                for (int i = 0; i < 5; i++)
-                    Place(pipe, -3.99f + 1.955f * i, y, -3.27f, {.yaw = 90, .pitch = 90, .first = 1, .count = 1});
-            for (int i = 0; i < 4; i++)
-                Place(pipe, -4.28f, 2.97f, -2.41f + 1.955f * i, {.pitch = 90, .first = 1, .count = 1});
-            Place(strip, 2.41f, 2.59f, -3.36f, {.scale = 1.38f, .pitch = -90, .count = 2, .light = 3, .gain = 16});
-            Place("hanging_industrial_lamp", -1.66f, 2.295f, .64f, {.light = 6, .gain = 1.5f});
-            Place("industrial_caged_sconce", -4.39f, 1.88f, 1.94f, {.yaw = 90, .count = 1, .light = 7, .gain = 5});
-            Place(strip, 3.85f, 3.6f, .37f, {.yaw = 90, .scale = 1.4f, .count = 2, .light = 10, .gain = 3});
 
-            // Main repair bench. The hand lamp points inward over an open PCB.
-            constexpr float top = .792f;
-            Place(desk, -1.99f, .004f, -2.86f, {});
-            Place(desk, .017f, .004f, -2.86f, {});
-            Place(radio, -1.98f, top, -3.02f, {9});
-            Place("retro_multimeter", -1.53f, top, -2.77f, {-18});
-            Place("circuit_board", -1.963f, top, -2.613f, {-6, .755f});
-            Place("desk_lamp_arm_01", -2.69f, .704f, -3.32f, {.yaw = -118, .light = 4, .gain = 6});
-            Place("pliers", -2.41f, top, -2.59f, {.yaw = -36, .pitch = 90});
-            Place("flathead_screwdriver", -1.65f, top, -2.55f, {.yaw = 19, .pitch = 90});
-            Place("bench_vice_01", -2.79f, top, -2.51f, {9});
-            if (weldingRig)
+            void Build(Objects objects)
             {
-                // Assemble a suspended feed and electrode from the workshop's
-                // existing scanned pipe fittings. Angled sections share an axis.
-                const auto tube = [&](float offset, float scale, unsigned part) {
-                    const float length = scale * (part == 0 ? .859f : 1.955f);
-                    Place(pipe, -2.773f - (offset + length * .5f) * .6f,
-                          1.085f + offset * .8f - .062f * scale, -2.418f,
-                          {.yaw = -90, .scale = scale, .pitch = 36.87f, .first = part, .count = 1});
-                };
-                tube(.002f, .024f, 1);
-                tube(.039f, .117f, 0);
-                tube(.128f, .214f, 1);
-                tube(.533f, .29f, 0);
-                Place(pipe, -3.237f, 1.65f, -2.418f, {.scale = .47f, .first = 6, .count = 1});
-                Place(pipe, -3.237f, 1.78f, -2.418f, {.scale = .42f, .first = 1, .count = 1});
-                Place(pipe, -3.237f, 2.583f, -2.418f, {.scale = .42f, .first = 1, .count = 1});
-                Place(pipe, -3.237f, 3.386f, -2.418f, {.scale = .42f, .first = 0, .count = 1});
+                std::map<std::uint64_t, const NGIN::Scene::Object*> nodes;
+                for (const auto& node : objects)
+                    nodes.emplace(node.id, &node);
+                for (const auto& node : objects)
+                {
+                    const auto recipe = node.Annotation("shop");
+                    if (recipe.empty())
+                        continue;
+                    object = node.id;
+                    auto matrix = node.local;
+                    if (object == 9001)
+                        matrix(1, 3) = 0; // Driven separately by Frame::shutter.
+                    std::size_t depth{};
+                    for (auto id = node.parent; id;)
+                    {
+                        const auto it = nodes.find(id);
+                        if (it == nodes.end() || ++depth >= objects.size())
+                            throw std::runtime_error("Invalid shop hierarchy");
+                        matrix = it->second->local * matrix;
+                        id = it->second->parent;
+                    }
+                    const Pose pose(matrix);
+                    const auto p = Decode(recipe, object);
+                    if (p.isPanel)
+                        Panel(p, pose);
+                    else if (p.sphere)
+                        Sphere(p, pose);
+                    else
+                        Place(p, pose);
+                }
+                // The fast portal test is valid only for a complete coplanar,
+                // axis-aligned divider. Disable it for arbitrary arrangements.
+                if (divider.size() == 3)
+                {
+                    const auto& lintel = *std::ranges::max_element(divider, {}, [](const auto& m) { return m(1, 3); });
+                    const auto z = lintel(2, 3);
+                    const auto aligned = [&](const auto& m) {
+                        return std::abs(m(2, 3) - z) < .001 && std::abs(m(2, 0)) < .001 &&
+                               std::abs(m(2, 1)) < .001 && std::abs(m(1, 0)) < .001 && std::abs(m(0, 1)) < .001;
+                    };
+                    if (std::ranges::all_of(divider, aligned))
+                        shop.partition = {float(z), float(lintel(0, 3)), float(std::abs(lintel(0, 0)) * .5),
+                                          float(lintel(1, 3) - std::abs(lintel(1, 1)) * .5)};
+                }
             }
-            Place("industrial_microscope", -.58f, top, -2.94f, {38});
-            Place("metal_tool_chest", .41f, top, -3.06f, {-7});
-            Place(spray, -.16f, top, -2.82f, {15});
-            Place(spray, -.26f, top, -2.76f, {-35, .83f});
-            Place("metal_stool_01", -1.68f, .004f, -1.91f, {12, .9f});
-            Place("metal_stool_01", .09f, .004f, -2.04f, {-15, .9f});
-            Place("metal_toolbox", .05f, .004f, -2.67f, {12});
-            Place(box, -2, .004f, -2.65f, {16, .81f});
-
-            const auto stock = [&](float x, float z, float yaw) {
-                Place(rack, x, 0, z, {yaw, .1f});
-                Place("industrial_pastic_container", x, .115f, z, {yaw + 86, .93f});
-                Place("boombox", x, .622f, z, {yaw - 4});
-                Place("metal_toolbox", x, 1.13f, z, {yaw + 9});
-                Place(box, x, 1.635f, z, {yaw - 89, .92f});
-                Place(can, x, 2.141f, z, {yaw - 18});
-            };
-            stock(-3.71f, -3.04f, 0);
-            Place(rack, -4.11f, 0, -2.04f, {90, .1f});
-            Place(box, -4.1f, .115f, -2.23f, {91, .82f});
-            Place(can, -4.12f, .115f, -1.79f, {99, .86f});
-            Place("metal_toolbox", -4.1f, .622f, -2.25f, {105});
-            Place(spray, -3.93f, .622f, -1.75f, {90});
-            Place(spray, -3.93f, .622f, -1.86f, {50});
-            Place("industrial_pastic_container", -4.11f, 1.128f, -1.96f, {.yaw = 9, .scale = .87f});
-            Place("boombox", -4.12f, 1.635f, -2.01f, {85});
-            Place(box, -4.11f, 2.141f, -2.28f, {95, .9f});
-            stock(-4.12f, 3.29f, 90);
-            stock(3.83f, -6.6f, 0);
-            Place("tool_cart", -3.63f, 0, -.66f, {73});
-            Place("metal_toolbox", -3.63f, .865f, -.7f, {71});
-            Place("metal_jerrycan", -3.65f, .208f, -.91f, {68});
-            Place(box, -3.53f, .208f, -.39f, {-12, .76f});
-            Place(spray, -3.51f, .869f, -.32f, {110});
-            Place("retro_multimeter", -3.6f, .87f, -1.04f, {90, .83f});
-            Place("pliers", .45f, top, -2.6f, {.yaw = 48, .pitch = 90});
-            Place("flathead_screwdriver", .2f, top, -2.6f, {.yaw = 62, .pitch = 90});
-            Place("circuit_board", -.5f, top, -2.58f, {12, .63f});
-            Place(wires, -2.48f, 1.03f, -3.42f, {.first = 48, .count = 1});
-            Place(wires, .38f, 1.18f, -3.42f, {.first = 48, .count = 1});
-            Place("metal_trash_can", -3.9f, 0, 1.83f, {.yaw = 78, .first = 4});
-            Place("worn_metal_rack", 4.09f, 0, -2.27f, {-90});
-            Place(box, 4.12f, .422f, -2.29f, {7});
-            Place("portable_generator", 4.08f, .923f, -2.27f, {-90, .78f});
-            Place("metal_toolbox", 4.1f, 1.41f, -2.23f, {-93});
-            Place("tool_cart", 3.42f, 0, 1.79f, {-103});
-            Place("boombox", 3.44f, .866f, 1.84f, {-109});
-            Place(desk, 1.97f, 0, 4.22f, {180});
-            Place(radio, 1.54f, .788f, 4.2f, {160});
-            Place("metal_tool_chest", 2.45f, .788f, 4.26f, {186});
-            Place("metal_stool_01", 2.08f, 0, 3.34f, {-20});
-            stock(-3.46f, 4.37f, 180);
-            stock(-1.16f, 4.37f, 180);
-            Place("worn_metal_rack", -2.31f, 0, 4.39f, {180});
-            Place(box, -2.28f, .42f, 4.41f, {66, .89f});
-            Place("metal_tool_chest", -2.36f, 1.41f, 4.42f, {182});
-            Place("metal_toolbox", -2.3f, .92f, 4.45f, {152});
-            Place("industrial_wall_lamp", .12f, 2.19f, 4.71f, {.yaw = 180, .light = 11, .gain = 4});
-            stock(-3.71f, -6.58f, 0);
-            stock(-.23f, -6.58f, 0);
-            Place(box, -2.15f, 0, -6.1f, {20, 1.8f});
-            Place(box, -1.11f, 0, -6.25f, {-16, 1.2f});
-            Place(box, -2.05f, .616f, -6.06f, {12});
-            Place("portable_generator", .92f, 0, -5.99f, {21});
-            Place("metal_jerrycan", 1.51f, 0, -6.07f, {-16});
-            // The inspection lamp rides on a second cart, translated by light 5.
-            Place("tool_cart", 2.19f, 0, -5.71f, {.shutter = -1});
-            Place("industrial_caged_sconce", 2.19f, .866f, -5.48f, {.count = 1, .light = 5, .gain = 2, .shutter = -1});
-            Place("metal_toolbox", 1.82f, .866f, -5.74f, {.yaw = 9, .shutter = -1});
-            Place(strip, -3.72f, 2.53f, -1.29f, {.yaw = 90, .count = 2, .light = 15, .gain = 4});
-            for (float z : {-1.65f, -.93f})
-                for (int i = 0; i < 2; i++)
-                    Place(wires, -3.72f, 2.55f + i * .55f, z, {.scale = .91f, .first = 4, .count = 1});
-            Place("tool_cart", .23f, 0, -4.68f, {-21});
-            Place("metal_toolbox", .29f, .866f, -4.72f, {-28});
-        }
+        };
     } // namespace
 
-    Shop::Shop(const std::filesystem::path& directory, Settings settings)
+    auto ShopPicker::Pick(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
+                          std::array<double, 3>& position) const noexcept -> std::uint64_t
     {
-        Workshop workshop{*this, directory, settings.NeedsRays()};
+        const Math::Vector3D ray{direction[0], direction[1], direction[2]};
+        double nearest = std::numeric_limits<double>::infinity();
+        std::uint64_t object{};
+        for (const auto& range : ranges)
+        {
+            auto from = origin;
+            if (range.motion < 0)
+                for (unsigned i = 0; i < 3; ++i)
+                    from[i] -= cart[i];
+            if (range.motion == 1)
+                from[1] -= lift;
+            double lo = 0, hi = nearest;
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                if (std::abs(direction[i]) < 1e-12)
+                {
+                    if (from[i] < range.low[i] || from[i] > range.high[i])
+                        hi = -1;
+                    continue;
+                }
+                const auto a = (range.low[i] - from[i]) / direction[i];
+                const auto b = (range.high[i] - from[i]) / direction[i];
+                lo = std::max(lo, std::min(a, b));
+                hi = std::min(hi, std::max(a, b));
+            }
+            if (lo > hi)
+                continue;
+            const Math::Vector3D eye{from[0], from[1], from[2]};
+            const auto vertex = [&](unsigned i) {
+                const auto& p = triangles[i];
+                return Math::Vector3D{p[0], p[1], p[2]};
+            };
+            for (unsigned i = range.first; i < range.first + range.count; i += 3)
+            {
+                const auto a = vertex(i);
+                const auto e = vertex(i + 1) - a, f = vertex(i + 2) - a;
+                const auto h = Math::Cross(ray, f);
+                const double det = Math::Dot(e, h);
+                if (std::abs(det) < 1e-12)
+                    continue;
+                const auto s = eye - a;
+                const auto u = Math::Dot(s, h) / det;
+                if (u < 0 || u > 1)
+                    continue;
+                const auto q = Math::Cross(s, e);
+                const auto v = Math::Dot(ray, q) / det;
+                if (v < 0 || u + v > 1)
+                    continue;
+                const auto distance = Math::Dot(f, q) / det;
+                if (distance > 0 && distance < nearest)
+                {
+                    nearest = distance;
+                    object = range.object;
+                }
+            }
+        }
+        if (object)
+            for (unsigned i = 0; i < 3; ++i)
+                position[i] = origin[i] + nearest * direction[i];
+        return object;
+    }
+
+    auto ShopRevision(Objects objects) -> std::uint64_t
+    {
+        // Only geometry inputs trigger a re-upload. Door lift, lights,
+        // circuit switches, display controls and renames stay interactive.
+        std::uint64_t hash = 14695981039346656037ull;
+        const auto mix = [&](std::uint64_t value) { hash = (hash ^ value) * 1099511628211ull; };
+        for (const auto& node : objects)
+        {
+            mix(node.id);
+            mix(node.parent);
+            for (unsigned i = 0; i < 12; ++i)
+                if (node.id != 9001 || i != 7)
+                    mix(std::bit_cast<std::uint64_t>(node.local.Data()[i]));
+            mix(std::hash<std::string_view>{}(node.Annotation("shop")));
+        }
+        return hash;
+    }
+
+    auto HasShopGeometry(Objects objects) -> bool
+    {
+        return std::ranges::any_of(objects, [](const auto& node) { return !node.Annotation("shop").empty(); });
+    }
+
+    Shop::Shop(const std::filesystem::path& directory, Settings settings, Objects objects, ShopPicker* picker)
+    {
+        if (picker)
+            *picker = {};
+        Workshop workshop{*this, directory, settings.NeedsRays(), picker};
         if (settings.lab)
-            workshop.Lab(settings.neutralBall);
-        else
-            workshop.Build(settings.weldingRig);
+            workshop.Swatches(settings.neutralBall);
+        workshop.Build(objects);
+        if (workshop.groups.empty() || (settings.NeedsRays() && triangles.empty()))
+            throw std::runtime_error("The interior requires an opaque static surface");
         hits.insert(hits.end(), workshop.cartHits.begin(), workshop.cartHits.end());
         shutterStart = unsigned(casters.size());
         casters.insert(casters.end(), workshop.moving.begin(), workshop.moving.end());

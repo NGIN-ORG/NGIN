@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Executable Name="AfterHours.ContentTests" Version="0.1.0">
+  <Uses>
+    <Package Name="NGIN.Scene" Version="0.1" />
+    <Package Name="NGIN.Renderer.Interior" Version="0.1" />
+    <Package Name="NGIN.Base" Version="0.1">
+      <Library Name="Serialization" />
+    </Package>
+  </Uses>
+  <Build Conventions="false">
+    <Source Include="src/Shop.cpp" />
+    <Source Include="tests/ShopTests.cpp" />
+  </Build>
+  <Stage>
+    <File From="content/after-hours.scene.json" To="after-hours.scene.json" />
+    <File From="content/bench.scene.json" To="bench.scene.json" />
+    <File From="content/bleed.scene.json" To="bleed.scene.json" />
+    <File From="content/signs/open.ahm" To="signs/open.ahm" />
+  </Stage>
+  <Test Name="placements" Timeout="30" />
+</Executable>

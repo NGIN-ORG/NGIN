@@ -1,40 +1,40 @@
 #pragma once
 
-#include "Renderer.hpp"
+#include <NGIN/Renderer/Interior/Geometry.hpp>
+#include <NGIN/Renderer/Interior/Renderer.hpp>
+#include <NGIN/Scene/Document.hpp>
+#include <span>
 #include <vector>
 
 namespace AfterHours
 {
-    using Row = std::array<float, 4>;
-    struct Material
+    using namespace NGIN::Renderer::Interior;
+
+    // CPU-only copy for editor ray selection. Standalone loading needs none.
+    struct ShopPicker
     {
-        unsigned width{}, height{};
-        std::array<std::vector<unsigned char>, 3> maps;
+        struct Range
+        {
+            std::uint64_t object;
+            unsigned first, count;
+            float motion;
+            Vec low, high;
+        };
+        std::vector<Range> ranges;
+        std::vector<Vec> triangles;
+        float lift{};
+        Vec cart{};
+
+        auto Pick(const std::array<double, 3>& origin, const std::array<double, 3>& direction,
+                  std::array<double, 3>& position) const noexcept -> std::uint64_t;
     };
-    struct Vertex
+
+    auto ShopRevision(std::span<const NGIN::Scene::Object> objects) -> std::uint64_t;
+    auto HasShopGeometry(std::span<const NGIN::Scene::Object> objects) -> bool;
+
+    struct Shop : Geometry
     {
-        Vec position, normal;
-        float u, v;
-        Row tags; // Surface, fixture ID, emission scale, motion (cart -1, slats 1, frame 2).
-    };
-    struct Batch
-    {
-        unsigned first, count, material;
-        Vec center;
-    };
-    struct Hit
-    {
-        Row normalAndFixture, albedoAndEmission;
-    };
-    struct Shop
-    {
-        std::vector<Material> materials;
-        std::vector<Vertex> vertices;
-        std::vector<unsigned> indices;
-        std::vector<Batch> opaque, glass;
-        std::vector<Vec> casters, triangles, cartTriangles;
-        std::vector<Hit> hits;
-        unsigned shutterStart{}, cartStart{};
-        explicit Shop(const std::filesystem::path& directory, Settings settings);
+        Shop(const std::filesystem::path& directory, Settings settings,
+             std::span<const NGIN::Scene::Object> objects, ShopPicker* picker = nullptr);
     };
 } // namespace AfterHours
