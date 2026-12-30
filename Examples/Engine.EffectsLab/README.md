@@ -44,3 +44,31 @@ A capture contains consecutive binary PPM images. Benchmark mode has
 It reports CPU wall time and completed GPU timestamp intervals where
 available. Compare `--off` at the same camera and resolution. A GPU
 validation run and a benchmark should be separate processes.
+
+## Compute experiment
+
+```powershell
+& $lab --scene burst --sparks 65536 --provider compute --split
+& $lab --scene burst --sparks 65536 --provider compute --no-compute
+& $lab --sparks 65539 --limit 5249 --emitters 256 --check-gpu --tick 91 --validation --capture build/m10/check.ppm
+& $lab --scene burst --sparks 65536 --provider analytic --tick 40 --hold --width 2560 --height 1440 --benchmark 80
+```
+
+`--sparks N` adds a collision-free, additive [grinding shower](content/shower.effect.json)
+to the selected clip. Counts range from 1 to 1,048,576. The CPU resolves
+launch inputs once from the cooked burst. `--emitters 1..256` divides the
+same total request count among launch batches. The compute path marks
+active births, scans local ranks and block offsets, evaluates the motion
+and writes a bounded indexed indirect draw. The same compacted records
+feed both cameras. `--limit` caps this output in stable birth order.
+The provider is scoped to the shower. The other emitters continue to run
+the stateful CPU solver, including contact events.
+
+Use `--provider analytic` for the CPU trajectory reference or `--no-compute`
+to force the same path as a provider fallback. `--check-gpu` stalls for a
+diagnostic readback and compares counters, ordered IDs, colour, age and
+positions. Run this outside benchmarks. `--hold` fixes the tick in
+offscreen mode. Timings then cover repeated evaluation and drawing of a
+known load. Startup, launch batching and simulation advance are excluded.
+The HUD's sample count covers CPU draw records across views. Indirect
+counts are read only in diagnostic mode.

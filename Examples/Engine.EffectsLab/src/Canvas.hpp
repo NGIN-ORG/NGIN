@@ -48,7 +48,7 @@ namespace Lab
         };
         G::Device &m_gpu;
         Resources m_resources;
-        Particles::Layer m_layer;
+        std::unique_ptr<Particles::Layer> m_layer, m_detail;
         unsigned m_width, m_height;
         Target m_targets[2]{};
         G::Buffer m_info{}, m_indices{};
@@ -82,7 +82,7 @@ namespace Lab
             }
         }
         void View(const Fx::Program &program, const Fx::Frame &frame, const Shot &shot, unsigned index,
-                  Particles::Stream extra)
+                  Particles::Stream extra, std::span<const Particles::Sample> additive)
         {
             auto &target = m_targets[index];
             auto camera = MakeCamera(shot, m_width, m_height, frame.tick, index != 0);
@@ -111,16 +111,28 @@ namespace Lab
             }
             Submit(cmd);
             auto data = Extract(program, frame, shot, camera);
-            m_draws += unsigned(data.size());
+            m_draws += unsigned(data.size() + additive.size());
             auto particles = Begin("Particles");
-            m_layer.Draw(particles, camera.view, target.hdr, target.depth, data, extra);
+            if (!m_layer)
+            {
+                m_layer = std::make_unique<Particles::Layer>(m_gpu);
+            }
+            m_layer->Draw(particles, camera.view, target.hdr, target.depth, data, extra);
+            if (!additive.empty())
+            {
+                if (!m_detail)
+                {
+                    m_detail = std::make_unique<Particles::Layer>(m_gpu);
+                }
+                m_detail->Draw(particles, camera.view, target.hdr, target.depth, additive);
+            }
             Check(particles.Barrier(target.hdr, A::ColorAttachment, A::FragmentRead));
             Submit(particles);
         }
 
       public:
         Canvas(G::Device &gpu, unsigned w, unsigned h, Format format, bool split)
-            : m_gpu(gpu), m_resources(gpu), m_layer(gpu), m_width(split ? w / 2 : w), m_height(h)
+            : m_gpu(gpu), m_resources(gpu), m_width(split ? w / 2 : w), m_height(h)
         {
             for (unsigned i = 0; i < 1u + split; ++i)
             {
@@ -159,13 +171,14 @@ namespace Lab
         auto Last() const -> G::QueuePoint { return m_last; }
         auto Draws() const -> unsigned { return m_draws; }
         void Render(const Fx::Program &program, const Fx::Frame &frame, const Shot &shot, G::Texture image, A initial,
-                    bool present, G::Buffer capture = {}, unsigned pitch = 0, Particles::Stream extra = {})
+                    bool present, G::Buffer capture = {}, unsigned pitch = 0, Particles::Stream extra = {},
+                    std::span<const Particles::Sample> additive = {})
         {
             m_draws = 0;
-            View(program, frame, shot, 0, extra);
+            View(program, frame, shot, 0, extra, additive);
             if (shot.split)
             {
-                View(program, frame, shot, 1, extra);
+                View(program, frame, shot, 1, extra, additive);
             }
             auto cmd = Begin("Display");
             Check(cmd.Barrier(image, initial, A::ColorAttachment));

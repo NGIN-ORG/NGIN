@@ -1,0 +1,17 @@
+{
+  "version": 2, "tickHz": 60, "seed": "4477", "duration": 120,
+  "parameters": [],
+  "curves": [
+    {"id": "9", "keys": [{"age": 0, "value": 0}, {"age": 0.12, "value": 1}, {"age": 1, "value": 0}]}
+  ],
+  "emitters": [{
+    "id": "27", "name": "Grinding sparks", "capacity": 4096,
+    "rate": 0, "startTick": 0, "endTick": 120, "burst": 4096, "lifeTicks": 111,
+    "origin": [0, 0.15, 0], "extent": [0.19, 0.07, 0.14],
+    "velocity": [0.45, 4.65, 0], "spread": [4.1, 2.63, 2.35],
+    "update": [{"id": "40", "op": "gravity", "strength": 9.81, "parameter": "0"}],
+    "outputs": [{"id": "34", "shape": "streak", "color": [1, 0.27, 0.013], "power": 3.8, "size": 0.013,
+                 "gain": 0.94, "curve": "9"}],
+    "onContact": "0"
+  }]
+}

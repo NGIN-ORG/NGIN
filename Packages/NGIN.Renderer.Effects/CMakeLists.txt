@@ -6,10 +6,11 @@ endif()
 if(NOT TARGET NGIN::ShaderCompiler::Bundle)
     add_subdirectory("../NGIN.ShaderCompiler" "${CMAKE_CURRENT_BINARY_DIR}/_shaders" EXCLUDE_FROM_ALL)
 endif()
-add_library(NGIN.Renderer.Effects STATIC src/ParticleLayer.cpp)
+add_library(NGIN.Renderer.Effects STATIC src/ParticleLayer.cpp src/Ballistics.cpp)
 add_library(NGIN::Renderer::Effects ALIAS NGIN.Renderer.Effects)
 target_compile_features(NGIN.Renderer.Effects PUBLIC cxx_std_23)
 target_include_directories(NGIN.Renderer.Effects PUBLIC include)
 target_link_libraries(NGIN.Renderer.Effects PUBLIC NGIN::Graphics)
 ngin_compile_shaders(NGIN.Renderer.Effects BUNDLE ParticleShaders
-    shaders/Particle.vs.hlsl shaders/Particle.ps.hlsl)
+    shaders/Particle.vs.hlsl shaders/Particle.ps.hlsl
+    shaders/Rank.cs.hlsl shaders/Offsets.cs.hlsl shaders/Scatter.cs.hlsl)

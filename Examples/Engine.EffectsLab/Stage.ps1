@@ -16,6 +16,8 @@ try {
         & "$root/cook/stage/bin/EffectCook.exe" --cook "Examples/Engine.Effects/content/$effect.effect.json" "$root/programs/$effect.fx"
         if ($LASTEXITCODE) { throw "Cook failed for $effect" }
     }
+    & "$root/cook/stage/bin/EffectCook.exe" --cook "Examples/Engine.EffectsLab/content/shower.effect.json" "$root/programs/shower.fx"
+    if ($LASTEXITCODE) { throw 'Shower cook failed' }
     & $Cli stage --project Examples/Engine.EffectsLab/Engine.EffectsLab.nginproj --configuration Release --output "$root/lab"
     if ($LASTEXITCODE) { throw 'Effects player stage failed' }
 } finally {

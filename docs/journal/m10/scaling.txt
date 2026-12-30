@@ -1,0 +1,252 @@
+RUN 1024 analytic 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=1024 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=1790
+frame n=80 ms p50=0.5885 p95=1.5581 p99=3.1282 max=3.1282 over33=0
+gpu.Backdrop n=80 ms p50=0.098304 p95=0.100352 p99=0.100352 max=0.100352 over33=0
+gpu.Display n=80 ms p50=0.103424 p95=0.115712 p99=0.118784 max=0.118784 over33=0
+gpu.Particles n=80 ms p50=0.171008 p95=0.17408 p99=0.177152 max=0.177152 over33=0
+record n=80 ms p50=0.2728 p95=0.4498 p99=1.9138 max=1.9138 over33=0
+simulation n=80 ms p50=0.0001 p95=0.0002 p99=0.0007 max=0.0007 over33=0
+RUN 1024 analytic 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=1024 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=1790
+frame n=80 ms p50=0.6287 p95=1.879 p99=2.9442 max=2.9442 over33=0
+gpu.Backdrop n=80 ms p50=0.091136 p95=0.09216 p99=0.094208 max=0.094208 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.100352 p99=0.116736 max=0.116736 over33=0
+gpu.Particles n=80 ms p50=0.160768 p95=0.16384 p99=0.167936 max=0.167936 over33=0
+record n=80 ms p50=0.3039 p95=0.6038 p99=2.4454 max=2.4454 over33=0
+simulation n=80 ms p50=0.0001 p95=0.0003 p99=0.0012 max=0.0012 over33=0
+RUN 1024 compute 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=1024 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.9198 p95=1.4389 p99=3.2327 max=3.2327 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.096256 max=0.096256 over33=0
+gpu.Ballistic compute n=80 ms p50=0.009216 p95=0.011264 p99=0.012288 max=0.012288 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.108544 p99=0.111616 max=0.111616 over33=0
+gpu.Particles n=80 ms p50=0.150528 p95=0.155648 p99=0.160768 max=0.160768 over33=0
+record n=80 ms p50=0.5393 p95=0.885 p99=3.0288 max=3.0288 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0005 p99=0.0008 max=0.0008 over33=0
+RUN 1024 compute 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=1024 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.843 p95=1.4918 p99=3.5811 max=3.5811 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.094208 max=0.094208 over33=0
+gpu.Ballistic compute n=80 ms p50=0.009216 p95=0.01024 p99=0.011264 max=0.011264 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.110592 p99=0.601088 max=0.601088 over33=0
+gpu.Particles n=80 ms p50=0.150528 p95=0.152576 p99=0.15872 max=0.15872 over33=0
+record n=80 ms p50=0.5434 p95=0.8202 p99=3.4 max=3.4 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0004 p99=0.0017 max=0.0017 over33=0
+RUN 4096 analytic 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=4096 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=4862
+frame n=80 ms p50=0.8432 p95=1.701 p99=2.6895 max=2.6895 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.094208 max=0.094208 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.100352 p99=0.109568 max=0.109568 over33=0
+gpu.Particles n=80 ms p50=0.17408 p95=0.18432 p99=0.188416 max=0.188416 over33=0
+record n=80 ms p50=0.51 p95=0.7344 p99=2.5049 max=2.5049 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0003 p99=0.0008 max=0.0008 over33=0
+RUN 4096 analytic 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=4096 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=4862
+frame n=80 ms p50=0.7703 p95=1.6024 p99=2.6571 max=2.6571 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.095232 max=0.095232 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.101376 p99=0.110592 max=0.110592 over33=0
+gpu.Particles n=80 ms p50=0.17408 p95=0.181248 p99=0.193536 max=0.193536 over33=0
+record n=80 ms p50=0.4821 p95=0.6746 p99=2.476 max=2.476 over33=0
+simulation n=80 ms p50=0.0001 p95=0.0003 p99=0.0008 max=0.0008 over33=0
+RUN 4096 compute 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=4096 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.81 p95=1.3519 p99=3.3576 max=3.3576 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.09728 max=0.09728 over33=0
+gpu.Ballistic compute n=80 ms p50=0.009216 p95=0.01024 p99=0.011264 max=0.011264 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.098304 p99=0.101376 max=0.101376 over33=0
+gpu.Particles n=80 ms p50=0.154624 p95=0.156672 p99=0.178176 max=0.178176 over33=0
+record n=80 ms p50=0.4873 p95=0.7604 p99=3.157 max=3.157 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0004 p99=0.0011 max=0.0011 over33=0
+RUN 4096 compute 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=4096 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.973 p95=1.9932 p99=3.6247 max=3.6247 over33=0
+gpu.Backdrop n=80 ms p50=0.098304 p95=0.100352 p99=0.100352 max=0.100352 over33=0
+gpu.Ballistic compute n=80 ms p50=0.01024 p95=0.011264 p99=0.011264 max=0.011264 over33=0
+gpu.Display n=80 ms p50=0.103424 p95=0.116736 p99=0.13824 max=0.13824 over33=0
+gpu.Particles n=80 ms p50=0.165888 p95=0.173056 p99=0.185344 max=0.185344 over33=0
+record n=80 ms p50=0.5677 p95=0.7239 p99=3.0343 max=3.0343 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0005 p99=0.001 max=0.001 over33=0
+RUN 16384 analytic 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=16384 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=17150
+frame n=80 ms p50=1.0807 p95=1.9397 p99=2.822 max=2.822 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.096256 max=0.096256 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.111616 p99=0.5888 max=0.5888 over33=0
+gpu.Particles n=80 ms p50=0.2304 p95=0.259072 p99=0.272384 max=0.272384 over33=0
+record n=80 ms p50=0.67 p95=0.961 p99=2.3939 max=2.3939 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0004 p99=0.0007 max=0.0007 over33=0
+RUN 16384 analytic 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=16384 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=17150
+frame n=80 ms p50=1.1116 p95=2.0151 p99=3.6965 max=3.6965 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.098304 max=0.098304 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.109568 p99=0.959488 max=0.959488 over33=0
+gpu.Particles n=80 ms p50=0.231424 p95=0.270336 p99=0.287744 max=0.287744 over33=0
+record n=80 ms p50=0.6781 p95=1.0571 p99=3.5052 max=3.5052 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0006 p99=0.001 max=0.001 over33=0
+RUN 16384 compute 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=16384 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.8786 p95=1.3449 p99=2.8822 max=2.8822 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.094208 max=0.094208 over33=0
+gpu.Ballistic compute n=80 ms p50=0.012288 p95=0.013312 p99=0.014336 max=0.014336 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.111616 p99=0.113664 max=0.113664 over33=0
+gpu.Particles n=80 ms p50=0.175104 p95=0.190464 p99=0.206848 max=0.206848 over33=0
+record n=80 ms p50=0.5309 p95=0.7377 p99=2.7101 max=2.7101 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0004 p99=0.0008 max=0.0008 over33=0
+RUN 16384 compute 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=16384 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.8594 p95=1.3024 p99=2.8082 max=2.8082 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.094208 max=0.094208 over33=0
+gpu.Ballistic compute n=80 ms p50=0.013312 p95=0.014336 p99=0.01536 max=0.01536 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.100352 p99=0.10752 max=0.10752 over33=0
+gpu.Particles n=80 ms p50=0.17408 p95=0.175104 p99=0.180224 max=0.180224 over33=0
+record n=80 ms p50=0.5009 p95=0.6466 p99=2.2619 max=2.2619 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0003 p99=0.0004 max=0.0004 over33=0
+RUN 65536 analytic 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=65536 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=66302
+frame n=80 ms p50=3.2654 p95=4.5646 p99=9.3237 max=9.3237 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.094208 p99=0.095232 max=0.095232 over33=0
+gpu.Display n=80 ms p50=0.09728 p95=0.103424 p99=0.104448 max=0.104448 over33=0
+gpu.Particles n=80 ms p50=0.449536 p95=1.024 p99=1.05574 max=1.05574 over33=0
+record n=80 ms p50=2.4861 p95=3.5081 p99=8.8444 max=8.8444 over33=0
+simulation n=80 ms p50=0.0004 p95=0.0007 p99=0.001 max=0.001 over33=0
+RUN 65536 analytic 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=65536 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=66302
+frame n=80 ms p50=3.2889 p95=4.4061 p99=4.8013 max=4.8013 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.095232 p99=0.098304 max=0.098304 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.103424 p99=0.132096 max=0.132096 over33=0
+gpu.Particles n=80 ms p50=0.45056 p95=1.28 p99=1.66912 max=1.66912 over33=0
+record n=80 ms p50=2.5301 p95=3.2251 p99=4.1534 max=4.1534 over33=0
+simulation n=80 ms p50=0.0003 p95=0.0006 p99=0.0012 max=0.0012 over33=0
+RUN 65536 compute 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=65536 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.9323 p95=1.5922 p99=3.3903 max=3.3903 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.094208 max=0.094208 over33=0
+gpu.Ballistic compute n=80 ms p50=0.031744 p95=0.037888 p99=0.038912 max=0.038912 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.100352 p99=0.319488 max=0.319488 over33=0
+gpu.Particles n=80 ms p50=0.260096 p95=0.262144 p99=0.26624 max=0.26624 over33=0
+record n=80 ms p50=0.5256 p95=0.7368 p99=2.5751 max=2.5751 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0004 p99=0.0007 max=0.0007 over33=0
+RUN 65536 compute 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=65536 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=0.9942 p95=1.5731 p99=2.7736 max=2.7736 over33=0
+gpu.Backdrop n=80 ms p50=0.091136 p95=0.093184 p99=0.094208 max=0.094208 over33=0
+gpu.Ballistic compute n=80 ms p50=0.031744 p95=0.037888 p99=0.04096 max=0.04096 over33=0
+gpu.Display n=80 ms p50=0.096256 p95=0.100352 p99=0.28672 max=0.28672 over33=0
+gpu.Particles n=80 ms p50=0.260096 p95=0.262144 p99=0.27136 max=0.27136 over33=0
+record n=80 ms p50=0.5565 p95=0.7572 p99=2.6193 max=2.6193 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0003 p99=0.0078 max=0.0078 over33=0
+RUN 262144 analytic 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=262144 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=262910
+frame n=80 ms p50=9.1439 p95=10.5869 p99=12.1527 max=12.1527 over33=0
+gpu.Backdrop n=80 ms p50=0.093184 p95=0.094208 p99=0.098304 max=0.098304 over33=0
+gpu.Display n=80 ms p50=0.100352 p95=0.1024 p99=0.1024 max=0.1024 over33=0
+gpu.Particles n=80 ms p50=1.59437 p95=2.07974 p99=2.29786 max=2.29786 over33=0
+record n=80 ms p50=7.1951 p95=8.5313 p99=9.7261 max=9.7261 over33=0
+simulation n=80 ms p50=0.0003 p95=0.0005 p99=0.0009 max=0.0009 over33=0
+RUN 262144 analytic 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=262144 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=262910
+frame n=80 ms p50=9.1923 p95=11.5794 p99=12.2966 max=12.2966 over33=0
+gpu.Backdrop n=80 ms p50=0.096256 p95=0.100352 p99=0.108544 max=0.108544 over33=0
+gpu.Display n=80 ms p50=0.103424 p95=0.106496 p99=0.111616 max=0.111616 over33=0
+gpu.Particles n=80 ms p50=1.59334 p95=2.45658 p99=2.5559 max=2.5559 over33=0
+record n=80 ms p50=7.3789 p95=9.5727 p99=10.4929 max=10.4929 over33=0
+simulation n=80 ms p50=0.0003 p95=0.0005 p99=0.0014 max=0.0014 over33=0
+RUN 262144 compute 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=262144 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=1.5073 p95=2.2108 p99=3.6065 max=3.6065 over33=0
+gpu.Backdrop n=80 ms p50=0.094208 p95=0.095232 p99=0.096256 max=0.096256 over33=0
+gpu.Ballistic compute n=80 ms p50=0.113664 p95=0.119808 p99=0.126976 max=0.126976 over33=0
+gpu.Display n=80 ms p50=0.099328 p95=0.10752 p99=0.11264 max=0.11264 over33=0
+gpu.Particles n=80 ms p50=0.61952 p95=1.34042 p99=1.55136 max=1.55136 over33=0
+record n=80 ms p50=0.55 p95=0.8348 p99=2.4847 max=2.4847 over33=0
+simulation n=80 ms p50=0.0003 p95=0.0005 p99=0.0014 max=0.0014 over33=0
+RUN 262144 compute 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=262144 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=1.4705 p95=2.1778 p99=3.2093 max=3.2093 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.094208 max=0.094208 over33=0
+gpu.Ballistic compute n=80 ms p50=0.111616 p95=0.11776 p99=0.141312 max=0.141312 over33=0
+gpu.Display n=80 ms p50=0.09728 p95=0.101376 p99=0.845824 max=0.845824 over33=0
+gpu.Particles n=80 ms p50=0.59904 p95=1.40595 p99=1.50118 max=1.50118 over33=0
+record n=80 ms p50=0.561 p95=0.7096 p99=2.8072 max=2.8072 over33=0
+simulation n=80 ms p50=0.0002 p95=0.0005 p99=0.0014 max=0.0014 over33=0
+RUN 1048576 analytic 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=1048576 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=1049342
+frame n=80 ms p50=33.2196 p95=37.4353 p99=38.8503 max=38.8503 over33=40
+gpu.Backdrop n=80 ms p50=0.108544 p95=0.113664 p99=0.114688 max=0.114688 over33=0
+gpu.Display n=80 ms p50=0.116736 p95=0.313344 p99=0.879616 max=0.879616 over33=0
+gpu.Particles n=80 ms p50=6.48499 p95=7.46906 p99=7.5735 max=7.5735 over33=0
+record n=80 ms p50=26.579 p95=30.1956 p99=31.9125 max=31.9125 over33=0
+simulation n=80 ms p50=0.0003 p95=0.0005 p99=0.0012 max=0.0012 over33=0
+RUN 1048576 analytic 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower CPU analytic requests=1048576 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=1049342
+frame n=80 ms p50=30.9735 p95=36.3543 p99=39.7126 max=39.7126 over33=19
+gpu.Backdrop n=80 ms p50=0.100352 p95=0.108544 p99=0.109568 max=0.109568 over33=0
+gpu.Display n=80 ms p50=0.105472 p95=0.775168 p99=1.16224 max=1.16224 over33=0
+gpu.Particles n=80 ms p50=6.16346 p95=6.92019 p99=7.32979 max=7.32979 over33=0
+record n=80 ms p50=24.4762 p95=29.9819 p99=32.8174 max=32.8174 over33=0
+simulation n=80 ms p50=0.0004 p95=0.0006 p99=0.0017 max=0.0017 over33=0
+RUN 1048576 compute 1
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=1048576 emitters=1 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=3.7255 p95=4.2411 p99=5.251 max=5.251 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.099328 p99=0.100352 max=0.100352 over33=0
+gpu.Ballistic compute n=80 ms p50=0.43008 p95=0.91648 p99=1.03219 max=1.03219 over33=0
+gpu.Display n=80 ms p50=0.100352 p95=0.37888 p99=1.02195 max=1.02195 over33=0
+gpu.Particles n=80 ms p50=2.66547 p95=3.04947 p99=3.32902 max=3.32902 over33=0
+record n=80 ms p50=0.724 p95=0.9503 p99=2.85 max=2.85 over33=0
+simulation n=80 ms p50=0.0005 p95=0.0007 p99=0.006 max=0.006 over33=0
+RUN 1048576 compute 256
+NVIDIA GeForce RTX 4080 32.0.16.1742
+Shower compute requests=1048576 emitters=256 limit=1048576
+burst 2560x1440 tick=40 samples=766
+frame n=80 ms p50=3.7806 p95=4.3918 p99=4.8759 max=4.8759 over33=0
+gpu.Backdrop n=80 ms p50=0.09216 p95=0.093184 p99=0.093184 max=0.093184 over33=0
+gpu.Ballistic compute n=80 ms p50=0.43008 p95=0.939008 p99=1.12128 max=1.12128 over33=0
+gpu.Display n=80 ms p50=0.100352 p95=0.392192 p99=0.585728 max=0.585728 over33=0
+gpu.Particles n=80 ms p50=2.56512 p95=3.09965 p99=3.25837 max=3.25837 over33=0
+record n=80 ms p50=0.6601 p95=0.8699 p99=2.506 max=2.506 over33=0
+simulation n=80 ms p50=0.0003 p95=0.0006 p99=0.0012 max=0.0012 over33=0

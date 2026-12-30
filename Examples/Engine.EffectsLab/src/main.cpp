@@ -1,4 +1,5 @@
 #include "Canvas.hpp"
+#include "Shower.hpp"
 #include <NGIN/Graphics/Backend/Vulkan.hpp>
 #ifdef _WIN32
 #include <NGIN/Graphics/Backend/D3D12.hpp>
@@ -19,9 +20,10 @@ namespace Lab
     struct Options
     {
         Shot shot;
+        Experiment experiment;
         unsigned width{1600}, height{900}, tick{67}, frames{}, benchmark{}, stride{1};
         Path capture, source;
-        bool vulkan{}, validation{}, tour{};
+        bool vulkan{}, validation{}, tour{}, hold{};
     };
 
     auto Parse(int argc, char **argv) -> Options
@@ -132,6 +134,39 @@ namespace Lab
             {
                 o.shot.pole = true;
             }
+            else if (flag == "--hold")
+            {
+                o.hold = true;
+            }
+            else if (flag == "--sparks")
+            {
+                o.experiment.requests = number(1u, Fx::MaxCapacity);
+            }
+            else if (flag == "--emitters")
+            {
+                o.experiment.emitters = number(1u, 256u);
+            }
+            else if (flag == "--limit")
+            {
+                o.experiment.limit = number(1u, Fx::MaxCapacity);
+            }
+            else if (flag == "--no-compute")
+            {
+                o.experiment.noCompute = true;
+            }
+            else if (flag == "--check-gpu")
+            {
+                o.experiment.audit = true;
+            }
+            else if (flag == "--provider")
+            {
+                auto name = take();
+                if (name != "analytic" && name != "compute")
+                {
+                    throw std::runtime_error("Expected compute or analytic");
+                }
+                o.experiment.compute = name == "compute";
+            }
             else if (flag == "--off")
             {
                 o.shot.off = true;
@@ -152,6 +187,10 @@ namespace Lab
         if (!o.capture.empty() && o.benchmark)
         {
             throw std::runtime_error("Capture and benchmark separately");
+        }
+        if (o.experiment.audit && (!o.experiment.requests || o.benchmark || o.shot.off))
+        {
+            throw std::invalid_argument("Check an enabled spark workload outside benchmark mode");
         }
         return o;
     }
@@ -181,6 +220,7 @@ namespace Lab
         Path m_root;
         Path m_override;
         std::unique_ptr<Fx::Instance> m_instance;
+        Fx::Frame m_disabled;
 
       public:
         Fx::Program program;
@@ -196,19 +236,39 @@ namespace Lab
             m_instance.reset();
             shot.scene = n;
             program = Load(m_override.empty() ? m_root / (std::string(Names[n]) + ".fx") : m_override);
-            m_instance = std::make_unique<Fx::Instance>(program);
-            m_instance->Seek(std::min(tick, program.duration));
+            Seek(std::min(tick, program.duration));
         }
-        auto Frame() const -> const Fx::Frame & { return m_instance->State(); }
+        void Seek(unsigned tick)
+        {
+            if (shot.off)
+            {
+                m_disabled.tick = tick;
+                m_instance.reset();
+                return;
+            }
+            if (!m_instance)
+            {
+                m_instance = std::make_unique<Fx::Instance>(program);
+            }
+            m_instance->Seek(tick);
+        }
+        auto Frame() const -> const Fx::Frame & { return m_instance ? m_instance->State() : m_disabled; }
         void Advance(unsigned steps)
         {
             for (unsigned i = 0; i < steps; i++)
             {
                 if (Frame().tick >= program.duration)
                 {
-                    m_instance->Seek(0);
+                    Seek(0);
                 }
-                m_instance->Step();
+                if (m_instance)
+                {
+                    m_instance->Step();
+                }
+                else
+                {
+                    ++m_disabled.tick;
+                }
             }
             if (tour)
             {
@@ -223,12 +283,12 @@ namespace Lab
             }
             if (input.Pressed(Key::R))
             {
-                m_instance->Seek(0);
+                Seek(0);
             }
             if (input.Pressed(Key::Left) || input.Pressed(Key::Right))
             {
                 pause = true;
-                m_instance->Seek(unsigned(
+                Seek(unsigned(
                     std::clamp(int(Frame().tick) + (input.Pressed(Key::Right) ? 1 : -1), 0, int(program.duration))));
             }
             if (input.Pressed(Key::T))
@@ -257,7 +317,9 @@ namespace Lab
             }
             if (input.Pressed(Key::O))
             {
+                unsigned tick = Frame().tick;
                 shot.off = !shot.off;
+                Seek(tick);
             }
             if (m_override.empty())
             {
@@ -284,7 +346,7 @@ namespace Lab
         }
     };
 
-    void Offscreen(G::Device &gpu, Player &player, const Options &o)
+    void Offscreen(G::Device &gpu, Player &player, const Options &o, Shower &shower)
     {
         Resources resources(gpu);
         Canvas canvas(gpu, o.width, o.height, Format::RGBA8, player.shot.split);
@@ -311,12 +373,12 @@ namespace Lab
             {
                 Check(gpu.SetGpuTiming(true));
             }
-            auto start = Clock::now();
             if (i == warmup && i != 0)
             {
-                player.Select(player.shot.scene, o.tick);
+                player.Seek(std::min(o.tick, player.program.duration));
             }
-            else if (i)
+            auto start = Clock::now();
+            if (i != warmup && !o.hold)
             {
                 player.Advance(o.stride);
             }
@@ -331,7 +393,9 @@ namespace Lab
                 Check(gpu.Submit(Check(barrier.Close())));
             }
             auto prepare = Clock::now();
-            canvas.Render(player.program, player.Frame(), player.shot, image, initial, false, readback, pitch);
+            auto extra = player.shot.off ? Particles::Stream{} : shower.Evaluate(player.Frame().tick);
+            canvas.Render(player.program, player.Frame(), player.shot, image, initial, false, readback, pitch, extra,
+                          shower.Cpu());
             if (i >= warmup)
             {
                 stats.Record("record", prepare);
@@ -377,7 +441,7 @@ namespace Lab
         }
     }
 
-    void Interactive(G::Device &gpu, Player &player, const Options &o)
+    void Interactive(G::Device &gpu, Player &player, const Options &o, Shower &shower)
     {
         P::Window::UseMonitorScale();
         P::Window window(o.width, o.height,
@@ -451,7 +515,9 @@ namespace Lab
                 split = player.shot.split;
                 canvas = std::make_unique<Canvas>(gpu, w, h, image->desc.format, split);
             }
-            canvas->Render(player.program, player.Frame(), player.shot, image->texture, image->initial, true);
+            auto extra = player.shot.off ? Particles::Stream{} : shower.Evaluate(player.Frame().tick);
+            canvas->Render(player.program, player.Frame(), player.shot, image->texture, image->initial, true, {}, 0,
+                           extra, shower.Cpu());
             std::array detail{std::to_string(canvas->Draws()) + " SAMPLES",
                               std::to_string(player.Frame().tick) + " TICK"};
             last = hud.Draw(*image, detail);
@@ -495,13 +561,18 @@ try
     auto gpu = Check(G::Vulkan::CreateDevice(desc));
 #endif
     std::cout << gpu->Info().adapter << " " << gpu->Info().driver << '\n';
+    if (o.shot.off && !desc.presentation)
+    {
+        o.experiment = {};
+    }
+    Shower shower(*gpu, root / "effects", o.experiment);
     if (desc.presentation)
     {
-        Interactive(*gpu, player, o);
+        Interactive(*gpu, player, o, shower);
     }
     else
     {
-        Offscreen(*gpu, player, o);
+        Offscreen(*gpu, player, o, shower);
     }
 }
 catch (const std::exception &e)

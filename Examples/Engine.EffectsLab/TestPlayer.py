@@ -46,3 +46,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert single != capture(image, "--tick", "112", "--glass", "--split")
     assert capture(image, "--tick", "0", "--2d") == capture(image, "--tick", "0", "--2d", "--off")
     print(args.backend, "seek, empty, 2D, glass and split OK")
+    workload = ["--sparks", "65539", "--limit", "5249", "--emitters", "256", "--tick", "80", "--stride", "11"]
+    capture(image, *workload, "--check-gpu", frames=5)
+    fallback = capture(image, *workload, "--no-compute")
+    assert fallback == capture(image, *workload, "--provider", "analytic")
+    assert fallback != capture(image, "--tick", "80")
+    capture(image, "--sparks", "1", "--check-gpu", "--tick", "0")
+    print(args.backend, "GPU rank, clipping, compaction, empty and forced CPU fallback OK")
