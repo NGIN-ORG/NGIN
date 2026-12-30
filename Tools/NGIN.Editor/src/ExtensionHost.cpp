@@ -388,6 +388,7 @@ namespace NGIN::Editor
     }
     bool ExtensionHost::DocumentOpen() const { return !DocumentType().empty(); }
     auto ExtensionHost::DocumentType() const -> std::string_view { return m_data->document.Type(); }
+    bool ExtensionHost::CanStep(bool redo) const { return m_data->document.CanStep(redo); }
     bool ExtensionHost::Dirty() const { return m_data->document.Dirty(); }
     bool ExtensionHost::Previewing() const { return m_data->document.Previewing(); }
     void ExtensionHost::Cancel() { m_data->document.Cancel(); }

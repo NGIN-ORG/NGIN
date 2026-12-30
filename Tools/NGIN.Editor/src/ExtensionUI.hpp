@@ -31,6 +31,7 @@ namespace NGIN::Editor
         };
 
         void Attach(Controller& app);
+        bool HistoryControls(Controller& app);
         void RestoreFocus(Controller& app);
         void Detach(Controller& app);
         void Show(Controller& app, std::string_view viewId, std::string_view instance = {}, std::string_view document = {});

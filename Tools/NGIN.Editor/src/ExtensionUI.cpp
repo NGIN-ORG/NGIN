@@ -352,6 +352,35 @@ namespace NGIN::Editor
         return result;
     }
 
+    bool ExtensionUI::HistoryControls(Controller& app)
+    {
+        const auto* focus = app.desktop.Identity(m_focus);
+        if (!focus || !focus->available || !app.Showing(m_focus)) return false;
+        const auto* view = Lookup(app,focus->type);
+        if (!view || !view->type || !Applicable(app,*view)) return false;
+        const std::string_view type = view->type;
+        const bool mesh = type == "mesh";
+        if (!mesh && (type.empty() || type != app.extensions.DocumentType())) return false;
+        // Reuse the stock glyphs. Route clicks by command ID so focus cannot
+        // change the receiver between painting the toolbar and activating it.
+        const auto add = [&](Action glyph, float x, float width, const char* id, const char* label,
+                             const char* keys, bool enabled) {
+            auto b = Bind(app,{"toolbar",id,label,keys});
+            b.enabled &= enabled && !app.Playing();
+            app.controls.PushBack({glyph,buttons.size(),{x,8,width,32},b.enabled,false,true});
+            buttons.push_back(std::move(b));
+        };
+        add(mesh ? Action::SaveAssets : Action::Save,234,34,mesh ? "assets.save" : "document.save",
+            mesh ? "Save asset recipes" : "Save document","Ctrl+S",mesh || !app.extensions.Previewing());
+        add(Action::Undo,272,31,mesh ? "assets.undo" : "document.undo",
+            mesh ? "Undo asset edit" : "Undo document edit","Ctrl+Z",
+            mesh ? app.Scene().recipes.CanUndo() : app.extensions.CanStep(false));
+        add(Action::Redo,304,31,mesh ? "assets.redo" : "document.redo",
+            mesh ? "Redo asset edit" : "Redo document edit","Ctrl+Y",
+            mesh ? app.Scene().recipes.CanRedo() : app.extensions.CanStep(true));
+        return true;
+    }
+
     void ExtensionUI::ToolbarControls(Controller& app)
     {
         const auto end = app.width - (app.Playing() ? 335.f : 258.f);
@@ -513,12 +542,16 @@ namespace NGIN::Editor
         {
             if (const auto* view = Lookup(app,focus->type); view && Applicable(app,*view))
             {
-                if (app.extensions.DocumentOpen() && input.Down(Key::Control) &&
+                const std::string_view type = view->type ? view->type : "";
+                const bool mesh = type == "mesh";
+                if ((mesh || (!type.empty() && type == app.extensions.DocumentType())) && input.Down(Key::Control) &&
                     (input.Pressed(Key::S) || input.Pressed(Key::Z) || input.Pressed(Key::Y)))
                 {
-                    const auto cmd = input.Pressed(Key::S) ? "document.save" :
-                        input.Pressed(Key::Y) || input.Down(Key::Shift) ? "document.redo" : "document.undo";
+                    const auto cmd = input.Pressed(Key::S) ? (mesh ? "assets.save" : "document.save") :
+                        input.Pressed(Key::Y) || input.Down(Key::Shift) ? (mesh ? "assets.redo" : "document.redo") :
+                        (mesh ? "assets.undo" : "document.undo");
                     app.commands.RunNative(app,cmd);
+                    app.Reflow();
                     return true;
                 }
                 Canvas canvas{app,app.Area(m_focus)};

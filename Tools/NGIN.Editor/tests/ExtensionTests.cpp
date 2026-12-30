@@ -187,8 +187,11 @@ namespace
             out.Set(R"({"version":1,"value":8})");
             return true;
         },SDK::Mode::Preview,nullptr,0,"draft.test"}};
+        static constexpr SDK::View views[]{{"draft.canvas","Draft",[](const SDK::Frame&) noexcept {
+            return false;
+        },SDK::Open,"draft.test"}};
         static constexpr SDK::Extension plugin{.id="draft",.version="1",.commands=commands,.commandCount=1,
-            .codecs=codecs,.codecCount=1};
+            .views=views,.viewCount=1,.codecs=codecs,.codecCount=1};
         constexpr auto original = R"({"version":1,"value":1})";
         std::ofstream(file) << original;
         const SDK::Extension* linked[]{&plugin};
@@ -210,8 +213,32 @@ namespace
                 Check(result.contains(R"("ok":true)") && registry.Previewing(),"Remote draft not owned");
             }
             else
+            {
+                app.ui.Attach(app);
+                app.ui.Show(app,"draft.canvas");
+                const auto click = [&](Action action) {
+                    app.Reflow();
+                    const auto it = std::ranges::find(app.controls,action,&Control::action);
+                    Check(it != app.controls.end() && it->enabled && it->extension,"Wrong toolbar target");
+                    Platform::InputFrame input;
+                    input.focused = true;
+                    input.MoveTo((it->box.x+8)*app.scale,(it->box.y+8)*app.scale);
+                    input.Set(Platform::Key::MouseLeft,true);
+                    input.Set(Platform::Key::MouseLeft,false);
+                    app.Update(input,1./60);
+                };
+                Check(registry.RunNative(app,"draft.propose") && registry.RunNative(app,"document.commit") &&
+                      host.Dirty(),"Prepare an independent draft edit");
+                click(Action::Undo);
+                Check(!host.Dirty() && !app.Document().Dirty(),"Toolbar undo touched the wrong document");
+                click(Action::Redo);
+                Check(host.Dirty(),"Toolbar redo failed");
+                click(Action::Undo);
+                click(Action::Save);
                 Check(registry.RunNative(app,"draft.propose") && registry.LocalCancel() == "document.cancel",
                       "Missing native draft lifecycle");
+                app.ui.Detach(app);
+            }
             Check(host.Previewing(),"Expected an extension draft");
             host.Shutdown();
             Check(!host.DocumentOpen() && !host.Previewing() && !registry.Previewing() && registry.LocalCancel().empty() &&

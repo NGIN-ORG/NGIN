@@ -956,7 +956,7 @@ namespace NGIN::Editor
                 const auto caption = [&](std::string_view text, Color color, float size = 13) {
                     Label(x, cy - size * .72f, a, text, color, size, true, TextAlignment::Center);
                 };
-                if (c.extension)
+                if (c.extension && c.action == Action::None)
                 {
                     if (c.id >= app.ui.buttons.size()) return;
                     Box(x,y,a,b,over ? Hover : Rail,4);
@@ -1321,7 +1321,8 @@ namespace NGIN::Editor
                     Box(cx - 7, cy - 7, 14, 14, ink, 1, 1.5f);
                     Box(cx - 4, cy + 1, 8, 6, ink, 1, 1);
                     Box(cx - 3, cy - 6, 6, 4, ink);
-                    if (c.action == Action::SaveAssets ? app.Scene().recipes.Dirty() : app.Document().Dirty())
+                    if (c.action == Action::SaveAssets ? app.Scene().recipes.Dirty() :
+                        c.extension ? app.extensions.Dirty() : app.Document().Dirty())
                         Box(cx+5,cy-9,6,6,Gold,3);
                     break;
                 case Action::Undo:
@@ -1570,7 +1571,7 @@ namespace NGIN::Editor
                 case Action::Angle: tip = "Change the vertical field of view and set a key to store it"; break;
                 case Action::Undo: tip = "Undo   Ctrl Z"; break;
                 case Action::Redo: tip = "Redo   Ctrl Y"; break;
-                case Action::Save: tip = "Save to the source scene   Ctrl S"; break;
+                case Action::Save: tip = hover.extension ? "Save document   Ctrl S" : "Save to the source scene   Ctrl S"; break;
                 case Action::Reload: tip = "Reload scene from disk"; break;
                 case Action::ProjectJob:
                     switch (JobAction(hover.id))
@@ -1659,12 +1660,13 @@ namespace NGIN::Editor
                 const auto count = app.selection.Size();
                 auto text = count > 1 ? std::format("{} selected", count) :
                     (app.Document().Dirty() ? "Unsaved changes" : app.sources[app.active].files.scene.filename().string());
+                if (app.extensions.Dirty()) text = "Unsaved document";
                 if (app.commands.paired)
                 {
                     text = app.commands.writable ? "Live commands" : "Read-only link";
-                    text += app.Document().Dirty() ? "    /    Unsaved" : "    /    Ctrl Shift F12";
+                    text += app.Unsaved() ? "    /    Unsaved" : "    /    Ctrl Shift F12";
                 }
-                Label(w - 234, h - 21, 220, text, app.Document().Dirty() ? Gold : Dim, 12, false, TextAlignment::End);
+                Label(w - 234, h - 21, 220, text, app.Unsaved() ? Gold : Dim, 12, false, TextAlignment::End);
             }
 
             void Commands()

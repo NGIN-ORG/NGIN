@@ -36,6 +36,7 @@ namespace NGIN::Editor
         bool DocumentOpen() const;
         auto DocumentType() const -> std::string_view;
         bool Dirty() const;
+        bool CanStep(bool redo) const;
         void Save();
         void Discard();
         void Cancel();

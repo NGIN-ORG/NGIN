@@ -126,12 +126,15 @@ namespace NGIN::Editor
             add(Action::EditMenu, 98, 7, 45, 34);
             add(Action::WindowMenu, 144, 7, 76, 34);
             ui.ToolbarControls(*this);
-            const auto assetPage = studio.mesh && Showing(Panel::Inspector);
-            add(assetPage ? Action::SaveAssets : Action::Save, 234, 8, 34, 32, edit);
-            add(assetPage ? Action::UndoAsset : Action::Undo, 272, 8, 31, 32, edit &&
-                (assetPage ? Scene().recipes.CanUndo() : doc.CanUndo()));
-            add(assetPage ? Action::RedoAsset : Action::Redo, 304, 8, 31, 32, edit &&
-                (assetPage ? Scene().recipes.CanRedo() : doc.CanRedo()));
+            if (!ui.HistoryControls(*this))
+            {
+                const auto assetPage = studio.mesh && Showing(Panel::Inspector);
+                add(assetPage ? Action::SaveAssets : Action::Save, 234, 8, 34, 32, edit);
+                add(assetPage ? Action::UndoAsset : Action::Undo, 272, 8, 31, 32, edit &&
+                    (assetPage ? Scene().recipes.CanUndo() : doc.CanUndo()));
+                add(assetPage ? Action::RedoAsset : Action::Redo, 304, 8, 31, 32, edit &&
+                    (assetPage ? Scene().recipes.CanRedo() : doc.CanRedo()));
+            }
             add(Action::Palette, width - (Playing() ? 327 : 250), 8, 142, 32);
             add(Action::Play, width - (Playing() ? 175 : 98), 8, 84, 32);
             if (Playing())

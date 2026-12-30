@@ -23,6 +23,7 @@ namespace NGIN::Editor
         void Recover();
         auto Cook() const -> std::string;
         auto State() const -> std::string;
+        bool CanStep(bool redo) const { return !m_draft && !(redo ? m_future : m_past).empty(); }
         auto Dirty() const -> bool { return m_content != m_saved; }
         auto Previewing() const -> bool { return bool(m_draft); }
         auto Content() const -> const char* { return m_draft ? m_draft->c_str() : m_content.c_str(); }
