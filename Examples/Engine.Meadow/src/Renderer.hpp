@@ -78,6 +78,23 @@ namespace Meadow
         bool settle{};
         std::array<float, 3> secondEye{};
         bool secondView{};
+        double elapsed{}; // Unscaled scene clock in seconds, independent of vegetation wind.
+    };
+
+    // Optional player-owned HDR pass. The color attachment is writable and depth is sampled read-only.
+    struct SceneLayer
+    {
+        struct View
+        {
+            const Frame& frame;
+            std::array<float, 4> eye, forward, right, up, sun;
+            unsigned width, height;
+            float nearPlane;
+        };
+
+        virtual ~SceneLayer() = default;
+        virtual void Draw(NGIN::Graphics::CommandRecorder&, NGIN::Graphics::Texture color,
+                          NGIN::Graphics::Texture depth, const View&) = 0;
     };
 
     struct Image
@@ -102,6 +119,7 @@ namespace Meadow
         void OpenWorld(const std::filesystem::path& kit, const StreamSettings& settings,
                        const Geometry* extra = nullptr);
         void SetLighting(const Lighting&);
+        void SetSceneLayer(SceneLayer* layer);
         void SetAntialias(NGIN::Renderer::Antialias);
         [[nodiscard]] auto LocalLighting() const -> NGIN::Renderer::LightStats;
         void SetLandscape(const NGIN::Scene::Landscape&);

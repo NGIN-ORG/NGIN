@@ -27,6 +27,37 @@ gate and jump over the fallen alder. Watch the window title for the next
 action. The [M6 journal](../../docs/journal/m6.md) shows the route, the
 authoring tools and the first pass at the same lighting.
 
+## Seeds and dust at the crossing
+
+Run from the checkout in a Windows x64 developer PowerShell with clang-cl.
+The [effects staging script](../Engine.EffectsLab/Stage.ps1) cooks the shared
+programs once. Skip the first command when `build/m10/programs/seeds.fx`
+and `dust.fx` are already current.
+
+```powershell
+./Examples/Engine.EffectsLab/Stage.ps1
+$ngin = './build/dev/Tools/NGIN.CLI/ngin.exe'
+& $ngin stage --project Examples/Engine.Meadow/Engine.Meadow.nginproj --configuration Release --output build/players/Engine.Meadow
+$game = './build/players/Engine.Meadow/stage/bin/Engine.Meadow.exe'
+& $game --d3d12 --world sector --scene Examples/Engine.Meadow/content/kit/mere.scene.json --gi surface --effects build/m10/programs
+```
+
+Look for a dust strike half a second into the first shot. **Space** triggers
+another on the ground ahead. **G** and WASD kick up dust while walking.
+**R** resets the route. Two seed sources stay at the roadside and maple as
+the camera crosses the zero tile boundary. For a matched still, append
+`--time .92 --capture build/m10/rowan.ppm`. Omit `--effects` and its path
+for the control. The editor preview and headless replay use neither package.
+
+The player advances cosmetic particles on the 60 Hz scene clock and draws
+the combined stream into HDR before post-processing. It uses the current
+wind, a local ground plane per source and the visible depth for occlusion.
+It retains up to eight live impact sources plus the opening strike. These
+effects do not cast shadows, affect GI or appear in GI inspection views.
+Run `python -I Examples/Engine.Meadow/tests/WorldEffects.py d3d12` or
+substitute `vulkan` to check a settled repeat, disabled comparison and
+the moving return to the maple across a seed cycle.
+
 ## Edit the indoor scenes
 
 From a staged Windows build, run

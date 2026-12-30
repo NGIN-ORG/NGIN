@@ -732,6 +732,7 @@ namespace Meadow
         std::uint64_t geometryDraws{}, detailDraws{};
         std::array<G::Pipeline, 2> resolve{};
         std::array<std::unique_ptr<Slot>, 3> slots;
+        SceneLayer* layer{};
         std::unique_ptr<Scene> scene;
         std::unique_ptr<Targets> targets;
         std::unique_ptr<TileRenderer> tiles;
@@ -1110,6 +1111,16 @@ namespace Meadow
             }
             else
                 Check(cmd.Barrier(target.depth, Access::DepthWrite, Access::FragmentRead));
+            // Authored worlds have no temporal resolve. Never paint a transient layer into its history.
+            if (layer && !history && !frame.debug &&
+                (transport.view == LightingView::Ambient || transport.view == LightingView::Surface))
+            {
+                begin("Scene layer");
+                Check(cmd.Barrier(radiance, Access::FragmentRead, Access::ColorAttachment));
+                layer->Draw(cmd, radiance, target.depth, {frame, camera.eye, camera.forward, camera.right,
+                                                         camera.up, camera.sun, width, height, .045f});
+                Check(cmd.Barrier(radiance, Access::ColorAttachment, Access::FragmentRead));
+            }
             begin("Meadow presentation", bool(cache));
             if (history)
                 radiance = history->Resolve(cmd, target, tiles->filter, scene->fullscreen, radiance, slot);
@@ -1174,6 +1185,11 @@ namespace Meadow
     {
     }
     Renderer::~Renderer() = default;
+
+    void Renderer::SetSceneLayer(SceneLayer* layer)
+    {
+        m_impl->layer = layer;
+    }
 
     void Renderer::SetDisplayDirectory(const std::filesystem::path& directory)
     {

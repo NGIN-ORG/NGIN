@@ -8,6 +8,7 @@
 #include "Basin.hpp"
 #include "TileStream.hpp"
 #include "WorldCook.hpp"
+#include "WorldEffects.hpp"
 #include "Chapel.hpp"
 #include "Sponza.hpp"
 #include "ProbeRoom.inl"
@@ -73,7 +74,7 @@ namespace Meadow
             bool d3d{true};
 #endif
             bool replay{}, verify{}, supersample{};
-            std::filesystem::path scene, capture, hdr, trace, save{"alder.save"};
+            std::filesystem::path scene, capture, hdr, trace, effects, save{"alder.save"};
             std::filesystem::path cook, baked;
             std::string worldName{"Alder Basin"};
             CookSettings cookSettings;
@@ -439,6 +440,8 @@ namespace Meadow
                 }
                 else if (flag == "--pack")
                     (void)next();
+                else if (flag == "--effects")
+                    o.effects = next();
                 else if (flag == "--cook-world")
                     o.cook = next();
                 else if (flag == "--baked-world")
@@ -815,6 +818,9 @@ namespace Meadow
                               : o.shot != "sanctuary" && o.shot != "door" && o.shot != "exterior"))
                     throw std::runtime_error("Invalid demo camera");
             }
+            if (!o.effects.empty() &&
+                (!o.world || !o.stream.authored || !doc.landscape.world.id || o.Demo() || !o.cook.empty()))
+                throw std::runtime_error("Use --effects <directory> with --scene <landscape> --world sector|reach");
             if (!o.world && !o.sponza && o.lighting.view != LightingView::Ambient)
                 throw std::runtime_error("Use --gi with --world or --demo");
             if (!o.world && (o.configured || (o.custom && !o.sponza)))
@@ -972,14 +978,15 @@ namespace Meadow
             if (o.weather.ravine)
                 key = manual ? *manual : o.Camera(float(progress));
             const auto y = key.yaw, p = key.pitch;
-            return {{key.x, key.y, key.z},
-                    {std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p)},
-                    std::tan(.5f * key.fov),
-                    seconds * scene.wind,
-                    o.overlay,
-                    objects,
-                    &pack,
-                    o.weather};
+            return {.eye = {key.x, key.y, key.z},
+                    .forward = {std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p)},
+                    .tanHalfFov = std::tan(.5f * key.fov),
+                    .seconds = seconds * scene.wind,
+                    .debug = o.overlay,
+                    .snapshot = objects,
+                    .pack = &pack,
+                    .weather = o.weather,
+                    .elapsed = seconds};
         }
 
         auto Follow(const Game& game, const Pack& pack, float seconds) -> Frame
@@ -1091,6 +1098,7 @@ namespace Meadow
                                         : o.sequencePath == "cut" ? float(i >= frames / 2)
                                                                    : progress;
                         frame.seconds += progress * o.advance * scene.wind;
+                        frame.elapsed += progress * o.advance;
                         if (o.switchDoor && i == frames / 2)
                         {
                             const float door = o.door > .5f ? 0.f : 1.f;
@@ -1169,7 +1177,10 @@ namespace Meadow
                     frame.weather.intensity *= .4f;
                 }
                 else
+                {
                     frame.seconds += 0.85f;
+                    frame.elapsed += .85;
+                }
                 const auto moving = capture(frame);
                 unsigned changed = 0;
                 for (std::size_t i = 0; i < moving.rgba.size(); i += 4)
@@ -1245,7 +1256,7 @@ namespace Meadow
         }
 
         void Window(G::Device& gpu, Renderer& renderer, FrameProfile& profile, Options o, const Snapshot& objects, const Pack& pack,
-                    const Landscape& scene, const std::filesystem::path& directory)
+                    const Landscape& scene, const std::filesystem::path& directory, WorldEffects* effects)
         {
             P::Window::UseMonitorScale();
             std::string title =
@@ -1258,6 +1269,8 @@ namespace Meadow
                 : o.weather.ravine
                     ? "River Tarn  |  WASD move   RMB look   Q/E descend / rise   G walk   Shift fast   R reset"
                     : "Alder Reach";
+            if (effects)
+                title += "   Space impact";
             const auto indoorTitle = [&]()
             {
                 auto name = std::string(IndirectName(o.lighting));
@@ -1309,6 +1322,7 @@ namespace Meadow
             double remaining = 0, seconds = o.time;
             auto pose = o.Camera(o.progress);
             bool walking = false, manual = o.weather.ravine && o.shot != "flight";
+            float stride{};
             while (!limit || presented < limit)
             {
                 const auto input = window.Poll();
@@ -1589,9 +1603,12 @@ namespace Meadow
                             pose = o.Camera(o.progress);
                             manual = o.shot != "flight";
                             walking = false;
+                            if (effects)
+                                effects->Reset();
                         }
                         if (input.Pressed(Key::G))
                         {
+                            stride = 0;
                             walking = !walking;
                             manual = true;
                         }
@@ -1609,10 +1626,20 @@ namespace Meadow
                             pose.yaw += input.deltaX * mouse + turn * float(dt) * 1.3f;
                             pose.pitch =
                                 std::clamp(pose.pitch - input.deltaY * mouse + tilt * float(dt), -1.54f, 1.54f);
+                            const auto before = pose;
                             pose.x = std::clamp(pose.x + speed * (x * std::cos(pose.yaw) + z * std::sin(pose.yaw)),
                                                 -o.LimitX(), o.LimitX());
                             pose.z = std::clamp(pose.z + speed * (x * std::sin(pose.yaw) - z * std::cos(pose.yaw)),
                                                 -o.LimitZ(), o.LimitZ());
+                            if (effects && walking)
+                            {
+                                stride += std::hypot(pose.x - before.x, pose.z - before.z);
+                                if (stride >= 1.65f)
+                                {
+                                    stride = std::fmod(stride, 1.65f);
+                                    effects->Impact(seconds, pose.x, pose.z);
+                                }
+                            }
                             const float ground = o.Floor(pose.x, pose.z);
                             pose.y = walking ? ground + 1.62f
                                              : std::clamp(pose.y + y * speed, ground + .32f, o.world ? 550.f : 215.f);
@@ -1625,6 +1652,9 @@ namespace Meadow
                 frame.weather = o.weather;
                 if (!o.benchmark && !o.replay)
                 {
+                    if (effects && input.Pressed(Key::Space))
+                        effects->Impact(seconds, frame.eye[0] + frame.forward[0] * 3.5f,
+                                        frame.eye[2] + frame.forward[2] * 3.5f);
                     frame.weather.display.elapsed = float(dt);
                     frame.weather.display.cut = input.Pressed(Key::R) || input.Pressed(Key::F9);
                 }
@@ -1778,7 +1808,14 @@ namespace Meadow
         options.device.diagnostic = &G::DiagnosticLog::Validation;
         auto gpu = Device(options);
         log.Device(gpu->Info());
+        std::unique_ptr<WorldEffects> effects;
         Renderer renderer(*gpu, options.shadow, options.supersample);
+        if (!options.effects.empty())
+        {
+            auto floor = [&](float x, float z) { return options.Floor(x, z); };
+            effects = std::make_unique<WorldEffects>(*gpu, options.effects, floor, landscape.wind * options.weather.wind);
+            renderer.SetSceneLayer(effects.get());
+        }
         if (options.sampling) renderer.SetAntialias(*options.sampling);
         renderer.SetDisplayDirectory(directory);
         if (options.Demo())
@@ -1856,10 +1893,12 @@ namespace Meadow
         FrameProfile profile(*gpu, options.timings, options.disableTimings,
                              options.benchmark ? options.benchmark : 10000u, options.trace);
         if (options.device.presentation)
-            Window(*gpu, renderer, profile, options, objects, pack, landscape, directory);
+            Window(*gpu, renderer, profile, options, objects, pack, landscape, directory, effects.get());
         else
             Offscreen(renderer, profile, options, objects, pack, landscape, directory);
         profile.Finish(renderer);
+        if (effects)
+            std::cout << "World effects | seeds and dust | " << effects->SampleCount() << " samples on final lit frame\n";
         const auto [nearCount, farCount] = renderer.ShadowUpdates();
         if (options.world)
         {
