@@ -124,6 +124,12 @@ Background main(float4 at:SV_Position,float2 uv:TEXCOORD0,float3 ray:TEXCOORD1,
     }
     else if(kind==0||kind==4)color=Workshop(eye.xyz,ray,eye.w,options.y,kind==0,depth);
     else color=Landscape(eye.xyz,ray,eye.w,kind==1,options.y,depth);
+    if(options.z>0)
+    {
+        float3 n;
+        float pole=IntersectBox(eye.xyz,ray,float3(sin(eye.w*1.6)*1.33,1.5,1.1),float3(.067,2,.07),n);
+        if(pole<depth){depth=pole;color=float3(.07,.08,.096)*(.5+.42*n.z);}
+    }
     if(pane.y>0)
     {
         float t=(pane.x-eye.z)/(ray.z+1e-8);
@@ -134,12 +140,6 @@ Background main(float4 at:SV_Position,float2 uv:TEXCOORD0,float3 ray:TEXCOORD1,
             if(edge>0)color=color*float3(.36,.65,.73)+float3(.035,.072,.095);
             else {color=float3(.12,.4,.52)*(.5+.5*cos(edge*310));depth=t;}
         }
-    }
-    if(options.z>0)
-    {
-        float3 n;
-        float pole=IntersectBox(eye.xyz,ray,float3(sin(eye.w*1.6)*1.33,1.5,1.1),float3(.067,2,.07),n);
-        if(pole<depth){depth=pole;color=float3(.07,.08,.096)*(.5+.42*n.z);}
     }
     Background bg;
     bg.hdr=float4(color,1);bg.distance=depth;

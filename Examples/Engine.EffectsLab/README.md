@@ -72,3 +72,52 @@ offscreen mode. Timings then cover repeated evaluation and drawing of a
 known load. Startup, launch batching and simulation advance are excluded.
 The HUD's sample count covers CPU draw records across views. Indirect
 counts are read only in diagnostic mode.
+
+## Compare mist and density
+
+Press H or add `--half` for half width and height soft particles.
+The upsampler weights neighbouring samples by the difference in opaque
+depth. Spray, sparks, the water sheet and the moving pole stay full size.
+Soft particles then compose before the other particles, losing exact
+interleaving. The default keeps them together and sorts by depth.
+
+In the stock **burst**, B cycles through sprites, a live 32³ density
+grid, interpolated volume keys and a fixed-plane flipbook.
+RMB orbit is particularly revealing at the side of the plume.
+The two cached variants build 31 keys at eight-tick intervals on first
+use. This is a lab comparison with a known four-second clip. It has no
+external bake step. Alternate programs can use the sprite and half paths.
+Glass, coverage and orthographic drawing switch the density comparison
+back to sprites while active. B restores a perspective comparison.
+
+```powershell
+& $lab --scene spillway --pole --tour --half
+& $lab --scene burst --volume grid --split
+& $lab --scene burst --volume baked --tick 54
+& $lab --scene burst --volume flipbook --yaw 1.69
+python -I Examples/Engine.EffectsLab/TestGlass.py
+```
+
+## Reproduce the measurement runs
+
+The Windows runner expects the staged Release player. Each invocation
+replaces that group's logs under `build/m10/performance`. The paired
+group alternates order. `Routes` runs 5,400 and 108,000 simulation ticks
+as fast as possible. A trace uses `-1` for missing GPU intervals.
+It samples process graphics budget usage every 120 frames and on the last
+frame. Working set includes the engine, graphics driver and benchmark
+bookkeeping. Neither is a precise allocator breakdown.
+
+```powershell
+./Examples/Engine.EffectsLab/Measure.ps1 -Mode Pairs
+./Examples/Engine.EffectsLab/Measure.ps1 -Mode Variants
+./Examples/Engine.EffectsLab/Measure.ps1 -Mode Routes
+python -I Examples/Engine.EffectsLab/Report.py
+```
+
+Use `-Pairs 1 -Frames 240 -Directory build/m10/quick` for a short run.
+Pass that same directory to `Report.py`. It checks full frame sequences,
+matching binary digests, matching ticks and empty controls before computing
+paired differences. CPU samples count submitted records before the volume
+replacement and exclude indirect draws. Birth and event losses refer to
+the stateful clip only. Audit a shower separately with `--check-gpu`.

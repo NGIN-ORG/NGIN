@@ -22,7 +22,7 @@ namespace Lab
         Shot shot;
         Experiment experiment;
         unsigned width{1600}, height{900}, tick{67}, frames{}, benchmark{}, stride{1};
-        Path capture, source;
+        Path capture, source, trace;
         bool vulkan{}, validation{}, tour{}, hold{};
     };
 
@@ -102,6 +102,10 @@ namespace Lab
             {
                 o.stride = number(1u, 60u);
             }
+            else if (flag == "--trace")
+            {
+                o.trace = take();
+            }
             else if (flag == "--capture")
             {
                 o.capture = take();
@@ -133,6 +137,20 @@ namespace Lab
             else if (flag == "--pole")
             {
                 o.shot.pole = true;
+            }
+            else if (flag == "--half")
+            {
+                o.shot.half = true;
+            }
+            else if (flag == "--volume")
+            {
+                constexpr std::array modes{"sprites", "grid", "baked", "flipbook"};
+                auto mode = std::ranges::find(modes, take());
+                if (mode == modes.end())
+                {
+                    throw std::invalid_argument("Expected sprites, grid, baked or flipbook");
+                }
+                o.shot.smoke = Smoke(mode - modes.begin());
             }
             else if (flag == "--hold")
             {
@@ -183,6 +201,16 @@ namespace Lab
             {
                 throw std::runtime_error("Unknown flag " + std::string(flag));
             }
+        }
+        if (o.shot.smoke != Smoke::Sprites &&
+            (o.shot.scene != 4 || !o.source.empty() || o.shot.half || o.shot.flat || o.shot.glass || o.shot.coverage))
+        {
+            throw std::invalid_argument(
+                "Volume comparisons require the stock perspective burst without glass, half or coverage");
+        }
+        if (!o.trace.empty() && (!o.benchmark || o.shot.split))
+        {
+            throw std::invalid_argument("Trace requires a single-view benchmark");
         }
         if (!o.capture.empty() && o.benchmark)
         {
@@ -295,6 +323,16 @@ namespace Lab
             {
                 tour = !tour;
             }
+            if (input.Pressed(Key::H))
+            {
+                shot.half = !shot.half;
+                shot.smoke = Smoke::Sprites;
+            }
+            if (input.Pressed(Key::B) && shot.scene == 4 && m_override.empty())
+            {
+                shot.half = shot.flat = shot.glass = shot.coverage = false;
+                shot.smoke = Smoke((unsigned(shot.smoke) + 1) % 4);
+            }
             if (input.Pressed(Key::G))
             {
                 shot.glass = !shot.glass;
@@ -366,6 +404,17 @@ namespace Lab
         const unsigned count = o.benchmark ? o.benchmark : std::max(1u, o.frames);
         bool timed = o.benchmark && gpu.Info().gpuTimestamps;
         Stats stats;
+        std::ofstream trace;
+        if (!o.trace.empty())
+        {
+            trace.exceptions(std::ios::failbit | std::ios::badbit);
+            trace.open(o.trace);
+            trace << "frame,tick,wall_ms,sim_ms,submit_ms,gpu_scene_ms,gpu_particles_ms,gpu_display_ms,cpu_samples,"
+                     "requested,rejected,rejected_events,budget_usage,budget_bytes\n";
+        }
+        G::MemoryBudget budget{};
+        uint64_t peakBytes = 0;
+        unsigned peakDraws = 0;
         auto initial = A::Undefined;
         for (unsigned i = 0; i < warmup + count; i++)
         {
@@ -378,6 +427,10 @@ namespace Lab
                 player.Seek(std::min(o.tick, player.program.duration));
             }
             auto start = Clock::now();
+            if (i == warmup && player.tour)
+            {
+                player.Advance(0);
+            }
             if (i != warmup && !o.hold)
             {
                 player.Advance(o.stride);
@@ -414,6 +467,35 @@ namespace Lab
                     stats.samples["gpu." + t.label].push_back(t.nanoseconds / 1e6);
                 }
             }
+            if (o.benchmark && i >= warmup)
+            {
+                if ((i - warmup) % 120 == 0 || i + 1 == warmup + count)
+                {
+                    budget = gpu.Budget();
+                    peakBytes = std::max(peakBytes, budget.usage);
+                }
+                peakDraws = std::max(peakDraws, canvas.Draws());
+                if (trace.is_open())
+                {
+                    auto index = i - warmup;
+                    auto latest = [&](const char *name)
+                    {
+                        auto it = stats.samples.find(name);
+                        return it != stats.samples.end() && it->second.size() == index + 1 ? it->second.back() : -1.;
+                    };
+                    uint64_t requests = 0, drops = 0;
+                    for (auto &e : player.Frame().emitters)
+                    {
+                        requests += e.requested;
+                        drops += e.rejected;
+                    }
+                    trace << index << ',' << player.Frame().tick << ',' << latest("frame") << ','
+                          << latest("simulation") << ',' << latest("record") << ',' << latest("gpu.Backdrop") << ','
+                          << latest("gpu.Particles") << ',' << latest("gpu.Display") << ',' << canvas.Draws() << ','
+                          << requests << ',' << drops << ',' << player.Frame().rejectedEvents << ',' << budget.usage
+                          << ',' << budget.budget << '\n';
+                }
+            }
             if (capture)
             {
                 std::vector<std::byte> data(bytes);
@@ -438,6 +520,8 @@ namespace Lab
         if (o.benchmark)
         {
             stats.Report();
+            std::cout << "peak_cpu_samples=" << peakDraws << " sampled_budget_usage=" << peakBytes
+                      << " budget_bytes=" << budget.budget << '\n';
         }
     }
 

@@ -1,5 +1,5 @@
 #pragma once
-#include "Scene.hpp"
+#include "Density.hpp"
 #include <NGIN/ShaderCompiler/Graphics.hpp>
 #include <memory>
 
@@ -43,7 +43,7 @@ namespace Lab
     {
         struct Target
         {
-            G::Texture hdr, depth;
+            G::Texture hdr, depth, mist{};
             bool used{};
         };
         G::Device &m_gpu;
@@ -52,7 +52,10 @@ namespace Lab
         unsigned m_width, m_height;
         Target m_targets[2]{};
         G::Buffer m_info{}, m_indices{};
-        G::Pipeline m_scene{}, m_finish{};
+        G::Pipeline m_scene{}, m_finish{}, m_composite{}, m_volume{};
+        std::unique_ptr<Particles::Layer> m_soft;
+        G::Texture m_atlas{};
+        Density m_density;
         G::QueuePoint m_last{};
         bool m_initialized{};
         unsigned m_draws{};
@@ -81,6 +84,32 @@ namespace Lab
                 m_initialized = true;
             }
         }
+        void Composite(G::CommandRecorder &cmd, Target &target, bool volume)
+        {
+            Check(cmd.BeginRendering(target.hdr, {.preserve = true}));
+            std::array bindings{G::Binding{m_info}, G::Binding{volume ? m_atlas : target.mist},
+                                G::Binding{target.depth}, G::Binding{{}, G::Filter::Linear}};
+            Check(cmd.Bind(volume ? m_volume : m_composite, std::span(bindings).first(volume ? 4 : 3)));
+            Check(cmd.SetIndexBuffer(m_indices));
+            Check(cmd.DrawIndexed({3, 1, 0, 0, 0}));
+            Check(cmd.EndRendering());
+        }
+        void UploadGrid(G::CommandRecorder &cmd, const Fx::Program &program, const Fx::Frame &frame, Smoke mode)
+        {
+            auto grid = m_density.Sample(program, frame, mode);
+            auto before = m_atlas.device ? A::FragmentRead : A::Undefined;
+            if (!m_atlas.device)
+            {
+                m_atlas = m_resources.Keep(m_gpu.CreateTexture({256, 128, Format::R32Float, "Density slices"}));
+            }
+            Resources scratch(m_gpu);
+            auto data = std::as_bytes(std::span(grid));
+            auto upload = scratch.Keep(m_gpu.CreateBuffer({data.size(), G::Memory::Upload, "Density upload"}));
+            Check(m_gpu.Write(upload, 0, data));
+            Check(cmd.Barrier(m_atlas, before, A::CopyDest));
+            Check(cmd.CopyTexture(m_atlas, upload, 256 * sizeof(float), true));
+            Check(cmd.Barrier(m_atlas, A::CopyDest, A::FragmentRead));
+        }
         void View(const Fx::Program &program, const Fx::Frame &frame, const Shot &shot, unsigned index,
                   Particles::Stream extra, std::span<const Particles::Sample> additive)
         {
@@ -91,7 +120,13 @@ namespace Lab
             {
                 camera.view.size[3] = 2;
             }
+            const bool volume = shot.smoke != Smoke::Sprites && !shot.flat && !shot.glass && !shot.coverage;
+            if (volume)
+            {
+                camera.view.size[2] = float(shot.smoke);
+            }
             Upload(cmd, camera);
+            camera.view.size[2] = 1;
             camera.view.size[3] = shot.coverage ? 1 : 0;
             auto before = target.used ? A::FragmentRead : A::Undefined;
             Check(cmd.Barrier(target.hdr, before, A::ColorAttachment));
@@ -116,6 +151,39 @@ namespace Lab
             if (!m_layer)
             {
                 m_layer = std::make_unique<Particles::Layer>(m_gpu);
+            }
+            if (shot.half || volume)
+            {
+                auto split = std::stable_partition(data.begin(), data.end(), [](auto &p)
+                                                   { return p.shape != float(Particles::Shape::Volume); });
+                if (volume)
+                {
+                    if (!index)
+                    {
+                        UploadGrid(particles, program, frame, shot.smoke);
+                    }
+                    Composite(particles, target, true);
+                }
+                else if (split != data.end())
+                {
+                    if (!m_soft)
+                    {
+                        m_soft = std::make_unique<Particles::Layer>(m_gpu);
+                    }
+                    auto state = target.mist.device ? A::FragmentRead : A::Undefined;
+                    if (!target.mist.device)
+                    {
+                        target.mist = m_resources.Keep(m_gpu.CreateTexture(
+                            {(m_width + 1) / 2, (m_height + 1) / 2, Format::RGBA16Float, "Half mist"}));
+                    }
+                    Check(particles.Barrier(target.mist, state, A::ColorAttachment));
+                    auto soft = camera.view;
+                    soft.size[2] = 2;
+                    m_soft->Draw(particles, soft, target.mist, target.depth, std::span(split, data.end()), {}, false);
+                    Check(particles.Barrier(target.mist, A::ColorAttachment, A::FragmentRead));
+                    Composite(particles, target, false);
+                }
+                data.erase(split, data.end());
             }
             m_layer->Draw(particles, camera.view, target.hdr, target.depth, data, extra);
             if (!additive.empty())
@@ -162,6 +230,20 @@ namespace Lab
                                 .colorFormat = Format::RGBA16Float,
                                 .label = "Effects stage",
                                 .additionalColors = extra});
+            constexpr std::array mist{background[0], L{1, T::SampledTexture}, L{2, T::SampledTexture}};
+            constexpr std::array density{mist[0], mist[1], mist[2], L{3, T::Sampler}};
+            m_composite = pipeline({.vertex = code("Screen.vs"),
+                                    .fragment = code("Upsample.ps"),
+                                    .bindings = mist,
+                                    .colorFormat = Format::RGBA16Float,
+                                    .premultipliedAlpha = true,
+                                    .label = "Bilateral mist"});
+            m_volume = pipeline({.vertex = code("Screen.vs"),
+                                 .fragment = code("Volume.ps"),
+                                 .bindings = density,
+                                 .colorFormat = Format::RGBA16Float,
+                                 .premultipliedAlpha = true,
+                                 .label = "Density integration"});
             m_finish = pipeline({.vertex = code("Screen.vs"),
                                  .fragment = code("Finish.ps"),
                                  .bindings = display,

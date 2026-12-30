@@ -36,6 +36,17 @@ with tempfile.TemporaryDirectory() as folder:
         assert normal != capture(image, *flags, "--off")
         assert max(normal)-min(normal) > 40
         print(scene, "repeat, disabled and dynamic range OK")
+    pole = ["--scene", "spillway", "--pole", "--tick", "104"]
+    assert capture(image, *pole) != capture(image, *pole, "--half")
+    assert capture(image, *pole, "--off") == capture(image, *pole, "--half", "--off")
+    burst = ["--scene", "burst", "--yaw", "1.25", "--volume"]
+    shots = [capture(image, *burst, mode, "--tick", "54") for mode in ("sprites","grid","baked","flipbook")]
+    assert len(set(shots)) == 4
+    for mode in ("grid", "baked"):
+        assert capture(image, *burst, mode, "--tick", "56") == capture(image, *burst, "grid", "--tick", "56")
+        assert capture(image, *burst, mode, "--tick", "55", frames=2).endswith(capture(image, *burst, mode, "--tick", "56"))
+    assert capture(image, *burst, "grid", "--off") == capture(image, *burst, "sprites", "--off")
+    print(args.backend, "mixed resolution, orbit, replay and baked key equality OK")
     flat = capture(image, "--2d", "--tick", "60")
     assert flat != capture(image, "--2d", "--tick", "60", "--off")
     assert flat != capture(image, "--tick", "60")

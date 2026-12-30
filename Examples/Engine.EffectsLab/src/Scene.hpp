@@ -31,9 +31,17 @@ namespace Lab
         return {a[0], a[1], a[2]};
     }
 
+    enum class Smoke
+    {
+        Sprites,
+        Grid,
+        Baked,
+        Flipbook
+    };
     struct Shot
     {
         unsigned scene{};
+        Smoke smoke{};
         float yaw{}, pitch{}, zoom{1}, exposure{1}, pan{};
         bool flat{}, glass{}, pole{}, off{}, coverage{}, split{}, half{};
     };
