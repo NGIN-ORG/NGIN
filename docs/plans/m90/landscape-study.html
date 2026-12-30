@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alder Basin · NGIN landscape design study</title>
+<style>
+body { margin:0; color-scheme:light dark; background:light-dark(#dddeda,#111411) }
+main { max-width:1420px;margin:0 auto }
+</style></head>
+<body><main>
+<div id="ngin-bend" aria-label="Landscape workspace">
+<style>
+#ngin-bend {
+ --ink:light-dark(#20271f,#eef0e9);--soft:light-dark(#505c51,#bcc6bb);
+ --edge:light-dark(#c2cbbf,#41483f);--bar:light-dark(#e2e8de,#191c19);--pane:light-dark(#f3f5ef,#252924);
+ --nb-accent:#ffb362;--hot:light-dark(#954705,var(--nb-accent));--active:light-dark(#efdcc3,#4a3929);
+ --danger:light-dark(#982b1a,#ffad90);--line:1px solid var(--edge);
+ color:var(--ink);background:var(--pane);font:14px/1.45 "Segoe UI",system-ui,sans-serif;
+ font-variant-numeric:tabular-nums; container-type:inline-size;isolation:isolate;
+}
+#ngin-bend * { box-sizing:border-box }
+#ngin-bend [hidden] {display:none!important}
+#ngin-bend :is(button,input,select) { font:inherit; color:inherit; accent-color:var(--hot); margin:0 }
+#ngin-bend button,#ngin-bend select {border:1px solid var(--edge);background:var(--pane);min-height:32px;padding:4px 11px;border-radius:3px}
+#ngin-bend button:disabled {opacity:.48;cursor:not-allowed}
+#ngin-bend button:enabled:hover {color:var(--hot);border-color:var(--hot)}
+#ngin-bend button[aria-pressed=true] {color:var(--hot);background:var(--active);border-color:transparent;font-weight:600}
+#ngin-bend button[data-act=apply]:enabled {background:var(--nb-accent);border-color:var(--nb-accent);color:#211b14;font-weight:650}
+#ngin-bend :is(.nb-top,.nb-line,.nb-action,.nb-tools,.nb-brand,.nb-caption) {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#ngin-bend .nb-top {background:var(--bar);padding:10px 14px;border-bottom:var(--line);gap:14px}
+#ngin-bend .nb-brand {font-size:16px;font-weight:700;letter-spacing:.03em}
+#ngin-bend .nb-name {border-left:var(--line);padding-left:14px;font-weight:600}
+#ngin-bend .nb-sub {color:var(--soft);font-size:13px}
+#ngin-bend .nb-actions {display:flex;gap:5px;margin-left:auto}
+#ngin-bend .nb-shell {display:grid;grid-template-columns:minmax(0,1fr) clamp(278px,29%,332px)}
+#ngin-bend .nb-view {min-width:0;display:flex;flex-direction:column;background:var(--bar)}
+#ngin-bend .nb-tools {padding:8px 12px;gap:7px;min-height:49px}
+#ngin-bend .nb-tools button {border:0;background:transparent;padding:4px 9px;font-size:13px}
+#ngin-bend .nb-tools button[aria-pressed=true] {background:var(--active)}
+#ngin-bend .nb-map {position:relative;flex:1;display:grid;place-items:center;overflow:hidden;background:#19261e}
+#ngin-bend .nb-plot {position:relative;width:100%;min-width:0}
+#ngin-bend canvas {display:block;width:100%;aspect-ratio:4/3;touch-action:pan-y;cursor:crosshair}
+#ngin-bend .nb-handle {position:absolute;touch-action:none;width:44px;height:44px;margin:-22px 0 0 -22px;cursor:ns-resize;display:grid;place-items:center}
+#ngin-bend .nb-handle::after {content:"";width:13px;height:13px;background:#ffb362;border:2px solid #29342a;outline:2px solid #fff4d8;transform:rotate(45deg)}
+#ngin-bend .nb-caption {justify-content:space-between;padding:8px 14px;color:var(--soft);font-size:12px}
+#ngin-bend .nb-side {border-left:var(--line);display:flex;flex-direction:column;min-width:0}
+#ngin-bend .nb-tabs {display:flex;gap:1px;padding:8px 10px;background:var(--bar);border-bottom:var(--line)}
+#ngin-bend .nb-tabs button {flex:1;white-space:nowrap;padding:4px 6px;border-color:transparent;background:transparent}
+#ngin-bend .nb-panel {padding:var(--nb-space,16px);flex:1}
+#ngin-bend .nb-panel h3 {font-size:17px;font-weight:600;margin:0 0 4px;line-height:1.35}
+#ngin-bend .nb-panel label {display:block;margin:16px 0 0}
+#ngin-bend .nb-line {justify-content:space-between}
+#ngin-bend :is(output,strong) {font-weight:600}
+#ngin-bend input[type=range],#ngin-bend select {width:100%;display:block}
+#ngin-bend input[type=range] {height:29px}
+#ngin-bend .nb-side select {margin-top:5px}
+#ngin-bend .nb-panel button {width:100%;margin-top:12px}
+#ngin-bend .nb-panel .nb-reason {margin-top:15px;padding-top:12px;border-top:var(--line)}
+#ngin-bend .nb-row {display:flex;justify-content:space-between;gap:6px;margin-top:8px;font-size:13px}
+#ngin-bend .nb-row span:first-child {color:var(--soft)}
+#ngin-bend .nb-foot {padding:12px 16px 16px;border-top:var(--line)}
+#ngin-bend .nb-action {margin-top:12px}
+#ngin-bend .nb-action button {flex:1}
+#ngin-bend .nb-warn {color:var(--danger);font-weight:600}
+#ngin-bend .nb-rule {margin-top:6px;font-size:13px;color:var(--soft)}
+#ngin-bend [data-act=grid] {margin-left:auto}
+@container(max-width:760px) {
+ #ngin-bend .nb-shell {grid-template-columns:1fr}
+ #ngin-bend .nb-side {border:0;border-top:var(--line)}
+ #ngin-bend .nb-panel {padding:12px 16px}
+ #ngin-bend .nb-panel label {margin-top:10px}
+ #ngin-bend .nb-top {gap:8px 12px}
+}
+@container(max-width:520px) {
+ #ngin-bend .nb-top .nb-sub {order:4;flex:1 0 100%}
+ #ngin-bend .nb-tools {gap:4px;padding:6px}
+ #ngin-bend .nb-tools button {padding:5px}
+ #ngin-bend .nb-top {padding:8px}
+ #ngin-bend .nb-caption {gap:3px}
+}
+@media (pointer:coarse) {
+ #ngin-bend button, #ngin-bend select, #ngin-bend input[type=range]{min-height:44px}
+}
+</style>
+<div class="nb-top">
+ <div class="nb-brand"><svg width="23" height="21" viewBox="0 0 23 21" aria-hidden="true"><path fill="#ffb362" d="M0 21 4 1h6l6 11 2-11h5l-4 20h-5L7 10 5 21Z"/></svg>NGIN</div>
+ <div class="nb-name">Alder Basin</div><div class="nb-sub">Landscape design study</div>
+ <div class="nb-actions"><button data-act="undo" disabled>Undo</button><button data-act="redo" disabled>Redo</button></div>
+</div>
+<div class="nb-shell">
+ <div class="nb-view">
+  <div class="nb-tools">
+   <strong>Plan</strong><span class="nb-sub">64 × 48 m</span>
+   <button data-act="grid" aria-pressed="true">Tile edges</button>
+   <button data-act="compare" aria-pressed="false" disabled>Before</button>
+  </div>
+  <div class="nb-map">
+   <div class="nb-plot">
+    <canvas role="img" aria-label="Illustrative terrain with a road, a maple and an oak. The Bend Z control moves the central handle."></canvas>
+    <div class="nb-handle" aria-hidden="true"></div>
+   </div>
+  </div>
+  <div class="nb-caption"><span data-field="hint">Drag the diamond or adjust Bend Z.</span><span>Illustrative terrain</span></div>
+ </div>
+ <div class="nb-side">
+  <div class="nb-tabs" role="group" aria-label="Landscape tools">
+   <button data-tab="road" aria-pressed="true">Road</button><button data-tab="zone" aria-pressed="false">Habitat</button><button data-tab="why" aria-pressed="false">Why here?</button>
+  </div>
+  <div class="nb-panel" data-panel="road">
+   <h3>Riverside track</h3><div class="nb-sub">Gravel · 1 m shoulder on each side</div>
+   <label><span class="nb-line">Bend Z <output data-field="bend"></output></span><input aria-label="Bend Z in metres" data-input="bend" type="range" min="-13" max="13" step=".25" value="-9"></label>
+   <label><span class="nb-line">Road width <output data-field="width"></output></span><input aria-label="Road width in metres" data-input="width" type="range" min="2" max="8" step=".5" value="4"></label>
+   <button data-act="other">Try south bend</button>
+   <div class="nb-reason"><strong>Protected landmarks</strong>
+    <div data-field="landmarks"></div>
+   </div>
+  </div>
+  <div class="nb-panel" data-panel="zone" hidden>
+   <h3>Fern hollow</h3><div class="nb-sub">Fixed zone · X 7 m, Z 11 m</div>
+   <label><span class="nb-line">Radius <output data-field="radius"></output></span><input aria-label="Zone radius in metres" data-input="radius" type="range" min="3" max="15" value="12"></label>
+   <label><span class="nb-line">Density <output data-field="density"></output></span><input aria-label="Density percent" data-input="density" type="range" min="0" max="100" step="5" value="75"></label>
+   <div class="nb-reason"><strong data-field="population"></strong>
+    <div class="nb-rule">The outer 3 m fade into the meadow. The road and shoulders exclude ferns at any density.</div>
+   </div>
+   <button data-act="fern">Inspect sample fern</button>
+  </div>
+  <div class="nb-panel" data-panel="why" hidden>
+   <h3>Placement rules</h3>
+   <label>Sample site<select data-input="site">
+    <option value="fern">Fern · new bend</option>
+    <option value="grass">Grass · original bend</option>
+    <option value="birch">Birch · west stand</option>
+    <option value="maple">Maple · planted</option>
+    <option value="oak">Oak · scene object</option>
+   </select></label>
+   <div class="nb-reason"><strong data-field="reason"></strong>
+   <div data-field="rules"></div></div>
+   <button data-act="keep" hidden>Keep this birch</button>
+  </div>
+  <div class="nb-foot">
+   <div role="status" aria-live="polite" data-field="status"></div>
+   <div class="nb-sub" data-field="detail"></div>
+   <div class="nb-action"><button data-act="cancel" disabled>Cancel</button><button data-act="apply" disabled>Apply</button></div>
+  </div>
+ </div>
+</div>
+<script>
+(()=>{
+ const root=document.getElementById('ngin-bend');
+ const one=s=>root.querySelector(s), all=s=>root.querySelectorAll(s);
+ const field=n=>one('[data-field='+n+']'), act=n=>one('[data-act='+n+']');
+ const show=(n,v)=>field(n).textContent=v;
+ const cv=one('canvas'), ctx=cv.getContext('2d'), handle=one('.nb-handle');
+ const W=1024,H=768,m=16, X=x=>W/2+x*m,Z=z=>H/2+z*m;
+ cv.width=W;cv.height=H;
+ const defaults={bend:-9,width:4,radius:12,density:75,keep:false};
+ const samples={fern:[2,8],grass:[2,-8],birch:[-6,5],maple:[.25,.25],oak:[17,3]};
+ const limits={bend:[-13,13,.25],width:[2,8,.5],radius:[3,15,1],density:[0,100,5]};
+ const valid=s=>s && typeof s.keep==='boolean' && Object.entries(limits).every(([k,[lo,hi,step]])=>
+    Number.isFinite(s[k])&&s[k]>=lo&&s[k]<=hi&&Number.isInteger(s[k]/step));
+ let saved={...defaults},draft={...saved},past=[],future=[],panel='road',site='fern',grid=true,before=false;
+ const clean=s=>Object.fromEntries(Object.keys(defaults).map(k=>[k,s[k]]));
+ const changed=()=>Object.keys(defaults).some(k=>draft[k]!==saved[k]);
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const metres=n=>Number(n.toFixed(2))+' m';
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ const fade=t=>t*t*(3-2*t);
+ function route(s) {
+  const anchors=[[-32,-13],[-14,-8],[0,s.bend],[14,-7],[32,-13]],pts=[];
+  for(let i=0;i<4;i++){
+   const [x,z]=anchors[i],[u,v]=anchors[i+1];
+   for(let j=0;j<96;j++)pts.push([x+(u-x)*j/96,z+(v-z)*fade(j/96)]);
+  }
+  pts.push(anchors[4]);
+  return pts;
+ }
+ function gap(pts,p){
+  let d=Infinity;
+  for(let j=1;j<pts.length;j++){
+   const [x,z]=pts[j-1],a=pts[j][0]-x,b=pts[j][1]-z;
+   const t=clamp(((p[0]-x)*a+(p[1]-z)*b)/(a*a+b*b),0,1);
+   const ex=x+a*t-p[0],ez=z+b*t-p[1];
+   d=Math.min(d,ex*ex+ez*ez);
+  }
+  return Math.sqrt(d);
+ }
+ function protections(s,pts){
+  return [['maple','Maple',1.5],['oak','Riverside oak',2],...(s.keep?[['birch','Birch',1.25]]:[])]
+   .map(([k,name,r])=>({k,name,r,margin:gap(pts,samples[k])-s.width/2-1-r}));
+ }
+ const bank=x=>19+2.7*Math.sin(x*.115+1.6)+1.2*Math.sin(x*.24-.7);
+ let seed=3419;
+ function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ const base=document.createElement('canvas');
+ base.width=W;base.height=H;
+ const relief=base.getContext('2d'),raster=relief.createImageData(W,H);
+ function altitude(x,z){
+  return 6*Math.sin(x*.08+.2)+4*Math.cos(z*.13+x*.095)+1.9*Math.sin(x*.18+z*.18)
+      +1.4*Math.cos(z*.32-x*.08)-.45*z+1.1*Math.sin(x*.33-z*.08);
+ }
+ for(let ix=0;ix<W;ix++){
+  const x=ix/m-32;
+  for(let iz=0;iz<H;iz++){
+   const z=iz/m-24,index=4*(iz*W+ix),h=altitude(x,z);
+   const ripple=Math.sin(x*1.1+z*.18)+.6*Math.cos(x*2.7-z*.5);
+   const river=bank(x)-z+.12*ripple+.22*rand();
+   const light=18*(altitude(x+.5,z+.5)-h)+14*rand()-6+1.4*ripple+2*Math.cos(x*1.4-z*.7);
+   const line=Math.abs(h/1.5-Math.round(h/1.5))<.022?15:0;
+   const grass=clamp(1.13-Math.abs(x*.025+z*.04)+.2*Math.sin(x*.4+z*.2),0,1);
+   const val=light+line;
+   const pixel=river<0?[27+val*.22,79+val*.5,86+val*.56]:
+     river<.42?[136+val,151+val,124+val]:
+     [59+grass*57+val,87+grass*52+val,67+grass*14+val];
+   for(let k=0;k<3;k++)raster.data[index+k]=pixel[k];
+   raster.data[index+3]=255;
+  }
+ }
+ relief.putImageData(raster,0,0);
+ const trees=[],ferns=[{p:samples.fern,t:.32}];
+ for(let i=0;i<1100;i++){
+  const x=rand()*66-33,z=rand()*50-25,p=[x,z];
+  const forest=Math.abs(x*.04)+Math.abs(z*.047)+.26*Math.cos(x*.43+z*.28)+.24*Math.sin(z*.79);
+  if(z>bank(x)-.85||forest<.81+rand()*.65||Object.values(samples).some(q=>distance(q,p)<2.5))continue;
+  const r=rand()*.94+.57;
+  if(trees.some(t=>distance(t.p,p)<(t.r+r)*.57))continue;
+  trees.push({p,r,variant:rand()});
+ }
+ for(let i=0;i<380;i++)ferns.push({p:[rand()*30-8,rand()*30-4],t:rand()});
+ const zoneWeight=(s,p)=>clamp((s.radius-distance(p,[7,11]))/3,0,1);
+ const score=(s,p)=>zoneWeight(s,p)*s.density/100*.8;
+ function dot(x,y,r,colour){
+  ctx.fillStyle=colour;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+ }
+ function ring(p,r,col,thick=2){
+  ctx.strokeStyle=col;ctx.lineWidth=thick;ctx.beginPath();ctx.arc(X(p[0]),Z(p[1]),r*m,0,Math.PI*2);ctx.stroke();
+ }
+ function crown(p,size,v,kind=''){
+  const x=X(p[0]),z=Z(p[1]),r=size*m;
+  const colours=kind==='maple'?['#834323','#d27630','#ffb651']:
+    kind==='birch'?['#456339','#88a344','#bfd575']:
+    v<.4?['#1e4537','#37654a','#688d5b']:['#284935','#497542','#8aa458'];
+  dot(x+r*.51,z+r*.61,r*1.13,'#12251664');
+  dot(x,z,r,colours[0]);
+  for(let k=0;k<8;k++){
+   let a=k*2.4+v*5;
+   const dx=Math.cos(a)*r*(.72-.07*k),dy=Math.sin(a)*r*(.72-.07*k);
+   dot(x+dx,z+dy,r*.49,colours[0]);
+   dot(x+dx-r*.08,z+dy-r*.13,r*.43,colours[1]);
+   dot(x+dx-r*.21,z+dy-r*.28,r*.24,colours[2]);
+  }
+ }
+ function stroke(pts,w,colour,dash=[]){
+  ctx.beginPath();ctx.lineJoin='round';ctx.lineCap='round';
+  for(let k=0;k<pts.length;k++)ctx[k?'lineTo':'moveTo'](X(pts[k][0]),Z(pts[k][1]));
+  ctx.strokeStyle=colour;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);
+ }
+ function draw(s,pts,protectedTrees) {
+  ctx.drawImage(base,0,0);
+  const road=s.width/2+1;
+  const wide=cv.clientWidth>480, factor=W/Math.max(300,cv.clientWidth);
+  const scale=clamp(factor,1,3.2);
+  if(panel==='zone'||(panel==='why'&&site==='fern')){
+   dot(X(7),Z(11),s.radius*m,'#c7e06230');
+   ctx.setLineDash([9,7]);ring([7,11],s.radius,'#e1f4a5',2*scale);ctx.setLineDash([]);
+  }
+  stroke(pts,(s.width+2)*m,'#6a522f82');
+  stroke(pts,(s.width+1.75)*m,'#c4a5708f');
+  stroke(pts,s.width*m+3,'#816c51');
+  stroke(pts,s.width*m,'#ccb78e');
+  stroke(pts,s.width*m*.7,'#dfceac');
+  stroke(pts,s.width*m*.29,'#c6af8a');
+  stroke(pts,1.3*scale,'#664e36',[8,9]);
+  if(changed()&&!before&&(s.bend!==saved.bend||s.width!==saved.width)){
+   stroke(route(saved),2*scale,'#fcf3ccdb',[5*scale,5*scale]);
+  }
+  let count=0;
+  for(const {p,t} of ferns){
+   if(t>=score(s,p)||p[1]>bank(p[0])-.42||gap(pts,p)<road)continue;
+   count++;const x=X(p[0]),z=Z(p[1]);
+   dot(x,z,4.7,'#37582d');dot(x-2,z-2,3.4,'#c6d86e');dot(x+3,z-3,2.4,'#9fcb61');
+  }
+  for(const t of trees)if(gap(pts,t.p)>road+t.r*.48)crown(t.p,t.r,t.variant);
+  if(grid){
+   ctx.setLineDash([5*scale,4*scale]);
+   ctx.strokeStyle='#e3f7f1a8';ctx.lineWidth=1.1*scale;
+   ctx.beginPath();ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.stroke();ctx.setLineDash([]);
+  }
+  const birch=s.keep||gap(pts,samples.birch)>=road;
+  if(birch)crown(samples.birch,1.18,.45,'birch');
+  crown(samples.oak,1.85,.54);crown(samples.maple,1.35,.67,'maple');
+  for(const t of protectedTrees)ring(samples[t.k],t.r+.25,t.margin<0?'#ff7b5c':'#fff4cf',1.5*scale);
+  if(panel==='road'){
+   for(const p of [pts[96],pts[288]]){
+    dot(X(p[0]),Z(p[1]),5.5*scale,'#302d26');dot(X(p[0]),Z(p[1]),3.4*scale,'#fff0c8');
+   }
+  }
+  if(panel==='why'){
+   const p=samples[site];
+   ring(p,Math.max(2.6,scale*.98),'#202b27',4*scale);
+   ring(p,Math.max(2.6,scale*.98),'#ffbc70',2*scale);
+  }
+  function tag(label,x,z){
+   ctx.font='600 '+Math.round(12*scale)+'px Segoe UI, sans-serif';
+   const width=ctx.measureText(label).width+14*scale;
+   ctx.fillStyle='#19241f';ctx.fillRect(x,z-12*scale,width,21*scale);
+   ctx.fillStyle='#f9f8e9';ctx.fillText(label,x+7*scale,z+3*scale);
+  }
+  if(wide&&panel==='road'){
+   tag('Maple',X(-9),Z(.3));tag('Oak',X(20),Z(3));
+  }
+  if(panel==='why'){
+   const p=samples[site];
+   tag({maple:'Maple',oak:'Oak',fern:'Fern',grass:'Grass',birch:'Birch'}[site],
+    X(p[0])+(site==='oak'?-1:1)*scale*(site==='oak'?78:21),Z(p[1])-18*scale);
+  }
+  const a=15*scale,y=H-15*scale;
+  ctx.fillStyle='#172720';ctx.fillRect(a-5*scale,y-26*scale,8*m+10*scale,31*scale);
+  ctx.fillStyle='#f8eed3';ctx.fillRect(a,y-2*scale,8*m,2*scale);
+  ctx.font='600 '+Math.round(11*scale)+'px Segoe UI, sans-serif';ctx.fillText('8 m',a,y-8*scale);
+  tag('↑ N',W-55*scale,24*scale);
+  handle.hidden=panel!=='road'||before;
+  handle.style.left='50%';
+  handle.style.top=(s.bend+24)/48*100+'%';
+  return count;
+ }
+ function rows(name,pairs){
+  const block=field(name); block.replaceChildren();
+  for(const [label,value] of pairs){
+   const row=document.createElement('div');row.className='nb-row';
+   for(const t of [label,value]){
+    const cell=document.createElement('span');cell.textContent=t;row.append(cell);
+   }
+   block.append(row);
+  }
+ }
+ function render(){
+  const s=before?saved:draft,pts=route(s),locks=protections(s,pts);
+  const conflict=locks.find(t=>t.margin<0);
+  const count=draw(s,pts,locks);
+  const dirty=changed();
+  const centre=gap(pts,samples[site]),edge=centre-s.width/2-1;
+  const weight=score(s,samples.fern);
+  for(const key of Object.keys(limits)){
+   show(key,key==='density'?s[key]+'%':metres(s[key]));
+   const input=one('[data-input='+key+']');
+   input.value=s[key];input.disabled=before;
+  }
+  for(const tab of all('[data-tab]'))tab.setAttribute('aria-pressed',String(tab.dataset.tab===panel));
+  for(const block of all('[data-panel]'))block.hidden=block.dataset.panel!==panel;
+  rows('landmarks',locks.map(t=>[t.name,metres(Math.abs(t.margin))+(t.margin<0?' overlap':' clear')]));
+  show('population',count+' fern sites accepted');
+  one('[data-input=site]').value=site;
+  const [x,z]=samples[site],info=[['Site X, Z',x+', '+z+' m'],['To centreline',metres(centre)],['Tread + shoulder',metres(s.width/2+1)]];
+  let reason;
+  if(site==='fern'){
+   info.push(['Zone weight',zoneWeight(s,samples.fern).toFixed(2)],['Density × moisture',s.density+'% × 0.80'],['Score / threshold',weight.toFixed(2)+' / 0.32']);
+   reason=edge<0?'Excluded by road':weight<=.32?'Below planting threshold':'Fern accepted';
+  } else if(site==='grass'){
+   reason=edge<0?'Excluded by road':'Grass eligible again';
+   info.push(['Base cover','Meadow']);
+  } else if(site==='birch'){
+   reason=s.keep?'Kept as a landmark':edge<0?'Excluded by road':'Generated birch';
+   info.push(['Source','West stand'],['Original site',s.keep?'Suppressed':'Generated']);
+  } else {
+   reason=site==='maple'?'Planted maple':'Riverside oak';
+   info.push(['Identity',site==='maple'?'Tree 9821':'Object 8002'],site==='maple'?['Root','Follow terrain']:['Child','Crown 8003']);
+  }
+  show('reason',reason);rows('rules',info);
+  act('keep').hidden=site!=='birch'||s.keep||panel!=='why';
+  act('keep').disabled=before||edge<0;
+  act('other').textContent=s.bend<0?'Try south bend':'Try north bend';
+  act('other').disabled=before;
+  act('compare').disabled=!dirty;
+  act('compare').setAttribute('aria-pressed',String(before));
+  act('compare').textContent=before?'Show edit':'Before';
+  act('grid').setAttribute('aria-pressed',String(grid));
+  act('apply').disabled=!dirty||!!conflict||before;
+  act('cancel').disabled=!dirty;
+  act('undo').disabled=dirty||!past.length;act('redo').disabled=dirty||!future.length;
+  field('status').className=conflict?'nb-warn':'';
+  show('status',before?'Before this edit':conflict?conflict.name+' blocks the road':dirty?'Preview ready':past.length?'Edit applied':'No pending changes');
+  show('detail',before?'Return to the edit to apply it.':conflict?'Move the bend or narrow the road.':
+   dirty?'Apply as one undo step.':past.length?'Undo restores the previous layout.':'Changes stay in this study.');
+  show('hint',before?'Showing the committed plan.':panel==='road'?
+    dirty&&(s.bend!==saved.bend||s.width!==saved.width)?'Light dashes show the original centreline.':'Drag the diamond or adjust Bend Z.':
+    panel==='zone'?'Dashed circle marks the habitat edge.':'Choose a site on the map or in the list.');
+ }
+ function remember(){
+  if(window.openai?.setWidgetState)window.openai.setWidgetState({
+   modelContent:{panel,site,saved,draft},privateContent:{grid,past:past.slice(-6),future:future.slice(-6)}
+  }).catch(()=>{});
+ }
+ function restore(state){
+  const a=state?.modelContent,u=state?.privateContent;
+  if(!a||!valid(a.saved)||!valid(a.draft)||!['road','zone','why'].includes(a.panel)||!Object.hasOwn(samples,a.site))return;
+  saved=clean(a.saved);draft=clean(a.draft);panel=a.panel;site=a.site;before=false;
+  grid=u?.grid!==false;
+  past=Array.isArray(u?.past)?u.past.filter(valid).slice(-6).map(clean):[];
+  future=Array.isArray(u?.future)?u.future.filter(valid).slice(-6).map(clean):[];
+ }
+ function update(){render();remember()}
+ function cancel(){before=false;draft={...saved};update()}
+ function apply(){
+  if(before||!changed()||protections(draft,route(draft)).some(t=>t.margin<0))return;
+  past.push(saved);future=[];saved={...draft};update();
+ }
+ function history(undo){
+  const from=undo?past:future,to=undo?future:past;
+  if(!from.length||changed())return;
+  to.push(saved);saved=from.pop();draft={...saved};update();
+ }
+ for(const button of all('[data-tab]'))button.onclick=()=>{panel=button.dataset.tab;update()};
+ for(const slider of all('input')){
+  slider.oninput=()=>{draft[slider.dataset.input]=slider.valueAsNumber;render()};
+  slider.onchange=remember;
+ }
+ one('[data-input=site]').onchange=e=>{site=e.target.value;update()};
+ act('other').onclick=()=>{draft.bend=draft.bend<0?9:-9;update()};
+ act('grid').onclick=()=>{grid=!grid;update()};
+ act('compare').onclick=()=>{before=!before;render()};
+ act('fern').onclick=()=>{panel='why';site='fern';update()};
+ act('keep').onclick=()=>{draft.keep=true;update()};
+ act('apply').onclick=apply;act('cancel').onclick=cancel;
+ act('undo').onclick=()=>history(true);act('redo').onclick=()=>history(false);
+ let drag=null;
+ function move(e){
+  if(e.pointerId!==drag?.id)return;
+  const rect=cv.getBoundingClientRect();
+  draft.bend=clamp(Math.round(((e.clientY-rect.top)/rect.height*48-24)*4)/4,-13,13);
+  render();
+ }
+ handle.onpointerdown=e=>{
+  if(e.button!==0||drag)return;
+  e.preventDefault();handle.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,old:draft.bend};
+ };
+ handle.onpointermove=move;
+ handle.onpointerup=e=>{if(e.pointerId===drag?.id){move(e);drag=null;remember()}};
+ function abort(){if(drag){draft.bend=drag.old;drag=null;update()}}
+ handle.onpointercancel=abort;handle.onlostpointercapture=abort;
+ cv.onclick=e=>{
+  const r=cv.getBoundingClientRect();
+  const p=[(e.clientX-r.left)*64/r.width-32,(e.clientY-r.top)*48/r.height-24];
+  const nearest=Object.keys(samples).sort((a,b)=>distance(samples[a],p)-distance(samples[b],p))[0];
+  if(distance(samples[nearest],p)<3||panel==='why'){panel='why';site=nearest;update()}
+ };
+ root.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();if(drag)abort();else cancel()}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();history(!e.shiftKey)}
+ });
+ restore(window.openai?.widgetState);
+ window.addEventListener('openai:set_globals',e=>{restore(e.detail?.globals?.widgetState);render()});
+ render();
+ new ResizeObserver(render).observe(one('.nb-map'));
+ if(globalThis.Tweak){
+  const appearance={accent:'#ffb362',spacing:16};
+  const tweak=new Tweak({container:root,onChange:()=>{
+   root.style.setProperty('--nb-accent',appearance.accent);
+   root.style.setProperty('--nb-space',appearance.spacing+'px');render();
+  }});
+  tweak.addColorPicker(appearance,'accent',{label:'Selection',reference:'--nb-accent'});
+  tweak.addSlider(appearance,'spacing',{label:'Inspector spacing',min:10,max:22,unit:'px'});
+ }
+})();
+</script>
+</div>
+</main></body></html>
