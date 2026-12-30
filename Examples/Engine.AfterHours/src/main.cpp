@@ -215,6 +215,8 @@ namespace AfterHours
                         throw std::runtime_error("Choose one power mode");
                     o.power = flag == "--blackout" ? Power::Blackout : Power::Emergency;
                 }
+                else if (flag == "--no-gtao")
+                    o.frame.gtao = false;
                 else if (flag == "--no-glass")
                     o.frame.glass = false;
                 else if (flag == "--no-reflections")

@@ -1,3 +1,4 @@
+// The including pass binds its reverse-Z Texture2D<float> as depthMap.
 // Integrate (n dot direction) * sin(theta) between the eye direction
 // and the visible horizon in one half-slice. The two components are the
 // projection of the geometric normal onto the eye vector and slice axis.
@@ -10,7 +11,7 @@ float VisibleArc(float front,float side,float cosine)
 // Restore short-range contact detail lost to patch and screen filtering.
 // The cache already integrates broad visibility, so limit the correction
 // to nearby geometry and only apply it to indirect diffuse irradiance.
-float InteriorVisibility(int2 pixel,float2 size,float z,float3 ray,float3 n,float3 dx,float3 dy)
+float InteriorVisibility(int2 pixel,float2 size,float z,float3 ray,float3 n,float3 dx,float3 dy,float nearPlane)
 {
     float3 eye=-normalize(ray);
     float front=saturate(dot(n,eye));
@@ -38,7 +39,7 @@ float InteriorVisibility(int2 pixel,float2 size,float z,float3 ray,float3 n,floa
                 int offset=int((1u<<tap)-1u)*direction;
                 int2 q=pixel+stepDir*offset;
                 float margin=min(min(q.x,q.y),min(size.x-1-q.x,size.y-1-q.y));
-                float depth=.045/max(depthMap.Load(int3(clamp(q,0,int2(size)-1),0)),1e-8);
+                float depth=nearPlane/max(depthMap.Load(int3(clamp(q,0,int2(size)-1),0)),1e-8);
                 float3 d=(depth-z)*ray+depth*offset*delta;
                 float dist2=max(dot(d,d),1e-9);
                 float cosH=clamp(dot(d,eye)*rsqrt(dist2),-1,1);

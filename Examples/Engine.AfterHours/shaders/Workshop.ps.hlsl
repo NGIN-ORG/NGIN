@@ -9,6 +9,7 @@ struct Result
     float4 color : SV_Target0;
 #ifndef REFLECT_WINDOW
     float4 normal : SV_Target1;
+    float4 indirect : SV_Target2;
 #endif
 };
 Result main(Surface p)
@@ -56,6 +57,9 @@ Result main(Surface p)
     Result o;
     o.color=float4(min(64000,p.light.rgb*arm.a+direct+(diffuse+reflected)*arm.r),1);
 #ifndef REFLECT_WINDOW
+    // The later premultiplied glass pass accumulates its opacity in alpha.
+    o.color.a=0;
+    o.indirect=float4(diffuse*arm.r,0);
     o.normal=float4(n,rough);
 #endif
     return o;

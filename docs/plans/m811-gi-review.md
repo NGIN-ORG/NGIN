@@ -172,7 +172,7 @@ No spoken quotations or frame-specific claims are inferred.
   renderer, many-light sampling, denoiser and upscaler.
   [Production DDGI](https://jcgt.org/published/0010/02/01/) ·
   [RTXGI relocation and classification](https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/main/docs/DDGIVolume.md)
-- **GTAO and SSILVB.** NGIN's optional [contact occlusion](../../Examples/Engine.Meadow/shaders/InteriorOcclusion.hlsli)
+- **GTAO and SSILVB.** NGIN's optional [contact occlusion](../../Packages/NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli)
   already uses four horizon slices, a 22 cm limit and an 8–14 m fade.
   Its job is contact detail. XeGTAO is a useful depth-pyramid and spatial
   filter comparison. Visibility bitmasks preserve gaps behind thin objects

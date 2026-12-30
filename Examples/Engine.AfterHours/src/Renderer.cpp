@@ -54,6 +54,7 @@ namespace AfterHours
         {
             Row eyeTime, forwardTan, rightAspect, upDoor, region, features, options, quality;
             std::array<Row, 16> bulb;
+            Row target;
 
             auto SameCache(const Camera& c) const -> bool
             {
@@ -61,7 +62,7 @@ namespace AfterHours
                        upDoor[3] == c.upDoor[3] && bulb == c.bulb && options == c.options && quality[2] == c.quality[2];
             }
         };
-        static_assert(sizeof(Camera) == 384 && sizeof(Vertex) == 48 && sizeof(Hit) == 32);
+        static_assert(sizeof(Camera) == 400 && sizeof(Vertex) == 48 && sizeof(Hit) == 32);
 
         auto MakeCamera(const Frame& f, unsigned w, unsigned h, G::Rect r, bool lab, unsigned fixedCount,
                         unsigned active) -> Camera
@@ -109,7 +110,7 @@ namespace AfterHours
         {
             Heap heap;
             unsigned width, height, outputWidth, outputHeight;
-            G::Texture depth, scene, normals, hdr, haze, mirror, mirrorDepth, reduced{};
+            G::Texture depth, scene, normals, indirect, hdr, haze, mirror, mirrorDepth, reduced{};
             Access initial{Access::Undefined};
             Targets(G::Device& gpu, unsigned w, unsigned h, unsigned outW, unsigned outH, bool reflections)
                 : heap(gpu), width(w), height(h), outputWidth(outW), outputHeight(outH)
@@ -119,6 +120,7 @@ namespace AfterHours
                 depth = heap.Keep(gpu.CreateTexture({w, h, Format::D32Float, "Opaque depth"}));
                 scene = heap.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Surface radiance"}));
                 normals = heap.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Normal and roughness"}));
+                indirect = heap.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Diffuse bounce"}));
                 hdr = heap.Keep(gpu.CreateTexture({w, h, Format::RGBA16Float, "Linear workshop"}));
                 const unsigned mw = reflections ? (w + 1) / 2 : 1, mh = reflections ? (h + 1) / 2 : 1;
                 mirror = heap.Keep(gpu.CreateTexture({mw, mh, Format::RGBA16Float, "Window reflection"}));
@@ -149,7 +151,7 @@ namespace AfterHours
                                      Sampler(8), Lamps[0],
                                      Lamps[1]};
         constexpr std::array Mist{View, Tex(1), Lamps[0], Lamps[1]};
-        constexpr std::array Combine{View, Tex(1), Tex(2), Tex(3), Tex(4), Sampler(5)};
+        constexpr std::array Combine{View, Tex(1), Tex(2), Tex(3), Tex(4), Sampler(5), Tex(6), Lamps[0], Lamps[1]};
         constexpr std::array Resolve{View, Tex(1), Sampler(2), Post[0], Post[1], Post[2], Post[3]};
         auto ProbeLayout(bool hardware, bool rebound, bool patches) -> std::vector<BindingLayout>
         {
@@ -372,7 +374,7 @@ namespace AfterHours
                 std::vector<BindingLayout> surface(Surface.begin(), Surface.end());
                 if (patches)
                     surface.push_back(Tex(11));
-                constexpr std::array extra{G::ColorTarget{hdr}};
+                constexpr std::array extra{G::ColorTarget{hdr}, G::ColorTarget{hdr}};
                 t.shade = Create({.vertex = code("Workshop.vs"),
                                   .fragment = code(patches ? "PatchShade.ps" : "Workshop.ps"),
                                   .bindings = surface,
@@ -493,6 +495,7 @@ namespace AfterHours
             c.quality[3] = float(smoothProbes);
             c.features[1] = float(rays);
             c.features[3] = float(glossy);
+            c.target = {1.f / w, 1.f / h, float(f.gtao && rays && !lab), 0};
             const auto submit = [&](G::CommandRecorder& cmd) { return Check(gpu.Submit(Check(cmd.Close()))); };
             auto record = [&](const char* name) { return Check(gpu.Record(G::Queue::Graphics, name)); };
             auto shadows = record("Local shadows");
@@ -574,9 +577,10 @@ namespace AfterHours
 
             auto lit = record("Workshop opaque");
             Check(lit.Barrier(rt.depth, rt.initial, Access::DepthWrite));
-            for (auto tex : {rt.scene, rt.normals})
+            for (auto tex : {rt.scene, rt.normals, rt.indirect})
                 Check(lit.Barrier(tex, rt.initial, Access::ColorAttachment));
-            Check(lit.BeginAttachments(std::array{G::ColorAttachment{rt.scene}, G::ColorAttachment{rt.normals}},
+            Check(lit.BeginAttachments(std::array{G::ColorAttachment{rt.scene}, G::ColorAttachment{rt.normals},
+                                                  G::ColorAttachment{rt.indirect}},
                                        {rt.depth, 0}));
             Check(lit.SetIndexBuffer(indices));
             const Binding packet{s.packet}, mesh{vertices}, lights{b.lights}, atlas{b.atlas}, environment{captures};
@@ -604,6 +608,7 @@ namespace AfterHours
             };
             surfaces(lit, active.shade);
             Check(lit.EndRendering());
+            Check(lit.Barrier(rt.indirect, Access::ColorAttachment, Access::FragmentRead));
             Check(lit.Barrier(rt.normals, Access::ColorAttachment, Access::FragmentRead));
             Check(lit.Barrier(rt.depth, Access::DepthWrite, Access::DepthRead));
             submit(lit);
@@ -660,7 +665,7 @@ namespace AfterHours
             auto combine = record("Contact and gloss");
             screen(combine, compose, rt.hdr,
                    std::array{packet, Binding{rt.depth}, Binding{rt.scene}, Binding{rt.normals}, Binding{rt.haze},
-                              Linear});
+                              Linear, Binding{rt.indirect}, lights, atlas});
             if (f.layer)
             {
                 Check(combine.Barrier(rt.hdr, Access::FragmentRead, Access::ColorAttachment));

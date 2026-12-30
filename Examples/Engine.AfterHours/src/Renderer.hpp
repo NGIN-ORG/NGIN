@@ -44,7 +44,7 @@ namespace AfterHours
         unsigned shadowResolution{1024};
         bool softShadows{true};
         float ballX{-.52f};
-        bool brute{}, reflections{true}, fog{true}, glass{true};
+        bool brute{}, reflections{true}, fog{true}, glass{true}, gtao{true};
         HdrLayer* layer{}; // Borrowed for this draw only.
     };
     struct Stats

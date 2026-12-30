@@ -9,7 +9,7 @@
 #endif
 
 Texture2D<float> depthMap : register(t1);
-#include "InteriorOcclusion.hlsli"
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
 Texture2D<float4> normalMap : register(t2);
 Texture2D<float4> albedo : register(t3);
 Texture2D<float4> direct : register(t4);
@@ -293,7 +293,7 @@ float4 main(float4 position : SV_Position,nointerpolation float4 info : TEXCOORD
     if(info.z==2) return float4(light,1);
     light*=IndirectShare(normal.w);
     [branch] if(power.w>0 && info.z==1 && stone && z<14)
-        light*=InteriorVisibility(pixel,info.xy,z,ray,n,dx,dy);
+        light*=InteriorVisibility(pixel,info.xy,z,ray,n,dx,dy,.045);
 #ifdef RESOLVE_LOCAL
     light+=lamps.rgb/max(.001,lamps.a);
 #endif

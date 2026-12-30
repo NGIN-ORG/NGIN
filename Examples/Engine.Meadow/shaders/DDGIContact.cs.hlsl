@@ -3,7 +3,7 @@
 // not the full hemisphere beyond a silhouette. Fixed slices keep the
 // sample pattern identical across frames without a temporal resolve.
 #include "SurfaceCache.hlsli"
-#include "InteriorOcclusion.hlsli"
+#include "../../../Packages/NGIN.Renderer.Lighting/shaders/InteriorOcclusion.hlsli"
 
 Texture2D<float4> diffuseMap : register(t3);
 Texture2D<float4> directMap : register(t4);
@@ -98,7 +98,7 @@ void main(uint2 id : SV_DispatchThreadID)
         float scale=2*skyView.forwardTan.w/Extent().y;
         float3 dx=skyView.rightAspect.xyz*scale,dy=-skyView.upDebug.xyz*scale;
         uint mode=uint(skyView.effects.w)>>7;
-        if(mode==2) value.a=1-InteriorVisibility(pixel,Extent(),s.z,ray,s.n,dx,dy);
+        if(mode==2) value.a=1-InteriorVisibility(pixel,Extent(),s.z,ray,s.n,dx,dy,.045);
         else value=LocalSectors(pixel,s,ray,dx,dy,mode==4);
     }
     contact[id]=value;

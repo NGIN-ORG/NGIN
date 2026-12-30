@@ -22,7 +22,7 @@ Surface main(uint index : SV_VertexID)
     float3 d=o.pos-c.eyeTime.xyz;
     o.screen=float4(dot(d,c.rightAspect.xyz)/(c.forwardTan.w*c.rightAspect.w),
                     dot(d,c.upDoor.xyz)/c.forwardTan.w,.035,dot(d,c.forwardTan.xyz));
-    o.ndc=o.screen.xy;
+    o.inverseViewport=c.target.xy;
     o.normal=float3(v.a.w,v.b.xy);
     o.uv=v.b.zw;
     o.eye=float4(c.eyeTime.xyz,c.upDoor.w);

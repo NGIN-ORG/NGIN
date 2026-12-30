@@ -3,6 +3,7 @@ struct Camera
     float4 eyeTime, forwardTan, rightAspect, upDoor;
     float4 region, features, options, quality;
     float4 bulb[16];
+    float4 target;
 };
 struct Surface
 {
@@ -10,7 +11,7 @@ struct Surface
     float3 pos : TEXCOORD0;
     float3 normal : TEXCOORD1;
     float2 uv : TEXCOORD2;
-    float2 ndc : TEXCOORD5;
+    nointerpolation float2 inverseViewport : TEXCOORD5;
     nointerpolation float4 light : TEXCOORD3;
     nointerpolation float4 eye : TEXCOORD4;
     nointerpolation float reflections : TEXCOORD6;
